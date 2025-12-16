@@ -730,7 +730,7 @@ function App() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-neutral-700 to-neutral-900">
-      <div className="sticky top-0 z-10 bg-gradient-to-br from-zinc-700 to-zinc-900 px-4 py-2 rounded-md grid gap-2">
+      <div className="[-webkit-app-region:drag] sticky top-0 z-10 bg-gradient-to-br from-zinc-700 to-zinc-900 px-4 py-2 rounded-md grid gap-2">
         <div className="flex items-center justify-between gap-2">
           <p className="text-white">/{directoryLast}</p>
           <p className="text-white">{status?.branches?.current}</p>
@@ -742,7 +742,7 @@ function App() {
             value={cmd}
             onChange={onChange}
             onKeyDown={onKeyDown}
-            className="w-full font-bold rounded-md p-2 py-1 bg-neutral-200 outline-[1px] focus:outline-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
+            className="cursor-text w-full font-bold rounded-md p-2 py-1 bg-neutral-200 outline-[1px] focus:outline-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
             style={{
               fontFamily: '"Share Tech Mono", monospace',
             }}
