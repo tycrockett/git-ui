@@ -1,0 +1,755 @@
+import React, { useEffect, useRef, useState } from "react";
+import { directoryAtom } from "./stores/directoryStore";
+import { useAtom } from "jotai";
+import { StatusView } from "./components/StatusView";
+import { CloudCheckIcon, CloudSlashIcon } from "@phosphor-icons/react";
+import clsx from "clsx";
+// const [directory, setDirectory] = useAtom(directoryAtom);
+// const [hasDirectory] = useAtom(hasDirectoryAtom);
+
+export const isInGit = async (directory: string) => {
+  try {
+    const parse = await window.cli.run(
+      `git rev-parse --is-inside-work-tree`,
+      [],
+      directory
+    );
+    return parse.stdout.trim() === "true";
+  } catch {
+    return false;
+  }
+};
+
+const getLogs = async (directory: string, args: string[]) => {
+  const result = await window.cli.run(
+    "git log --oneline --name-only --no-merges -5 " + args.join(" "),
+    [],
+    directory
+  );
+  try {
+    const split = result.stdout.split("\n");
+    let key = "";
+    return split.reduce((prev, item) => {
+      if (item.includes(" ")) {
+        key = item;
+      }
+      if (key !== item) {
+        return { ...prev, [key]: [...(prev[key] || []), item] };
+      }
+      return prev;
+    }, {});
+  } catch (err) {
+    console.log(err);
+    return [];
+  }
+};
+
+export const hasRemoteBranch = async (
+  currentBranch = "",
+  directory: string
+) => {
+  try {
+    await window.cli.run(
+      `git show-branch remotes/origin/${currentBranch}`,
+      [],
+      directory
+    );
+    return true;
+  } catch (err) {
+    return false;
+  }
+};
+
+const getBranches = async (directory: string) => {
+  const result = await window.cli.run("git branch", [], directory);
+
+  const branchLines = result.stdout
+    .split("\n")
+    .filter((line: string) => line.trim());
+
+  const branches = await Promise.all(
+    branchLines.map(async (item: string) => {
+      const name = item.replace(/^\*\s*/, "").trim();
+      const hasRemote = await hasRemoteBranch(name, directory);
+      return { hasRemote, name };
+    })
+  );
+  const current = await getCurrentBranch(directory);
+  return { list: branches, current };
+};
+
+const getDefaultBranch = async (directory: string) => {
+  const result = await window.cli.run(
+    "git rev-parse --abbrev-ref origin/HEAD | sed 's@^origin/@@'",
+    [],
+    directory
+  );
+  return result.stdout.trim();
+};
+
+const checkoutBranch = async (branch: string, directory: string) => {
+  await window.cli.run(`git checkout ${branch}`, [], directory);
+};
+
+const getCurrentBranch = async (directory: string) => {
+  const result = await window.cli.run(
+    "git branch --show-current",
+    [],
+    directory
+  );
+  return result.stdout.trim();
+};
+
+const highlightMatches = (text: string, query: string): React.ReactNode => {
+  if (!query) return text;
+
+  const firstQuery = query.split(" ")[0];
+  const secondQuery = query.split(" ")[1] || "";
+
+  if (!secondQuery || (firstQuery !== "checkout" && firstQuery !== "cd"))
+    return text;
+
+  const queryLower = secondQuery.toLowerCase();
+  const textLower = text.toLowerCase();
+
+  // Find the index where the query appears as a substring
+  const matchIndex = textLower.indexOf(queryLower);
+
+  // If no match found, return text as-is
+  if (matchIndex === -1) return text;
+
+  // Split text into before, match, and after segments
+  const before = text.slice(0, matchIndex);
+  const match = text.slice(matchIndex, matchIndex + secondQuery.length);
+  const after = text.slice(matchIndex + secondQuery.length);
+
+  return (
+    <>
+      {before}
+      <span className="bg-yellow-500 text-black">{match}</span>
+      {after}
+    </>
+  );
+};
+
+const prune = async (directory: string) => {
+  const branches = await getBranches(directory);
+  const localBranches = branches.list.filter(
+    (item: { hasRemote: boolean }) => !item.hasRemote
+  );
+  const defaultBranch = await getDefaultBranch(directory);
+  await checkoutBranch(defaultBranch, directory);
+  for (const branch of localBranches) {
+    if (branch.name === defaultBranch) {
+      continue;
+    }
+    await window.cli.run(`git branch -d ${branch.name}`, [], directory);
+  }
+  return null;
+};
+
+const update = async (directory: string, args: string[]) => {
+  const currentBranch = await getCurrentBranch(directory);
+
+  let fromBranch = args
+    .find((item: string) => item.startsWith("--from"))
+    ?.split("=")[1];
+
+  if (!fromBranch) {
+    fromBranch = await getDefaultBranch(directory);
+  }
+  await checkoutBranch(fromBranch, directory);
+  await window.cli.run(`git pull origin ${fromBranch}`, [], directory);
+  await checkoutBranch(currentBranch, directory);
+  await window.cli.run(`git merge ${fromBranch}`, [], directory);
+  await window.cli.run(`git push origin ${currentBranch}`, [], directory);
+};
+
+const commit = async (directory: string, args: string[]) => {
+  const currentBranch = await getCurrentBranch(directory);
+  const message = args.join(" ");
+  await window.cli.run(`git add .`, [], directory);
+  await window.cli.run(`git commit -m "${message}"`, [], directory);
+  const hasRemote = await hasRemoteBranch(currentBranch, directory);
+  if (hasRemote) {
+    await window.cli.run(`git push origin ${currentBranch}`, [], directory);
+  }
+  return null;
+};
+
+const push = async (directory: string, args: string[]) => {
+  const currentBranch = await getCurrentBranch(directory);
+  const hasRemote = await hasRemoteBranch(currentBranch, directory);
+  if (!hasRemote) {
+    await window.cli.run(
+      `git push --set-upstream origin ${currentBranch}`,
+      [],
+      directory
+    );
+  }
+  await window.cli.run(`git push`, [], directory);
+
+  return null;
+};
+
+const fetch = async (directory: string) => {
+  await window.cli.run(`git fetch -p`, [], directory);
+  return null;
+};
+
+const newBranch = async (directory: string, args: string[]) => {
+  const defaultBranch = await getDefaultBranch(directory);
+  const parentArg = args
+    .find((item: string) => item.startsWith("--parent="))
+    ?.split("=")[1];
+  const parent = parentArg || defaultBranch;
+  await window.cli.run(`git checkout ${parent}`, [], directory);
+  await window.cli.run(`git branch ${args[0]}`, [], directory);
+  await window.cli.run(`git checkout ${args[0]}`, [], directory);
+  return null;
+};
+
+const deleteBranch = async (directory: string, args: string[]) => {
+  const defaultBranch = await getDefaultBranch(directory);
+  const currentBranch = await getCurrentBranch(directory);
+  if (!args.length) {
+    throw new Error("No flags provided: -r/--remote, -l/--local, -p/--prune");
+  }
+  if (args.includes("-r") || args.includes("--remote")) {
+    await window.cli.run(`git push origin -d ${currentBranch}`, [], directory);
+  }
+
+  if (args.includes("-l") || args.includes("--local")) {
+    await window.cli.run(`git checkout ${defaultBranch}`, [], directory);
+    await window.cli.run(`git branch -D ${currentBranch}`, [], directory);
+  }
+
+  if (args.includes("-p") || args.includes("--prune")) {
+    await prune(directory);
+  }
+
+  await fetch(directory);
+  return null;
+};
+
+type GitFile = { file: string };
+
+const colorMap = {
+  modified: "text-green-300",
+  added: "text-green-300",
+  deleted: "text-red-300",
+  renamed: "text-purple-300",
+  copied: "text-yellow-300",
+  untracked: "text-blue-300",
+};
+
+type GitStatusResult = {
+  modified: GitFile[];
+  added: GitFile[];
+  deleted: GitFile[];
+  renamed: GitFile[];
+  copied: GitFile[];
+  untracked: GitFile[];
+};
+
+const emptyResult = (): GitStatusResult => ({
+  modified: [],
+  added: [],
+  deleted: [],
+  renamed: [],
+  copied: [],
+  untracked: [],
+});
+
+export const gitStatus = async (
+  directory: string
+): Promise<GitStatusResult> => {
+  const { stdout } = await window.cli.run(
+    "git status --porcelain",
+    [],
+    directory
+  );
+
+  const result = emptyResult();
+
+  stdout
+    .split("\n")
+    .map((line) => line.replace(/\r$/, "")) // keep leading space
+    .filter(Boolean)
+    .forEach((line) => {
+      const code = line.slice(0, 2);
+      let rest = line.slice(3);
+
+      // handle rename / copy: "R  old -> new"
+      if (rest.includes(" -> ")) {
+        rest = rest.split(" -> ").pop()!.trim();
+      }
+
+      if (code === "??") {
+        result.untracked.push({ file: rest });
+        return;
+      }
+
+      if (code.includes("M")) result.modified.push({ file: rest });
+      if (code.includes("A")) result.added.push({ file: rest });
+      if (code.includes("D")) result.deleted.push({ file: rest });
+      if (code.includes("R")) result.renamed.push({ file: rest });
+      if (code.includes("C")) result.copied.push({ file: rest });
+    });
+
+  return result;
+};
+
+const stash = async (directory: string) => {
+  await window.cli.run(`git add .`, [], directory);
+  await window.cli.run(`git stash`, [], directory);
+  return null;
+};
+
+const ls = async (directory: string) => {
+  const result = await window.cli.run("ls", [], directory);
+  return result.stdout.split("\n").filter((item: string) => item.trim());
+};
+
+const changeDirectory = async (directory: string, context: any) => {
+  if (directory === "..") {
+    const parent = context.directory.split("/").slice(0, -1).join("/");
+    context.setDirectory(parent);
+    return await ls(parent);
+  } else {
+    const path = `${context.directory}/${directory}`;
+    const exists = await window.cli.run("ls", [], path);
+    if (exists) {
+      context.setDirectory(path);
+      return await ls(path);
+    } else {
+      return {
+        type: "error",
+        data: "Directory does not exist",
+        id: Date.now() + Math.random(),
+      };
+    }
+  }
+};
+
+const openGithub = async (directory: string) => {
+  const currentBranch = await getCurrentBranch(directory);
+  const base = await window.cli.run(
+    `git config remote.origin.url | cut -f2 -d. | tr ':' /`,
+    [],
+    directory
+  );
+  const trimmedBase = base.stdout.trim();
+  const url = `"https://github.${trimmedBase}/compare/${currentBranch}?expand=1"`;
+  await window.cli.run("open", [url], directory);
+  return null;
+};
+
+const main: any = {
+  clear: async (context: any) => {
+    if (context.args.includes("-s") || context.args.includes("--stash")) {
+      await stash(context.directory);
+    }
+
+    if (
+      !context.args.length ||
+      context.args.includes("-r") ||
+      context.args.includes("--results")
+    ) {
+      context.setResults([]);
+    }
+    return null;
+  },
+  commit: async (context: any) => {
+    const result = await commit(context.directory, context.args);
+    return result;
+  },
+  logs: async (context: any) => {
+    const result = await getLogs(context.directory, context.args);
+    return result;
+  },
+  branch: async (context: any) => {
+    const result = await getBranches(context.directory);
+    return result;
+  },
+  checkout: async (context: any) => {
+    const branch = context.args[0];
+    await checkoutBranch(branch, context.directory);
+    return null;
+  },
+  push: async (context: any) => {
+    const result = await push(context.directory, context.args);
+    return result;
+  },
+  update: async (context: any) => {
+    const result = await update(context.directory, context.args);
+    return result;
+  },
+  fetch: async (context: any) => {
+    const result = await fetch(context.directory);
+    return result;
+  },
+  new: async (context: any) => {
+    const result = await newBranch(context.directory, context.args);
+    return result;
+  },
+  delete: async (context: any) => {
+    const result = await deleteBranch(context.directory, context.args);
+    return result;
+  },
+  status: async (context: any) => {
+    const result = await gitStatus(context.directory);
+    console.log("result", result);
+    return result;
+  },
+  "/terminal": async (context: any) => {
+    window.cli.run("open -a terminal .", [], context.directory);
+    return null;
+  },
+  "/code": async (context: any) => {
+    window.cli.run("cursor .", [], context.directory);
+    return null;
+  },
+  "/finder": async (context: any) => {
+    window.cli.run("open .", [], context.directory);
+    return null;
+  },
+  "/github": async (context: any) => {
+    await openGithub(context.directory);
+    return null;
+  },
+};
+
+const commands: any = {
+  ...main,
+  "/bm": async (context: any) => {
+    return Object.keys(main).map((item: string) => ({
+      name: item,
+      // description: commands[item].description,
+    }));
+  },
+  cd: async (context: any) => {
+    const directory = context.args[0];
+    return await changeDirectory(directory, context);
+  },
+  "..": async (context: any) => {
+    return await changeDirectory("..", context);
+  },
+  ls: async (context: any) => {
+    const result = await ls(context.directory);
+    return result;
+  },
+};
+
+function App() {
+  const [count, setCount] = useState<number>(0);
+  const [directory, setDirectory] = useAtom(directoryAtom);
+  const [cmd, setCmd] = useState<string>("");
+
+  const [loading, setLoading] = useState<boolean>(false);
+  const [results, setResults] = useState<any>([]);
+  const [status, setStatus] = useState<object>({
+    message: "",
+  });
+
+  const getCurrentDirectory = async () => {
+    const result = await window.cli.run("pwd", []);
+    const directory = result.stdout.trim();
+    const value = "/Users/crockettty/projects/brite/admin-frontend".trim();
+    setDirectory(value);
+  };
+
+  const getStatus = async () => {
+    if (!directory) return;
+    const statusResult = await window.cli.run(
+      "git diff --shortstat",
+      [],
+      directory
+    );
+    const branches = await getBranches(directory);
+    setStatus({ ...status, message: statusResult.stdout.trim(), branches });
+  };
+
+  useEffect(() => {
+    getCurrentDirectory();
+  }, []);
+
+  useEffect(() => {
+    getStatus();
+  }, [directory, status?.branches?.current]);
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    setLoading(true);
+    e.preventDefault();
+
+    const args = cmd.split(" ").slice(1);
+    const command = cmd.split(" ")[0];
+
+    let dir = directory;
+    const _setDirectory = (newDirectory: string) => {
+      dir = newDirectory;
+      setDirectory(newDirectory);
+    };
+
+    const context = {
+      setDirectory: _setDirectory,
+      setResults,
+      setStatus,
+      command,
+      cmd,
+      directory,
+      args,
+    };
+
+    setCmd("");
+
+    try {
+      if (commands[command]) {
+        const result = await commands[command](context);
+        if (result !== null) {
+          setResults((prev) => {
+            const filtered = prev.filter(
+              (item: any) => item.command !== command
+            );
+
+            const newResult = {
+              command,
+              data: result,
+              id: Date.now() + Math.random(),
+            };
+            return [newResult, ...filtered];
+          });
+        }
+      }
+    } catch (error) {
+      console.error(error);
+      setResults((prev: any) => {
+        return [
+          {
+            type: "error",
+            command,
+            data: error instanceof Error ? error.message : String(error),
+            id: Date.now() + Math.random(),
+          },
+          ...prev,
+        ];
+      });
+    } finally {
+      const inGit = await isInGit(dir);
+      if (inGit) {
+        try {
+          const branches = await getBranches(dir);
+          setStatus((prev) => ({ ...prev, branches, inGit }));
+        } catch (error) {
+          console.error(error);
+          setStatus((prev) => ({ ...prev, branches: {}, inGit }));
+        }
+      } else {
+        setStatus((prev) => ({ ...prev, branches: {}, inGit }));
+      }
+      setLoading(false);
+    }
+  };
+
+  const directoryLast = directory.split("/").pop();
+
+  const onChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newValue = e.target.value;
+    setCmd(newValue);
+  };
+
+  const onKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === " " || e.key === "Tab") {
+      if (e.key === "Tab") {
+        e.preventDefault();
+      }
+      const spaceCount = cmd.split(" ").length - 1;
+
+      if (spaceCount === 0) {
+        const value = cmd.trim();
+        const list = Object.keys(commands).filter((item: string) =>
+          item.startsWith(value.toLowerCase())
+        );
+        const next = list[0];
+        if (next) {
+          // e.stopPropagation();
+          setCmd(next);
+        }
+      } else if (spaceCount === 1) {
+        const split = cmd.split(" ");
+        const first = split[0];
+        const value = split[1];
+        if (first === "checkout") {
+          const list = status?.branches?.list.filter((item: { name: string }) =>
+            item.name.toLowerCase().includes(value.toLowerCase())
+          );
+          const next = list[0];
+          if (next) {
+            setCmd(`checkout ${next.name}`);
+          }
+        } else if (first === "cd") {
+          const list = await ls(directory);
+          const next = list.find((item: string) =>
+            item.toLowerCase().includes(value.toLowerCase())
+          );
+          if (next) {
+            setCmd(`cd ${next}`);
+          }
+        }
+      }
+    }
+  };
+
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    document.addEventListener("keydown", (e) => {
+      if (inputRef.current && inputRef.current !== document.activeElement) {
+        inputRef.current.focus();
+      }
+    });
+    return () => {
+      document.removeEventListener("keydown", (e) => {
+        if (inputRef.current && inputRef.current !== document.activeElement) {
+          inputRef.current.focus();
+        }
+      });
+    };
+  }, []);
+  console.log(status);
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-neutral-700 to-neutral-900">
+      <div className="sticky top-0 z-10 bg-neutral-800 px-4 py-2 rounded-md grid gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-neutral-400">/{directoryLast}</p>
+          <p className="text-neutral-400">{status?.branches?.current}</p>
+        </div>
+        <form onSubmit={handleSubmit}>
+          <input
+            ref={inputRef}
+            disabled={loading}
+            value={cmd}
+            onChange={onChange}
+            onKeyDown={onKeyDown}
+            className="w-full rounded-md p-2 py-1 bg-neutral-400 outline-[1px] focus:outline-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
+          />
+        </form>
+        <div className="text-white mb-2 flex items-center justify-between gap-2">
+          <p className="text-sm text-neutral-400">{status?.message}</p>
+        </div>
+      </div>
+      <div className="p-2">
+        {results.map((result: any) => (
+          <div
+            key={result.id || result.command}
+            className="p-4 bg-stone-800 rounded-md mb-2 border border-stone-700 animate-in"
+          >
+            {result.type === "error" ? (
+              <div className="text-white">
+                <p className="text-red-500">{result.data}</p>
+              </div>
+            ) : result.command === "ls" ||
+              result.command === "cd" ||
+              result.command === ".." ? (
+              <div className="text-white flex items-center gap-2 flex-wrap">
+                {result.data.map((item: string) => (
+                  <div
+                    key={item}
+                    className="mb-1 flex items-center justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
+                  >
+                    <p className="text-sm text-neutral-400">
+                      {highlightMatches(item, cmd)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : result.command === "/bm" ? (
+              <div className="text-white flex items-center gap-2 flex-wrap">
+                {result.data.map((item: any) => (
+                  <div
+                    key={item.name}
+                    className="mb-1 flex items-center justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
+                  >
+                    <p className="text-sm text-neutral-400">{item.name}</p>
+                  </div>
+                ))}
+              </div>
+            ) : result.command === "status" ? (
+              <div className="text-white">
+                {Object.keys(result.data).map((key: any) => (
+                  <div key={key} className="flex items-start gap-2">
+                    {result.data[key].length ? (
+                      <>
+                        <p
+                          className={clsx(
+                            "w-20 text-right",
+                            colorMap[key as keyof typeof colorMap]
+                          )}
+                        >
+                          {key}
+                        </p>
+                        <div>
+                          {result.data[key]?.map((item: any) => (
+                            <p className="text-sm text-neutral-400">
+                              {item.file}
+                            </p>
+                          ))}
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            ) : result.command === "logs" ? (
+              <div className="text-white">
+                {Object.keys(result.data || {}).map((item) => {
+                  const split = item.split(" ");
+                  const hash = split[0];
+                  const message = split.slice(1).join(" ");
+                  return (
+                    <div
+                      key={item}
+                      className="mb-1 flex items-center justify-between gap-2"
+                    >
+                      <p>{message}</p>
+                      <p className="text-sm text-neutral-400">{hash}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : result.command === "branch" ? (
+              <div className="text-white">
+                {status?.branches?.list.map(
+                  (item: { hasRemote: boolean; name: string }) => (
+                    <div key={item.name} className="flex items-center gap-2">
+                      {item.hasRemote ? (
+                        <CloudCheckIcon size={16} className="text-green-500" />
+                      ) : (
+                        <CloudSlashIcon size={16} className="text-orange-500" />
+                      )}
+                      <p
+                        className={
+                          item.name === status?.branches?.current
+                            ? "text-green-500"
+                            : ""
+                        }
+                      >
+                        {highlightMatches(item.name, cmd, "checkout")}
+                      </p>
+                    </div>
+                  )
+                )}
+              </div>
+            ) : (
+              <div className="text-white">
+                <p className="text-green-500">{result.data}</p>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default App;
