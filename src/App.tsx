@@ -1,5 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { directoryAtom } from "./stores/directoryStore";
+import {
+  directoryAtom,
+  loadSettingsAtom,
+  settingsAtom,
+} from "./stores/directoryStore";
 import { useAtom } from "jotai";
 import { StatusView } from "./components/StatusView";
 import { CloudCheckIcon, CloudSlashIcon } from "@phosphor-icons/react";
@@ -78,13 +82,62 @@ const getBranches = async (directory: string) => {
   return { list: branches, current };
 };
 
-const getDefaultBranch = async (directory: string) => {
-  const result = await window.cli.run(
-    "git rev-parse --abbrev-ref origin/HEAD | sed 's@^origin/@@'",
-    [],
-    directory
-  );
-  return result.stdout.trim();
+type GitResult = { stdout: string; stderr?: string; code?: number };
+
+const git = (args: string[], cwd: string) =>
+  window.cli.git(args, cwd) as Promise<GitResult>;
+
+export const getDefaultBranch = async (cwd: string) => {
+  const clean = (s: string) => s.trim();
+
+  // 1) Most reliable without depending on local origin/HEAD state:
+  // "git remote show origin" usually contains: "HEAD branch: main"
+  try {
+    const r = await git(["remote", "show", "origin"], cwd);
+    const m = r.stdout.match(/HEAD branch:\s+(.+)\s*$/m);
+    const branch = m?.[1] ? clean(m[1]) : "";
+    if (branch) return branch; // <-- returns "main"
+  } catch {}
+
+  // 2) If origin/HEAD is a proper symref locally
+  try {
+    const r = await git(
+      ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+      cwd
+    );
+    const ref = clean(r.stdout); // "origin/main"
+    if (ref.startsWith("origin/")) return ref.slice("origin/".length);
+  } catch {}
+
+  // 3) If rev-parse returns "origin/main" (but ignore "origin/HEAD" / "HEAD")
+  try {
+    const r = await git(["rev-parse", "--abbrev-ref", "origin/HEAD"], cwd);
+    const ref = clean(r.stdout); // "origin/main" OR "origin/HEAD"
+    if (ref.startsWith("origin/") && ref !== "origin/HEAD")
+      return ref.slice("origin/".length);
+  } catch {}
+
+  // 4) Ask the remote directly (requires network access; ignore if blocked)
+  try {
+    const r = await git(["ls-remote", "--symref", "origin", "HEAD"], cwd);
+    // line looks like: "ref: refs/heads/main\tHEAD"
+    const m = r.stdout.match(/^ref:\s+refs\/heads\/([^\s]+)\s+HEAD/m);
+    const branch = m?.[1] ? clean(m[1]) : "";
+    if (branch) return branch;
+  } catch {}
+
+  // 5) Last fallback: detect common defaults locally
+  // (Use your existing getBranches if you want; this avoids it.)
+  try {
+    const r = await git(["branch", "--list", "main"], cwd);
+    if (clean(r.stdout)) return "main";
+  } catch {}
+  try {
+    const r = await git(["branch", "--list", "master"], cwd);
+    if (clean(r.stdout)) return "master";
+  } catch {}
+
+  throw new Error("No default branch found");
 };
 
 const checkoutBranch = async (branch: string, directory: string) => {
@@ -212,6 +265,7 @@ const newBranch = async (directory: string, args: string[]) => {
 const deleteBranch = async (directory: string, args: string[]) => {
   const defaultBranch = await getDefaultBranch(directory);
   const currentBranch = await getCurrentBranch(directory);
+  console.log(defaultBranch);
   if (!args.length) {
     throw new Error("No flags provided: -r/--remote, -l/--local, -p/--prune");
   }
@@ -332,6 +386,51 @@ const changeDirectory = async (directory: string, context: any) => {
   }
 };
 
+const bookmark = async (context: any) => {
+  const command = context.args[0];
+  if (command === "add") {
+    if (!context.args[1]) {
+      throw new Error("No bookmark name provided");
+    }
+    context.setSettings({
+      ...context.settings,
+      bookmarks: {
+        ...(context.settings.bookmarks || {}),
+        [context.args[1]]: context.directory,
+      },
+    });
+    return {
+      kind: "add",
+      message: `Bookmark ${context.args[1]} set to ${context.directory}`,
+    };
+  } else if (command === "go") {
+    const directory = context.settings.bookmarks[context.args[1]];
+    if (!directory) {
+      throw new Error("Bookmark not found");
+    }
+    context.setDirectory(directory);
+    return { kind: "go", message: `Switched to bookmark ${context.args[1]}` };
+  } else if (command === "list") {
+    return {
+      kind: "list",
+      message: Object.keys(context.settings.bookmarks).map((key) => ({
+        key,
+        value: context.settings.bookmarks[key],
+      })),
+    };
+  } else if (command == "rm") {
+    if (!context.args[1]) {
+      throw new Error("No bookmark name provided");
+    }
+    const bookmarks = { ...context.settings.bookmarks };
+    delete bookmarks[context.args[1]];
+    context.setSettings({ ...context.settings, bookmarks });
+    return { kind: "rm", message: `Removed bookmark ${context.args[1]}` };
+  } else {
+    throw new Error("Invalid command");
+  }
+};
+
 const openGithub = async (directory: string) => {
   const currentBranch = await getCurrentBranch(directory);
   const base = await window.cli.run(
@@ -402,6 +501,9 @@ const main: any = {
     console.log("result", result);
     return result;
   },
+  bk: async (context: any) => {
+    return await bookmark(context);
+  },
   "/terminal": async (context: any) => {
     window.cli.run("open -a terminal .", [], context.directory);
     return null;
@@ -428,6 +530,9 @@ const commands: any = {
       // description: commands[item].description,
     }));
   },
+  pwd: async (context: any) => {
+    return context.directory;
+  },
   cd: async (context: any) => {
     const directory = context.args[0];
     return await changeDirectory(directory, context);
@@ -443,8 +548,16 @@ const commands: any = {
 
 function App() {
   const [count, setCount] = useState<number>(0);
-  const [directory, setDirectory] = useAtom(directoryAtom);
+  const [settings, setSettings] = useAtom(settingsAtom);
+  const settingsRef = useRef(settings);
   const [cmd, setCmd] = useState<string>("");
+
+  console.log("settings", settings);
+
+  const [, loadSettings] = useAtom(loadSettingsAtom);
+  useEffect(() => {
+    void loadSettings();
+  }, [loadSettings]);
 
   const [loading, setLoading] = useState<boolean>(false);
   const [results, setResults] = useState<any>([]);
@@ -452,31 +565,24 @@ function App() {
     message: "",
   });
 
-  const getCurrentDirectory = async () => {
-    const result = await window.cli.run("pwd", []);
-    const directory = result.stdout.trim();
-    const value = "/Users/crockettty/projects/brite/admin-frontend".trim();
-    setDirectory(value);
-  };
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
 
   const getStatus = async () => {
-    if (!directory) return;
+    if (!settings.directory) return;
     const statusResult = await window.cli.run(
       "git diff --shortstat",
       [],
-      directory
+      settings.directory
     );
-    const branches = await getBranches(directory);
+    const branches = await getBranches(settings.directory);
     setStatus({ ...status, message: statusResult.stdout.trim(), branches });
   };
 
   useEffect(() => {
-    getCurrentDirectory();
-  }, []);
-
-  useEffect(() => {
     getStatus();
-  }, [directory, status?.branches?.current]);
+  }, [settings.directory, status?.branches?.current]);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     setLoading(true);
@@ -485,10 +591,10 @@ function App() {
     const args = cmd.split(" ").slice(1);
     const command = cmd.split(" ")[0];
 
-    let dir = directory;
+    let dir = settings.directory;
     const _setDirectory = (newDirectory: string) => {
       dir = newDirectory;
-      setDirectory(newDirectory);
+      setSettings({ ...settingsRef.current, directory: newDirectory });
     };
 
     const context = {
@@ -497,7 +603,9 @@ function App() {
       setStatus,
       command,
       cmd,
-      directory,
+      directory: settings.directory,
+      settings,
+      setSettings,
       args,
     };
 
@@ -551,7 +659,7 @@ function App() {
     }
   };
 
-  const directoryLast = directory.split("/").pop();
+  const directoryLast = settings.directory.split("/").pop();
 
   const onChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const newValue = e.target.value;
@@ -588,9 +696,9 @@ function App() {
             setCmd(`checkout ${next.name}`);
           }
         } else if (first === "cd") {
-          const list = await ls(directory);
+          const list = await ls(settings.directory);
           const next = list.find((item: string) =>
-            item.toLowerCase().includes(value.toLowerCase())
+            item.toLowerCase().startsWith(value.toLowerCase())
           );
           if (next) {
             setCmd(`cd ${next}`);
@@ -603,7 +711,11 @@ function App() {
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     document.addEventListener("keydown", (e) => {
-      if (inputRef.current && inputRef.current !== document.activeElement) {
+      if (
+        inputRef.current &&
+        inputRef.current !== document.activeElement &&
+        !e.metaKey
+      ) {
         inputRef.current.focus();
       }
     });
@@ -615,14 +727,13 @@ function App() {
       });
     };
   }, []);
-  console.log(status);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-neutral-700 to-neutral-900">
-      <div className="sticky top-0 z-10 bg-neutral-800 px-4 py-2 rounded-md grid gap-2">
+      <div className="sticky top-0 z-10 bg-gradient-to-br from-zinc-700 to-zinc-900 px-4 py-2 rounded-md grid gap-2">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-neutral-400">/{directoryLast}</p>
-          <p className="text-neutral-400">{status?.branches?.current}</p>
+          <p className="text-white">/{directoryLast}</p>
+          <p className="text-white">{status?.branches?.current}</p>
         </div>
         <form onSubmit={handleSubmit}>
           <input
@@ -631,18 +742,21 @@ function App() {
             value={cmd}
             onChange={onChange}
             onKeyDown={onKeyDown}
-            className="w-full rounded-md p-2 py-1 bg-neutral-400 outline-[1px] focus:outline-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
+            className="w-full font-bold rounded-md p-2 py-1 bg-neutral-200 outline-[1px] focus:outline-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
+            style={{
+              fontFamily: '"Share Tech Mono", monospace',
+            }}
           />
         </form>
         <div className="text-white mb-2 flex items-center justify-between gap-2">
-          <p className="text-sm text-neutral-400">{status?.message}</p>
+          <p className="text-sm text-white">{status?.message}</p>
         </div>
       </div>
       <div className="p-2">
         {results.map((result: any) => (
           <div
             key={result.id || result.command}
-            className="p-4 bg-stone-800 rounded-md mb-2 border border-stone-700 animate-in"
+            className="p-4 bg-zinc-800 rounded-md mb-2 border border-zinc-700 animate-in"
           >
             {result.type === "error" ? (
               <div className="text-white">
@@ -657,7 +771,7 @@ function App() {
                     key={item}
                     className="mb-1 flex items-center justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
                   >
-                    <p className="text-sm text-neutral-400">
+                    <p className="text-sm text-neutral-200">
                       {highlightMatches(item, cmd)}
                     </p>
                   </div>
@@ -670,7 +784,7 @@ function App() {
                     key={item.name}
                     className="mb-1 flex items-center justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
                   >
-                    <p className="text-sm text-neutral-400">{item.name}</p>
+                    <p className="text-sm text-neutral-200">{item.name}</p>
                   </div>
                 ))}
               </div>
@@ -690,7 +804,7 @@ function App() {
                         </p>
                         <div>
                           {result.data[key]?.map((item: any) => (
-                            <p className="text-sm text-neutral-400">
+                            <p className="text-sm text-neutral-200">
                               {item.file}
                             </p>
                           ))}
@@ -712,14 +826,36 @@ function App() {
                       className="mb-1 flex items-center justify-between gap-2"
                     >
                       <p>{message}</p>
-                      <p className="text-sm text-neutral-400">{hash}</p>
+                      <p className="text-sm text-neutral-200">{hash}</p>
                     </div>
                   );
                 })}
               </div>
+            ) : result.command === "bk" ? (
+              <div className="text-white">
+                {result.data.kind === "add" ? (
+                  <p className="text-green-500">{result.data.message}</p>
+                ) : result.data.kind === "go" ? (
+                  <p className="text-green-500">{result.data.message}</p>
+                ) : result.data.kind === "rm" ? (
+                  <p className="text-red-500">{result.data.message}</p>
+                ) : result.data.kind === "list" ? (
+                  <div className="text-white">
+                    {result.data.message.map((item: any) => (
+                      <div
+                        key={item.key}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <p className="text-sm text-neutral-200">{item.value}</p>
+                        <p className="text-sm text-green-200">{item.key}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
             ) : result.command === "branch" ? (
               <div className="text-white">
-                {status?.branches?.list.map(
+                {status?.branches?.list?.map(
                   (item: { hasRemote: boolean; name: string }) => (
                     <div key={item.name} className="flex items-center gap-2">
                       {item.hasRemote ? (

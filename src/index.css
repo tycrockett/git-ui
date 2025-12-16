@@ -2,7 +2,7 @@
 
 @keyframes slideInFromTop {
   from {
-    opacity: 0.25;
+    opacity: 0;
     transform: translateY(-10px);
   }
   to {
@@ -12,5 +12,5 @@
 }
 
 .animate-in {
-  animation: slideInFromTop 0.5s ease-out;
+  animation: slideInFromTop 0.15s ease-in;
 }

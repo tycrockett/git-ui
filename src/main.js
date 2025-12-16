@@ -2,15 +2,16 @@ const { app, BrowserWindow, ipcMain } = require("electron");
 const path = require("path");
 const { spawn } = require("child_process");
 const started = require("electron-squirrel-startup");
+const fs = require("fs/promises");
+const fsSync = require("fs");
+
+const DATA_DIR = app.getPath("userData");
 
 if (started) {
   app.quit();
 }
 
 // ---- CLI runner -------------------------------------------------
-
-// main / backend
-const fs = require("fs");
 
 const home = process.env.HOME; // trustworthy here
 
@@ -27,7 +28,7 @@ function runCommand(cmd, args = [], relDir) {
 
     if (relDir) {
       const cwd = resolveDirectory(relDir);
-      const exists = fs.existsSync(cwd);
+      const exists = fsSync.existsSync(cwd);
       console.log("[cli:run] relDir:", JSON.stringify(relDir));
       console.log(
         "[cli:run] resolved cwd:",
@@ -87,17 +88,47 @@ ipcMain.handle("cli:node", async (_event, { args, cwd }) => {
   return runCommand("node", args, cwd);
 });
 
-ipcMain.handle("read-file", async (_, filePath) => {
+function resolveDataPath(filename) {
+  if (path.isAbsolute(filename) || filename.includes("..")) {
+    throw new Error("Invalid filename");
+  }
+  return path.join(DATA_DIR, filename);
+}
+
+ipcMain.handle("read-json", async (_evt, filename) => {
+  const filePath = resolveDataPath(filename);
+
   try {
-    return await fs.readFile(filePath, "utf8");
-  } catch {
-    return null;
+    const raw = await fs.readFile(filePath, "utf8");
+    return JSON.parse(raw);
+  } catch (err) {
+    // file doesn't exist yet -> treat as "no data"
+    if (err?.code === "ENOENT") return null;
+
+    // JSON is corrupted -> also return null (or throw if you prefer)
+    if (err instanceof SyntaxError) return null;
+
+    // real I/O error -> bubble up so you notice
+    throw err;
   }
 });
 
-ipcMain.handle("write-file", async (_, { filePath, contents }) => {
-  await fs.writeFile(filePath, contents, "utf8");
+ipcMain.handle("write-json", async (_evt, { filename, data }) => {
+  const filePath = resolveDataPath(filename);
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+
+  const json = JSON.stringify(data, null, 2);
+
+  // atomic write: write temp then rename
+  const tmpPath = `${filePath}.tmp`;
+  await fs.writeFile(tmpPath, json, "utf8");
+  await fs.rename(tmpPath, filePath);
+
   return true;
+});
+
+ipcMain.handle("env:home", () => {
+  return app.getPath("home");
 });
 
 // ---- Window creation --------------------------------------------

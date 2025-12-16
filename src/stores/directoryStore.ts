@@ -1,17 +1,33 @@
 import { atom } from "jotai";
 
-/**
- * Atom for managing the current working directory
- * Defaults to the current process working directory or empty string
- */
-export const directoryAtom = atom<string>("");
+type Settings = { directory: string };
 
-/**
- * Derived atom for checking if a directory is set
- */
-export const hasDirectoryAtom = atom((get) => {
-  const dir = get(directoryAtom);
-  return dir.length > 0;
+const DEFAULT_SETTINGS: Settings = { directory: "" };
+
+const settingsBaseAtom = atom<Settings>(DEFAULT_SETTINGS);
+
+// load persisted settings once (call this on startup)
+export const loadSettingsAtom = atom(null, async (_get, set) => {
+  const stored = await window.store.read("settings.json");
+
+  const homeDirectory = await window.env.homeDir();
+
+  const directory = stored?.directory || homeDirectory;
+
+  const data = {
+    ...DEFAULT_SETTINGS,
+    ...stored,
+    directory,
+  };
+
+  set(settingsBaseAtom, data as Settings);
 });
 
-export const settingsAtom = atom({});
+// the one your UI uses
+export const settingsAtom = atom(
+  (get) => get(settingsBaseAtom),
+  async (_get, set, next: Settings) => {
+    set(settingsBaseAtom, next); // <-- UI updates immediately
+    await window.store.write("settings.json", next); // <-- then persist
+  }
+);
