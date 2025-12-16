@@ -219,6 +219,10 @@ const update = async (directory: string, args: string[]) => {
 };
 
 const commit = async (directory: string, args: string[]) => {
+  if (args.includes("--pop")) {
+    await window.cli.run(`git reset HEAD~`, [], directory);
+    return null;
+  }
   const currentBranch = await getCurrentBranch(directory);
   const message = args.join(" ");
   await window.cli.run(`git add .`, [], directory);
