@@ -1,0 +1,152 @@
+import clsx from "clsx";
+import { highlightMatches } from "./utils";
+import { CloudCheckIcon, CloudSlashIcon } from "@phosphor-icons/react";
+
+const DirectoryList = ({ data, query }: any) => (
+  <div className="text-white flex items-center gap-2 flex-wrap">
+    {data.map((item: string) => (
+      <div
+        key={item}
+        className="mb-1 flex items-center justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
+      >
+        <p className="text-sm text-neutral-200">
+          {highlightMatches(item, query)}
+        </p>
+      </div>
+    ))}
+  </div>
+);
+
+const colorMap = {
+  modified: "text-green-300",
+  added: "text-green-300",
+  deleted: "text-red-300",
+  renamed: "text-purple-300",
+  copied: "text-yellow-300",
+  untracked: "text-blue-300",
+};
+
+const GitStatus = ({ data }: any) => (
+  <div className="text-white">
+    {Object.keys(data).map((key: any) => (
+      <div key={key} className="flex items-start gap-2">
+        {data[key].length ? (
+          <>
+            <p
+              className={clsx(
+                "w-20 text-right",
+                colorMap[key as keyof typeof colorMap]
+              )}
+            >
+              {key}
+            </p>
+            <div>
+              {data[key]?.map((item: any) => (
+                <p className="text-sm text-neutral-200">{item.file}</p>
+              ))}
+            </div>
+          </>
+        ) : null}
+      </div>
+    ))}
+  </div>
+);
+
+const Branches = ({ data, query }: any) => (
+  <div className="text-white">
+    {data?.list?.map((item: { hasRemote: boolean; name: string }) => (
+      <div key={item.name} className="flex items-center gap-2">
+        {item.hasRemote ? (
+          <CloudCheckIcon size={16} className="text-green-500" />
+        ) : (
+          <CloudSlashIcon size={16} className="text-orange-500" />
+        )}
+        <p className={item.name === data?.current ? "text-green-500" : ""}>
+          {highlightMatches(item.name, query)}
+        </p>
+      </div>
+    ))}
+  </div>
+);
+
+const OutputCommands = ({ data }: { data: any }) => {
+  console.log(data);
+  return (
+    <>
+      <div className="mb-3 text-white flex items-center flex-wrap">
+        {data.result.map((item: any) => (
+          <div
+            key={item.name}
+            className="flex items-center justify-between hover:bg-neutral-700 cursor-pointer rounded-md px-2 py-1"
+          >
+            <p className="text-sm text-neutral-200">{item.name}</p>
+          </div>
+        ))}
+      </div>
+      <p className="text-white">
+        <span className="rounded-md border border-neutral-700 p-2 py-1 bg-neutral-700">
+          /cmds [command]
+        </span>{" "}
+        for more information
+      </p>
+    </>
+  );
+};
+
+const CommitLogs = ({ data }: any) => (
+  <div className="text-white">
+    {Object.keys(data || {}).map((item) => {
+      const split = item.split(" ");
+      const hash = split[0];
+      const message = split.slice(1).join(" ");
+      return (
+        <div
+          key={item}
+          className="mb-1 flex items-center justify-between gap-2"
+        >
+          <p>{message}</p>
+          <p className="text-sm text-neutral-200">{hash}</p>
+        </div>
+      );
+    })}
+  </div>
+);
+
+export const Results = ({ status, results, query }: any) => {
+  const StatusSwitch = ({ value }: { value: string }) => {
+    console.log(status.commitLogs);
+    switch (value) {
+      case "branches":
+        return <Branches data={status.branches} query={query} />;
+      case "directoryList":
+        return <DirectoryList data={status.directoryList} query={query} />;
+      case "gitStatus":
+        return <GitStatus data={status.gitStatus} query={query} />;
+      case "commitLogs":
+        return <CommitLogs data={status.commitLogs} query={query} />;
+    }
+  };
+
+  const OutputSwitch = ({ value }: { value: any }) => {
+    switch (value.key) {
+      case "/cmds":
+        return <OutputCommands data={value} />;
+    }
+  };
+
+  return results.map((result: any) => (
+    <div
+      key={result.id || result.key}
+      className="p-2 bg-zinc-800 rounded-md mb-2 border border-zinc-700 animate-in"
+    >
+      {result.type === "output" ? <OutputSwitch value={result} /> : null}
+      {result.type === "status" ? <StatusSwitch value={result.key} /> : null}
+      {result.type === "error" ? (
+        <p className="text-red-500">{result.message}</p>
+      ) : null}
+      {result.type === "message" ? (
+        <p className="text-green-500">{result.message}</p>
+      ) : null}
+    </div>
+  ));
+};

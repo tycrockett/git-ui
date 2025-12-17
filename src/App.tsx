@@ -8,6 +8,7 @@ import { useAtom } from "jotai";
 import { StatusView } from "./components/StatusView";
 import { CloudCheckIcon, CloudSlashIcon } from "@phosphor-icons/react";
 import clsx from "clsx";
+import { Results } from "./components/SwitchResults";
 // const [directory, setDirectory] = useAtom(directoryAtom);
 // const [hasDirectory] = useAtom(hasDirectoryAtom);
 
@@ -153,38 +154,6 @@ const getCurrentBranch = async (directory: string) => {
   return result.stdout.trim();
 };
 
-const highlightMatches = (text: string, query: string): React.ReactNode => {
-  if (!query) return text;
-
-  const firstQuery = query.split(" ")[0];
-  const secondQuery = query.split(" ")[1] || "";
-
-  if (!secondQuery || (firstQuery !== "checkout" && firstQuery !== "cd"))
-    return text;
-
-  const queryLower = secondQuery.toLowerCase();
-  const textLower = text.toLowerCase();
-
-  // Find the index where the query appears as a substring
-  const matchIndex = textLower.indexOf(queryLower);
-
-  // If no match found, return text as-is
-  if (matchIndex === -1) return text;
-
-  // Split text into before, match, and after segments
-  const before = text.slice(0, matchIndex);
-  const match = text.slice(matchIndex, matchIndex + secondQuery.length);
-  const after = text.slice(matchIndex + secondQuery.length);
-
-  return (
-    <>
-      {before}
-      <span className="bg-yellow-500 text-black">{match}</span>
-      {after}
-    </>
-  );
-};
-
 const prune = async (directory: string) => {
   const branches = await getBranches(directory);
   const localBranches = branches.list.filter(
@@ -220,11 +189,50 @@ const update = async (directory: string, args: string[]) => {
 
 const commit = async (directory: string, args: string[]) => {
   if (args.includes("--pop")) {
+    const currentHashResult = await window.cli.run(
+      `git rev-parse HEAD`,
+      [],
+      directory
+    );
+    const currentHash = currentHashResult.stdout.trim();
+
     await window.cli.run(`git reset HEAD~`, [], directory);
-    return null;
+
+    const newHashResult = await window.cli.run(
+      `git rev-parse HEAD`,
+      [],
+      directory
+    );
+    const newHash = newHashResult.stdout.trim();
+
+    return [
+      {
+        type: "message",
+        key: "commitPop",
+        message: `Reset HEAD~ (${currentHash.substring(0, 7)} -> ${newHash.substring(0, 7)})`,
+      },
+    ];
   }
+
+  if (args.includes("--logs")) {
+    const result = await getLogs(directory, []);
+    return [{ type: "status", key: "commitLogs", result }];
+  }
+
+  const hasFlags = args.some(
+    (item: string) => item.startsWith("--") || item.startsWith("-")
+  );
+
+  if (hasFlags) {
+    throw new Error("Invalid flags provided");
+  }
+
+  if (args.length > 1) {
+    throw new Error("Invalid arguments provided");
+  }
+
   const currentBranch = await getCurrentBranch(directory);
-  const message = args.join(" ");
+  const message = args[0];
   await window.cli.run(`git add .`, [], directory);
   await window.cli.run(`git commit -m "${message}"`, [], directory);
   const hasRemote = await hasRemoteBranch(currentBranch, directory);
@@ -291,15 +299,6 @@ const deleteBranch = async (directory: string, args: string[]) => {
 };
 
 type GitFile = { file: string };
-
-const colorMap = {
-  modified: "text-green-300",
-  added: "text-green-300",
-  deleted: "text-red-300",
-  renamed: "text-purple-300",
-  copied: "text-yellow-300",
-  untracked: "text-blue-300",
-};
 
 type GitStatusResult = {
   modified: GitFile[];
@@ -384,7 +383,7 @@ const changeDirectory = async (directory: string, context: any) => {
       return {
         type: "error",
         data: "Directory does not exist",
-        id: Date.now() + Math.random(),
+        id: Date.now(),
       };
     }
   }
@@ -448,7 +447,29 @@ const openGithub = async (directory: string) => {
   return null;
 };
 
+const branch = async (directory: string, args: string[]) => {
+  let list = [];
+  const branchName = args[0];
+  if (branchName) {
+    await checkoutBranch(branchName, directory);
+    list.push({
+      type: "message",
+      key: "checkout",
+      message: `Switched to branch ${branchName}`,
+    });
+  }
+  const branches = await getBranches(directory);
+  list.push({ type: "status", key: "branches", result: branches });
+  return list;
+};
+
+const gitCommand = async (args: string[], directory: string) => {
+  const result = await window.cli.git(args, directory);
+  return result.stdout.trim();
+};
+
 const main: any = {
+  // TODO
   clear: async (context: any) => {
     if (context.args.includes("-s") || context.args.includes("--stash")) {
       await stash(context.directory);
@@ -459,55 +480,65 @@ const main: any = {
       context.args.includes("-r") ||
       context.args.includes("--results")
     ) {
-      context.setResults([]);
+      context.setResults(new Map());
     }
     return null;
   },
+  // TODO
   commit: async (context: any) => {
     const result = await commit(context.directory, context.args);
     return result;
   },
+  // TODO
   logs: async (context: any) => {
     const result = await getLogs(context.directory, context.args);
     return result;
   },
+  // TODO
   branch: async (context: any) => {
-    const result = await getBranches(context.directory);
-    return result;
+    return await branch(context.directory, context.args);
   },
-  checkout: async (context: any) => {
-    const branch = context.args[0];
-    await checkoutBranch(branch, context.directory);
-    return null;
-  },
+  // TODO
+  // checkout: async (context: any) => {
+  //   const branch = context.args[0];
+  //   await checkoutBranch(branch, context.directory);
+  //   return null;
+  // },
+  // TODO
   push: async (context: any) => {
     const result = await push(context.directory, context.args);
     return result;
   },
+  // TODO
   update: async (context: any) => {
     const result = await update(context.directory, context.args);
     return result;
   },
+  // TODO
   fetch: async (context: any) => {
     const result = await fetch(context.directory);
     return result;
   },
+  // TODO
   new: async (context: any) => {
     const result = await newBranch(context.directory, context.args);
     return result;
   },
+  // TODO
   delete: async (context: any) => {
     const result = await deleteBranch(context.directory, context.args);
     return result;
   },
+  // TODO
   status: async (context: any) => {
     const result = await gitStatus(context.directory);
-    console.log("result", result);
-    return result;
+    return [{ type: "status", key: "gitStatus", result }];
   },
-  bk: async (context: any) => {
+  // TODO
+  bm: async (context: any) => {
     return await bookmark(context);
   },
+  "/cmds": async (context: any) => null,
   "/terminal": async (context: any) => {
     window.cli.run("open -a terminal .", [], context.directory);
     return null;
@@ -528,25 +559,29 @@ const main: any = {
 
 const commands: any = {
   ...main,
-  "/bm": async (context: any) => {
-    return Object.keys(main).map((item: string) => ({
+  "/cmds": async (context: any) => {
+    const result = Object.keys(main).map((item: string) => ({
       name: item,
       // description: commands[item].description,
     }));
+    return [{ type: "output", key: "/cmds", result }];
   },
   pwd: async (context: any) => {
-    return context.directory;
+    console.log("pwd", context.directory);
+    return [{ type: "message", key: "pwd", message: context.directory }];
   },
   cd: async (context: any) => {
     const directory = context.args[0];
-    return await changeDirectory(directory, context);
+    const result = await changeDirectory(directory, context);
+    return [{ type: "status", key: "directoryList", result }];
   },
   "..": async (context: any) => {
-    return await changeDirectory("..", context);
+    const result = await changeDirectory("..", context);
+    return [{ type: "status", key: "directoryList", result }];
   },
   ls: async (context: any) => {
     const result = await ls(context.directory);
-    return result;
+    return [{ type: "status", key: "directoryList", result }];
   },
 };
 
@@ -556,15 +591,13 @@ function App() {
   const settingsRef = useRef(settings);
   const [cmd, setCmd] = useState<string>("");
 
-  console.log("settings", settings);
-
   const [, loadSettings] = useAtom(loadSettingsAtom);
   useEffect(() => {
     void loadSettings();
   }, [loadSettings]);
 
   const [loading, setLoading] = useState<boolean>(false);
-  const [results, setResults] = useState<any>([]);
+  const [results, setResults] = useState<any>(new Map());
   const [status, setStatus] = useState<object>({
     message: "",
   });
@@ -648,35 +681,54 @@ function App() {
     setCmd("");
 
     try {
-      if (commands[command]) {
-        const result = await commands[command](context);
-        if (result !== null) {
-          setResults((prev) => {
-            const filtered = prev.filter(
-              (item: any) => item.command !== command
-            );
+      if (command === "git") {
+        const data = await gitCommand(context.args, context.directory);
+        return [{ type: "message", key: "git", message: data }];
+      } else if (commands[command]) {
+        const data = await commands[command](context);
+        console.log("data", data);
+        if (data?.length) {
+          const statusList = data.filter((item: any) => item.type === "status");
+          if (statusList.length) {
+            setStatus((prev) => {
+              const newStatus: any = { ...prev };
+              statusList.forEach((item: any) => {
+                newStatus[item.key] = item.result;
+              });
+              return newStatus;
+            });
+          }
 
-            const newResult = {
-              command,
-              data: result,
-              id: Date.now() + Math.random(),
-            };
-            return [newResult, ...filtered];
+          setResults((prev: any) => {
+            const newMap = new Map(prev);
+            const items = data.map((item: any) => ({
+              type: item.type,
+              key: item.key,
+              message: item.message || "",
+              result: item.result || [],
+              id: Date.now(),
+            }));
+            items.forEach((item: any) => {
+              if (item.key) {
+                newMap.set(item.key, item);
+              }
+            });
+            return newMap;
           });
         }
       }
     } catch (error) {
-      console.error(error);
       setResults((prev: any) => {
-        return [
-          {
-            type: "error",
-            command,
-            data: error instanceof Error ? error.message : String(error),
-            id: Date.now() + Math.random(),
-          },
-          ...prev,
-        ];
+        const newMap = new Map(prev);
+        const errorItem = {
+          type: "error",
+          key: "",
+          message: error instanceof Error ? error.message : String(error),
+          id: Date.now(),
+        };
+        // Use id as key for errors since key is empty
+        newMap.set(`error-${errorItem.id}`, errorItem);
+        return newMap;
       });
     } finally {
       const inGit = await isInGit(dir);
@@ -723,13 +775,13 @@ function App() {
         const split = cmd.split(" ");
         const first = split[0];
         const value = split[1];
-        if (first === "checkout") {
+        if (first === "branch") {
           const list = status?.branches?.list.filter((item: { name: string }) =>
             item.name.toLowerCase().includes(value.toLowerCase())
           );
           const next = list[0];
           if (next) {
-            setCmd(`checkout ${next.name}`);
+            setCmd(`branch ${next.name}`);
           }
         } else if (first === "cd") {
           const list = await ls(settings.directory);
@@ -764,6 +816,10 @@ function App() {
     };
   }, []);
 
+  const resultsList = Array.from(results.values()).sort(
+    (a: any, b: any) => b.id - a.id
+  );
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-neutral-700 to-neutral-900">
       <div className="[-webkit-app-region:drag] sticky top-0 z-10 bg-gradient-to-br from-zinc-700 to-zinc-900 px-4 py-2 rounded-md grid gap-2">
@@ -789,139 +845,144 @@ function App() {
         </div>
       </div>
       <div className="p-2">
-        {results.map((result: any) => (
-          <div
-            key={result.id || result.command}
-            className="p-2 bg-zinc-800 rounded-md mb-2 border border-zinc-700 animate-in"
-          >
-            {result.type === "error" ? (
-              <div className="text-white">
-                <p className="text-red-500">{result.data}</p>
-              </div>
-            ) : result.command === "ls" ||
-              result.command === "cd" ||
-              result.command === ".." ? (
-              <div className="text-white flex items-center gap-2 flex-wrap">
-                {result.data.map((item: string) => (
-                  <div
-                    key={item}
-                    className="mb-1 flex items-center justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
-                  >
-                    <p className="text-sm text-neutral-200">
-                      {highlightMatches(item, cmd)}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            ) : result.command === "/bm" ? (
-              <div className="text-white flex items-center gap-2 flex-wrap">
-                {result.data.map((item: any) => (
-                  <div
-                    key={item.name}
-                    className="mb-1 flex items-center justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
-                  >
-                    <p className="text-sm text-neutral-200">{item.name}</p>
-                  </div>
-                ))}
-              </div>
-            ) : result.command === "status" ? (
-              <div className="text-white">
-                {Object.keys(result.data).map((key: any) => (
-                  <div key={key} className="flex items-start gap-2">
-                    {result.data[key].length ? (
-                      <>
-                        <p
-                          className={clsx(
-                            "w-20 text-right",
-                            colorMap[key as keyof typeof colorMap]
-                          )}
-                        >
-                          {key}
-                        </p>
-                        <div>
-                          {result.data[key]?.map((item: any) => (
-                            <p className="text-sm text-neutral-200">
-                              {item.file}
-                            </p>
-                          ))}
-                        </div>
-                      </>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            ) : result.command === "logs" ? (
-              <div className="text-white">
-                {Object.keys(result.data || {}).map((item) => {
-                  const split = item.split(" ");
-                  const hash = split[0];
-                  const message = split.slice(1).join(" ");
-                  return (
-                    <div
-                      key={item}
-                      className="mb-1 flex items-center justify-between gap-2"
-                    >
-                      <p>{message}</p>
-                      <p className="text-sm text-neutral-200">{hash}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : result.command === "bk" ? (
-              <div className="text-white">
-                {result.data.kind === "add" ? (
-                  <p className="text-green-500">{result.data.message}</p>
-                ) : result.data.kind === "go" ? (
-                  <p className="text-green-500">{result.data.message}</p>
-                ) : result.data.kind === "rm" ? (
-                  <p className="text-red-500">{result.data.message}</p>
-                ) : result.data.kind === "list" ? (
-                  <div className="text-white">
-                    {result.data.message.map((item: any) => (
-                      <div
-                        key={item.key}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        <p className="text-sm text-neutral-200">{item.value}</p>
-                        <p className="text-sm text-green-200">{item.key}</p>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            ) : result.command === "branch" ? (
-              <div className="text-white">
-                {status?.branches?.list?.map(
-                  (item: { hasRemote: boolean; name: string }) => (
-                    <div key={item.name} className="flex items-center gap-2">
-                      {item.hasRemote ? (
-                        <CloudCheckIcon size={16} className="text-green-500" />
-                      ) : (
-                        <CloudSlashIcon size={16} className="text-orange-500" />
-                      )}
-                      <p
-                        className={
-                          item.name === status?.branches?.current
-                            ? "text-green-500"
-                            : ""
-                        }
-                      >
-                        {highlightMatches(item.name, cmd, "checkout")}
-                      </p>
-                    </div>
-                  )
-                )}
-              </div>
-            ) : (
-              <div className="text-white">
-                <p className="text-green-500">{result.data}</p>
-              </div>
-            )}
-          </div>
-        ))}
+        <Results query={cmd} status={status} results={resultsList} />
       </div>
     </div>
   );
 }
 
 export default App;
+
+/*
+{results.map((result: any) => (
+  <div
+    key={result.id || result.command}
+    className="p-2 bg-zinc-800 rounded-md mb-2 border border-zinc-700 animate-in"
+  >
+    {result.type === "error" ? (
+      <div className="text-white">
+        <p className="text-red-500">{result.data}</p>
+      </div>
+    ) : result.command === "ls" ||
+      result.command === "cd" ||
+      result.command === ".." ? (
+      <div className="text-white flex items-center gap-2 flex-wrap">
+        {result.data.map((item: string) => (
+          <div
+            key={item}
+            className="mb-1 flex items-center justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
+          >
+            <p className="text-sm text-neutral-200">
+              {highlightMatches(item, cmd)}
+            </p>
+          </div>
+        ))}
+      </div>
+    ) : result.command === "/bm" ? (
+      <div className="text-white flex items-center gap-2 flex-wrap">
+        {result.data.map((item: any) => (
+          <div
+            key={item.name}
+            className="mb-1 flex items-center justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
+          >
+            <p className="text-sm text-neutral-200">{item.name}</p>
+          </div>
+        ))}
+      </div>
+    ) : result.command === "status" ? (
+      <div className="text-white">
+        {Object.keys(result.data).map((key: any) => (
+          <div key={key} className="flex items-start gap-2">
+            {result.data[key].length ? (
+              <>
+                <p
+                  className={clsx(
+                    "w-20 text-right",
+                    colorMap[key as keyof typeof colorMap]
+                  )}
+                >
+                  {key}
+                </p>
+                <div>
+                  {result.data[key]?.map((item: any) => (
+                    <p className="text-sm text-neutral-200">
+                      {item.file}
+                    </p>
+                  ))}
+                </div>
+              </>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    ) : result.command === "logs" ? (
+      <div className="text-white">
+        {Object.keys(result.data || {}).map((item) => {
+          const split = item.split(" ");
+          const hash = split[0];
+          const message = split.slice(1).join(" ");
+          return (
+            <div
+              key={item}
+              className="mb-1 flex items-center justify-between gap-2"
+            >
+              <p>{message}</p>
+              <p className="text-sm text-neutral-200">{hash}</p>
+            </div>
+          );
+        })}
+      </div>
+    ) : result.command === "bk" ? (
+      <div className="text-white">
+        {result.data.kind === "add" ? (
+          <p className="text-green-500">{result.data.message}</p>
+        ) : result.data.kind === "go" ? (
+          <p className="text-green-500">{result.data.message}</p>
+        ) : result.data.kind === "rm" ? (
+          <p className="text-red-500">{result.data.message}</p>
+        ) : result.data.kind === "list" ? (
+          <div className="text-white">
+            {result.data.message.map((item: any) => (
+              <div
+                key={item.key}
+                className="flex items-center justify-between gap-2"
+              >
+                <p className="text-sm text-neutral-200">{item.value}</p>
+                <p className="text-sm text-green-200">{item.key}</p>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    ) : result.command === "branch" ? (
+      <div className="text-white">
+        {status?.branches?.list?.map(
+          (item: { hasRemote: boolean; name: string }) => (
+            <div key={item.name} className="flex items-center gap-2">
+              {item.hasRemote ? (
+                <CloudCheckIcon size={16} className="text-green-500" />
+              ) : (
+                <CloudSlashIcon size={16} className="text-orange-500" />
+              )}
+              <p
+                className={
+                  item.name === status?.branches?.current
+                    ? "text-green-500"
+                    : ""
+                }
+              >
+                {highlightMatches(item.name, cmd, "checkout")}
+              </p>
+            </div>
+          )
+        )}
+      </div>
+    ) : (
+      <div className="text-white">
+        <p className="text-green-500">{result.data}</p>
+      </div>
+    )}
+  </div>
+))}
+
+*/
