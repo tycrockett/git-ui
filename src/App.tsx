@@ -277,7 +277,6 @@ const newBranch = async (directory: string, args: string[]) => {
 const deleteBranch = async (directory: string, args: string[]) => {
   const defaultBranch = await getDefaultBranch(directory);
   const currentBranch = await getCurrentBranch(directory);
-  console.log(defaultBranch);
   if (!args.length) {
     throw new Error("No flags provided: -r/--remote, -l/--local, -p/--prune");
   }
@@ -295,7 +294,13 @@ const deleteBranch = async (directory: string, args: string[]) => {
   }
 
   await fetch(directory);
-  return null;
+  return [
+    {
+      type: "message",
+      key: "deleteBranch",
+      message: `Deleted branch "${currentBranch}"`,
+    },
+  ];
 };
 
 type GitFile = { file: string };
