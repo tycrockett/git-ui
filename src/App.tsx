@@ -239,7 +239,18 @@ const commit = async (directory: string, args: string[]) => {
   if (hasRemote) {
     await window.cli.run(`git push origin ${currentBranch}`, [], directory);
   }
-  return null;
+  return [
+    {
+      type: "message",
+      key: "commitMessage",
+      message: `Committed "${message}"`,
+    },
+    {
+      type: "status",
+      key: "gitStatus",
+      result: await gitStatus(directory),
+    },
+  ];
 };
 
 const push = async (directory: string, args: string[]) => {
