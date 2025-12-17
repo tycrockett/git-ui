@@ -418,25 +418,37 @@ const bookmark = async (context: any) => {
         [context.args[1]]: context.directory,
       },
     });
-    return {
-      kind: "add",
-      message: `Bookmark ${context.args[1]} set to ${context.directory}`,
-    };
+    return [
+      {
+        type: "message",
+        key: "bookmarkAdd",
+        message: `Bookmark ${context.args[1]} set to ${context.directory}`,
+      },
+    ];
   } else if (command === "go") {
     const directory = context.settings.bookmarks[context.args[1]];
     if (!directory) {
       throw new Error("Bookmark not found");
     }
     context.setDirectory(directory);
-    return { kind: "go", message: `Switched to bookmark ${context.args[1]}` };
+    return [
+      {
+        type: "message",
+        key: "bookmarkGo",
+        message: `Switched to bookmark ${context.args[1]}`,
+      },
+    ];
   } else if (command === "list") {
-    return {
-      kind: "list",
-      message: Object.keys(context.settings.bookmarks).map((key) => ({
-        key,
-        value: context.settings.bookmarks[key],
-      })),
-    };
+    return [
+      {
+        type: "output",
+        key: "bookmarkList",
+        result: Object.keys(context.settings.bookmarks).map((key) => ({
+          key,
+          value: context.settings.bookmarks[key],
+        })),
+      },
+    ];
   } else if (command == "rm") {
     if (!context.args[1]) {
       throw new Error("No bookmark name provided");
@@ -444,7 +456,13 @@ const bookmark = async (context: any) => {
     const bookmarks = { ...context.settings.bookmarks };
     delete bookmarks[context.args[1]];
     context.setSettings({ ...context.settings, bookmarks });
-    return { kind: "rm", message: `Removed bookmark ${context.args[1]}` };
+    return [
+      {
+        type: "message",
+        key: "bookmarkRemove",
+        message: `Removed bookmark ${context.args[1]}`,
+      },
+    ];
   } else {
     throw new Error("Invalid command");
   }
@@ -550,7 +568,6 @@ const main: any = {
     const result = await gitStatus(context.directory);
     return [{ type: "status", key: "gitStatus", result }];
   },
-  // TODO
   bm: async (context: any) => {
     return await bookmark(context);
   },
@@ -702,7 +719,6 @@ function App() {
         return [{ type: "message", key: "git", message: data }];
       } else if (commands[command]) {
         const data = await commands[command](context);
-        console.log("data", data);
         if (data?.length) {
           const statusList = data.filter((item: any) => item.type === "status");
           if (statusList.length) {

@@ -107,6 +107,20 @@ const OutputCommands = ({ data }: { data: any }) => {
   );
 };
 
+const BookmarkList = ({ data }: { data: any }) => {
+  console.log("data", data);
+  return (
+    <div className="text-white">
+      {data.result.map((item: any) => (
+        <div key={item.key} className="flex items-center justify-between gap-2">
+          <p className="text-sm text-neutral-200">{item.value}</p>
+          <p className="text-sm text-green-200">{item.key}</p>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 const CommitLogs = ({ data }: any) => (
   <div className="text-white">
     {Object.keys(data || {}).map((item) => {
@@ -142,9 +156,12 @@ export const Results = ({ status, results, query }: any) => {
   };
 
   const OutputSwitch = ({ value }: { value: any }) => {
+    console.log(value);
     switch (value.key) {
       case "/cmds":
         return <OutputCommands data={value} />;
+      case "bookmarkList":
+        return <BookmarkList data={value} />;
     }
   };
 
