@@ -592,8 +592,40 @@ function App() {
     setLoading(true);
     e.preventDefault();
 
-    const args = cmd.split(" ").slice(1);
-    const command = cmd.split(" ")[0];
+    // Parse command line arguments, handling quoted strings
+    const parseCommand = (
+      input: string
+    ): { command: string; args: string[] } => {
+      const parts: string[] = [];
+      let current = "";
+      let inQuotes = false;
+
+      for (let i = 0; i < input.length; i++) {
+        const char = input[i];
+
+        if (char === '"') {
+          inQuotes = !inQuotes;
+        } else if (char === " " && !inQuotes) {
+          if (current.trim()) {
+            parts.push(current.trim());
+            current = "";
+          }
+        } else {
+          current += char;
+        }
+      }
+
+      if (current.trim()) {
+        parts.push(current.trim());
+      }
+
+      const command = parts[0] || "";
+      const args = parts.slice(1);
+
+      return { command, args };
+    };
+
+    const { command, args } = parseCommand(cmd);
 
     let dir = settings.directory;
     const _setDirectory = (newDirectory: string) => {
@@ -746,7 +778,7 @@ function App() {
             value={cmd}
             onChange={onChange}
             onKeyDown={onKeyDown}
-            className="cursor-text w-full font-bold rounded-md p-2 py-1 bg-neutral-200 outline-[1px] focus:outline-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
+            className="z-10 cursor-text w-full font-bold rounded-md p-2 py-1 bg-neutral-200 outline-[1px] focus:outline-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
             style={{
               fontFamily: '"Share Tech Mono", monospace',
             }}
@@ -760,7 +792,7 @@ function App() {
         {results.map((result: any) => (
           <div
             key={result.id || result.command}
-            className="p-4 bg-zinc-800 rounded-md mb-2 border border-zinc-700 animate-in"
+            className="p-2 bg-zinc-800 rounded-md mb-2 border border-zinc-700 animate-in"
           >
             {result.type === "error" ? (
               <div className="text-white">
