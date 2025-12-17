@@ -778,7 +778,7 @@ function App() {
             value={cmd}
             onChange={onChange}
             onKeyDown={onKeyDown}
-            className="z-10 cursor-text w-full font-bold rounded-md p-2 py-1 bg-neutral-200 outline-[1px] focus:outline-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
+            className="cursor-text w-full font-bold rounded-md p-2 py-1 bg-neutral-200 outline-[1px] focus:outline-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
             style={{
               fontFamily: '"Share Tech Mono", monospace',
             }}
