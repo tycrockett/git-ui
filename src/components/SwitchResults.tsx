@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { highlightMatches } from "./utils";
 import { CloudCheckIcon, CloudSlashIcon } from "@phosphor-icons/react";
+import { useMemo } from "react";
 
 const DirectoryList = ({ data, query }: any) => (
   <div className="text-white flex items-center gap-2 flex-wrap">
@@ -26,31 +27,44 @@ const colorMap = {
   untracked: "text-blue-300",
 };
 
-const GitStatus = ({ data }: any) => (
-  <div className="text-white">
-    {Object.keys(data).map((key: any) => (
-      <div key={key} className="flex items-start gap-2">
-        {data[key].length ? (
-          <>
-            <p
-              className={clsx(
-                "w-20 text-right",
-                colorMap[key as keyof typeof colorMap]
-              )}
-            >
-              {key}
-            </p>
-            <div>
-              {data[key]?.map((item: any) => (
-                <p className="text-sm text-neutral-200">{item.file}</p>
-              ))}
-            </div>
-          </>
-        ) : null}
-      </div>
-    ))}
-  </div>
-);
+const GitStatus = ({ data }: any) => {
+  const list = Object.keys(data);
+  const check = useMemo(() => {
+    return list.some((item: string) => data[item].length);
+  }, [list]);
+
+  return (
+    <div className="text-white">
+      {check ? (
+        list.map((key: any) => (
+          <div key={key} className="flex items-start gap-2">
+            {data[key].length ? (
+              <>
+                <p
+                  className={clsx(
+                    "w-20 text-right",
+                    colorMap[key as keyof typeof colorMap]
+                  )}
+                >
+                  {key}
+                </p>
+                <div>
+                  {data[key]?.map((item: any) => (
+                    <p className="text-sm text-neutral-200">{item.file}</p>
+                  ))}
+                </div>
+              </>
+            ) : null}
+          </div>
+        ))
+      ) : (
+        <p className="text-neutral-400">
+          Nothing to commit, working tree clean
+        </p>
+      )}
+    </div>
+  );
+};
 
 const Branches = ({ data, query }: any) => (
   <div className="text-white">
