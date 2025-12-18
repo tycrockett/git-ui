@@ -28,7 +28,7 @@ const colorMap = {
 };
 
 const GitStatus = ({ data }: any) => {
-  const list = Object.keys(data);
+  const list = Object.keys(data || {});
   const check = useMemo(() => {
     return list.some((item: string) => data[item].length);
   }, [list]);

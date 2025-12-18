@@ -891,13 +891,14 @@ function App() {
       const inGit = await isInGit(dir);
       if (inGit) {
         try {
+          getStatus();
           const gitStatusResult = await gitStatus(dir);
           const branches = await getBranches(dir);
           setStatus((prev) => ({
             ...prev,
             branches,
             inGit,
-            gitStatus: gitStatusResult,
+            gitStatus: gitStatusResult || {},
           }));
         } catch (error) {
           console.error(error);
