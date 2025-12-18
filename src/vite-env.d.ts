@@ -23,4 +23,17 @@ interface Window {
   env: {
     homeDir: () => Promise<string>;
   };
+  watch: {
+    start: (directory: string) => Promise<boolean>;
+    stop: (directory: string) => Promise<boolean>;
+    onChanged: (
+      callback: (payload: {
+        directory: string;
+        event: string;
+        path: string;
+        relativePath: string;
+      }) => void
+    ) => () => void;
+    cleanup: () => void;
+  };
 }

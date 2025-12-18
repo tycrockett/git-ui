@@ -17,5 +17,16 @@ contextBridge.exposeInMainWorld("env", {
   homeDir: () => ipcRenderer.invoke("env:home"),
 });
 
+contextBridge.exposeInMainWorld("watch", {
+  start: (directory) => ipcRenderer.invoke("watch:directory:start", directory),
+  stop: (directory) => ipcRenderer.invoke("watch:directory:stop", directory),
+  onChanged: (cb) => {
+    const handler = (_, payload) => cb(payload);
+    ipcRenderer.on("watch:directory:changed", handler);
+    return () => ipcRenderer.removeListener("watch:directory:changed", handler);
+  },
+  cleanup: () => ipcRenderer.send("watch:cleanup"),
+});
+
 // sanity check
 console.log("preload loaded, cli exposed");

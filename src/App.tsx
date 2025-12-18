@@ -10,6 +10,7 @@ import { CloudCheckIcon, CloudSlashIcon } from "@phosphor-icons/react";
 import clsx from "clsx";
 import { Results } from "./components/SwitchResults";
 import axios from "axios";
+import { useDirectoryWatch } from "./common/useDirectoryWatch";
 // const [directory, setDirectory] = useAtom(directoryAtom);
 // const [hasDirectory] = useAtom(hasDirectoryAtom);
 
@@ -207,7 +208,7 @@ const aiCommitMessage = async (directory: string) => {
     .filter(Boolean);
 
   if (statusLines.length === 0) {
-    return [{ type: "updateCmd", result: "" }];
+    return [{ type: "updateCmd", result: "", hide: true }];
   }
 
   const filesWithMeta: string[] = [];
@@ -304,7 +305,7 @@ const aiCommitMessage = async (directory: string) => {
     body: payloadParts.join("\n"),
   });
 
-  return [{ type: "updateCmd", result: response.data }];
+  return [{ type: "updateCmd", result: response.data, hide: true }];
 };
 
 const commit = async (directory: string, args: string[]) => {
@@ -373,6 +374,7 @@ const commit = async (directory: string, args: string[]) => {
       type: "status",
       key: "gitStatus",
       result: await gitStatus(directory),
+      hide: true,
     },
   ];
 };
@@ -394,7 +396,7 @@ const push = async (directory: string, args: string[]) => {
 
 const fetch = async (directory: string) => {
   await window.cli.run(`git fetch -p`, [], directory);
-  return null;
+  return [{ type: "message", key: "fetch", message: "Fetched" }];
 };
 
 const newBranch = async (directory: string, args: string[]) => {
@@ -615,9 +617,10 @@ const branch = async (directory: string, args: string[]) => {
       key: "checkout",
       message: `Switched to branch ${branchName}`,
     });
+  } else {
+    const branches = await getBranches(directory);
+    list.push({ type: "status", key: "branches", result: branches });
   }
-  const branches = await getBranches(directory);
-  list.push({ type: "status", key: "branches", result: branches });
   return list;
 };
 
@@ -648,11 +651,6 @@ const main: any = {
     return result;
   },
   // TODO
-  logs: async (context: any) => {
-    const result = await getLogs(context.directory, context.args);
-    return result;
-  },
-  // TODO
   branch: async (context: any) => {
     return await branch(context.directory, context.args);
   },
@@ -672,22 +670,18 @@ const main: any = {
     const result = await update(context.directory, context.args);
     return result;
   },
-  // TODO
   fetch: async (context: any) => {
     const result = await fetch(context.directory);
     return result;
   },
-  // TODO
   new: async (context: any) => {
     const result = await newBranch(context.directory, context.args);
     return result;
   },
-  // TODO
   delete: async (context: any) => {
     const result = await deleteBranch(context.directory, context.args);
     return result;
   },
-  // TODO
   status: async (context: any) => {
     const result = await gitStatus(context.directory);
     return [{ type: "status", key: "gitStatus", result }];
@@ -743,7 +737,6 @@ const commands: any = {
 };
 
 function App() {
-  const [count, setCount] = useState<number>(0);
   const [settings, setSettings] = useAtom(settingsAtom);
   const settingsRef = useRef(settings);
   const [cmd, setCmd] = useState<string>("");
@@ -770,13 +763,10 @@ function App() {
       [],
       settings.directory
     );
-    const branches = await getBranches(settings.directory);
-    setStatus({ ...status, message: statusResult.stdout.trim(), branches });
+    setStatus({ ...status, message: statusResult.stdout.trim() });
   };
 
-  useEffect(() => {
-    getStatus();
-  }, []);
+  useDirectoryWatch(settings.directory, getStatus);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     setLoading(true);
@@ -853,7 +843,7 @@ function App() {
             setCmd(`commit "${updateCmd.result}"`);
           }
 
-          const list = data.filter((item: any) => item.type !== "updateCmd");
+          const list = data.filter((item: any) => !item.hide);
 
           const statusList = list.filter((item: any) => item.type === "status");
           if (statusList.length) {
@@ -901,8 +891,14 @@ function App() {
       const inGit = await isInGit(dir);
       if (inGit) {
         try {
+          const gitStatusResult = await gitStatus(dir);
           const branches = await getBranches(dir);
-          setStatus((prev) => ({ ...prev, branches, inGit }));
+          setStatus((prev) => ({
+            ...prev,
+            branches,
+            inGit,
+            gitStatus: gitStatusResult,
+          }));
         } catch (error) {
           console.error(error);
           setStatus((prev) => ({ ...prev, branches: {}, inGit }));
@@ -920,8 +916,6 @@ function App() {
     const newValue = e.target.value;
     setCmd(newValue);
   };
-
-  console.log(results);
 
   const onKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === " " || e.key === "Tab") {
@@ -1003,7 +997,7 @@ function App() {
             value={cmd}
             onChange={onChange}
             onKeyDown={onKeyDown}
-            className="cursor-text w-full font-bold rounded-md p-2 py-1 bg-neutral-200 outline-[1px] focus:outline-slate-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
+            className="cursor-text w-full rounded-md p-2 py-1 bg-neutral-900 text-white outline-none disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
             style={{
               fontFamily: '"Share Tech Mono", monospace',
             }}
