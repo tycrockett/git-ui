@@ -1042,7 +1042,7 @@ function App() {
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
           <input
-            placeholder="cmds"
+            placeholder="cmds list"
             ref={inputRef}
             disabled={loading}
             value={cmd}
