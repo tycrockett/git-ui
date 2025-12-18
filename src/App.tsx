@@ -600,25 +600,33 @@ const apply = async (context: any) => {
 };
 
 const renameBranch = async (context: any) => {
+  const currentBranch = await getCurrentBranch(context.directory);
   const newName = context.args[1];
-  const hasRemote = await hasRemoteBranch(
-    context.branches.current,
-    context.directory
-  );
-  if (hasRemote) {
-    await exec(context, `git push origin -u ${newName}`, []);
-    context.add({
-      type: "message",
-      key: "renameBranch",
-      message: `Renamed remote branch ${context.branches.current} to ${newName}`,
-    });
-  }
+  const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
+
+  // First rename the local branch
   await exec(context, `git branch -m ${newName}`, []);
   context.add({
     type: "message",
     key: "renameBranch",
-    message: `Renamed branch ${context.branches.current} to ${newName}`,
+    message: `Renamed branch ${currentBranch} to ${newName}`,
   });
+
+  // If there's a remote branch, delete the old one and push the new one
+  if (hasRemote) {
+    await exec(context, `git push origin --delete ${currentBranch}`, []);
+    context.add({
+      type: "message",
+      key: "deleteRemoteBranch",
+      message: `Deleted remote branch ${currentBranch}`,
+    });
+    await exec(context, `git push origin -u ${newName}`, []);
+    context.add({
+      type: "message",
+      key: "renameRemoteBranch",
+      message: `Renamed remote branch ${currentBranch} to ${newName}`,
+    });
+  }
 };
 
 const branch = async (context: any) => {
