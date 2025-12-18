@@ -129,7 +129,7 @@ const CommitLogs = ({ data }: any) => (
       return (
         <div
           key={item}
-          className="mb-1 flex items-center justify-between gap-2"
+          className="mb-1 flex items-start justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
         >
           <p>{message}</p>
           <p className="text-sm text-neutral-200">{hash}</p>

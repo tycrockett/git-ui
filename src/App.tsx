@@ -237,8 +237,6 @@ const aiCommitMessage = async (directory: string) => {
     );
   }
 
-  console.log("files", files);
-
   // --- Ask AI which files matter ---
   const responseFiles = await axios.post(
     `http://localhost:8085/commit-message-files`,
@@ -333,7 +331,8 @@ const commit = async (directory: string, args: string[]) => {
   }
 
   if (args.includes("--logs")) {
-    const result = await getLogs(directory, []);
+    const flags = args.filter((item: string) => item !== "--logs");
+    const result = await getLogs(directory, flags);
     return [{ type: "status", key: "commitLogs", result }];
   }
 
