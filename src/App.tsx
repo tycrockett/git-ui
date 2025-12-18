@@ -9,6 +9,7 @@ import { StatusView } from "./components/StatusView";
 import { CloudCheckIcon, CloudSlashIcon } from "@phosphor-icons/react";
 import clsx from "clsx";
 import { Results } from "./components/SwitchResults";
+import axios from "axios";
 // const [directory, setDirectory] = useAtom(directoryAtom);
 // const [hasDirectory] = useAtom(hasDirectoryAtom);
 
@@ -187,6 +188,125 @@ const update = async (directory: string, args: string[]) => {
   await window.cli.run(`git push origin ${currentBranch}`, [], directory);
 };
 
+const aiCommitMessage = async (directory: string) => {
+  const PER_FILE_LINE_CAP = 300;
+  const TOTAL_LINE_CAP = 1800;
+
+  await window.cli.run(`git add .`, [], directory);
+
+  // --- Pass 1: staged files + metadata ---
+  const statusResult = await window.cli.run(
+    `git diff --staged --name-status`,
+    [],
+    directory
+  );
+
+  const statusLines = statusResult.stdout
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (statusLines.length === 0) {
+    return [{ type: "updateCmd", result: "" }];
+  }
+
+  const filesWithMeta: string[] = [];
+  const files: string[] = [];
+
+  for (const line of statusLines) {
+    const parts = line.split(/\s+/);
+    const rawStatus = parts[0];
+    const status = rawStatus.replace(/\d+/, "");
+    const file = rawStatus.startsWith("R") ? parts[2] : parts[1];
+    files.push(file);
+    if (!file) continue;
+
+    if (status === "D") {
+      filesWithMeta.push(`- ${file} (D)`);
+      continue;
+    }
+
+    const lineCountResult = await window.cli.run(
+      `git show :${file} | wc -l`,
+      [],
+      directory
+    );
+
+    const lineCount = Number(lineCountResult.stdout.trim()) || 0;
+
+    filesWithMeta.push(
+      `- ${file} (${status}, ${lineCount.toLocaleString()} lines)`
+    );
+  }
+
+  console.log("files", files);
+
+  // --- Ask AI which files matter ---
+  const responseFiles = await axios.post(
+    `http://localhost:8085/commit-message-files`,
+    { body: filesWithMeta }
+  );
+
+  const aiSelected: string[] = responseFiles.data;
+  const safeFiles = aiSelected.filter((file) => files.includes(file));
+
+  // --- Pass 2: build diff payload ---
+  let totalLines = 0;
+  const payloadParts: string[] = [
+    "Staged files:",
+    ...filesWithMeta,
+    "",
+    "Diffs:",
+  ];
+
+  for (const file of safeFiles) {
+    if (totalLines >= TOTAL_LINE_CAP) {
+      payloadParts.push(`--- ${file} ---`);
+      payloadParts.push(`(diff omitted: total line budget exceeded)`);
+      continue;
+    }
+
+    const safeFile = file.replace(/"/g, '\\"');
+
+    const diffResult = await window.cli.run(
+      `git diff --staged -- "${safeFile}"`,
+      [],
+      directory
+    );
+
+    const diffText = diffResult.stdout;
+    const diffLines = diffText.split("\n");
+
+    payloadParts.push(`--- ${file} ---`);
+
+    if (!diffText.trim()) {
+      payloadParts.push(`(no textual diff)`);
+      continue;
+    }
+
+    const remainingBudget = TOTAL_LINE_CAP - totalLines;
+    const fileCap = Math.min(PER_FILE_LINE_CAP, remainingBudget);
+
+    if (diffLines.length > fileCap) {
+      payloadParts.push(
+        ...diffLines.slice(0, fileCap),
+        `… diff truncated (${diffLines.length} lines total)`
+      );
+      totalLines += fileCap;
+    } else {
+      payloadParts.push(...diffLines);
+      totalLines += diffLines.length;
+    }
+  }
+
+  // --- Final commit message generation ---
+  const response = await axios.post(`http://localhost:8085/commit-message`, {
+    body: payloadParts.join("\n"),
+  });
+
+  return [{ type: "updateCmd", result: response.data }];
+};
+
 const commit = async (directory: string, args: string[]) => {
   if (args.includes("--pop")) {
     const currentHashResult = await window.cli.run(
@@ -217,6 +337,10 @@ const commit = async (directory: string, args: string[]) => {
   if (args.includes("--logs")) {
     const result = await getLogs(directory, []);
     return [{ type: "status", key: "commitLogs", result }];
+  }
+
+  if (args.includes("--ai")) {
+    return await aiCommitMessage(directory);
   }
 
   const hasFlags = args.some(
@@ -719,8 +843,19 @@ function App() {
         return [{ type: "message", key: "git", message: data }];
       } else if (commands[command]) {
         const data = await commands[command](context);
+
         if (data?.length) {
-          const statusList = data.filter((item: any) => item.type === "status");
+          const updateCmds = data.filter(
+            (item: any) => item.type === "updateCmd"
+          );
+          const updateCmd = updateCmds.at(-1);
+          if (updateCmd) {
+            setCmd(`commit "${updateCmd.result}"`);
+          }
+
+          const list = data.filter((item: any) => item.type !== "updateCmd");
+
+          const statusList = list.filter((item: any) => item.type === "status");
           if (statusList.length) {
             setStatus((prev) => {
               const newStatus: any = { ...prev };
@@ -733,7 +868,7 @@ function App() {
 
           setResults((prev: any) => {
             const newMap = new Map(prev);
-            const items = data.map((item: any) => ({
+            const items = list.map((item: any) => ({
               type: item.type,
               key: item.key,
               message: item.message || "",
