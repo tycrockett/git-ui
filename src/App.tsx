@@ -379,15 +379,10 @@ const commit = async (context: any) => {
     return;
   }
 
-  if (context.args.includes("--ai")) {
-    return await aiCommitMessage(context.directory);
-  }
-
   const pushFlag =
     context.args.includes("--push") || context.args.includes("-p");
 
   const flags = getFlags(context, ["--push", "-p"]);
-  console.log(flags);
 
   if (flags.length > 0) {
     throw new Error("Invalid flags provided");
@@ -738,11 +733,6 @@ const main: any = {
   commit: {
     execute: async (context: any) => {
       await commit(context);
-      context.add({
-        type: "status",
-        key: "gitStatus",
-        result: await gitStatus(context),
-      });
     },
   },
   branch: {
