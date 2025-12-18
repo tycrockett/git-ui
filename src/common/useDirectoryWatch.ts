@@ -3,13 +3,14 @@ import { useEffect, useRef } from "react";
 export function useDirectoryWatch(
   directory: string | null | undefined,
   onChange: () => void,
-  debounceMs = 250
+  debounceMs = 250,
+  disabled = false
 ) {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
   useEffect(() => {
-    if (!directory) return;
+    if (!directory || disabled) return;
 
     let unsub: null | (() => void) = null;
     let t: any = null;
@@ -71,5 +72,5 @@ export function useDirectoryWatch(
         // Ignore stop errors
       });
     };
-  }, [directory, debounceMs]);
+  }, [directory, debounceMs, disabled]);
 }

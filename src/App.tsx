@@ -758,6 +758,11 @@ function App() {
 
   const getStatus = async () => {
     if (!settings.directory) return;
+    const isInGitResult = await isInGit(settings.directory);
+    if (!isInGitResult) {
+      setStatus({ ...status, message: "", isInGit: false });
+      return;
+    }
     const statusResult = await window.cli.run(
       "git diff --shortstat",
       [],
@@ -766,7 +771,7 @@ function App() {
     setStatus({ ...status, message: statusResult.stdout.trim() });
   };
 
-  useDirectoryWatch(settings.directory, getStatus);
+  useDirectoryWatch(settings.directory, getStatus, 250, status?.isInGit);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     setLoading(true);
