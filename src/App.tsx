@@ -683,17 +683,69 @@ const main: any = {
   bm: async (context: any) => {
     return await bookmark(context);
   },
-  "/cmds": async (context: any) => null,
+  set: async (context: any) => {
+    const whitelist = ["/terminal", "/code", "/finder"];
+    if (
+      !whitelist.includes(context.args[0]) ||
+      !context.args[1] ||
+      !context.args[0].startsWith("/")
+    ) {
+      throw new Error(`Invalid set command: ${context.args[0]}`);
+    }
+    const key = context.args[0];
+    const value = context.args[1];
+    context.setSettings({
+      ...context.settings,
+      commands: { ...context?.settings?.commands, [key]: value },
+    });
+    return [
+      {
+        type: "message",
+        key: "set",
+        message: `Set ${key} to ${value}`,
+        result: context?.settings?.commands?.[key],
+      },
+    ];
+  },
+  cmds: async (context: any) => null,
   "/terminal": async (context: any) => {
-    window.cli.run("open -a terminal .", [], context.directory);
+    if (context?.settings?.commands?.["/terminal"]) {
+      window.cli.run(
+        context?.settings?.commands?.["/terminal"],
+        [],
+        context.directory
+      );
+    } else {
+      throw new Error(
+        `Terminal command is not set, example: set /terminal "open -a terminal ."`
+      );
+    }
     return null;
   },
   "/code": async (context: any) => {
-    window.cli.run("cursor .", [], context.directory);
+    if (context?.settings?.commands?.["/code"]) {
+      window.cli.run(
+        context?.settings?.commands?.["/code"],
+        [],
+        context.directory
+      );
+    } else {
+      throw new Error(`Code command is not set, example: set /code "code ."`);
+    }
     return null;
   },
   "/finder": async (context: any) => {
-    window.cli.run("open .", [], context.directory);
+    if (context?.settings?.commands?.["/finder"]) {
+      window.cli.run(
+        context?.settings?.commands?.["/finder"],
+        [],
+        context.directory
+      );
+    } else {
+      throw new Error(
+        `Finder command is not set, example: set /finder "open ."`
+      );
+    }
     return null;
   },
   "/github": async (context: any) => {
@@ -704,12 +756,12 @@ const main: any = {
 
 const commands: any = {
   ...main,
-  "/cmds": async (context: any) => {
+  cmds: async (context: any) => {
     const result = Object.keys(main).map((item: string) => ({
       name: item,
       // description: commands[item].description,
     }));
-    return [{ type: "output", key: "/cmds", result }];
+    return [{ type: "output", key: "cmds", result }];
   },
   pwd: async (context: any) => {
     console.log("pwd", context.directory);
@@ -986,14 +1038,18 @@ function App() {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-900 to-cyan-950">
+    <div className="min-h-screen bg-gradient-to-br from-cyan-800 to-cyan-200">
       <div className="[-webkit-app-region:drag] sticky top-0 z-10 bg-gradient-to-br from-zinc-700 to-zinc-900 px-4 py-2 rounded-md grid gap-2">
         <div className="flex items-center justify-between gap-2">
           <p className="text-white">/{directoryLast}</p>
           <p className="text-white">{status?.branches?.current}</p>
         </div>
-        <form onSubmit={handleSubmit}>
+        <form
+          onSubmit={handleSubmit}
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+        >
           <input
+            placeholder="cmds"
             ref={inputRef}
             disabled={loading}
             value={cmd}
@@ -1100,9 +1156,9 @@ export default App;
     ) : result.command === "bk" ? (
       <div className="text-white">
         {result.data.kind === "add" ? (
-          <p className="text-green-500">{result.data.message}</p>
+          <p className="text-cyan-500">{result.data.message}</p>
         ) : result.data.kind === "go" ? (
-          <p className="text-green-500">{result.data.message}</p>
+          <p className="text-cyan-500">{result.data.message}</p>
         ) : result.data.kind === "rm" ? (
           <p className="text-red-500">{result.data.message}</p>
         ) : result.data.kind === "list" ? (
@@ -1113,7 +1169,7 @@ export default App;
                 className="flex items-center justify-between gap-2"
               >
                 <p className="text-sm text-neutral-200">{item.value}</p>
-                <p className="text-sm text-green-200">{item.key}</p>
+                <p className="text-sm text-cyan-200">{item.key}</p>
               </div>
             ))}
           </div>
@@ -1125,14 +1181,14 @@ export default App;
           (item: { hasRemote: boolean; name: string }) => (
             <div key={item.name} className="flex items-center gap-2">
               {item.hasRemote ? (
-                <CloudCheckIcon size={16} className="text-green-500" />
+                <CloudCheckIcon size={16} className="text-cyan-500" />
               ) : (
                 <CloudSlashIcon size={16} className="text-orange-500" />
               )}
               <p
                 className={
                   item.name === status?.branches?.current
-                    ? "text-green-500"
+                    ? "text-cyan-500"
                     : ""
                 }
               >
@@ -1144,7 +1200,7 @@ export default App;
       </div>
     ) : (
       <div className="text-white">
-        <p className="text-green-500">{result.data}</p>
+        <p className="text-cyan-500">{result.data}</p>
       </div>
     )}
   </div>

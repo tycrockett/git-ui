@@ -19,8 +19,8 @@ const DirectoryList = ({ data, query }: any) => (
 );
 
 const colorMap = {
-  modified: "text-green-300",
-  added: "text-green-300",
+  modified: "text-cyan-300",
+  added: "text-cyan-300",
   deleted: "text-red-300",
   renamed: "text-purple-300",
   copied: "text-yellow-300",
@@ -71,11 +71,11 @@ const Branches = ({ data, query }: any) => (
     {data?.list?.map((item: { hasRemote: boolean; name: string }) => (
       <div key={item.name} className="flex items-center gap-2">
         {item.hasRemote ? (
-          <CloudCheckIcon size={16} className="text-green-500" />
+          <CloudCheckIcon size={16} className="text-cyan-500" />
         ) : (
-          <CloudSlashIcon size={16} className="text-orange-500" />
+          <CloudSlashIcon size={16} className="text-pink-500" />
         )}
-        <p className={item.name === data?.current ? "text-green-500" : ""}>
+        <p className={item.name === data?.current ? "text-cyan-500" : ""}>
           {highlightMatches(item.name, query)}
         </p>
       </div>
@@ -98,7 +98,7 @@ const OutputCommands = ({ data }: { data: any }) => {
       </div>
       <p className="text-white">
         <span className="rounded-md border border-neutral-700 p-2 py-1 bg-neutral-700">
-          /cmds [command]
+          cmds [command]
         </span>{" "}
         for more information
       </p>
@@ -113,7 +113,7 @@ const BookmarkList = ({ data }: { data: any }) => {
       {data.result.map((item: any) => (
         <div key={item.key} className="flex items-center justify-between gap-2">
           <p className="text-sm text-neutral-200">{item.value}</p>
-          <p className="text-sm text-green-200">{item.key}</p>
+          <p className="text-sm text-cyan-200">{item.key}</p>
         </div>
       ))}
     </div>
@@ -157,7 +157,7 @@ export const Results = ({ status, results, query }: any) => {
   const OutputSwitch = ({ value }: { value: any }) => {
     console.log(value);
     switch (value.key) {
-      case "/cmds":
+      case "cmds":
         return <OutputCommands data={value} />;
       case "bookmarkList":
         return <BookmarkList data={value} />;
@@ -175,7 +175,7 @@ export const Results = ({ status, results, query }: any) => {
         <p className="text-red-500">{result.message}</p>
       ) : null}
       {result.type === "message" ? (
-        <p className="text-green-500">{result.message}</p>
+        <p className="text-cyan-500">{result.message}</p>
       ) : null}
     </div>
   ));
