@@ -1082,7 +1082,12 @@ function App() {
         </div>
       </div>
       <div className="p-2">
-        <Results query={cmd} status={status} results={resultsList} />
+        <Results
+          query={cmd}
+          status={status}
+          results={resultsList}
+          key={resultsList[0]?.id}
+        />
       </div>
     </div>
   );

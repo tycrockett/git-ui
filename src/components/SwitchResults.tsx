@@ -155,7 +155,7 @@ const CommitLogs = ({ data }: any) => (
 );
 
 export const Results = ({ status, results, query }: any) => {
-  console.log("status", status);
+  console.log("results", results);
   const StatusSwitch = ({ value }: { value: string }) => {
     switch (value) {
       case "branches":
@@ -170,7 +170,6 @@ export const Results = ({ status, results, query }: any) => {
   };
 
   const OutputSwitch = ({ value }: { value: any }) => {
-    console.log(value);
     switch (value.key) {
       case "cmds":
         return <OutputCommands data={value} />;
@@ -181,7 +180,7 @@ export const Results = ({ status, results, query }: any) => {
 
   return results.map((result: any) => (
     <div
-      key={result.id || result.key}
+      key={result.id + "-" + result.key}
       className="p-2 bg-zinc-800 rounded-md mb-2 border border-zinc-700 animate-in"
     >
       {result.type === "output" ? <OutputSwitch value={result} /> : null}
