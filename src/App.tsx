@@ -733,7 +733,6 @@ const commands: any = {
 
 function App() {
   const [settings, setSettings] = useAtom(settingsAtom);
-  console.log("settings", settings);
   const settingsRef = useRef(settings);
   const [cmd, setCmd] = useState<string>("");
 
@@ -756,7 +755,7 @@ function App() {
     if (!settings.directory) return;
     const isInGitResult = await isInGit(settings.directory);
     if (!isInGitResult) {
-      setStatus({ ...status, message: "", isInGit: false });
+      setStatus((prev) => ({ ...prev, message: "", isInGit: false }));
       return;
     }
     const statusResult = await window.cli.run(
@@ -764,7 +763,7 @@ function App() {
       [],
       settings.directory
     );
-    setStatus({ ...status, message: statusResult.stdout.trim() });
+    setStatus((prev) => ({ ...prev, message: statusResult.stdout.trim() }));
   };
 
   // useDirectoryWatch(settings.directory, getStatus, 250, status?.isInGit);
@@ -834,6 +833,8 @@ function App() {
         return [{ type: "message", key: "git", message: data }];
       } else if (commands[command]) {
         const data = await commands[command](context);
+
+        console.log("data", data);
 
         if (data?.length) {
           const updateCmds = data.filter(

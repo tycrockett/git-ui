@@ -84,7 +84,6 @@ const Branches = ({ data, query }: any) => (
 );
 
 const OutputCommands = ({ data }: { data: any }) => {
-  console.log(data);
   return (
     <>
       <div className="mb-3 text-white flex items-center flex-wrap">
@@ -141,6 +140,7 @@ const CommitLogs = ({ data }: any) => (
 );
 
 export const Results = ({ status, results, query }: any) => {
+  console.log("status", status);
   const StatusSwitch = ({ value }: { value: string }) => {
     switch (value) {
       case "branches":
