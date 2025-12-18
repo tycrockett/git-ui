@@ -986,7 +986,7 @@ function App() {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-800 to-indigo-900">
+    <div className="min-h-screen bg-gradient-to-br from-blue-900 to-cyan-950">
       <div className="[-webkit-app-region:drag] sticky top-0 z-10 bg-gradient-to-br from-zinc-700 to-zinc-900 px-4 py-2 rounded-md grid gap-2">
         <div className="flex items-center justify-between gap-2">
           <p className="text-white">/{directoryLast}</p>
