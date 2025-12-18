@@ -14,6 +14,15 @@ import { useDirectoryWatch } from "./common/useDirectoryWatch";
 // const [directory, setDirectory] = useAtom(directoryAtom);
 // const [hasDirectory] = useAtom(hasDirectoryAtom);
 
+const getFlags = (context: any, filter?: string[]) => {
+  const filtered = filter?.length
+    ? context.args.filter((item: string) => !filter?.includes(item))
+    : context.args;
+  return filtered.filter(
+    (item: string) => item.startsWith("--") || item.startsWith("-")
+  );
+};
+
 const exec = async (context: any, command: string, args: string[]) => {
   const result = await window.cli.run(command, args, context.directory);
   if (context.verbose) {
@@ -165,18 +174,21 @@ const getCurrentBranch = async (directory: string) => {
   return result.stdout.trim();
 };
 
-const prune = async (directory: string) => {
-  const branches = await getBranches(directory);
+const prune = async (context: any) => {
+  const branches = await getBranches(context.directory);
   const localBranches = branches.list.filter(
     (item: { hasRemote: boolean }) => !item.hasRemote
   );
-  const defaultBranch = await getDefaultBranch(directory);
-  await checkoutBranch(defaultBranch, directory);
+  const defaultBranch = await getDefaultBranch(context.directory);
+  if (!defaultBranch) {
+    throw new Error("No default branch found");
+  }
+  await checkoutBranch(context, defaultBranch);
   for (const branch of localBranches) {
     if (branch.name === defaultBranch) {
       continue;
     }
-    await window.cli.run(`git branch -d ${branch.name}`, [], directory);
+    await exec(context, `git branch -d ${branch.name}`, []);
   }
   return null;
 };
@@ -315,6 +327,28 @@ const aiCommitMessage = async (directory: string) => {
   return [{ type: "updateCmd", result: response.data, hide: true }];
 };
 
+const push = async (context: any) => {
+  const currentBranch = await getCurrentBranch(context.directory);
+  const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
+  if (!hasRemote) {
+    await exec(context, `git push --set-upstream origin ${currentBranch}`, []);
+    context.add({
+      type: "message",
+      key: "push",
+      message: `Set Upstream "${currentBranch}"`,
+    });
+  } else {
+    await exec(context, `git push`, []);
+    context.add({
+      type: "message",
+      key: "push",
+      message: `Pushed "${currentBranch}"`,
+    });
+  }
+
+  return null;
+};
+
 const commit = async (context: any) => {
   if (context.args.includes("--pop")) {
     const currentHashResult = await exec(context, `git rev-parse HEAD`, []);
@@ -344,32 +378,44 @@ const commit = async (context: any) => {
     return await aiCommitMessage(context.directory);
   }
 
-  const hasFlags = context.args.some(
-    (item: string) => item.startsWith("--") || item.startsWith("-")
-  );
+  const pushFlag =
+    context.args.includes("--push") || context.args.includes("-p");
 
-  if (hasFlags) {
+  const flags = getFlags(context, ["--push", "-p"]);
+  console.log(flags);
+
+  if (flags.length > 0) {
     throw new Error("Invalid flags provided");
   }
 
-  if (context.args.length > 1) {
-    throw new Error("Invalid arguments provided");
-  }
+  const nonFlagArgs = context.args.filter(
+    (item: string) => !item.startsWith("--") && !item.startsWith("-")
+  );
 
   const currentBranch = await getCurrentBranch(context.directory);
-  const message = context.args[0];
+  const message = nonFlagArgs[0];
   await exec(context, `git add .`, []);
-  await exec(context, `git commit -m "${message}"`, []);
-  const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
-  if (hasRemote) {
-    await exec(context, `git push origin ${currentBranch}`, []);
-  }
-  return [
-    {
+  let list = [];
+  if (message) {
+    await exec(context, `git commit -m "${message}"`, []);
+    list.push({
       type: "message",
       key: "commitMessage",
       message: `Committed "${message}"`,
-    },
+    });
+  }
+  const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
+  if (pushFlag || hasRemote) {
+    await push(context);
+    list.push({
+      type: "message",
+      key: "push",
+      message: `Pushed "${currentBranch}"`,
+    });
+  }
+
+  return [
+    ...list,
     {
       type: "status",
       key: "gitStatus",
@@ -377,17 +423,6 @@ const commit = async (context: any) => {
       hide: true,
     },
   ];
-};
-
-const push = async (context: any) => {
-  const currentBranch = await getCurrentBranch(context.directory);
-  const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
-  if (!hasRemote) {
-    await exec(context, `git push --set-upstream origin ${currentBranch}`, []);
-  }
-  await exec(context, `git push`, []);
-
-  return null;
 };
 
 const fetch = async (context: any) => {
@@ -423,7 +458,7 @@ const deleteBranch = async (context: any) => {
   }
 
   if (context.args.includes("-p") || context.args.includes("--prune")) {
-    await prune(context.directory);
+    await prune(context);
   }
 
   await fetch(context);
@@ -597,16 +632,56 @@ const openGithub = async (context: any) => {
   return null;
 };
 
+const apply = async (context: any) => {
+  await exec(context, `git stash apply`, []);
+  return null;
+};
+
 const branch = async (context: any) => {
   let list = [];
   const branchName = context.args[0];
-  if (branchName) {
-    await checkoutBranch(context, branchName);
+  const flags = getFlags(context);
+  if (flags.includes("--stash")) {
+    await stash(context);
     list.push({
       type: "message",
-      key: "checkout",
-      message: `Switched to branch ${branchName}`,
+      key: "stash",
+      message: "Stashed changes",
     });
+  } else if (flags.includes("--apply")) {
+    await apply(context);
+    list.push({
+      type: "message",
+      key: "apply",
+      message: "Applied changes",
+    });
+  } else if (flags.includes("-s") || flags.includes("--status")) {
+    const result = await gitStatus(context);
+    list.push({ type: "status", key: "gitStatus", result });
+  } else if (flags.includes("-d") || flags.includes("--delete")) {
+    const currentBranch = await getCurrentBranch(context.directory);
+    const defaultBranch = await getDefaultBranch(context.directory);
+    if (context.args.includes("-r") || context.args.includes("--remote")) {
+      await exec(context, `git push origin -d ${currentBranch}`, []);
+    } else {
+      await exec(context, `git checkout ${defaultBranch}`, []);
+      await exec(context, `git branch -D ${currentBranch}`, []);
+    }
+  } else if (context.args.includes("-p") || context.args.includes("--prune")) {
+    await prune(context);
+  } else if (flags.includes("-r") || flags.includes("--remote")) {
+    await openGithub(context);
+  } else if (branchName) {
+    if (flags.includes("-n") || flags.includes("--new")) {
+      await newBranch(context);
+    } else {
+      await checkoutBranch(context, branchName);
+      list.push({
+        type: "message",
+        key: "checkout",
+        message: `Switched to branch ${branchName}`,
+      });
+    }
   } else {
     const branches = await getBranches(context.directory);
     list.push({ type: "status", key: "branches", result: branches });
@@ -621,7 +696,7 @@ const gitCommand = async (args: string[], directory: string) => {
 
 const ai = async (context: any) => {
   const command = context.args[0];
-  if (command === "message") {
+  if (command === "commit") {
     return await aiCommitMessage(context.directory);
   } else {
     throw new Error("Invalid command");
@@ -633,41 +708,34 @@ const main: any = {
   ai: async (context: any) => {
     return await ai(context);
   },
+  settings: async (context: any) => {
+    const command = context.args[0];
+    const key = context.args[1];
+    let value = context.args[2];
+    if (command === "set") {
+      if (value === "true" || value === "false") {
+        value = value === "true" ? true : false;
+      }
+      context.setSettings({
+        ...context.settings,
+        [key]: value,
+      });
+      return [
+        { type: "message", key: "set", message: `Set "${key}" to ${value}` },
+      ];
+    }
+  },
   clear: async (context: any) => {
-    if (context.args.includes("-s") || context.args.includes("--stash")) {
-      await stash(context);
-    }
-
-    if (
-      !context.args.length ||
-      context.args.includes("-r") ||
-      context.args.includes("--results")
-    ) {
-      context.setResults({});
-    }
+    context.setResults({});
     return null;
   },
-  // TODO
   commit: async (context: any) => {
     const result = await commit(context);
     return result;
   },
-  // TODO
   branch: async (context: any) => {
     return await branch(context);
   },
-  // TODO
-  // checkout: async (context: any) => {
-  //   const branch = context.args[0];
-  //   await checkoutBranch(branch, context.directory);
-  //   return null;
-  // },
-  // TODO
-  push: async (context: any) => {
-    const result = await push(context);
-    return result;
-  },
-  // TODO
   update: async (context: any) => {
     const result = await update(context);
     return result;
@@ -676,26 +744,10 @@ const main: any = {
     const result = await fetch(context);
     return result;
   },
-  new: async (context: any) => {
-    const result = await newBranch(context);
-    return result;
-  },
-  delete: async (context: any) => {
-    const result = await deleteBranch(context);
-    return result;
-  },
-  status: async (context: any) => {
-    const result = await gitStatus(context);
-    return [{ type: "status", key: "gitStatus", result }];
-  },
   bm: async (context: any) => {
     return await bookmark(context);
   },
   cmds: async (context: any) => null,
-  github: async (context: any) => {
-    await openGithub(context);
-    return null;
-  },
 };
 
 const commands: any = {
@@ -842,7 +894,20 @@ function App() {
       }
 
       const command = parts[0] || "";
-      const args = parts.slice(1);
+      let args = parts.slice(1);
+
+      // Expand combined short flags (e.g., '-dr' -> '-d', '-r')
+      args = args.flatMap((arg) => {
+        // Only split if it's a short flag (starts with '-' but not '--') and has multiple characters
+        if (arg.startsWith("-") && !arg.startsWith("--") && arg.length > 2) {
+          // Split into individual flags: '-dr' -> ['-d', '-r']
+          return arg
+            .slice(1)
+            .split("")
+            .map((char) => `-${char}`);
+        }
+        return arg;
+      });
 
       return { command, args };
     };
@@ -875,7 +940,7 @@ function App() {
       settings,
       setSettings,
       args,
-      verbose: true,
+      verbose: settings.verbose,
     };
 
     setCmd("");
@@ -1022,6 +1087,8 @@ function App() {
           }
         }
       }
+    } else if (e.ctrlKey && e.key === "c") {
+      setCmd("");
     }
   };
 
@@ -1067,7 +1134,7 @@ function App() {
             value={cmd}
             onChange={onChange}
             onKeyDown={onKeyDown}
-            className="cursor-text w-full rounded-md p-2 py-1 bg-neutral-900 text-white outline-none disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
+            className="cursor-text w-full rounded-md p-2 py-1 bg-neutral-900 text-white outline-none disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 disabled:animate-pulse"
             style={
               {
                 fontFamily: '"Share Tech Mono", monospace',
