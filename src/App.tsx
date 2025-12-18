@@ -169,7 +169,7 @@ const prune = async (directory: string) => {
   return null;
 };
 
-const update = async (directory: string, args: string[]) => {
+const update = async (directory: string, args: string[], add: any) => {
   const currentBranch = await getCurrentBranch(directory);
 
   let fromBranch = args
@@ -181,9 +181,29 @@ const update = async (directory: string, args: string[]) => {
   }
   await checkoutBranch(fromBranch, directory);
   await window.cli.run(`git pull origin ${fromBranch}`, [], directory);
+  add({
+    type: "message",
+    key: Date.now() + Math.random(),
+    message: `git pull origin ${fromBranch}`,
+  });
   await checkoutBranch(currentBranch, directory);
+  add({
+    type: "message",
+    key: Date.now() + Math.random(),
+    message: `git checkout ${fromBranch}`,
+  });
   await window.cli.run(`git merge ${fromBranch}`, [], directory);
+  add({
+    type: "message",
+    key: Date.now() + Math.random(),
+    message: `git checkout ${currentBranch}`,
+  });
   await window.cli.run(`git push origin ${currentBranch}`, [], directory);
+  add({
+    type: "message",
+    key: Date.now() + Math.random(),
+    message: `git push origin ${currentBranch}`,
+  });
 };
 
 const aiCommitMessage = async (directory: string) => {
@@ -303,7 +323,7 @@ const aiCommitMessage = async (directory: string) => {
   return [{ type: "updateCmd", result: response.data, hide: true }];
 };
 
-const commit = async (directory: string, args: string[]) => {
+const commit = async (directory: string, args: string[], add: any) => {
   if (args.includes("--pop")) {
     const currentHashResult = await window.cli.run(
       `git rev-parse HEAD`,
@@ -355,10 +375,25 @@ const commit = async (directory: string, args: string[]) => {
   const currentBranch = await getCurrentBranch(directory);
   const message = args[0];
   await window.cli.run(`git add .`, [], directory);
+  add({
+    type: "message",
+    key: Date.now() + Math.random(),
+    message: `git add .`,
+  });
   await window.cli.run(`git commit -m "${message}"`, [], directory);
+  add({
+    type: "message",
+    key: Date.now() + Math.random(),
+    message: `git commit -m "${message}"`,
+  });
   const hasRemote = await hasRemoteBranch(currentBranch, directory);
   if (hasRemote) {
     await window.cli.run(`git push origin ${currentBranch}`, [], directory);
+    add({
+      type: "message",
+      key: Date.now() + Math.random(),
+      message: `git push origin ${currentBranch}`,
+    });
   }
   return [
     {
@@ -641,7 +676,7 @@ const main: any = {
   },
   // TODO
   commit: async (context: any) => {
-    const result = await commit(context.directory, context.args);
+    const result = await commit(context.directory, context.args, context.add);
     return result;
   },
   // TODO
@@ -661,7 +696,7 @@ const main: any = {
   },
   // TODO
   update: async (context: any) => {
-    const result = await update(context.directory, context.args);
+    const result = await update(context.directory, context.args, context.add);
     return result;
   },
   fetch: async (context: any) => {
@@ -847,8 +882,18 @@ function App() {
       setSettings({ ...settingsRef.current, directory: newDirectory });
     };
 
+    const _setResults = (item: any) => {
+      setResults((prev: any) => {
+        const newMap = new Map(prev);
+        const newItem = { ...item, id: Date.now() };
+        newMap.set(item.key, newItem);
+        return newMap;
+      });
+    };
+
     const context = {
       setDirectory: _setDirectory,
+      add: _setResults,
       setResults,
       setStatus,
       command,
@@ -1031,7 +1076,7 @@ function App() {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-cyan-800 to-cyan-200">
+    <div className="min-h-screen bg-gradient-to-br from-zinc-950 to-zinc-800">
       <div className="[-webkit-app-region:drag] sticky top-0 z-10 bg-gradient-to-br from-zinc-700 to-zinc-900 px-4 py-2 rounded-md grid gap-2">
         <div className="flex items-center justify-between gap-2">
           <p className="text-white">/{directoryLast}</p>

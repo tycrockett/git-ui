@@ -87,7 +87,7 @@ const OutputCommands = ({ data }: { data: any }) => {
   return (
     <>
       <p className="text-sm font-bold text-neutral-200">Commands</p>
-      <div className="mb-3 text-white flex items-center flex-wrap">
+      <div className="mb-2 text-white flex items-center flex-wrap">
         {data.result.main.map((item: any) => (
           <div
             key={item.name}
@@ -97,8 +97,7 @@ const OutputCommands = ({ data }: { data: any }) => {
           </div>
         ))}
       </div>
-      <p className="text-sm font-bold text-neutral-200">Custom</p>
-      <div className="mb-3 text-white flex items-center flex-wrap">
+      <div className="mb-3 text-white flex items-center flex-wrap border-t border-neutral-700 pt-2">
         {data.result.custom.map((item: any) => (
           <div
             key={item.name}
