@@ -155,7 +155,33 @@ const CommitLogs = ({ data }: any) => (
   </div>
 );
 
-export const Results = ({ status, results, query }: any) => {
+const Metadata = ({ value, settings, metadata }: any) => {
+  switch (value.key) {
+    case "ports":
+      const ports = metadata?.ports?.[settings.directory] || [];
+      return (
+        <div className="text-white">
+          <p className="text-sm text-neutral-200">{ports?.at(0)?.path}</p>
+          {ports?.map((port: any) => (
+            <div
+              key={port.port}
+              className="flex items-center justify-between gap-2"
+            >
+              <p className="text-sm text-cyan-200">{port.port}</p>
+            </div>
+          ))}
+        </div>
+      );
+  }
+};
+
+export const Results = ({
+  status,
+  results,
+  query,
+  settings,
+  metadata,
+}: any) => {
   console.log("results", status);
   const StatusSwitch = ({ value }: { value: string }) => {
     switch (value) {
@@ -189,6 +215,9 @@ export const Results = ({ status, results, query }: any) => {
       key={result.id + "-" + result.key}
       className="p-2 bg-zinc-800 rounded-md mb-2 border border-zinc-700 animate-in"
     >
+      {result.type === "metadata" ? (
+        <Metadata value={result} settings={settings} metadata={metadata} />
+      ) : null}
       {result.type === "help" ? <HelpSwitch value={result} /> : null}
       {result.type === "output" ? <OutputSwitch value={result} /> : null}
       {result.type === "status" ? <StatusSwitch value={result.key} /> : null}

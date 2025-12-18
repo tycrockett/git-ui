@@ -6,12 +6,13 @@ import {
 } from "./stores/directoryStore";
 import { useAtom, getDefaultStore } from "jotai";
 import { StatusView } from "./components/StatusView";
-import { CloudCheckIcon, CloudSlashIcon } from "@phosphor-icons/react";
+import { CloudCheckIcon, CloudSlashIcon, XIcon } from "@phosphor-icons/react";
 import clsx from "clsx";
 import { Results } from "./components/SwitchResults";
 import axios from "axios";
 import { useDirectoryWatch } from "./common/useDirectoryWatch";
 import { useDirectoryWatcher } from "./common/useDirectoryWatcher";
+import { usePorts } from "./common/usePorts";
 // const [directory, setDirectory] = useAtom(directoryAtom);
 // const [hasDirectory] = useAtom(hasDirectoryAtom);
 
@@ -513,7 +514,10 @@ const changeDirectory = async (directory: string, context: any) => {
     context.setDirectory(parent);
     return await ls(parent);
   } else {
-    const path = `${context.directory}/${directory}`;
+    let path = `${context.directory}/${directory}`;
+    if (context.args.includes("--absolute")) {
+      path = directory;
+    }
     const exists = await window.cli.run("ls", [], path);
     if (exists) {
       context.setDirectory(path);
@@ -530,7 +534,31 @@ const changeDirectory = async (directory: string, context: any) => {
 
 const bookmark = async (context: any) => {
   const command = context.args[0];
-  if (command === "add") {
+  if (command === "x") {
+    const tabs = context.settings.tabs.filter(
+      (item: string) => item !== context.directory
+    );
+    context.setSettings({ ...context.settings, tabs });
+    context.add({
+      type: "message",
+      key: "bookmarkX",
+      message: `Removed ${context.directory} from tabs`,
+    });
+    return null;
+  } else if (command === "tab") {
+    const tabs = context.settings.tabs || [];
+    tabs.push(context.directory);
+    context.setSettings({
+      ...context.settings,
+      tabs,
+    });
+    context.add({
+      type: "message",
+      key: "bookmarkTab",
+      message: `Added ${context.directory} to tabs`,
+    });
+    return null;
+  } else if (command === "add") {
     if (!context.args[1]) {
       throw new Error("No bookmark name provided");
     }
@@ -764,6 +792,27 @@ const main: any = {
   cmds: {
     execute: async (context: any) => null,
   },
+  ports: {
+    execute: async (context: any) => {
+      const command = context.args[0];
+      if (command === "list") {
+        context.add({ type: "metadata", key: "ports" });
+      } else if (command === "close") {
+        const port = context.args[1];
+        if (!port) {
+          throw new Error("No port provided");
+        }
+        await window.cli.run(`kill -9 ${port}`, [], context.directory);
+        context.add({
+          type: "message",
+          key: "portsClose",
+          message: `Closed port ${port}`,
+        });
+      } else {
+        throw new Error("Invalid command");
+      }
+    },
+  },
 };
 
 const commands: any = {
@@ -867,6 +916,8 @@ function App() {
     message: "",
   });
 
+  const ports = usePorts(settings.directory);
+
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
@@ -886,9 +937,8 @@ function App() {
     setStatus((prev) => ({ ...prev, message: statusResult.stdout.trim() }));
   };
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const submit = async (cmd: string) => {
     setLoading(true);
-    e.preventDefault();
 
     // Parse command line arguments, handling quoted strings
     const parseCommand = (
@@ -945,10 +995,14 @@ function App() {
     };
 
     const _setResults = (item: any) => {
+      if (item.type === "metadata") {
+        ports.update();
+      }
+
       if (item.type === "status") {
-        console.log(item);
         setStatus((prev: any) => ({ ...prev, [item.key]: item.result }));
       }
+
       setResults((prev: any) => {
         const newObj = { ...prev };
         const newItem = { ...item, id: Date.now() };
@@ -1039,6 +1093,11 @@ function App() {
     }
   };
 
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await submit(cmd);
+  };
+
   const directoryLast = settings.directory.split("/").pop();
 
   const onChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1046,54 +1105,80 @@ function App() {
     setCmd(newValue);
   };
 
-  const onKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === " " || e.key === "Tab") {
-      if (e.key === "Tab") {
-        e.preventDefault();
-      }
-      const spaceCount = cmd.split(" ").length - 1;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const cmdRef = useRef(cmd);
+  const statusRef = useRef(status);
 
-      if (spaceCount === 0) {
-        const value = cmd.trim();
-        const commandList = { ...commands, ...(settings?.commands || {}) };
-        const list = Object.keys(commandList).filter((item: string) =>
-          item.startsWith(value.toLowerCase())
-        );
-        const next = list[0];
-        if (next) {
-          // e.stopPropagation();
-          setCmd(next);
+  useEffect(() => {
+    cmdRef.current = cmd;
+  }, [cmd]);
+
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+
+  useEffect(() => {
+    const handleKeyDown = async (e: KeyboardEvent) => {
+      console.log(e.metaKey, e.key);
+
+      if (e.key === " " || e.key === "Tab") {
+        if (e.key === "Tab") {
+          e.preventDefault();
         }
-      } else if (spaceCount === 1) {
-        const split = cmd.split(" ");
-        const first = split[0];
-        const value = split[1];
-        if (first === "branch") {
-          const list = status?.branches?.list.filter((item: { name: string }) =>
-            item.name.toLowerCase().includes(value.toLowerCase())
+        const spaceCount = cmdRef.current.split(" ").length - 1;
+
+        if (spaceCount === 0) {
+          const value = cmdRef.current.trim();
+          const commandList = {
+            ...commands,
+            ...(settingsRef.current?.commands || {}),
+          };
+          const list = Object.keys(commandList).filter((item: string) =>
+            item.startsWith(value.toLowerCase())
           );
           const next = list[0];
           if (next) {
-            setCmd(`branch ${next.name}`);
+            setCmd(next);
           }
-        } else if (first === "cd") {
-          const list = await ls(settings.directory);
-          const next = list.find((item: string) =>
-            item.toLowerCase().startsWith(value.toLowerCase())
-          );
-          if (next) {
-            setCmd(`cd ${next}`);
+        } else if (spaceCount === 1) {
+          const split = cmdRef.current.split(" ");
+          const first = split[0];
+          const value = split[1];
+          if (first === "branch") {
+            const list = statusRef.current?.branches?.list.filter(
+              (item: { name: string }) =>
+                item.name.toLowerCase().includes(value.toLowerCase())
+            );
+            const next = list[0];
+            if (next) {
+              setCmd(`branch ${next.name}`);
+            }
+          } else if (first === "cd") {
+            const list = await ls(settingsRef.current.directory);
+            const next = list.find((item: string) =>
+              item.toLowerCase().startsWith(value.toLowerCase())
+            );
+            if (next) {
+              setCmd(`cd ${next}`);
+            }
           }
         }
+      } else if (e.ctrlKey && e.key === "c") {
+        setCmd("");
+      } else if (
+        e.metaKey &&
+        !isNaN(Number(e.key)) &&
+        Number(e.key) >= 1 &&
+        Number(e.key) <= 9
+      ) {
+        const tabIndex = Number(e.key) - 1;
+        const tabs = settingsRef.current?.tabs || [];
+        if (tabs[tabIndex]) {
+          e.preventDefault();
+          void submit(`cd ${tabs[tabIndex]} --absolute`);
+        }
       }
-    } else if (e.ctrlKey && e.key === "c") {
-      setCmd("");
-    }
-  };
 
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    document.addEventListener("keydown", (e) => {
       if (
         inputRef.current &&
         inputRef.current !== document.activeElement &&
@@ -1101,13 +1186,10 @@ function App() {
       ) {
         inputRef.current.focus();
       }
-    });
+    };
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("keydown", (e) => {
-        if (inputRef.current && inputRef.current !== document.activeElement) {
-          inputRef.current.focus();
-        }
-      });
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, []);
 
@@ -1115,9 +1197,40 @@ function App() {
     (a: any, b: any) => b.id - a.id
   );
 
+  const removeTab = (e: React.MouseEvent<HTMLButtonElement>, tab: string) => {
+    e.stopPropagation();
+    const tabs = settings.tabs.filter((item: string) => item !== tab);
+    setSettings({ ...settings, tabs });
+  };
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-zinc-950 to-zinc-800">
       <div className="[-webkit-app-region:drag] sticky top-0 z-10 bg-gradient-to-br from-zinc-700 to-zinc-900 px-4 py-2 rounded-md grid gap-2">
+        <div
+          className="flex items-center gap-0.5 flex-wrap"
+          style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+        >
+          {settings?.tabs?.map((tab: string) => (
+            <div
+              key={tab}
+              className={clsx(
+                "min-w-max flex items-center justify-between gap-2 rounded-md px-1 hover:bg-neutral-700 cursor-pointer",
+                settings.directory === tab ? "bg-indigo-800" : "bg-neutral-800"
+              )}
+              onClick={() => submit(`cd ${tab} --absolute`)}
+            >
+              <p key={tab} className="text-white">
+                {tab.split("/").pop() || ""}
+              </p>
+              <button
+                onClick={(e) => removeTab(e, tab)}
+                className="hover:bg-neutral-800 rounded-md cursor-pointer"
+              >
+                <XIcon size={16} className="text-white" />
+              </button>
+            </div>
+          ))}
+        </div>
         <div className="flex items-center justify-between gap-2">
           <p className="text-white">/{directoryLast}</p>
           <p className="text-white">{status?.branches?.current}</p>
@@ -1131,7 +1244,6 @@ function App() {
             disabled={loading}
             value={cmd}
             onChange={onChange}
-            onKeyDown={onKeyDown}
             className="cursor-text w-full rounded-md p-2 py-1 bg-neutral-900 text-white outline-none disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 disabled:animate-pulse"
             style={
               {
@@ -1149,9 +1261,11 @@ function App() {
       <div className="p-2">
         <Results
           query={cmd}
+          settings={settings}
           status={status}
           results={resultsList}
           key={resultsList[0]?.id}
+          metadata={{ ports: ports.data }}
         />
       </div>
     </div>
