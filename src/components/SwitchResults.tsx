@@ -1,6 +1,10 @@
 import clsx from "clsx";
 import { highlightMatches } from "./utils";
-import { CloudCheckIcon, CloudSlashIcon } from "@phosphor-icons/react";
+import {
+  CloudCheckIcon,
+  CloudSlashIcon,
+  GitBranchIcon,
+} from "@phosphor-icons/react";
 import { useMemo } from "react";
 
 const DirectoryList = ({ data, query }: any) => (
@@ -186,7 +190,13 @@ export const Results = ({ status, results, query }: any) => {
         <p className="text-red-500">{result.message}</p>
       ) : null}
       {result.type === "message" ? (
-        <p className="text-cyan-500">{result.message}</p>
+        <p className="text-white">{result.message}</p>
+      ) : null}
+      {result.type === "git-message" ? (
+        <div className="flex items-center gap-2">
+          <GitBranchIcon size={16} className="text-cyan-500" />
+          <p className="text-cyan-500">{result.message}</p>
+        </div>
       ) : null}
     </div>
   ));

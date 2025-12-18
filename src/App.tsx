@@ -14,6 +14,18 @@ import { useDirectoryWatch } from "./common/useDirectoryWatch";
 // const [directory, setDirectory] = useAtom(directoryAtom);
 // const [hasDirectory] = useAtom(hasDirectoryAtom);
 
+const exec = async (context: any, command: string, args: string[]) => {
+  const result = await window.cli.run(command, args, context.directory);
+  if (context.verbose) {
+    context.add({
+      type: "git-message",
+      key: Date.now() + Math.random(),
+      message: `${command} ${args.join(" ")}`,
+    });
+  }
+  return result;
+};
+
 const isInGit = async (directory: string) => {
   try {
     const parse = await window.cli.run(
@@ -140,8 +152,8 @@ const getDefaultBranch = async (cwd: string) => {
   throw new Error("No default branch found");
 };
 
-const checkoutBranch = async (branch: string, directory: string) => {
-  await window.cli.run(`git checkout ${branch}`, [], directory);
+const checkoutBranch = async (context: any, branch: string) => {
+  await exec(context, `git checkout ${branch}`, []);
 };
 
 const getCurrentBranch = async (directory: string) => {
@@ -169,41 +181,21 @@ const prune = async (directory: string) => {
   return null;
 };
 
-const update = async (directory: string, args: string[], add: any) => {
-  const currentBranch = await getCurrentBranch(directory);
+const update = async (context: any) => {
+  const currentBranch = await getCurrentBranch(context.directory);
 
-  let fromBranch = args
+  let fromBranch = context.args
     .find((item: string) => item.startsWith("--from"))
     ?.split("=")[1];
 
   if (!fromBranch) {
-    fromBranch = await getDefaultBranch(directory);
+    fromBranch = await getDefaultBranch(context.directory);
   }
-  await checkoutBranch(fromBranch, directory);
-  await window.cli.run(`git pull origin ${fromBranch}`, [], directory);
-  add({
-    type: "message",
-    key: Date.now() + Math.random(),
-    message: `git pull origin ${fromBranch}`,
-  });
-  await checkoutBranch(currentBranch, directory);
-  add({
-    type: "message",
-    key: Date.now() + Math.random(),
-    message: `git checkout ${fromBranch}`,
-  });
-  await window.cli.run(`git merge ${fromBranch}`, [], directory);
-  add({
-    type: "message",
-    key: Date.now() + Math.random(),
-    message: `git checkout ${currentBranch}`,
-  });
-  await window.cli.run(`git push origin ${currentBranch}`, [], directory);
-  add({
-    type: "message",
-    key: Date.now() + Math.random(),
-    message: `git push origin ${currentBranch}`,
-  });
+  await checkoutBranch(fromBranch, context.directory);
+  await exec(context, `git pull origin ${fromBranch}`, []);
+  await checkoutBranch(currentBranch, context.directory);
+  await exec(context, `git merge ${fromBranch}`, []);
+  await exec(context, `git push origin ${currentBranch}`, []);
 };
 
 const aiCommitMessage = async (directory: string) => {
@@ -323,22 +315,14 @@ const aiCommitMessage = async (directory: string) => {
   return [{ type: "updateCmd", result: response.data, hide: true }];
 };
 
-const commit = async (directory: string, args: string[], add: any) => {
-  if (args.includes("--pop")) {
-    const currentHashResult = await window.cli.run(
-      `git rev-parse HEAD`,
-      [],
-      directory
-    );
+const commit = async (context: any) => {
+  if (context.args.includes("--pop")) {
+    const currentHashResult = await exec(context, `git rev-parse HEAD`, []);
     const currentHash = currentHashResult.stdout.trim();
 
-    await window.cli.run(`git reset HEAD~`, [], directory);
+    await exec(context, `git reset HEAD~`, []);
 
-    const newHashResult = await window.cli.run(
-      `git rev-parse HEAD`,
-      [],
-      directory
-    );
+    const newHashResult = await exec(context, `git rev-parse HEAD`, []);
     const newHash = newHashResult.stdout.trim();
 
     return [
@@ -350,17 +334,17 @@ const commit = async (directory: string, args: string[], add: any) => {
     ];
   }
 
-  if (args.includes("--logs")) {
-    const flags = args.filter((item: string) => item !== "--logs");
-    const result = await getLogs(directory, flags);
+  if (context.args.includes("--logs")) {
+    const flags = context.args.filter((item: string) => item !== "--logs");
+    const result = await getLogs(context.directory, flags);
     return [{ type: "status", key: "commitLogs", result }];
   }
 
-  if (args.includes("--ai")) {
-    return await aiCommitMessage(directory);
+  if (context.args.includes("--ai")) {
+    return await aiCommitMessage(context.directory);
   }
 
-  const hasFlags = args.some(
+  const hasFlags = context.args.some(
     (item: string) => item.startsWith("--") || item.startsWith("-")
   );
 
@@ -368,32 +352,17 @@ const commit = async (directory: string, args: string[], add: any) => {
     throw new Error("Invalid flags provided");
   }
 
-  if (args.length > 1) {
+  if (context.args.length > 1) {
     throw new Error("Invalid arguments provided");
   }
 
-  const currentBranch = await getCurrentBranch(directory);
-  const message = args[0];
-  await window.cli.run(`git add .`, [], directory);
-  add({
-    type: "message",
-    key: Date.now() + Math.random(),
-    message: `git add .`,
-  });
-  await window.cli.run(`git commit -m "${message}"`, [], directory);
-  add({
-    type: "message",
-    key: Date.now() + Math.random(),
-    message: `git commit -m "${message}"`,
-  });
-  const hasRemote = await hasRemoteBranch(currentBranch, directory);
+  const currentBranch = await getCurrentBranch(context.directory);
+  const message = context.args[0];
+  await exec(context, `git add .`, []);
+  await exec(context, `git commit -m "${message}"`, []);
+  const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
   if (hasRemote) {
-    await window.cli.run(`git push origin ${currentBranch}`, [], directory);
-    add({
-      type: "message",
-      key: Date.now() + Math.random(),
-      message: `git push origin ${currentBranch}`,
-    });
+    await exec(context, `git push origin ${currentBranch}`, []);
   }
   return [
     {
@@ -404,64 +373,60 @@ const commit = async (directory: string, args: string[], add: any) => {
     {
       type: "status",
       key: "gitStatus",
-      result: await gitStatus(directory),
+      result: await gitStatus(context),
       hide: true,
     },
   ];
 };
 
-const push = async (directory: string, args: string[]) => {
-  const currentBranch = await getCurrentBranch(directory);
-  const hasRemote = await hasRemoteBranch(currentBranch, directory);
+const push = async (context: any) => {
+  const currentBranch = await getCurrentBranch(context.directory);
+  const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
   if (!hasRemote) {
-    await window.cli.run(
-      `git push --set-upstream origin ${currentBranch}`,
-      [],
-      directory
-    );
+    await exec(context, `git push --set-upstream origin ${currentBranch}`, []);
   }
-  await window.cli.run(`git push`, [], directory);
+  await exec(context, `git push`, []);
 
   return null;
 };
 
-const fetch = async (directory: string) => {
-  await window.cli.run(`git fetch -p`, [], directory);
+const fetch = async (context: any) => {
+  await exec(context, `git fetch -p`, []);
   return [{ type: "message", key: "fetch", message: "Fetched" }];
 };
 
-const newBranch = async (directory: string, args: string[]) => {
-  const defaultBranch = await getDefaultBranch(directory);
-  const parentArg = args
+const newBranch = async (context: any) => {
+  const defaultBranch = await getDefaultBranch(context.directory);
+  const parentArg = context.args
     .find((item: string) => item.startsWith("--parent="))
     ?.split("=")[1];
   const parent = parentArg || defaultBranch;
-  await window.cli.run(`git checkout ${parent}`, [], directory);
-  await window.cli.run(`git branch ${args[0]}`, [], directory);
-  await window.cli.run(`git checkout ${args[0]}`, [], directory);
+  await exec(context, `git checkout ${parent}`, []);
+  await exec(context, `git branch ${context.args[0]}`, []);
+  await exec(context, `git checkout ${context.args[0]}`, []);
   return null;
 };
 
-const deleteBranch = async (directory: string, args: string[]) => {
-  const defaultBranch = await getDefaultBranch(directory);
-  const currentBranch = await getCurrentBranch(directory);
-  if (!args.length) {
+const deleteBranch = async (context: any) => {
+  const defaultBranch = await getDefaultBranch(context.directory);
+  const currentBranch = await getCurrentBranch(context.directory);
+  if (!context.args.length) {
     throw new Error("No flags provided: -r/--remote, -l/--local, -p/--prune");
   }
-  if (args.includes("-r") || args.includes("--remote")) {
-    await window.cli.run(`git push origin -d ${currentBranch}`, [], directory);
+  if (context.args.includes("-r") || context.args.includes("--remote")) {
+    await exec(context, `git push origin -d ${currentBranch}`, []);
   }
 
-  if (args.includes("-l") || args.includes("--local")) {
-    await window.cli.run(`git checkout ${defaultBranch}`, [], directory);
-    await window.cli.run(`git branch -D ${currentBranch}`, [], directory);
+  if (context.args.includes("-l") || context.args.includes("--local")) {
+    await exec(context, `git checkout ${defaultBranch}`, []);
+    await exec(context, `git branch -D ${currentBranch}`, []);
   }
 
-  if (args.includes("-p") || args.includes("--prune")) {
-    await prune(directory);
+  if (context.args.includes("-p") || context.args.includes("--prune")) {
+    await prune(context.directory);
   }
 
-  await fetch(directory);
+  await fetch(context);
   return [
     {
       type: "message",
@@ -491,12 +456,8 @@ const emptyResult = (): GitStatusResult => ({
   untracked: [],
 });
 
-const gitStatus = async (directory: string): Promise<GitStatusResult> => {
-  const { stdout } = await window.cli.run(
-    "git status --porcelain",
-    [],
-    directory
-  );
+const gitStatus = async (context: any): Promise<GitStatusResult> => {
+  const { stdout } = await exec(context, "git status --porcelain", []);
 
   const result = emptyResult();
 
@@ -528,9 +489,9 @@ const gitStatus = async (directory: string): Promise<GitStatusResult> => {
   return result;
 };
 
-const stash = async (directory: string) => {
-  await window.cli.run(`git add .`, [], directory);
-  await window.cli.run(`git stash`, [], directory);
+const stash = async (context: any) => {
+  await exec(context, `git add .`, []);
+  await exec(context, `git stash`, []);
   return null;
 };
 
@@ -623,31 +584,31 @@ const bookmark = async (context: any) => {
   }
 };
 
-const openGithub = async (directory: string) => {
-  const currentBranch = await getCurrentBranch(directory);
-  const base = await window.cli.run(
+const openGithub = async (context: any) => {
+  const currentBranch = await getCurrentBranch(context.directory);
+  const base = await exec(
+    context,
     `git config remote.origin.url | cut -f2 -d. | tr ':' /`,
-    [],
-    directory
+    []
   );
   const trimmedBase = base.stdout.trim();
   const url = `"https://github.${trimmedBase}/compare/${currentBranch}?expand=1"`;
-  await window.cli.run("open", [url], directory);
+  await exec(context, "open", [url]);
   return null;
 };
 
-const branch = async (directory: string, args: string[]) => {
+const branch = async (context: any) => {
   let list = [];
-  const branchName = args[0];
+  const branchName = context.args[0];
   if (branchName) {
-    await checkoutBranch(branchName, directory);
+    await checkoutBranch(context, branchName);
     list.push({
       type: "message",
       key: "checkout",
       message: `Switched to branch ${branchName}`,
     });
   } else {
-    const branches = await getBranches(directory);
+    const branches = await getBranches(context.directory);
     list.push({ type: "status", key: "branches", result: branches });
   }
   return list;
@@ -658,11 +619,23 @@ const gitCommand = async (args: string[], directory: string) => {
   return result.stdout.trim();
 };
 
+const ai = async (context: any) => {
+  const command = context.args[0];
+  if (command === "message") {
+    return await aiCommitMessage(context.directory);
+  } else {
+    throw new Error("Invalid command");
+  }
+};
+
 const main: any = {
   // TODO
+  ai: async (context: any) => {
+    return await ai(context);
+  },
   clear: async (context: any) => {
     if (context.args.includes("-s") || context.args.includes("--stash")) {
-      await stash(context.directory);
+      await stash(context);
     }
 
     if (
@@ -670,18 +643,18 @@ const main: any = {
       context.args.includes("-r") ||
       context.args.includes("--results")
     ) {
-      context.setResults(new Map());
+      context.setResults({});
     }
     return null;
   },
   // TODO
   commit: async (context: any) => {
-    const result = await commit(context.directory, context.args, context.add);
+    const result = await commit(context);
     return result;
   },
   // TODO
   branch: async (context: any) => {
-    return await branch(context.directory, context.args);
+    return await branch(context);
   },
   // TODO
   // checkout: async (context: any) => {
@@ -691,28 +664,28 @@ const main: any = {
   // },
   // TODO
   push: async (context: any) => {
-    const result = await push(context.directory, context.args);
+    const result = await push(context);
     return result;
   },
   // TODO
   update: async (context: any) => {
-    const result = await update(context.directory, context.args, context.add);
+    const result = await update(context);
     return result;
   },
   fetch: async (context: any) => {
-    const result = await fetch(context.directory);
+    const result = await fetch(context);
     return result;
   },
   new: async (context: any) => {
-    const result = await newBranch(context.directory, context.args);
+    const result = await newBranch(context);
     return result;
   },
   delete: async (context: any) => {
-    const result = await deleteBranch(context.directory, context.args);
+    const result = await deleteBranch(context);
     return result;
   },
   status: async (context: any) => {
-    const result = await gitStatus(context.directory);
+    const result = await gitStatus(context);
     return [{ type: "status", key: "gitStatus", result }];
   },
   bm: async (context: any) => {
@@ -720,7 +693,7 @@ const main: any = {
   },
   cmds: async (context: any) => null,
   github: async (context: any) => {
-    await openGithub(context.directory);
+    await openGithub(context);
     return null;
   },
 };
@@ -811,7 +784,7 @@ function App() {
   }, [loadSettings]);
 
   const [loading, setLoading] = useState<boolean>(false);
-  const [results, setResults] = useState<any>(new Map());
+  const [results, setResults] = useState<any>({});
   const [status, setStatus] = useState<object>({
     message: "",
   });
@@ -884,10 +857,10 @@ function App() {
 
     const _setResults = (item: any) => {
       setResults((prev: any) => {
-        const newMap = new Map(prev);
+        const newObj = { ...prev };
         const newItem = { ...item, id: Date.now() };
-        newMap.set(item.key, newItem);
-        return newMap;
+        newObj[item.key] = newItem;
+        return newObj;
       });
     };
 
@@ -902,6 +875,7 @@ function App() {
       settings,
       setSettings,
       args,
+      verbose: true,
     };
 
     setCmd("");
@@ -947,7 +921,7 @@ function App() {
           }
 
           setResults((prev: any) => {
-            const newMap = new Map(prev);
+            const newObj = { ...prev };
             const items = list.map((item: any) => ({
               type: item.type,
               key: item.key,
@@ -957,16 +931,16 @@ function App() {
             }));
             items.forEach((item: any) => {
               if (item.key) {
-                newMap.set(item.key, item);
+                newObj[item.key] = item;
               }
             });
-            return newMap;
+            return newObj;
           });
         }
       }
     } catch (error) {
       setResults((prev: any) => {
-        const newMap = new Map(prev);
+        const newObj = { ...prev };
         const errorItem = {
           type: "error",
           key: "",
@@ -974,8 +948,8 @@ function App() {
           id: Date.now(),
         };
         // Use id as key for errors since key is empty
-        newMap.set(`error-${errorItem.id}`, errorItem);
-        return newMap;
+        newObj[`error-${errorItem.id}`] = errorItem;
+        return newObj;
       });
     } finally {
       const inGit = await isInGit(dir);
@@ -1071,7 +1045,7 @@ function App() {
     };
   }, []);
 
-  const resultsList = Array.from(results.values()).sort(
+  const resultsList = Object.values(results).sort(
     (a: any, b: any) => b.id - a.id
   );
 
