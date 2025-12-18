@@ -11,6 +11,7 @@ import clsx from "clsx";
 import { Results } from "./components/SwitchResults";
 import axios from "axios";
 import { useDirectoryWatch } from "./common/useDirectoryWatch";
+import { useDirectoryWatcher } from "./common/useDirectoryWatcher";
 // const [directory, setDirectory] = useAtom(directoryAtom);
 // const [hasDirectory] = useAtom(hasDirectoryAtom);
 
@@ -598,13 +599,36 @@ const apply = async (context: any) => {
   await exec(context, `git stash apply`, []);
 };
 
+const renameBranch = async (context: any) => {
+  const newName = context.args[1];
+  const hasRemote = await hasRemoteBranch(
+    context.branches.current,
+    context.directory
+  );
+  if (hasRemote) {
+    await exec(context, `git push origin -u ${newName}`, []);
+    context.add({
+      type: "message",
+      key: "renameBranch",
+      message: `Renamed remote branch ${context.branches.current} to ${newName}`,
+    });
+  }
+  await exec(context, `git branch -m ${newName}`, []);
+  context.add({
+    type: "message",
+    key: "renameBranch",
+    message: `Renamed branch ${context.branches.current} to ${newName}`,
+  });
+};
+
 const branch = async (context: any) => {
   const branchName = context.args[0];
   const flags = getFlags(context);
-  if (flags.includes("-u") || flags.includes("--update")) {
+  if (flags.includes("--rename")) {
+    await renameBranch(context);
+  } else if (flags.includes("-u") || flags.includes("--update")) {
     await update(context);
-  }
-  if (flags.includes("--stash")) {
+  } else if (flags.includes("--stash")) {
     await stash(context);
     context.add({
       type: "message",
@@ -854,8 +878,6 @@ function App() {
     setStatus((prev) => ({ ...prev, message: statusResult.stdout.trim() }));
   };
 
-  // useDirectoryWatch(settings.directory, getStatus, 250, status?.isInGit);
-
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     setLoading(true);
     e.preventDefault();
@@ -1097,7 +1119,6 @@ function App() {
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
           <input
-            placeholder="cmds list"
             ref={inputRef}
             disabled={loading}
             value={cmd}

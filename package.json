@@ -49,6 +49,7 @@
     "express": "^5.2.1",
     "jotai": "^2.16.0",
     "openai": "^6.14.0",
+    "parse-gitignore": "^2.0.0",
     "react": "^19.2.1",
     "react-dom": "^19.2.1"
   }

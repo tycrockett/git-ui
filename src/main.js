@@ -4,8 +4,6 @@ const { spawn } = require("child_process");
 const started = require("electron-squirrel-startup");
 const fs = require("fs/promises");
 const fsSync = require("fs");
-import { registerDirectoryWatchIPC } from "./watchers";
-
 const DATA_DIR = app.getPath("userData");
 
 if (started) {
@@ -182,8 +180,6 @@ ipcMain.handle("write-json", async (_evt, { filename, data }) => {
 ipcMain.handle("env:home", () => {
   return app.getPath("home");
 });
-
-registerDirectoryWatchIPC();
 
 // ---- Window creation --------------------------------------------
 
