@@ -8,6 +8,8 @@ export function useDirectoryWatch(
 ) {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const directoryRef = useRef(directory);
+  directoryRef.current = directory;
 
   useEffect(() => {
     if (!directory || disabled) return;
@@ -20,7 +22,8 @@ export function useDirectoryWatch(
     const fire = () => {
       if (t) clearTimeout(t);
       t = setTimeout(() => {
-        if (!stopped) {
+        // Double-check directory hasn't changed before firing
+        if (!stopped && directoryRef.current === currentDirectory) {
           onChangeRef.current();
         }
       }, debounceMs);
@@ -31,20 +34,20 @@ export function useDirectoryWatch(
         if (!window.watch?.start) return;
 
         const ok = await window.watch.start(currentDirectory);
-        if (!ok || stopped) {
+        if (!ok || stopped || directoryRef.current !== currentDirectory) {
           if (ok) {
             await window.watch.stop(currentDirectory);
           }
           return;
         }
 
-        if (stopped) {
+        if (stopped || directoryRef.current !== currentDirectory) {
           await window.watch.stop(currentDirectory);
           return;
         }
 
         unsub = window.watch.onChanged((payload) => {
-          if (stopped) return;
+          if (stopped || directoryRef.current !== currentDirectory) return;
 
           // Normalize paths for comparison
           const normalizedPayloadDir = payload.directory.replace(/\/$/, "");
@@ -57,8 +60,11 @@ export function useDirectoryWatch(
           fire();
         });
 
-        // Call onChange on initial mount
-        fire();
+        // Only fire on initial mount if directory hasn't changed
+        // This prevents unnecessary fires when directory changes rapidly
+        if (directoryRef.current === currentDirectory) {
+          fire();
+        }
       } catch (err) {
         console.error("Failed to start directory watch:", err);
       }
@@ -66,8 +72,14 @@ export function useDirectoryWatch(
 
     return () => {
       stopped = true;
-      if (t) clearTimeout(t);
-      unsub?.();
+      if (t) {
+        clearTimeout(t);
+        t = null;
+      }
+      if (unsub) {
+        unsub();
+        unsub = null;
+      }
       window.watch.stop(currentDirectory).catch(() => {
         // Ignore stop errors
       });

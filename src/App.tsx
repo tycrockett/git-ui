@@ -14,7 +14,7 @@ import { useDirectoryWatch } from "./common/useDirectoryWatch";
 // const [directory, setDirectory] = useAtom(directoryAtom);
 // const [hasDirectory] = useAtom(hasDirectoryAtom);
 
-export const isInGit = async (directory: string) => {
+const isInGit = async (directory: string) => {
   try {
     const parse = await window.cli.run(
       `git rev-parse --is-inside-work-tree`,
@@ -51,10 +51,7 @@ const getLogs = async (directory: string, args: string[]) => {
   }
 };
 
-export const hasRemoteBranch = async (
-  currentBranch = "",
-  directory: string
-) => {
+const hasRemoteBranch = async (currentBranch = "", directory: string) => {
   try {
     await window.cli.run(
       `git show-branch remotes/origin/${currentBranch}`,
@@ -460,9 +457,7 @@ const emptyResult = (): GitStatusResult => ({
   untracked: [],
 });
 
-export const gitStatus = async (
-  directory: string
-): Promise<GitStatusResult> => {
+const gitStatus = async (directory: string): Promise<GitStatusResult> => {
   const { stdout } = await window.cli.run(
     "git status --porcelain",
     [],
@@ -738,6 +733,7 @@ const commands: any = {
 
 function App() {
   const [settings, setSettings] = useAtom(settingsAtom);
+  console.log("settings", settings);
   const settingsRef = useRef(settings);
   const [cmd, setCmd] = useState<string>("");
 
@@ -771,7 +767,7 @@ function App() {
     setStatus({ ...status, message: statusResult.stdout.trim() });
   };
 
-  useDirectoryWatch(settings.directory, getStatus, 250, status?.isInGit);
+  // useDirectoryWatch(settings.directory, getStatus, 250, status?.isInGit);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     setLoading(true);

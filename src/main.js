@@ -69,7 +69,24 @@ function runCommand(cmd, args = [], relDir) {
       if (code === 0) {
         resolve({ stdout, stderr, code });
       } else {
-        reject(new Error(stderr || `Exited with code ${code}`));
+        // Handle "not a git repository" errors gracefully
+        const errorMessage = stderr || `Exited with code ${code}`;
+        const isGitCommand =
+          cmd === "git" || (typeof cmd === "string" && cmd.includes("git"));
+        const isNotGitRepoError = errorMessage.includes("not a git repository");
+
+        if (isGitCommand && isNotGitRepoError) {
+          // Return a structured response instead of rejecting
+          // This prevents the error from slowing down the process
+          resolve({
+            stdout: "",
+            stderr: errorMessage,
+            code,
+            notGitRepo: true,
+          });
+        } else {
+          reject(new Error(errorMessage));
+        }
       }
     });
   });
@@ -78,11 +95,45 @@ function runCommand(cmd, args = [], relDir) {
 // ---- IPC handlers -----------------------------------------------
 
 ipcMain.handle("cli:run", async (_event, { cmd, args, cwd }) => {
-  return runCommand(cmd, args, cwd);
+  try {
+    return await runCommand(cmd, args, cwd);
+  } catch (err) {
+    // Handle "not a git repository" errors gracefully
+    const errorMessage = err?.message || String(err);
+    const isGitCommand =
+      cmd === "git" || (typeof cmd === "string" && cmd.includes("git"));
+    const isNotGitRepoError = errorMessage.includes("not a git repository");
+
+    if (isGitCommand && isNotGitRepoError) {
+      return {
+        stdout: "",
+        stderr: errorMessage,
+        code: 128,
+        notGitRepo: true,
+      };
+    }
+    throw err;
+  }
 });
 
 ipcMain.handle("cli:git", async (_event, { args, cwd }) => {
-  return runCommand("git", args, cwd);
+  try {
+    return await runCommand("git", args, cwd);
+  } catch (err) {
+    // Handle "not a git repository" errors gracefully
+    const errorMessage = err?.message || String(err);
+    const isNotGitRepoError = errorMessage.includes("not a git repository");
+
+    if (isNotGitRepoError) {
+      return {
+        stdout: "",
+        stderr: errorMessage,
+        code: 128,
+        notGitRepo: true,
+      };
+    }
+    throw err;
+  }
 });
 
 ipcMain.handle("cli:node", async (_event, { args, cwd }) => {
