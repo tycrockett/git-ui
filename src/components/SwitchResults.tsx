@@ -156,7 +156,7 @@ const CommitLogs = ({ data }: any) => (
 );
 
 export const Results = ({ status, results, query }: any) => {
-  console.log("results", results);
+  console.log("results", status);
   const StatusSwitch = ({ value }: { value: string }) => {
     switch (value) {
       case "branches":

@@ -4,7 +4,7 @@ import {
   loadSettingsAtom,
   settingsAtom,
 } from "./stores/directoryStore";
-import { useAtom } from "jotai";
+import { useAtom, getDefaultStore } from "jotai";
 import { StatusView } from "./components/StatusView";
 import { CloudCheckIcon, CloudSlashIcon } from "@phosphor-icons/react";
 import clsx from "clsx";
@@ -203,14 +203,20 @@ const update = async (context: any) => {
   if (!fromBranch) {
     fromBranch = await getDefaultBranch(context.directory);
   }
-  await checkoutBranch(fromBranch, context.directory);
+  await checkoutBranch(context, fromBranch);
   await exec(context, `git pull origin ${fromBranch}`, []);
-  await checkoutBranch(currentBranch, context.directory);
+  await checkoutBranch(context, currentBranch);
   await exec(context, `git merge ${fromBranch}`, []);
-  await exec(context, `git push origin ${currentBranch}`, []);
+  await push(context);
+  context.add({
+    type: "message",
+    key: "update",
+    message: `Updated from ${fromBranch} to ${currentBranch}`,
+  });
 };
 
-const aiCommitMessage = async (directory: string) => {
+const aiCommitMessage = async (context: any) => {
+  const directory = context.directory;
   const PER_FILE_LINE_CAP = 300;
   const TOTAL_LINE_CAP = 1800;
 
@@ -229,7 +235,7 @@ const aiCommitMessage = async (directory: string) => {
     .filter(Boolean);
 
   if (statusLines.length === 0) {
-    return [{ type: "updateCmd", result: "", hide: true }];
+    context.setCmd("");
   }
 
   const filesWithMeta: string[] = [];
@@ -324,7 +330,7 @@ const aiCommitMessage = async (directory: string) => {
     body: payloadParts.join("\n"),
   });
 
-  return [{ type: "updateCmd", result: response.data, hide: true }];
+  context.setCmd(`commit "${response.data}"`);
 };
 
 const push = async (context: any) => {
@@ -345,8 +351,6 @@ const push = async (context: any) => {
       message: `Pushed "${currentBranch}"`,
     });
   }
-
-  return null;
 };
 
 const commit = async (context: any) => {
@@ -359,19 +363,19 @@ const commit = async (context: any) => {
     const newHashResult = await exec(context, `git rev-parse HEAD`, []);
     const newHash = newHashResult.stdout.trim();
 
-    return [
-      {
-        type: "message",
-        key: "commitPop",
-        message: `Reset HEAD~ (${currentHash.substring(0, 7)} -> ${newHash.substring(0, 7)})`,
-      },
-    ];
+    context.add({
+      type: "message",
+      key: "commitPop",
+      message: `Reset HEAD~ (${currentHash.substring(0, 7)} -> ${newHash.substring(0, 7)})`,
+    });
+    return;
   }
 
   if (context.args.includes("--logs")) {
     const flags = context.args.filter((item: string) => item !== "--logs");
     const result = await getLogs(context.directory, flags);
-    return [{ type: "status", key: "commitLogs", result }];
+    context.add({ type: "status", key: "commitLogs", result });
+    return;
   }
 
   if (context.args.includes("--ai")) {
@@ -395,10 +399,9 @@ const commit = async (context: any) => {
   const currentBranch = await getCurrentBranch(context.directory);
   const message = nonFlagArgs[0];
   await exec(context, `git add .`, []);
-  let list = [];
   if (message) {
     await exec(context, `git commit -m "${message}"`, []);
-    list.push({
+    context.add({
       type: "message",
       key: "commitMessage",
       message: `Committed "${message}"`,
@@ -407,27 +410,24 @@ const commit = async (context: any) => {
   const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
   if (pushFlag || hasRemote) {
     await push(context);
-    list.push({
+    context.add({
       type: "message",
       key: "push",
       message: `Pushed "${currentBranch}"`,
     });
   }
 
-  return [
-    ...list,
-    {
-      type: "status",
-      key: "gitStatus",
-      result: await gitStatus(context),
-      hide: true,
-    },
-  ];
+  context.add({
+    type: "status",
+    key: "gitStatus",
+    result: await gitStatus(context),
+    hide: true,
+  });
 };
 
 const fetch = async (context: any) => {
   await exec(context, `git fetch -p`, []);
-  return [{ type: "message", key: "fetch", message: "Fetched" }];
+  context.add({ type: "message", key: "fetch", message: "Fetched" });
 };
 
 const newBranch = async (context: any) => {
@@ -440,35 +440,6 @@ const newBranch = async (context: any) => {
   await exec(context, `git branch ${context.args[0]}`, []);
   await exec(context, `git checkout ${context.args[0]}`, []);
   return null;
-};
-
-const deleteBranch = async (context: any) => {
-  const defaultBranch = await getDefaultBranch(context.directory);
-  const currentBranch = await getCurrentBranch(context.directory);
-  if (!context.args.length) {
-    throw new Error("No flags provided: -r/--remote, -l/--local, -p/--prune");
-  }
-  if (context.args.includes("-r") || context.args.includes("--remote")) {
-    await exec(context, `git push origin -d ${currentBranch}`, []);
-  }
-
-  if (context.args.includes("-l") || context.args.includes("--local")) {
-    await exec(context, `git checkout ${defaultBranch}`, []);
-    await exec(context, `git branch -D ${currentBranch}`, []);
-  }
-
-  if (context.args.includes("-p") || context.args.includes("--prune")) {
-    await prune(context);
-  }
-
-  await fetch(context);
-  return [
-    {
-      type: "message",
-      key: "deleteBranch",
-      message: `Deleted branch "${currentBranch}"`,
-    },
-  ];
 };
 
 type GitFile = { file: string };
@@ -569,37 +540,31 @@ const bookmark = async (context: any) => {
         [context.args[1]]: context.directory,
       },
     });
-    return [
-      {
-        type: "message",
-        key: "bookmarkAdd",
-        message: `Bookmark ${context.args[1]} set to ${context.directory}`,
-      },
-    ];
+    context.add({
+      type: "message",
+      key: "bookmarkAdd",
+      message: `Bookmark ${context.args[1]} set to ${context.directory}`,
+    });
   } else if (command === "go") {
     const directory = context.settings.bookmarks[context.args[1]];
     if (!directory) {
       throw new Error("Bookmark not found");
     }
     context.setDirectory(directory);
-    return [
-      {
-        type: "message",
-        key: "bookmarkGo",
-        message: `Switched to bookmark ${context.args[1]}`,
-      },
-    ];
+    context.add({
+      type: "message",
+      key: "bookmarkGo",
+      message: `Switched to bookmark ${context.args[1]}`,
+    });
   } else if (command === "list") {
-    return [
-      {
-        type: "output",
-        key: "bookmarkList",
-        result: Object.keys(context.settings.bookmarks).map((key) => ({
-          key,
-          value: context.settings.bookmarks[key],
-        })),
-      },
-    ];
+    context.add({
+      type: "output",
+      key: "bookmarkList",
+      result: Object.keys(context.settings.bookmarks).map((key) => ({
+        key,
+        value: context.settings.bookmarks[key],
+      })),
+    });
   } else if (command == "rm") {
     if (!context.args[1]) {
       throw new Error("No bookmark name provided");
@@ -607,13 +572,11 @@ const bookmark = async (context: any) => {
     const bookmarks = { ...context.settings.bookmarks };
     delete bookmarks[context.args[1]];
     context.setSettings({ ...context.settings, bookmarks });
-    return [
-      {
-        type: "message",
-        key: "bookmarkRemove",
-        message: `Removed bookmark ${context.args[1]}`,
-      },
-    ];
+    context.add({
+      type: "message",
+      key: "bookmarkRemove",
+      message: `Removed bookmark ${context.args[1]}`,
+    });
   } else {
     throw new Error("Invalid command");
   }
@@ -629,35 +592,35 @@ const openGithub = async (context: any) => {
   const trimmedBase = base.stdout.trim();
   const url = `"https://github.${trimmedBase}/compare/${currentBranch}?expand=1"`;
   await exec(context, "open", [url]);
-  return null;
 };
 
 const apply = async (context: any) => {
   await exec(context, `git stash apply`, []);
-  return null;
 };
 
 const branch = async (context: any) => {
-  let list = [];
   const branchName = context.args[0];
   const flags = getFlags(context);
+  if (flags.includes("-u") || flags.includes("--update")) {
+    await update(context);
+  }
   if (flags.includes("--stash")) {
     await stash(context);
-    list.push({
+    context.add({
       type: "message",
       key: "stash",
       message: "Stashed changes",
     });
   } else if (flags.includes("--apply")) {
     await apply(context);
-    list.push({
+    context.add({
       type: "message",
       key: "apply",
       message: "Applied changes",
     });
   } else if (flags.includes("-s") || flags.includes("--status")) {
     const result = await gitStatus(context);
-    list.push({ type: "status", key: "gitStatus", result });
+    context.add({ type: "status", key: "gitStatus", result });
   } else if (flags.includes("-d") || flags.includes("--delete")) {
     const currentBranch = await getCurrentBranch(context.directory);
     const defaultBranch = await getDefaultBranch(context.directory);
@@ -676,7 +639,7 @@ const branch = async (context: any) => {
       await newBranch(context);
     } else {
       await checkoutBranch(context, branchName);
-      list.push({
+      context.add({
         type: "message",
         key: "checkout",
         message: `Switched to branch ${branchName}`,
@@ -684,9 +647,8 @@ const branch = async (context: any) => {
     }
   } else {
     const branches = await getBranches(context.directory);
-    list.push({ type: "status", key: "branches", result: branches });
+    context.add({ type: "status", key: "branches", result: branches });
   }
-  return list;
 };
 
 const gitCommand = async (args: string[], directory: string) => {
@@ -702,7 +664,7 @@ const ai = async (context: any) => {
       key: "aiCommitMessage",
       message: "AI is generating a commit message...",
     });
-    return await aiCommitMessage(context.directory);
+    await aiCommitMessage(context);
   } else {
     throw new Error("Invalid command");
   }
@@ -712,7 +674,7 @@ const main: any = {
   // TODO
   ai: {
     execute: async (context: any) => {
-      return await ai(context);
+      await ai(context);
     },
   },
   settings: {
@@ -728,39 +690,38 @@ const main: any = {
           ...context.settings,
           [key]: value,
         });
-        return [
-          { type: "message", key: "set", message: `Set "${key}" to ${value}` },
-        ];
+        context.add({
+          type: "message",
+          key: "set",
+          message: `Set "${key}" to ${value}`,
+        });
       }
     },
   },
   clear: {
     execute: async (context: any) => {
       context.setResults({});
-      return null;
     },
   },
   commit: {
     execute: async (context: any) => {
-      const result = await commit(context);
-      return result;
+      await commit(context);
+      context.add({
+        type: "status",
+        key: "gitStatus",
+        result: await gitStatus(context),
+      });
     },
   },
   branch: {
     execute: async (context: any) => {
-      return await branch(context);
-    },
-  },
-  update: {
-    execute: async (context: any) => {
-      const result = await update(context);
-      return result;
+      await branch(context);
     },
   },
   fetch: {
     execute: async (context: any) => {
-      const result = await fetch(context);
-      return result;
+      await fetch(context);
+      context.add({ type: "message", key: "fetch", message: "Fetched" });
     },
   },
   bm: {
@@ -795,7 +756,8 @@ const commands: any = {
           custom: custom,
         };
 
-        return [{ type: "output", key: "cmds", result }];
+        context.add({ type: "output", key: "cmds", result });
+        return;
       } else if (context.args[0] === "set") {
         const whitelist = ["/terminal", "/code", "/finder"];
         if (
@@ -811,14 +773,12 @@ const commands: any = {
           ...context.settings,
           commands: { ...context?.settings?.commands, [key]: value },
         });
-        return [
-          {
-            type: "message",
-            key: "set",
-            message: `Set ${key} to ${value}`,
-            result: context?.settings?.commands?.[key],
-          },
-        ];
+        context.add({
+          type: "message",
+          key: "set",
+          message: `Set ${key} to ${value}`,
+          result: context?.settings?.commands?.[key],
+        });
       } else if (context.args[0] === "rm") {
         const key = context.args[1];
         const commands = { ...context?.settings?.commands };
@@ -827,33 +787,33 @@ const commands: any = {
           ...context.settings,
           commands,
         });
-        return [{ type: "message", key: "rm", message: `Removed ${key}` }];
+        context.add({ type: "message", key: "rm", message: `Removed ${key}` });
       }
     },
   },
   pwd: {
     execute: async (context: any) => {
       console.log("pwd", context.directory);
-      return [{ type: "message", key: "pwd", message: context.directory }];
+      context.add({ type: "message", key: "pwd", message: context.directory });
     },
   },
   cd: {
     execute: async (context: any) => {
       const directory = context.args[0];
       const result = await changeDirectory(directory, context);
-      return [{ type: "status", key: "directoryList", result }];
+      context.add({ type: "status", key: "directoryList", result });
     },
   },
   "..": {
     execute: async (context: any) => {
       const result = await changeDirectory("..", context);
-      return [{ type: "status", key: "directoryList", result }];
+      context.add({ type: "status", key: "directoryList", result });
     },
   },
   ls: {
     execute: async (context: any) => {
       const result = await ls(context.directory);
-      return [{ type: "status", key: "directoryList", result }];
+      context.add({ type: "status", key: "directoryList", result });
     },
   },
 };
@@ -870,6 +830,7 @@ function App() {
 
   const [loading, setLoading] = useState<boolean>(false);
   const [results, setResults] = useState<any>({});
+
   const [status, setStatus] = useState<object>({
     message: "",
   });
@@ -954,6 +915,10 @@ function App() {
     };
 
     const _setResults = (item: any) => {
+      if (item.type === "status") {
+        console.log(item);
+        setStatus((prev: any) => ({ ...prev, [item.key]: item.result }));
+      }
       setResults((prev: any) => {
         const newObj = { ...prev };
         const newItem = { ...item, id: Date.now() };
@@ -969,6 +934,7 @@ function App() {
       setStatus,
       command,
       cmd,
+      setCmd,
       directory: settings.directory,
       settings,
       setSettings,
@@ -981,7 +947,7 @@ function App() {
     try {
       if (command === "git") {
         const data = await gitCommand(context.args, context.directory);
-        return [{ type: "message", key: "git", message: data }];
+        context.add({ type: "message", key: "git", message: data });
       } else if (
         command.startsWith("/") &&
         command in context?.settings?.commands
@@ -997,47 +963,7 @@ function App() {
           [command]: { type: "help", key: command, id: Date.now() },
         }));
       } else if (commands[command]) {
-        const data = await commands[command].execute(context);
-
-        if (data?.length) {
-          const updateCmds = data.filter(
-            (item: any) => item.type === "updateCmd"
-          );
-          const updateCmd = updateCmds.at(-1);
-          if (updateCmd) {
-            setCmd(`commit "${updateCmd.result}"`);
-          }
-
-          const list = data.filter((item: any) => !item.hide);
-
-          const statusList = list.filter((item: any) => item.type === "status");
-          if (statusList.length) {
-            setStatus((prev) => {
-              const newStatus: any = { ...prev };
-              statusList.forEach((item: any) => {
-                newStatus[item.key] = item.result;
-              });
-              return newStatus;
-            });
-          }
-
-          setResults((prev: any) => {
-            const newObj = { ...prev };
-            const items = list.map((item: any) => ({
-              type: item.type,
-              key: item.key,
-              message: item.message || "",
-              result: item.result || [],
-              id: Date.now(),
-            }));
-            items.forEach((item: any) => {
-              if (item.key) {
-                newObj[item.key] = item;
-              }
-            });
-            return newObj;
-          });
-        }
+        await commands[command].execute(context);
       }
     } catch (error) {
       setResults((prev: any) => {
@@ -1053,12 +979,19 @@ function App() {
         return newObj;
       });
     } finally {
-      const inGit = await isInGit(dir);
+      // Get the most up-to-date directory from jotai atom synchronously
+      const store = getDefaultStore();
+      const currentDir = store.get(settingsAtom).directory;
+      const inGit = await isInGit(currentDir);
       if (inGit) {
         try {
           getStatus();
-          const gitStatusResult = await gitStatus(dir);
-          const branches = await getBranches(dir);
+          console.log("dir", currentDir);
+          const gitStatusResult = await gitStatus({
+            ...context,
+            directory: currentDir,
+          });
+          const branches = await getBranches(currentDir);
           setStatus((prev) => ({
             ...prev,
             branches,
