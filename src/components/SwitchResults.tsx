@@ -6,6 +6,7 @@ import {
   GitBranchIcon,
 } from "@phosphor-icons/react";
 import { useMemo } from "react";
+import { Help } from "./Help";
 
 const DirectoryList = ({ data, query }: any) => (
   <div className="text-white flex items-center gap-2 flex-wrap">
@@ -178,11 +179,17 @@ export const Results = ({ status, results, query }: any) => {
     }
   };
 
+  const HelpSwitch = ({ value }: { value: any }) => {
+    const Component: any = Help[value.key as keyof typeof Help];
+    return <Component />;
+  };
+
   return results.map((result: any) => (
     <div
       key={result.id + "-" + result.key}
       className="p-2 bg-zinc-800 rounded-md mb-2 border border-zinc-700 animate-in"
     >
+      {result.type === "help" ? <HelpSwitch value={result} /> : null}
       {result.type === "output" ? <OutputSwitch value={result} /> : null}
       {result.type === "status" ? <StatusSwitch value={result.key} /> : null}
       {result.type === "error" ? (

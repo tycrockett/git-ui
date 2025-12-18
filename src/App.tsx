@@ -710,123 +710,151 @@ const ai = async (context: any) => {
 
 const main: any = {
   // TODO
-  ai: async (context: any) => {
-    return await ai(context);
+  ai: {
+    execute: async (context: any) => {
+      return await ai(context);
+    },
   },
-  settings: async (context: any) => {
-    const command = context.args[0];
-    const key = context.args[1];
-    let value = context.args[2];
-    if (command === "set") {
-      if (value === "true" || value === "false") {
-        value = value === "true" ? true : false;
+  settings: {
+    execute: async (context: any) => {
+      const command = context.args[0];
+      const key = context.args[1];
+      let value = context.args[2];
+      if (command === "set") {
+        if (value === "true" || value === "false") {
+          value = value === "true" ? true : false;
+        }
+        context.setSettings({
+          ...context.settings,
+          [key]: value,
+        });
+        return [
+          { type: "message", key: "set", message: `Set "${key}" to ${value}` },
+        ];
       }
-      context.setSettings({
-        ...context.settings,
-        [key]: value,
-      });
-      return [
-        { type: "message", key: "set", message: `Set "${key}" to ${value}` },
-      ];
-    }
+    },
   },
-  clear: async (context: any) => {
-    context.setResults({});
-    return null;
+  clear: {
+    execute: async (context: any) => {
+      context.setResults({});
+      return null;
+    },
   },
-  commit: async (context: any) => {
-    const result = await commit(context);
-    return result;
+  commit: {
+    execute: async (context: any) => {
+      const result = await commit(context);
+      return result;
+    },
   },
-  branch: async (context: any) => {
-    return await branch(context);
+  branch: {
+    execute: async (context: any) => {
+      return await branch(context);
+    },
   },
-  update: async (context: any) => {
-    const result = await update(context);
-    return result;
+  update: {
+    execute: async (context: any) => {
+      const result = await update(context);
+      return result;
+    },
   },
-  fetch: async (context: any) => {
-    const result = await fetch(context);
-    return result;
+  fetch: {
+    execute: async (context: any) => {
+      const result = await fetch(context);
+      return result;
+    },
   },
-  bm: async (context: any) => {
-    return await bookmark(context);
+  bm: {
+    execute: async (context: any) => {
+      return await bookmark(context);
+    },
   },
-  cmds: async (context: any) => null,
+  cmds: {
+    execute: async (context: any) => null,
+  },
 };
 
 const commands: any = {
   ...main,
-  cmds: async (context: any) => {
-    if (context.args[0] === "list") {
-      const mainList = Object.keys(main).map((item: string) => ({
-        name: item,
-        // description: commands[item].description,
-      }));
-
-      const custom = Object.keys(context.settings.commands).map(
-        (item: string) => ({
+  cmds: {
+    execute: async (context: any) => {
+      if (context.args[0] === "list") {
+        const mainList = Object.keys(main).map((item: string) => ({
           name: item,
-          value: context.settings.commands[item],
-        })
-      );
+          // description: commands[item].description,
+        }));
 
-      const result = {
-        main: mainList,
-        custom: custom,
-      };
+        const custom = Object.keys(context.settings.commands).map(
+          (item: string) => ({
+            name: item,
+            value: context.settings.commands[item],
+          })
+        );
 
-      return [{ type: "output", key: "cmds", result }];
-    } else if (context.args[0] === "set") {
-      const whitelist = ["/terminal", "/code", "/finder"];
-      if (
-        !whitelist.includes(context.args[1]) ||
-        !context.args[2] ||
-        !context.args[1].startsWith("/")
-      ) {
-        throw new Error(`Invalid set command: ${context.args[1]}`);
+        const result = {
+          main: mainList,
+          custom: custom,
+        };
+
+        return [{ type: "output", key: "cmds", result }];
+      } else if (context.args[0] === "set") {
+        const whitelist = ["/terminal", "/code", "/finder"];
+        if (
+          !whitelist.includes(context.args[1]) ||
+          !context.args[2] ||
+          !context.args[1].startsWith("/")
+        ) {
+          throw new Error(`Invalid set command: ${context.args[1]}`);
+        }
+        const key = context.args[1];
+        const value = context.args[2];
+        context.setSettings({
+          ...context.settings,
+          commands: { ...context?.settings?.commands, [key]: value },
+        });
+        return [
+          {
+            type: "message",
+            key: "set",
+            message: `Set ${key} to ${value}`,
+            result: context?.settings?.commands?.[key],
+          },
+        ];
+      } else if (context.args[0] === "rm") {
+        const key = context.args[1];
+        const commands = { ...context?.settings?.commands };
+        delete commands[key];
+        context.setSettings({
+          ...context.settings,
+          commands,
+        });
+        return [{ type: "message", key: "rm", message: `Removed ${key}` }];
       }
-      const key = context.args[1];
-      const value = context.args[2];
-      context.setSettings({
-        ...context.settings,
-        commands: { ...context?.settings?.commands, [key]: value },
-      });
-      return [
-        {
-          type: "message",
-          key: "set",
-          message: `Set ${key} to ${value}`,
-          result: context?.settings?.commands?.[key],
-        },
-      ];
-    } else if (context.args[0] === "rm") {
-      const key = context.args[1];
-      const commands = { ...context?.settings?.commands };
-      delete commands[key];
-      context.setSettings({
-        ...context.settings,
-        commands,
-      });
-      return [{ type: "message", key: "rm", message: `Removed ${key}` }];
-    }
+    },
   },
-  pwd: async (context: any) => {
-    console.log("pwd", context.directory);
-    return [{ type: "message", key: "pwd", message: context.directory }];
+  pwd: {
+    execute: async (context: any) => {
+      console.log("pwd", context.directory);
+      return [{ type: "message", key: "pwd", message: context.directory }];
+    },
   },
-  cd: async (context: any) => {
-    const directory = context.args[0];
-    const result = await changeDirectory(directory, context);
-    return [{ type: "status", key: "directoryList", result }];
+  cd: {
+    execute: async (context: any) => {
+      const directory = context.args[0];
+      const result = await changeDirectory(directory, context);
+      return [{ type: "status", key: "directoryList", result }];
+    },
   },
-  "..": async (context: any) => {
-    const result = await changeDirectory("..", context);
-    return [{ type: "status", key: "directoryList", result }];
+  "..": {
+    execute: async (context: any) => {
+      const result = await changeDirectory("..", context);
+      return [{ type: "status", key: "directoryList", result }];
+    },
   },
-  ls: async (context: any) => {
-    const result = await ls(context.directory);
-    return [{ type: "status", key: "directoryList", result }];
+  ls: {
+    execute: async (context: any) => {
+      const result = await ls(context.directory);
+      return [{ type: "status", key: "directoryList", result }];
+    },
   },
 };
 
@@ -963,10 +991,13 @@ function App() {
           context.args,
           context.directory
         );
+      } else if (commands[command] && context.args.includes("--help")) {
+        setResults((prev: any) => ({
+          ...prev,
+          [command]: { type: "help", key: command, id: Date.now() },
+        }));
       } else if (commands[command]) {
-        const data = await commands[command](context);
-
-        console.log("data", data);
+        const data = await commands[command].execute(context);
 
         if (data?.length) {
           const updateCmds = data.filter(
