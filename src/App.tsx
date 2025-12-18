@@ -697,6 +697,11 @@ const gitCommand = async (args: string[], directory: string) => {
 const ai = async (context: any) => {
   const command = context.args[0];
   if (command === "commit") {
+    context.add({
+      type: "message",
+      key: "aiCommitMessage",
+      message: "AI is generating a commit message...",
+    });
     return await aiCommitMessage(context.directory);
   } else {
     throw new Error("Invalid command");
