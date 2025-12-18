@@ -921,6 +921,8 @@ function App() {
     setCmd(newValue);
   };
 
+  console.log(results);
+
   const onKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === " " || e.key === "Tab") {
       if (e.key === "Tab") {
