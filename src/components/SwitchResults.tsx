@@ -86,8 +86,20 @@ const Branches = ({ data, query }: any) => (
 const OutputCommands = ({ data }: { data: any }) => {
   return (
     <>
+      <p className="text-sm font-bold text-neutral-200">Commands</p>
       <div className="mb-3 text-white flex items-center flex-wrap">
-        {data.result.map((item: any) => (
+        {data.result.main.map((item: any) => (
+          <div
+            key={item.name}
+            className="flex items-center justify-between hover:bg-neutral-700 cursor-pointer rounded-md px-2 py-1"
+          >
+            <p className="text-sm text-neutral-200">{item.name}</p>
+          </div>
+        ))}
+      </div>
+      <p className="text-sm font-bold text-neutral-200">Custom</p>
+      <div className="mb-3 text-white flex items-center flex-wrap">
+        {data.result.custom.map((item: any) => (
           <div
             key={item.name}
             className="flex items-center justify-between hover:bg-neutral-700 cursor-pointer rounded-md px-2 py-1"

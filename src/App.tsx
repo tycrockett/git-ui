@@ -683,72 +683,8 @@ const main: any = {
   bm: async (context: any) => {
     return await bookmark(context);
   },
-  set: async (context: any) => {
-    const whitelist = ["/terminal", "/code", "/finder"];
-    if (
-      !whitelist.includes(context.args[0]) ||
-      !context.args[1] ||
-      !context.args[0].startsWith("/")
-    ) {
-      throw new Error(`Invalid set command: ${context.args[0]}`);
-    }
-    const key = context.args[0];
-    const value = context.args[1];
-    context.setSettings({
-      ...context.settings,
-      commands: { ...context?.settings?.commands, [key]: value },
-    });
-    return [
-      {
-        type: "message",
-        key: "set",
-        message: `Set ${key} to ${value}`,
-        result: context?.settings?.commands?.[key],
-      },
-    ];
-  },
   cmds: async (context: any) => null,
-  "/terminal": async (context: any) => {
-    if (context?.settings?.commands?.["/terminal"]) {
-      window.cli.run(
-        context?.settings?.commands?.["/terminal"],
-        [],
-        context.directory
-      );
-    } else {
-      throw new Error(
-        `Terminal command is not set, example: set /terminal "open -a terminal ."`
-      );
-    }
-    return null;
-  },
-  "/code": async (context: any) => {
-    if (context?.settings?.commands?.["/code"]) {
-      window.cli.run(
-        context?.settings?.commands?.["/code"],
-        [],
-        context.directory
-      );
-    } else {
-      throw new Error(`Code command is not set, example: set /code "code ."`);
-    }
-    return null;
-  },
-  "/finder": async (context: any) => {
-    if (context?.settings?.commands?.["/finder"]) {
-      window.cli.run(
-        context?.settings?.commands?.["/finder"],
-        [],
-        context.directory
-      );
-    } else {
-      throw new Error(
-        `Finder command is not set, example: set /finder "open ."`
-      );
-    }
-    return null;
-  },
-  "/github": async (context: any) => {
+  github: async (context: any) => {
     await openGithub(context.directory);
     return null;
   },
@@ -757,11 +693,58 @@ const main: any = {
 const commands: any = {
   ...main,
   cmds: async (context: any) => {
-    const result = Object.keys(main).map((item: string) => ({
-      name: item,
-      // description: commands[item].description,
-    }));
-    return [{ type: "output", key: "cmds", result }];
+    if (context.args[0] === "list") {
+      const mainList = Object.keys(main).map((item: string) => ({
+        name: item,
+        // description: commands[item].description,
+      }));
+
+      const custom = Object.keys(context.settings.commands).map(
+        (item: string) => ({
+          name: item,
+          value: context.settings.commands[item],
+        })
+      );
+
+      const result = {
+        main: mainList,
+        custom: custom,
+      };
+
+      return [{ type: "output", key: "cmds", result }];
+    } else if (context.args[0] === "set") {
+      const whitelist = ["/terminal", "/code", "/finder"];
+      if (
+        !whitelist.includes(context.args[1]) ||
+        !context.args[2] ||
+        !context.args[1].startsWith("/")
+      ) {
+        throw new Error(`Invalid set command: ${context.args[1]}`);
+      }
+      const key = context.args[1];
+      const value = context.args[2];
+      context.setSettings({
+        ...context.settings,
+        commands: { ...context?.settings?.commands, [key]: value },
+      });
+      return [
+        {
+          type: "message",
+          key: "set",
+          message: `Set ${key} to ${value}`,
+          result: context?.settings?.commands?.[key],
+        },
+      ];
+    } else if (context.args[0] === "rm") {
+      const key = context.args[1];
+      const commands = { ...context?.settings?.commands };
+      delete commands[key];
+      context.setSettings({
+        ...context.settings,
+        commands,
+      });
+      return [{ type: "message", key: "rm", message: `Removed ${key}` }];
+    }
   },
   pwd: async (context: any) => {
     console.log("pwd", context.directory);
@@ -882,6 +865,15 @@ function App() {
       if (command === "git") {
         const data = await gitCommand(context.args, context.directory);
         return [{ type: "message", key: "git", message: data }];
+      } else if (
+        command.startsWith("/") &&
+        command in context?.settings?.commands
+      ) {
+        await window.cli.run(
+          context?.settings?.commands?.[command],
+          context.args,
+          context.directory
+        );
       } else if (commands[command]) {
         const data = await commands[command](context);
 
@@ -980,7 +972,8 @@ function App() {
 
       if (spaceCount === 0) {
         const value = cmd.trim();
-        const list = Object.keys(commands).filter((item: string) =>
+        const commandList = { ...commands, ...(settings?.commands || {}) };
+        const list = Object.keys(commandList).filter((item: string) =>
           item.startsWith(value.toLowerCase())
         );
         const next = list[0];
@@ -1056,9 +1049,13 @@ function App() {
             onChange={onChange}
             onKeyDown={onKeyDown}
             className="cursor-text w-full rounded-md p-2 py-1 bg-neutral-900 text-white outline-none disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
-            style={{
-              fontFamily: '"Share Tech Mono", monospace',
-            }}
+            style={
+              {
+                fontFamily: '"Share Tech Mono", monospace',
+                caretColor: "#00ffff",
+                caretShape: "block",
+              } as React.CSSProperties
+            }
           />
         </form>
         <div className="text-white mb-2 flex items-center justify-between gap-2">
