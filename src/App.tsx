@@ -652,7 +652,7 @@ function App() {
 
   useEffect(() => {
     getStatus();
-  }, [settings.directory, status?.branches?.current]);
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     setLoading(true);
