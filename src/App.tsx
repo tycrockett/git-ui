@@ -89,7 +89,7 @@ type GitResult = { stdout: string; stderr?: string; code?: number };
 const git = (args: string[], cwd: string) =>
   window.cli.git(args, cwd) as Promise<GitResult>;
 
-export const getDefaultBranch = async (cwd: string) => {
+const getDefaultBranch = async (cwd: string) => {
   const clean = (s: string) => s.trim();
 
   // 1) Most reliable without depending on local origin/HEAD state:
