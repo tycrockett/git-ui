@@ -1,8 +1,8 @@
 import { atom } from "jotai";
 
-type Settings = { directory: string };
+type Settings = { directory: string; home: string };
 
-const DEFAULT_SETTINGS: Settings = { directory: "" };
+const DEFAULT_SETTINGS: Settings = { directory: "", home: "" };
 
 const settingsBaseAtom = atom<Settings>(DEFAULT_SETTINGS);
 
@@ -18,6 +18,7 @@ export const loadSettingsAtom = atom(null, async (_get, set) => {
     ...DEFAULT_SETTINGS,
     ...stored,
     directory,
+    home: homeDirectory,
   };
 
   set(settingsBaseAtom, data as Settings);

@@ -37,14 +37,15 @@ const exec = async (context: any, command: string, args: string[]) => {
   return result;
 };
 
-const isInGit = async (directory: string) => {
+const isInGit = async (directory: string): Promise<boolean> => {
   try {
-    const parse = await window.cli.run(
-      `git rev-parse --is-inside-work-tree`,
+    await window.cli.run("cd .", [], directory);
+    const result = await window.cli.run(
+      "git rev-parse --is-inside-work-tree",
       [],
       directory
     );
-    return parse.stdout.trim() === "true";
+    return result.stdout.trim() === "true";
   } catch {
     return false;
   }
@@ -915,8 +916,9 @@ function App() {
   const getStatus = async () => {
     if (!settings.directory) return;
     const isInGitResult = await isInGit(settings.directory);
+    console.log("isInGitResult", isInGitResult);
     if (!isInGitResult) {
-      setStatus((prev) => ({ ...prev, message: "", isInGit: false }));
+      setStatus((prev) => ({ ...prev, message: "", inGit: false }));
       return;
     }
     const statusResult = await window.cli.run(
@@ -926,6 +928,7 @@ function App() {
     );
     setStatus((prev) => ({
       ...prev,
+      inGit: true,
       message:
         statusResult.stdout.trim() || "Nothing to commit, working tree clean",
     }));
@@ -1081,7 +1084,7 @@ function App() {
           setStatus((prev) => ({ ...prev, branches: {}, inGit }));
         }
       } else {
-        setStatus((prev) => ({ ...prev, branches: {}, inGit }));
+        setStatus((prev) => ({ ...prev, branches: {}, inGit, message: "" }));
       }
       setLoading(false);
     }
@@ -1113,8 +1116,6 @@ function App() {
 
   useEffect(() => {
     const handleKeyDown = async (e: KeyboardEvent) => {
-      console.log(e.metaKey, e.key);
-
       if (e.key === " " || e.key === "Tab") {
         if (e.key === "Tab") {
           e.preventDefault();
@@ -1199,26 +1200,24 @@ function App() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-zinc-950 to-zinc-800">
-      <div className="[-webkit-app-region:drag] sticky top-0 z-10 bg-gradient-to-br from-zinc-700 to-zinc-900 p-2 rounded-md grid gap-2">
+      <div className="[-webkit-app-region:drag] sticky top-0 z-10 bg-gradient-to-br from-zinc-700 to-zinc-900 p-2 rounded-md grid gap-1">
         <p className="text-neutral-400 min-w-max rounded-md px-2 mr-2">
-          {settings.directory}
+          {settings.directory.replace(settings.home, "~")}
         </p>
         <div
-          className="flex items-center gap-0.5 flex-wrap border-t border-b border-neutral-800 py-2"
+          className="flex items-center gap-0.5 flex-wrap border-t border-neutral-800 py-1"
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
           {settings?.tabs?.map((tab: string) => (
             <div
-              key={tab}
+              key={tab + settings.directory}
               className={clsx(
-                "min-w-max flex items-center justify-between gap-2 rounded-md px-1 hover:bg-neutral-700 cursor-pointer border border-neutral-700",
-                settings.directory === tab ? "bg-indigo-800" : "bg-neutral-800"
+                "min-w-max flex items-center justify-between gap-2 rounded-md px-1 hover:bg-neutral-700 bg-neutral-800 cursor-pointer",
+                settings.directory === tab ? "text-indigo-500" : "text-white"
               )}
               onClick={() => submit(`cd ${tab} --absolute`)}
             >
-              <p key={tab} className="text-white">
-                {tab.split("/").pop() || ""}
-              </p>
+              <p key={tab}>{tab.split("/").pop() || ""}</p>
               <button
                 onClick={(e) => removeTab(e, tab)}
                 className="hover:bg-neutral-800 rounded-md cursor-pointer"
