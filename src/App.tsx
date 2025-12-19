@@ -924,7 +924,11 @@ function App() {
       [],
       settings.directory
     );
-    setStatus((prev) => ({ ...prev, message: statusResult.stdout.trim() }));
+    setStatus((prev) => ({
+      ...prev,
+      message:
+        statusResult.stdout.trim() || "Nothing to commit, working tree clean",
+    }));
   };
 
   const submit = async (cmd: string) => {
@@ -1195,16 +1199,19 @@ function App() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-zinc-950 to-zinc-800">
-      <div className="[-webkit-app-region:drag] sticky top-0 z-10 bg-gradient-to-br from-zinc-700 to-zinc-900 px-4 py-2 rounded-md grid gap-2">
+      <div className="[-webkit-app-region:drag] sticky top-0 z-10 bg-gradient-to-br from-zinc-700 to-zinc-900 p-2 rounded-md grid gap-2">
+        <p className="text-neutral-400 min-w-max rounded-md px-2 mr-2">
+          {settings.directory}
+        </p>
         <div
-          className="flex items-center gap-0.5 flex-wrap"
+          className="flex items-center gap-0.5 flex-wrap border-t border-b border-neutral-800 py-2"
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         >
           {settings?.tabs?.map((tab: string) => (
             <div
               key={tab}
               className={clsx(
-                "min-w-max flex items-center justify-between gap-2 rounded-md px-1 hover:bg-neutral-700 cursor-pointer",
+                "min-w-max flex items-center justify-between gap-2 rounded-md px-1 hover:bg-neutral-700 cursor-pointer border border-neutral-700",
                 settings.directory === tab ? "bg-indigo-800" : "bg-neutral-800"
               )}
               onClick={() => submit(`cd ${tab} --absolute`)}
@@ -1220,10 +1227,6 @@ function App() {
               </button>
             </div>
           ))}
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-white">/{directoryLast}</p>
-          <p className="text-white">{status?.branches?.current}</p>
         </div>
         <form
           onSubmit={handleSubmit}
@@ -1244,8 +1247,12 @@ function App() {
             }
           />
         </form>
-        <div className="text-white mb-2 flex items-center justify-between gap-2">
-          <p className="text-sm text-white">{status?.message}</p>
+
+        <div className="flex items-center gap-2">
+          <p className="text-indigo-500">{status?.branches?.current}</p>
+          <p className="text-sm text-white border-l border-neutral-500 pl-2">
+            {status?.message}
+          </p>
         </div>
       </div>
       <div className="p-2">
@@ -1263,137 +1270,3 @@ function App() {
 }
 
 export default App;
-
-/*
-{results.map((result: any) => (
-  <div
-    key={result.id || result.command}
-    className="p-2 bg-zinc-800 rounded-md mb-2 border border-zinc-700 animate-in"
-  >
-    {result.type === "error" ? (
-      <div className="text-white">
-        <p className="text-red-500">{result.data}</p>
-      </div>
-    ) : result.command === "ls" ||
-      result.command === "cd" ||
-      result.command === ".." ? (
-      <div className="text-white flex items-center gap-2 flex-wrap">
-        {result.data.map((item: string) => (
-          <div
-            key={item}
-            className="mb-1 flex items-center justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
-          >
-            <p className="text-sm text-neutral-200">
-              {highlightMatches(item, cmd)}
-            </p>
-          </div>
-        ))}
-      </div>
-    ) : result.command === "/bm" ? (
-      <div className="text-white flex items-center gap-2 flex-wrap">
-        {result.data.map((item: any) => (
-          <div
-            key={item.name}
-            className="mb-1 flex items-center justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
-          >
-            <p className="text-sm text-neutral-200">{item.name}</p>
-          </div>
-        ))}
-      </div>
-    ) : result.command === "status" ? (
-      <div className="text-white">
-        {Object.keys(result.data).map((key: any) => (
-          <div key={key} className="flex items-start gap-2">
-            {result.data[key].length ? (
-              <>
-                <p
-                  className={clsx(
-                    "w-20 text-right",
-                    colorMap[key as keyof typeof colorMap]
-                  )}
-                >
-                  {key}
-                </p>
-                <div>
-                  {result.data[key]?.map((item: any) => (
-                    <p className="text-sm text-neutral-200">
-                      {item.file}
-                    </p>
-                  ))}
-                </div>
-              </>
-            ) : null}
-          </div>
-        ))}
-      </div>
-    ) : result.command === "logs" ? (
-      <div className="text-white">
-        {Object.keys(result.data || {}).map((item) => {
-          const split = item.split(" ");
-          const hash = split[0];
-          const message = split.slice(1).join(" ");
-          return (
-            <div
-              key={item}
-              className="mb-1 flex items-center justify-between gap-2"
-            >
-              <p>{message}</p>
-              <p className="text-sm text-neutral-200">{hash}</p>
-            </div>
-          );
-        })}
-      </div>
-    ) : result.command === "bk" ? (
-      <div className="text-white">
-        {result.data.kind === "add" ? (
-          <p className="text-cyan-500">{result.data.message}</p>
-        ) : result.data.kind === "go" ? (
-          <p className="text-cyan-500">{result.data.message}</p>
-        ) : result.data.kind === "rm" ? (
-          <p className="text-red-500">{result.data.message}</p>
-        ) : result.data.kind === "list" ? (
-          <div className="text-white">
-            {result.data.message.map((item: any) => (
-              <div
-                key={item.key}
-                className="flex items-center justify-between gap-2"
-              >
-                <p className="text-sm text-neutral-200">{item.value}</p>
-                <p className="text-sm text-cyan-200">{item.key}</p>
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </div>
-    ) : result.command === "branch" ? (
-      <div className="text-white">
-        {status?.branches?.list?.map(
-          (item: { hasRemote: boolean; name: string }) => (
-            <div key={item.name} className="flex items-center gap-2">
-              {item.hasRemote ? (
-                <CloudCheckIcon size={16} className="text-cyan-500" />
-              ) : (
-                <CloudSlashIcon size={16} className="text-orange-500" />
-              )}
-              <p
-                className={
-                  item.name === status?.branches?.current
-                    ? "text-cyan-500"
-                    : ""
-                }
-              >
-                {highlightMatches(item.name, cmd, "checkout")}
-              </p>
-            </div>
-          )
-        )}
-      </div>
-    ) : (
-      <div className="text-white">
-        <p className="text-cyan-500">{result.data}</p>
-      </div>
-    )}
-  </div>
-))}
-
-*/
