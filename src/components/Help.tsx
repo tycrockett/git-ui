@@ -53,7 +53,7 @@ Help.branch = () => {
         <p className="text-sm font-semibold text-neutral-200">Branch status</p>
         <div className="flex items-center justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">
-            branch --status
+            branch --status | -s
           </code>
           <code className="font-mono text-sm text-neutral-400 text-right">
             git status --porcelain
