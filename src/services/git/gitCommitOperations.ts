@@ -158,8 +158,10 @@ export const commit = async (context: CommandContext): Promise<void> => {
   }
 
   // Handle --logs flag (show commit logs)
-  if (context.args.includes("--logs")) {
-    const flags = context.args.filter((item: string) => item !== "--logs");
+  if (context.args.includes("--list") || context.args.includes("-l")) {
+    const flags = context.args.filter(
+      (item: string) => item !== "--list" && item !== "-l"
+    );
     const result = await getLogs(context.directory, flags);
     if (context.add) {
       context.add({ type: "status", key: "commitLogs", result });
