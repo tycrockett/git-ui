@@ -210,10 +210,13 @@ export const Results = ({
     return <Component />;
   };
 
-  return results.map((result: any) => (
+  return results.map((result: any, index: number) => (
     <div
       key={result.id + "-" + result.key}
-      className="p-2 bg-zinc-800 rounded-md mb-2 border border-zinc-700 animate-in"
+      className={clsx(
+        "p-2 bg-zinc-800 rounded-md mb-2 border border-zinc-700",
+        index === 0 ? "animate-in" : ""
+      )}
     >
       {result.type === "metadata" ? (
         <Metadata value={result} settings={settings} metadata={metadata} />

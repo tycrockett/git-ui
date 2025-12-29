@@ -1,0 +1,47 @@
+import type { ParsedCommand } from "../../types/commands";
+
+/**
+ * Parses command line input, handling quoted strings and expanding combined flags
+ */
+export const parseCommand = (input: string): ParsedCommand => {
+  const parts: string[] = [];
+  let current = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i];
+
+    if (char === '"') {
+      inQuotes = !inQuotes;
+    } else if (char === " " && !inQuotes) {
+      if (current.trim()) {
+        parts.push(current.trim());
+        current = "";
+      }
+    } else {
+      current += char;
+    }
+  }
+
+  if (current.trim()) {
+    parts.push(current.trim());
+  }
+
+  const command = parts[0] || "";
+  let args = parts.slice(1);
+
+  // Expand combined short flags (e.g., '-dr' -> '-d', '-r')
+  args = args.flatMap((arg) => {
+    // Only split if it's a short flag (starts with '-' but not '--') and has multiple characters
+    if (arg.startsWith("-") && !arg.startsWith("--") && arg.length > 2) {
+      // Split into individual flags: '-dr' -> ['-d', '-r']
+      return arg
+        .slice(1)
+        .split("")
+        .map((char) => `-${char}`);
+    }
+    return arg;
+  });
+
+  return { command, args };
+};

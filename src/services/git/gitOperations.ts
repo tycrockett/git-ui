@@ -1,0 +1,89 @@
+import type { CommandContext } from "./gitUtils";
+import type { GitStatusResult, BranchesResult, BranchInfo } from "./gitTypes";
+import { exec } from "./gitUtils";
+import { hasRemoteBranch } from "./gitRemoteOperations";
+
+/**
+ * Gets the current branch name
+ */
+export const getCurrentBranch = async (directory: string): Promise<string> => {
+  const result = await window.cli.run(
+    "git branch --show-current",
+    [],
+    directory
+  );
+  return result.stdout.trim();
+};
+
+/**
+ * Gets all branches with their remote status
+ */
+export const getBranches = async (
+  directory: string
+): Promise<BranchesResult> => {
+  const result = await window.cli.run("git branch", [], directory);
+
+  const branchLines = result.stdout
+    .split("\n")
+    .filter((line: string) => line.trim());
+
+  const branches = await Promise.all(
+    branchLines.map(async (item: string) => {
+      const name = item.replace(/^\*\s*/, "").trim();
+      const hasRemote = await hasRemoteBranch(name, directory);
+      return { hasRemote, name };
+    })
+  );
+  const current = await getCurrentBranch(directory);
+  return { list: branches, current };
+};
+
+/**
+ * Creates an empty GitStatusResult
+ */
+export const emptyResult = (): GitStatusResult => ({
+  modified: [],
+  added: [],
+  deleted: [],
+  renamed: [],
+  copied: [],
+  untracked: [],
+});
+
+/**
+ * Gets git status as a structured result
+ */
+export const gitStatus = async (
+  context: CommandContext
+): Promise<GitStatusResult> => {
+  const { stdout } = await exec(context, "git status --porcelain", []);
+
+  const result = emptyResult();
+
+  stdout
+    .split("\n")
+    .map((line) => line.replace(/\r$/, ""))
+    .filter(Boolean)
+    .forEach((line) => {
+      const code = line.slice(0, 2);
+      let rest = line.slice(3);
+
+      // handle rename / copy: "R  old -> new"
+      if (rest.includes(" -> ")) {
+        rest = rest.split(" -> ").pop()!.trim();
+      }
+
+      if (code === "??") {
+        result.untracked.push({ file: rest });
+        return;
+      }
+
+      if (code.includes("M")) result.modified.push({ file: rest });
+      if (code.includes("A")) result.added.push({ file: rest });
+      if (code.includes("D")) result.deleted.push({ file: rest });
+      if (code.includes("R")) result.renamed.push({ file: rest });
+      if (code.includes("C")) result.copied.push({ file: rest });
+    });
+
+  return result;
+};

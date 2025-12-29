@@ -1,0 +1,112 @@
+import { useEffect, useRef } from "react";
+import { ls } from "../utils/directoryUtils";
+
+interface UseKeyboardShortcutsProps {
+  cmd: string;
+  setCmd: (cmd: string) => void;
+  settings: any;
+  commands: Record<string, any>;
+  status: any;
+  submit: (cmd: string, setCmd: (cmd: string) => void) => Promise<void>;
+  inputRef: React.RefObject<HTMLInputElement>;
+}
+
+export const useKeyboardShortcuts = ({
+  cmd,
+  setCmd,
+  settings,
+  commands,
+  status,
+  submit,
+  inputRef,
+}: UseKeyboardShortcutsProps) => {
+  const cmdRef = useRef(cmd);
+  const statusRef = useRef(status);
+  const settingsRef = useRef(settings);
+
+  useEffect(() => {
+    cmdRef.current = cmd;
+  }, [cmd]);
+
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
+  useEffect(() => {
+    const handleKeyDown = async (e: KeyboardEvent) => {
+      if (e.key === " " || e.key === "Tab") {
+        if (e.key === "Tab") {
+          e.preventDefault();
+        }
+        const spaceCount = cmdRef.current.split(" ").length - 1;
+
+        if (spaceCount === 0) {
+          const value = cmdRef.current.trim();
+          const commandList = {
+            ...commands,
+            ...(settingsRef.current?.commands || {}),
+          };
+          const list = Object.keys(commandList).filter((item: string) =>
+            item.startsWith(value.toLowerCase())
+          );
+          const next = list[0];
+          if (next) {
+            setCmd(next);
+          }
+        } else if (spaceCount === 1) {
+          const split = cmdRef.current.split(" ");
+          const first = split[0];
+          const value = split[1];
+          if (first === "branch") {
+            const list = statusRef.current?.branches?.list?.filter(
+              (item: { name: string }) =>
+                item.name.toLowerCase().includes(value.toLowerCase())
+            );
+            const next = list?.[0];
+            if (next) {
+              setCmd(`branch ${next.name}`);
+            }
+          } else if (first === "cd") {
+            const list = await ls(settingsRef.current.directory);
+            const next = list.find((item: string) =>
+              item.toLowerCase().startsWith(value.toLowerCase())
+            );
+            if (next) {
+              setCmd(`cd ${next}`);
+            }
+          }
+        }
+      } else if (e.ctrlKey && e.key === "c") {
+        setCmd("");
+      } else if (
+        e.metaKey &&
+        !isNaN(Number(e.key)) &&
+        Number(e.key) >= 1 &&
+        Number(e.key) <= 9
+      ) {
+        const tabIndex = Number(e.key) - 1;
+        const tabs = settingsRef.current?.tabs || [];
+        if (tabs[tabIndex]) {
+          e.preventDefault();
+          void submit(`cd ${tabs[tabIndex]} --absolute`, setCmd);
+        }
+      }
+
+      if (
+        inputRef.current &&
+        inputRef.current !== document.activeElement &&
+        !e.metaKey
+      ) {
+        inputRef.current.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [commands, submit, setCmd, inputRef]);
+};

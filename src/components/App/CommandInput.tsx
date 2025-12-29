@@ -1,0 +1,39 @@
+import React, { useRef, useEffect } from "react";
+
+interface CommandInputProps {
+  cmd: string;
+  loading: boolean;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+  inputRef: React.RefObject<HTMLInputElement>;
+}
+
+export const CommandInput: React.FC<CommandInputProps> = ({
+  cmd,
+  loading,
+  onChange,
+  onSubmit,
+  inputRef,
+}) => {
+  return (
+    <form
+      onSubmit={onSubmit}
+      style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
+    >
+      <input
+        ref={inputRef}
+        disabled={loading}
+        value={cmd}
+        onChange={onChange}
+        className="cursor-text w-full rounded-md p-2 py-1 bg-neutral-900 text-white outline-none disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 disabled:animate-pulse"
+        style={
+          {
+            fontFamily: '"Share Tech Mono", monospace',
+            caretColor: "#00ffff",
+            caretShape: "block",
+          } as React.CSSProperties
+        }
+      />
+    </form>
+  );
+};

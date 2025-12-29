@@ -1,0 +1,130 @@
+import { useState, useRef, useEffect } from "react";
+import {
+  parseCommand,
+  createCommandContext,
+  executeCommand,
+  createCommandRegistry,
+} from "../services/commands";
+import { isInGit, getBranches, gitStatus } from "../services/git";
+import { getDefaultStore } from "jotai";
+import { settingsAtom } from "../stores/directoryStore";
+import type { FullCommandContext } from "../types/commands";
+import type { CommandResult } from "../types/commands";
+
+interface UseCommandExecutionProps {
+  settings: any;
+  setSettings: (settings: any) => void;
+  ports: { update: () => void };
+  setStatus: (status: any) => void;
+}
+
+export const useCommandExecution = ({
+  settings,
+  setSettings,
+  ports,
+  setStatus,
+}: UseCommandExecutionProps) => {
+  const [loading, setLoading] = useState<boolean>(false);
+  const [results, setResults] = useState<Record<string, CommandResult>>({});
+  const settingsRef = useRef(settings);
+
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
+  const submit = async (cmd: string, setCmd: (cmd: string) => void) => {
+    setLoading(true);
+
+    const { command, args } = parseCommand(cmd);
+
+    let dir = settings.directory;
+    const _setDirectory = (newDirectory: string) => {
+      dir = newDirectory;
+      setSettings({ ...settingsRef.current, directory: newDirectory });
+    };
+
+    const _setResults = (item: any) => {
+      if (item.type === "metadata") {
+        ports.update();
+      }
+
+      if (item.type === "status") {
+        setStatus((prev: any) => ({ ...prev, [item.key]: item.result }));
+      }
+
+      setResults((prev: any) => {
+        const newObj = { ...prev };
+        const newItem = { ...item, id: Date.now() };
+        newObj[item.key] = newItem;
+        return newObj;
+      });
+    };
+
+    const context = createCommandContext(
+      settings.directory,
+      args,
+      settings,
+      {
+        setDirectory: _setDirectory,
+        add: _setResults,
+        setResults,
+        setStatus,
+        setSettings,
+        setCmd,
+      },
+      command,
+      cmd
+    );
+
+    setCmd("");
+
+    const commands = createCommandRegistry();
+    try {
+      await executeCommand(command, context, commands);
+    } catch (error) {
+      setResults((prev: any) => {
+        const newObj = { ...prev };
+        const errorItem = {
+          type: "error" as const,
+          key: "",
+          message: error instanceof Error ? error.message : String(error),
+          id: Date.now(),
+        };
+        newObj[`error-${errorItem.id}`] = errorItem;
+        return newObj;
+      });
+    } finally {
+      const store = getDefaultStore();
+      const currentDir = store.get(settingsAtom).directory;
+      const inGit = await isInGit(currentDir);
+      if (inGit) {
+        try {
+          const gitStatusResult = await gitStatus({
+            ...context,
+            directory: currentDir,
+          });
+          const branches = await getBranches(currentDir);
+          setStatus((prev: any) => ({
+            ...prev,
+            branches,
+            inGit,
+            gitStatus: gitStatusResult || {},
+          }));
+        } catch (error) {
+          console.error(error);
+          setStatus((prev: any) => ({ ...prev, branches: {}, inGit }));
+        }
+      } else {
+        setStatus((prev: any) => ({
+          ...prev,
+          branches: {},
+          inGit,
+          message: "",
+        }));
+      }
+      setLoading(false);
+    }
+  };
+
+  return { loading, results, setResults, submit };
+};

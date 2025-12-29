@@ -1,0 +1,216 @@
+import axios from "axios";
+import type { CommandContext } from "./gitUtils";
+import { exec, getFlags } from "./gitUtils";
+import { getCurrentBranch } from "./gitOperations";
+import { getLogs } from "./gitRepositoryOperations";
+import { gitStatus } from "./gitOperations";
+import { hasRemoteBranch } from "./gitRemoteOperations";
+import { push } from "./gitRemoteOperations";
+
+/**
+ * Generates an AI commit message based on staged changes
+ */
+export const aiCommitMessage = async (
+  context: CommandContext
+): Promise<void> => {
+  const directory = context.directory;
+  const PER_FILE_LINE_CAP = 300;
+  const TOTAL_LINE_CAP = 1800;
+
+  await window.cli.run(`git add .`, [], directory);
+
+  // --- Pass 1: staged files + metadata ---
+  const statusResult = await window.cli.run(
+    `git diff --staged --name-status`,
+    [],
+    directory
+  );
+
+  const statusLines = statusResult.stdout
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (statusLines.length === 0 && context.setCmd) {
+    context.setCmd("");
+    return;
+  }
+
+  const filesWithMeta: string[] = [];
+  const files: string[] = [];
+
+  for (const line of statusLines) {
+    const parts = line.split(/\s+/);
+    const rawStatus = parts[0];
+    const status = rawStatus.replace(/\d+/, "");
+    const file = rawStatus.startsWith("R") ? parts[2] : parts[1];
+    files.push(file);
+    if (!file) continue;
+
+    if (status === "D") {
+      filesWithMeta.push(`- ${file} (D)`);
+      continue;
+    }
+
+    const lineCountResult = await window.cli.run(
+      `git show :${file} | wc -l`,
+      [],
+      directory
+    );
+
+    const lineCount = Number(lineCountResult.stdout.trim()) || 0;
+
+    filesWithMeta.push(
+      `- ${file} (${status}, ${lineCount.toLocaleString()} lines)`
+    );
+  }
+
+  // --- Ask AI which files matter ---
+  const responseFiles = await axios.post(
+    `http://localhost:8085/commit-message-files`,
+    { body: filesWithMeta }
+  );
+
+  const aiSelected: string[] = responseFiles.data;
+  const safeFiles = aiSelected.filter((file) => files.includes(file));
+
+  // --- Pass 2: build diff payload ---
+  let totalLines = 0;
+  const payloadParts: string[] = [
+    "Staged files:",
+    ...filesWithMeta,
+    "",
+    "Diffs:",
+  ];
+
+  for (const file of safeFiles) {
+    if (totalLines >= TOTAL_LINE_CAP) {
+      payloadParts.push(`--- ${file} ---`);
+      payloadParts.push(`(diff omitted: total line budget exceeded)`);
+      continue;
+    }
+
+    const safeFile = file.replace(/"/g, '\\"');
+
+    const diffResult = await window.cli.run(
+      `git diff --staged -- "${safeFile}"`,
+      [],
+      directory
+    );
+
+    const diffText = diffResult.stdout;
+    const diffLines = diffText.split("\n");
+
+    payloadParts.push(`--- ${file} ---`);
+
+    if (!diffText.trim()) {
+      payloadParts.push(`(no textual diff)`);
+      continue;
+    }
+
+    const remainingBudget = TOTAL_LINE_CAP - totalLines;
+    const fileCap = Math.min(PER_FILE_LINE_CAP, remainingBudget);
+
+    if (diffLines.length > fileCap) {
+      payloadParts.push(
+        ...diffLines.slice(0, fileCap),
+        `… diff truncated (${diffLines.length} lines total)`
+      );
+      totalLines += fileCap;
+    } else {
+      payloadParts.push(...diffLines);
+      totalLines += diffLines.length;
+    }
+  }
+
+  // --- Final commit message generation ---
+  const response = await axios.post(`http://localhost:8085/commit-message`, {
+    body: payloadParts.join("\n"),
+  });
+
+  if (context.setCmd) {
+    context.setCmd(`commit "${response.data}"`);
+  }
+};
+
+/**
+ * Commits changes with optional message and push
+ */
+export const commit = async (context: CommandContext): Promise<void> => {
+  // Handle --pop flag (reset HEAD~)
+  if (context.args.includes("--pop")) {
+    const currentHashResult = await exec(context, `git rev-parse HEAD`, []);
+    const currentHash = currentHashResult.stdout.trim();
+
+    await exec(context, `git reset HEAD~`, []);
+
+    const newHashResult = await exec(context, `git rev-parse HEAD`, []);
+    const newHash = newHashResult.stdout.trim();
+
+    if (context.add) {
+      context.add({
+        type: "message",
+        key: "commitPop",
+        message: `Reset HEAD~ (${currentHash.substring(0, 7)} -> ${newHash.substring(0, 7)})`,
+      });
+    }
+    return;
+  }
+
+  // Handle --logs flag (show commit logs)
+  if (context.args.includes("--logs")) {
+    const flags = context.args.filter((item: string) => item !== "--logs");
+    const result = await getLogs(context.directory, flags);
+    if (context.add) {
+      context.add({ type: "status", key: "commitLogs", result });
+    }
+    return;
+  }
+
+  const pushFlag =
+    context.args.includes("--push") || context.args.includes("-p");
+
+  const flags = getFlags(context, ["--push", "-p"]);
+
+  if (flags.length > 0) {
+    throw new Error("Invalid flags provided");
+  }
+
+  const nonFlagArgs = context.args.filter(
+    (item: string) => !item.startsWith("--") && !item.startsWith("-")
+  );
+
+  const currentBranch = await getCurrentBranch(context.directory);
+  const message = nonFlagArgs[0];
+  await exec(context, `git add .`, []);
+  if (message) {
+    await exec(context, `git commit -m "${message}"`, []);
+    if (context.add) {
+      context.add({
+        type: "message",
+        key: "commitMessage",
+        message: `Committed "${message}"`,
+      });
+    }
+  }
+  const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
+  if (pushFlag || hasRemote) {
+    await push(context);
+    if (context.add) {
+      context.add({
+        type: "message",
+        key: "push",
+        message: `Pushed "${currentBranch}"`,
+      });
+    }
+  }
+
+  if (context.add) {
+    context.add({
+      type: "status",
+      key: "gitStatus",
+      result: await gitStatus(context),
+      hide: true,
+    });
+  }
+};
