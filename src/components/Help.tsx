@@ -312,7 +312,7 @@ Help.commit = () => {
         <p className="text-sm font-semibold text-neutral-200">Commit changes</p>
         <div className="flex items-start justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">
-            commit [&lt;message&gt;] [--push | -p]
+            commit ["&lt;message&gt;"] [--push | -p]
           </code>
           <div className="text-right space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
