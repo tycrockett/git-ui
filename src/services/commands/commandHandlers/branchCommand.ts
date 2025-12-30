@@ -6,17 +6,9 @@ import {
   newBranch,
   renameBranch,
   prune,
-  update,
-  stash,
 } from "../../git/gitBranchOperations";
 import { getBranches, getCurrentBranch } from "../../git/gitOperations";
 import { getDefaultBranch } from "../../git/gitRepositoryOperations";
-import { hasRemoteBranch } from "../../git/gitRemoteOperations";
-import { gitStatus } from "../../git/gitOperations";
-
-const apply = async (context: FullCommandContext): Promise<void> => {
-  await exec(context, `git stash apply`, []);
-};
 
 const openGithub = async (context: FullCommandContext): Promise<void> => {
   const currentBranch = await getCurrentBranch(context.directory);
@@ -36,42 +28,18 @@ export const branchCommand = async (
   const branchName = context.args[0];
   const flags = getFlags(context);
 
-  if (flags.includes("--rename")) {
-    await renameBranch(context);
-  } else if (flags.includes("-u") || flags.includes("--update")) {
-    await update(context);
-  } else if (flags.includes("--stash")) {
-    await stash(context);
-    if (context.add) {
-      context.add({
-        type: "message",
-        key: "stash",
-        message: "Stashed changes",
-      });
-    }
-  } else if (flags.includes("--apply")) {
-    await apply(context);
-    if (context.add) {
-      context.add({
-        type: "message",
-        key: "apply",
-        message: "Applied changes",
-      });
-    }
-  } else if (flags.includes("-s") || flags.includes("--status")) {
-    const result = await gitStatus(context);
-    if (context.add) {
-      context.add({ type: "status", key: "gitStatus", result });
-    }
-  } else if (flags.includes("-d") || flags.includes("--delete")) {
-    const currentBranch = await getCurrentBranch(context.directory);
+  if (flags.includes("--default")) {
     const defaultBranch = await getDefaultBranch(context.directory);
-    if (context.args.includes("-r") || context.args.includes("--remote")) {
-      await exec(context, `git push origin -d ${currentBranch}`, []);
-    } else {
-      await exec(context, `git checkout ${defaultBranch}`, []);
-      await exec(context, `git branch -D ${currentBranch}`, []);
+    if (context.add) {
+      context.add({
+        type: "message",
+        key: "defaultBranch",
+        message: `Default branch is: ${defaultBranch}`,
+      });
     }
+    return;
+  } else if (flags.includes("--rename")) {
+    await renameBranch(context);
   } else if (context.args.includes("-p") || context.args.includes("--prune")) {
     await prune(context);
   } else if (flags.includes("-r") || flags.includes("--remote")) {

@@ -11,8 +11,13 @@ import {
 import { settingsCommand } from "./commandHandlers/settingsCommand";
 import { portsCommand } from "./commandHandlers/portsCommand";
 import { fetch } from "../git/gitRemoteOperations";
-import { cmdsCommand } from "./commandHandlers/cmdsCommand";
 import { changeDirectory, createDirectory } from "../../utils/directoryUtils";
+import { updateCommand } from "./commandHandlers/updateCommand";
+import { statusCommand } from "./commandHandlers/statusCommand";
+import { deleteCommand } from "./commandHandlers/deleteCommand";
+import { stashCommand } from "./commandHandlers/stashCommand";
+import { applyCommand } from "./commandHandlers/applyCommand";
+import { helpCommand } from "./commandHandlers/helpCommand";
 
 export const createCommandRegistry = (): Record<string, CommandHandler> => {
   const main: Record<string, CommandHandler> = {
@@ -41,6 +46,31 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
         await branchCommand(context);
       },
     },
+    update: {
+      execute: async (context) => {
+        await updateCommand(context);
+      },
+    },
+    status: {
+      execute: async (context) => {
+        await statusCommand(context);
+      },
+    },
+    delete: {
+      execute: async (context) => {
+        await deleteCommand(context);
+      },
+    },
+    stash: {
+      execute: async (context) => {
+        await stashCommand(context);
+      },
+    },
+    apply: {
+      execute: async (context) => {
+        await applyCommand(context);
+      },
+    },
     fetch: {
       execute: async (context) => {
         await fetch(context);
@@ -59,15 +89,15 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
         await portsCommand(context);
       },
     },
+    help: {
+      execute: async (context) => {
+        await helpCommand(context, main);
+      },
+    },
   };
 
   return {
     ...main,
-    cmds: {
-      execute: async (context) => {
-        await cmdsCommand(context, main);
-      },
-    },
     pwd: {
       execute: async (context) => {
         await pwdCommand(context);

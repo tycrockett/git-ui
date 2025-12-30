@@ -114,7 +114,7 @@ const OutputCommands = ({ data }: { data: any }) => {
       </div>
       <p className="text-white">
         <span className="rounded-md border border-neutral-700 p-2 py-1 bg-neutral-700">
-          cmds [command]
+          help [command]
         </span>{" "}
         for more information
       </p>
@@ -235,6 +235,11 @@ export const Results = ({
           <GitBranchIcon size={16} className="text-cyan-500" />
           <p className="text-cyan-500">{result.message}</p>
         </div>
+      ) : null}
+      {result.type === "direct" ? (
+        <pre className="text-white text-sm whitespace-pre-wrap font-mono">
+          {result.message}
+        </pre>
       ) : null}
     </div>
   ));

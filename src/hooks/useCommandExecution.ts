@@ -11,6 +11,18 @@ import { settingsAtom } from "../stores/directoryStore";
 import type { FullCommandContext } from "../types/commands";
 import type { CommandResult } from "../types/commands";
 
+const directCommand = async (context: any) => {
+  const command = context.command.replace(":", "");
+  const args = context.args;
+  const directory = context.directory;
+  const add = context.add;
+
+  const result = await window.cli.run(command, args, directory);
+  if (add) {
+    add({ type: "direct", key: command, message: result.stdout });
+  }
+};
+
 interface UseCommandExecutionProps {
   settings: any;
   setSettings: (settings: any) => void;
@@ -77,6 +89,12 @@ export const useCommandExecution = ({
     );
 
     setCmd("");
+
+    if (command.startsWith(":")) {
+      await directCommand(context);
+      setLoading(false);
+      return;
+    }
 
     const commands = createCommandRegistry();
     try {

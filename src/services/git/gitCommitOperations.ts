@@ -184,8 +184,8 @@ export const commit = async (context: CommandContext): Promise<void> => {
 
   const currentBranch = await getCurrentBranch(context.directory);
   const message = nonFlagArgs[0];
-  await exec(context, `git add .`, []);
   if (message) {
+    await exec(context, `git add .`, []);
     await exec(context, `git commit -m "${message}"`, []);
     if (context.add) {
       context.add({

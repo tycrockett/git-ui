@@ -8,7 +8,8 @@ export type CommandResult = {
     | "error"
     | "help"
     | "metadata"
-    | "git-message";
+    | "git-message"
+    | "direct";
   key: string;
   message?: string;
   result?: any;

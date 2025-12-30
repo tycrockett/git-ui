@@ -15,13 +15,6 @@ export const executeCommand = async (
     }
   } else if (command.startsWith("/") && command in context.settings.commands) {
     await executeCustomCommand(context);
-  } else if (commands[command] && context.args.includes("--help")) {
-    if (context.setResults) {
-      context.setResults({
-        ...context.setResults({}),
-        [command]: { type: "help", key: command, id: Date.now() },
-      });
-    }
   } else if (commands[command]) {
     await commands[command].execute(context);
   }
