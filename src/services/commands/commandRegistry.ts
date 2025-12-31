@@ -22,56 +22,67 @@ import { helpCommand } from "./commandHandlers/helpCommand";
 export const createCommandRegistry = (): Record<string, CommandHandler> => {
   const main: Record<string, CommandHandler> = {
     ai: {
+      type: "built-in",
       execute: async (context) => {
         await aiCommand(context);
       },
     },
     settings: {
+      type: "built-in",
       execute: async (context) => {
         await settingsCommand(context);
       },
     },
     clear: {
+      type: "built-in",
       execute: async (context) => {
         context.setResults({});
       },
     },
     commit: {
+      type: "git",
       execute: async (context) => {
         await commitCommand(context);
       },
     },
     branch: {
+      type: "git",
       execute: async (context) => {
         await branchCommand(context);
       },
     },
     update: {
+      type: "git",
       execute: async (context) => {
         await updateCommand(context);
       },
     },
     status: {
+      type: "git",
       execute: async (context) => {
         await statusCommand(context);
       },
     },
     delete: {
+      type: "git",
       execute: async (context) => {
         await deleteCommand(context);
       },
     },
     stash: {
+      type: "git",
       execute: async (context) => {
         await stashCommand(context);
       },
     },
     apply: {
+      type: "git",
       execute: async (context) => {
         await applyCommand(context);
       },
     },
     fetch: {
+      type: "git",
       execute: async (context) => {
         await fetch(context);
         if (context.add) {
@@ -80,40 +91,43 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       },
     },
     bm: {
+      type: "built-in",
       execute: async (context) => {
         return await bookmarkCommand(context);
       },
     },
     ports: {
+      type: "built-in",
       execute: async (context) => {
         await portsCommand(context);
       },
     },
     help: {
+      type: "built-in",
       execute: async (context) => {
         await helpCommand(context, main);
       },
     },
-  };
-
-  return {
-    ...main,
     pwd: {
+      type: "terminal",
       execute: async (context) => {
         await pwdCommand(context);
       },
     },
     mkdir: {
+      type: "terminal",
       execute: async (context) => {
         await createDirectory(context.directory, context.args);
       },
     },
     cd: {
+      type: "terminal",
       execute: async (context) => {
         await cdCommand(context);
       },
     },
     "..": {
+      type: "terminal",
       execute: async (context) => {
         const result = await changeDirectory("..", context);
         if (context.add) {
@@ -122,9 +136,12 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       },
     },
     ls: {
+      type: "terminal",
       execute: async (context) => {
         await lsCommand(context);
       },
     },
   };
+
+  return main;
 };

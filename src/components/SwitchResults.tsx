@@ -89,20 +89,49 @@ const Branches = ({ data, query }: any) => (
 );
 
 const OutputCommands = ({ data }: { data: any }) => {
+  const grouped = data.result.main.reduce((acc: any, item: any) => {
+    const type = item.type || "built-in";
+    if (!acc[type]) {
+      acc[type] = [];
+    }
+    acc[type].push(item);
+    return acc;
+  }, {});
+
+  const typeLabels: Record<string, string> = {
+    git: "Git Commands",
+    "built-in": "Built-in Commands",
+    terminal: "Terminal Commands",
+  };
+
+  const typeColors: Record<string, string> = {
+    git: "text-cyan-300",
+    "built-in": "text-neutral-200",
+    terminal: "text-neutral-200",
+  };
+
   return (
     <>
       <p className="text-sm font-bold text-neutral-200">Commands</p>
-      <div className="mb-2 text-white flex items-center flex-wrap">
-        {data.result.main.map((item: any) => (
-          <div
-            key={item.name}
-            className="flex items-center justify-between hover:bg-neutral-700 cursor-pointer rounded-md px-2 py-1"
-          >
-            <p className="text-sm text-neutral-200">{item.name}</p>
+      {Object.keys(grouped).map((type) => (
+        <div key={type} className="my-2">
+          <p className="text-xs text-neutral-400 mb-1">
+            {typeLabels[type] || type}
+          </p>
+          <div className="text-white flex items-center flex-wrap">
+            {grouped[type].map((item: any) => (
+              <div
+                key={item.name}
+                className="flex items-center justify-between hover:bg-neutral-700 cursor-pointer rounded-md px-2 py-1"
+              >
+                <p className={clsx("text-sm", typeColors[type])}>{item.name}</p>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
+      ))}
       <div className="mb-3 text-white flex items-center flex-wrap border-t border-neutral-700 pt-2">
+        <p className="text-xs text-neutral-400 mb-1 w-full">Custom Commands</p>
         {data.result.custom.map((item: any) => (
           <div
             key={item.name}
@@ -130,6 +159,21 @@ const BookmarkList = ({ data }: { data: any }) => {
         <div key={item.key} className="flex items-center justify-between gap-2">
           <p className="text-sm text-neutral-200">{item.value}</p>
           <p className="text-sm text-cyan-200">{item.key}</p>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const SettingsDisplay = ({ data }: { data: any }) => {
+  return (
+    <div className="text-white">
+      {Object.entries(data.result || {}).map(([key, value]) => (
+        <div key={key} className="flex items-center justify-between gap-2">
+          <pre className="text-sm text-neutral-200 whitespace-pre-wrap font-mono">
+            {typeof value === "object" ? JSON.stringify(value) : String(value)}
+          </pre>
+          <p className="text-sm text-cyan-200">{key}</p>
         </div>
       ))}
     </div>
@@ -202,6 +246,8 @@ export const Results = ({
         return <OutputCommands data={value} />;
       case "bookmarkList":
         return <BookmarkList data={value} />;
+      case "settings":
+        return <SettingsDisplay data={value} />;
     }
   };
 

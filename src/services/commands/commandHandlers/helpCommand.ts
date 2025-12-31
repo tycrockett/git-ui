@@ -11,6 +11,7 @@ export const helpCommand = async (
   if (!commandName) {
     const mainList = Object.keys(mainCommands).map((item: string) => ({
       name: item,
+      type: mainCommands[item].type,
     }));
 
     const custom = Object.keys(context.settings.commands || {}).map(

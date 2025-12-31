@@ -55,7 +55,12 @@ export const useKeyboardShortcuts = ({
           );
           const next = list[0];
           if (next) {
-            setCmd(next);
+            // Tab: always prevent default and autocomplete when match found
+            // Space: only prevent default and autocomplete if partial match (next !== value)
+            if (e.key === "Tab" || (e.key === " " && next !== value)) {
+              e.preventDefault();
+              setCmd(next);
+            }
           }
         } else if (spaceCount === 1) {
           const split = cmdRef.current.split(" ");

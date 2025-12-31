@@ -158,7 +158,23 @@ export const commit = async (context: CommandContext): Promise<void> => {
   }
 
   // Handle --logs flag (show commit logs)
-  if (context.args.includes("--list") || context.args.includes("-l")) {
+  const listArg = context.args.find(
+    (item: string) => item.startsWith("--list=") || item.startsWith("-l=")
+  );
+  if (listArg) {
+    const match = listArg.match(/^(?:--list|-l)=(\d+)$/);
+    if (match) {
+      const count = match[1];
+      const flags = context.args.filter(
+        (item: string) => !item.startsWith("--list") && !item.startsWith("-l")
+      );
+      const result = await getLogs(context.directory, [...flags, `-${count}`]);
+      if (context.add) {
+        context.add({ type: "status", key: "commitLogs", result });
+      }
+      return;
+    }
+  } else if (context.args.includes("--list") || context.args.includes("-l")) {
     const flags = context.args.filter(
       (item: string) => item !== "--list" && item !== "-l"
     );

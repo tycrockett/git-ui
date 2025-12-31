@@ -357,13 +357,16 @@ Help.commit = () => {
         <p className="text-sm font-semibold text-neutral-200">List commits</p>
         <div className="flex items-center justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">
-            commit --list | -l
+            commit --list | -l [--list=&lt;n&gt; | -l=&lt;n&gt;]
           </code>
           <code className="font-mono text-sm text-neutral-500 text-right">
             built-in
           </code>
         </div>
-        <p className="text-sm text-neutral-400">Shows commit log.</p>
+        <p className="text-sm text-neutral-400">
+          Shows commit log. Optionally specify number of commits with
+          --list=&lt;n&gt; or -l=&lt;n&gt;.
+        </p>
       </div>
     </div>
   );

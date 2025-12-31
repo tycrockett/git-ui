@@ -33,7 +33,8 @@ export const parseCommand = (input: string): ParsedCommand => {
   // Expand combined short flags (e.g., '-dr' -> '-d', '-r')
   args = args.flatMap((arg) => {
     // Only split if it's a short flag (starts with '-' but not '--') and has multiple characters
-    if (arg.startsWith("-") && !arg.startsWith("--") && arg.length > 2) {
+    // Don't split flags that contain '=' as they are flag-value pairs (e.g., '-l=15')
+    if (arg.startsWith("-") && !arg.startsWith("--") && arg.length > 2 && !arg.includes("=")) {
       // Split into individual flags: '-dr' -> ['-d', '-r']
       return arg
         .slice(1)

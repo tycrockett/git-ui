@@ -19,6 +19,7 @@ export type CommandResult = {
 };
 
 export type CommandHandler = {
+  type: "built-in" | "git" | "terminal";
   execute: (context: FullCommandContext) => Promise<void | null>;
   description?: string;
 };
