@@ -38,7 +38,7 @@ export const useKeyboardShortcuts = ({
 
   useEffect(() => {
     const handleKeyDown = async (e: KeyboardEvent) => {
-      if (e.key === " " || e.key === "Tab") {
+      if (e.key === " " || e.key === "Tab" || e.key === "Enter") {
         if (e.key === "Tab") {
           e.preventDefault();
         }
@@ -56,8 +56,11 @@ export const useKeyboardShortcuts = ({
           const next = list[0];
           if (next) {
             // Tab: always prevent default and autocomplete when match found
-            // Space: only prevent default and autocomplete if partial match (next !== value)
-            if (e.key === "Tab" || (e.key === " " && next !== value)) {
+            // Space/Enter: only prevent default and autocomplete if partial match (next !== value)
+            if (
+              e.key === "Tab" ||
+              ((e.key === " " || e.key === "Enter") && next !== value)
+            ) {
               e.preventDefault();
               setCmd(next);
             }

@@ -312,11 +312,11 @@ Help.commit = () => {
         <p className="text-sm font-semibold text-neutral-200">Commit changes</p>
         <div className="flex items-start justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">
-            commit ["&lt;message&gt;"] [--push | -p]
+            commit [&lt;path&gt;] ["&lt;message&gt;"] [--push | -p]
           </code>
           <div className="text-right space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
-              git add .
+              git add &lt;path&gt;
             </code>
             <code className="block font-mono text-sm text-neutral-400">
               git commit -m &quot;&lt;message&gt;&quot;
@@ -327,8 +327,8 @@ Help.commit = () => {
           </div>
         </div>
         <p className="text-sm text-neutral-400">
-          Stages all changes, commits with message, then pushes if branch has
-          remote or --push flag is used.
+          Stages changes at path (defaults to "."), commits with message, then
+          pushes if branch has remote or --push flag is used.
         </p>
       </div>
 

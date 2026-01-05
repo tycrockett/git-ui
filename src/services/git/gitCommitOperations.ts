@@ -199,9 +199,22 @@ export const commit = async (context: CommandContext): Promise<void> => {
   );
 
   const currentBranch = await getCurrentBranch(context.directory);
-  const message = nonFlagArgs[0];
+
+  // Support both: 'commit "message"' and 'commit . "message"'
+  let addPath = ".";
+  let message: string | undefined;
+
+  if (nonFlagArgs.length >= 2) {
+    // Two args: first is path, second is message
+    addPath = nonFlagArgs[0];
+    message = nonFlagArgs[1];
+  } else if (nonFlagArgs.length === 1) {
+    // One arg: it's the message, path defaults to "."
+    message = nonFlagArgs[0];
+  }
+
   if (message) {
-    await exec(context, `git add .`, []);
+    await exec(context, `git add ${addPath}`, []);
     await exec(context, `git commit -m "${message}"`, []);
     if (context.add) {
       context.add({

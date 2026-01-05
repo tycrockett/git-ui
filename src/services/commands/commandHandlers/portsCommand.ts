@@ -13,7 +13,14 @@ export const portsCommand = async (
     if (!port) {
       throw new Error("No port provided");
     }
-    await window.cli.run(`kill -9 ${port}`, [], context.directory);
+    // Extract port number (remove colon prefix if present)
+    const portNumber = port.startsWith(":") ? port.slice(1) : port;
+    // Find and kill the process using the port
+    await window.cli.run(
+      `lsof -ti:${portNumber} | xargs kill -9`,
+      [],
+      context.directory
+    );
     if (context.add) {
       context.add({
         type: "message",
