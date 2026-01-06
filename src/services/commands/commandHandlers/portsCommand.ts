@@ -4,11 +4,13 @@ export const portsCommand = async (
   context: FullCommandContext
 ): Promise<void> => {
   const command = context.args[0];
-  if (command === "list") {
+  
+  // If no command or "list", show ports
+  if (!command || command === "list") {
     if (context.add) {
       context.add({ type: "metadata", key: "ports" });
     }
-  } else if (command === "close") {
+  } else if (command === "kill") {
     const port = context.args[1];
     if (!port) {
       throw new Error("No port provided");
@@ -24,8 +26,8 @@ export const portsCommand = async (
     if (context.add) {
       context.add({
         type: "message",
-        key: "portsClose",
-        message: `Closed port ${port}`,
+        key: "portsKill",
+        message: `Killed port ${port}`,
       });
     }
   } else {

@@ -22,6 +22,23 @@ Help.branch = () => {
       <div className="h-px bg-neutral-700" />
 
       <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">Show default branch</p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            branch --default
+          </code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Displays the default branch name for the repository.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Create branch</p>
         <div className="flex items-start justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">
@@ -91,7 +108,7 @@ Help.branch = () => {
         <p className="text-sm font-semibold text-neutral-200">Prune branches</p>
         <div className="flex items-start justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">
-            branch --prune
+            branch --prune | -p
           </code>
           <div className="text-right space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
@@ -114,7 +131,7 @@ Help.branch = () => {
         <p className="text-sm font-semibold text-neutral-200">Open repo</p>
         <div className="flex items-center justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">
-            branch --remote
+            branch --remote | -r
           </code>
           <code className="font-mono text-sm text-neutral-500 text-right">
             built-in
@@ -340,7 +357,7 @@ Help.commit = () => {
         </p>
         <div className="flex items-center justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">
-            commit --pop
+            commit --undo
           </code>
           <code className="font-mono text-sm text-neutral-400 text-right">
             git reset HEAD~
@@ -348,6 +365,26 @@ Help.commit = () => {
         </div>
         <p className="text-sm text-neutral-400">
           Resets HEAD to previous commit, keeping changes in working directory.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Restore file from default branch
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            commit --undo=&lt;filepath&gt;
+          </code>
+          <code className="font-mono text-sm text-neutral-400 text-right">
+            git checkout &lt;default-branch&gt; -- &lt;filepath&gt;
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Checks out the specified file from the default branch, restoring it to
+          the version from that branch.
         </p>
       </div>
 
@@ -407,7 +444,7 @@ Help.ai = () => {
           Generate AI commit message
         </p>
         <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">ai commit</code>
+          <code className="font-mono text-sm text-indigo-400">ai message</code>
           <code className="font-mono text-sm text-neutral-500 text-right">
             built-in
           </code>
@@ -560,7 +597,7 @@ Help.ports = () => {
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">List ports</p>
         <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">ports list</code>
+          <code className="font-mono text-sm text-indigo-400">ports</code>
           <code className="font-mono text-sm text-neutral-500 text-right">
             built-in
           </code>
@@ -571,10 +608,10 @@ Help.ports = () => {
       <div className="h-px bg-neutral-700" />
 
       <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Close port</p>
+        <p className="text-sm font-semibold text-neutral-200">Kill port</p>
         <div className="flex items-center justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">
-            ports close &lt;port&gt;
+            ports kill &lt;port&gt;
           </code>
           <code className="font-mono text-sm text-neutral-400 text-right">
             kill -9 &lt;port&gt;

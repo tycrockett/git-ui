@@ -2,7 +2,7 @@ import axios from "axios";
 import type { CommandContext } from "./gitUtils";
 import { exec, getFlags } from "./gitUtils";
 import { getCurrentBranch } from "./gitOperations";
-import { getLogs } from "./gitRepositoryOperations";
+import { getLogs, getDefaultBranch } from "./gitRepositoryOperations";
 import { gitStatus } from "./gitOperations";
 import { hasRemoteBranch } from "./gitRemoteOperations";
 import { push } from "./gitRemoteOperations";
@@ -137,22 +137,38 @@ export const aiCommitMessage = async (
  * Commits changes with optional message and push
  */
 export const commit = async (context: CommandContext): Promise<void> => {
-  // Handle --pop flag (reset HEAD~)
-  if (context.args.includes("--pop")) {
-    const currentHashResult = await exec(context, `git rev-parse HEAD`, []);
-    const currentHash = currentHashResult.stdout.trim();
+  // Handle --undo flag (reset HEAD~ or checkout file from default branch)
+  const popArg = context.args.find((item: string) => item.startsWith("--undo"));
+  if (popArg) {
+    if (popArg.startsWith("--undo=")) {
+      // --undo=filepath: checkout file from default branch
+      const filepath = popArg.replace("--undo=", "");
+      const defaultBranch = await getDefaultBranch(context.directory);
+      await exec(context, `git checkout ${defaultBranch} -- ${filepath}`, []);
+      if (context.add) {
+        context.add({
+          type: "message",
+          key: "commitPop",
+          message: `Checked out ${filepath} from ${defaultBranch}`,
+        });
+      }
+    } else {
+      // --undo: reset HEAD~ (exact same behavior as before)
+      const currentHashResult = await exec(context, `git rev-parse HEAD`, []);
+      const currentHash = currentHashResult.stdout.trim();
 
-    await exec(context, `git reset HEAD~`, []);
+      await exec(context, `git reset HEAD~`, []);
 
-    const newHashResult = await exec(context, `git rev-parse HEAD`, []);
-    const newHash = newHashResult.stdout.trim();
+      const newHashResult = await exec(context, `git rev-parse HEAD`, []);
+      const newHash = newHashResult.stdout.trim();
 
-    if (context.add) {
-      context.add({
-        type: "message",
-        key: "commitPop",
-        message: `Reset HEAD~ (${currentHash.substring(0, 7)} -> ${newHash.substring(0, 7)})`,
-      });
+      if (context.add) {
+        context.add({
+          type: "message",
+          key: "commitPop",
+          message: `Reset HEAD~ (${currentHash.substring(0, 7)} -> ${newHash.substring(0, 7)})`,
+        });
+      }
     }
     return;
   }
@@ -178,7 +194,8 @@ export const commit = async (context: CommandContext): Promise<void> => {
     const flags = context.args.filter(
       (item: string) => item !== "--list" && item !== "-l"
     );
-    const result = await getLogs(context.directory, flags);
+    const currentBranch = await getCurrentBranch(context.directory);
+    const result = await getLogs(context.directory, [...flags, currentBranch]);
     if (context.add) {
       context.add({ type: "status", key: "commitLogs", result });
     }

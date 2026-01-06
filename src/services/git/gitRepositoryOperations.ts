@@ -1,3 +1,4 @@
+import { getCurrentBranch } from "./gitOperations";
 import { git } from "./gitUtils";
 
 /**
@@ -24,11 +25,15 @@ export const getLogs = async (
   directory: string,
   args: string[]
 ): Promise<Record<string, string[]>> => {
-  const result = await window.cli.run(
-    "git log --oneline --name-only --no-merges -5 " + args.join(" "),
-    [],
-    directory
-  );
+  const [defaultBranch, currentBranch] = await Promise.all([
+    getDefaultBranch(directory),
+    getCurrentBranch(directory),
+  ]);
+  const command =
+    currentBranch === defaultBranch
+      ? "git log --oneline --name-only --no-merges -5 " + args.join(" ")
+      : `git show --name-only --oneline ${defaultBranch}..HEAD`;
+  const result = await window.cli.run(command, [], directory);
   try {
     const split = result.stdout.split("\n");
     let key = "";
@@ -56,6 +61,41 @@ export const getLogs = async (
 export const getDefaultBranch = async (cwd: string): Promise<string> => {
   const clean = (s: string) => s.trim();
 
+  // Run fast local checks in parallel first
+  const [strategy2Result, strategy3Result, mainCheck, masterCheck] =
+    await Promise.allSettled([
+      // 2) If origin/HEAD is a proper symref locally
+      git(
+        ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+        cwd
+      ),
+      // 3) If rev-parse returns "origin/main" (but ignore "origin/HEAD" / "HEAD")
+      git(["rev-parse", "--abbrev-ref", "origin/HEAD"], cwd),
+      // 5a) Check for main branch locally
+      git(["branch", "--list", "main"], cwd),
+      // 5b) Check for master branch locally
+      git(["branch", "--list", "master"], cwd),
+    ]);
+
+  // Check strategy 2 result
+  if (strategy2Result.status === "fulfilled") {
+    const ref = clean(strategy2Result.value.stdout);
+    if (ref.startsWith("origin/")) return ref.slice("origin/".length);
+  }
+
+  // Check strategy 3 result
+  if (strategy3Result.status === "fulfilled") {
+    const ref = clean(strategy3Result.value.stdout);
+    if (ref.startsWith("origin/") && ref !== "origin/HEAD")
+      return ref.slice("origin/".length);
+  }
+
+  // Check strategy 5 results
+  if (mainCheck.status === "fulfilled" && clean(mainCheck.value.stdout))
+    return "main";
+  if (masterCheck.status === "fulfilled" && clean(masterCheck.value.stdout))
+    return "master";
+
   // 1) Most reliable without depending on local origin/HEAD state:
   // "git remote show origin" usually contains: "HEAD branch: main"
   try {
@@ -65,40 +105,12 @@ export const getDefaultBranch = async (cwd: string): Promise<string> => {
     if (branch) return branch;
   } catch {}
 
-  // 2) If origin/HEAD is a proper symref locally
-  try {
-    const r = await git(
-      ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
-      cwd
-    );
-    const ref = clean(r.stdout);
-    if (ref.startsWith("origin/")) return ref.slice("origin/".length);
-  } catch {}
-
-  // 3) If rev-parse returns "origin/main" (but ignore "origin/HEAD" / "HEAD")
-  try {
-    const r = await git(["rev-parse", "--abbrev-ref", "origin/HEAD"], cwd);
-    const ref = clean(r.stdout);
-    if (ref.startsWith("origin/") && ref !== "origin/HEAD")
-      return ref.slice("origin/".length);
-  } catch {}
-
   // 4) Ask the remote directly (requires network access; ignore if blocked)
   try {
     const r = await git(["ls-remote", "--symref", "origin", "HEAD"], cwd);
     const m = r.stdout.match(/^ref:\s+refs\/heads\/([^\s]+)\s+HEAD/m);
     const branch = m?.[1] ? clean(m[1]) : "";
     if (branch) return branch;
-  } catch {}
-
-  // 5) Last fallback: detect common defaults locally
-  try {
-    const r = await git(["branch", "--list", "main"], cwd);
-    if (clean(r.stdout)) return "main";
-  } catch {}
-  try {
-    const r = await git(["branch", "--list", "master"], cwd);
-    if (clean(r.stdout)) return "master";
   } catch {}
 
   throw new Error("No default branch found");

@@ -25,4 +25,5 @@ export type BranchInfo = {
 export type BranchesResult = {
   list: BranchInfo[];
   current: string;
+  defaultBranch: string;
 };

@@ -165,6 +165,26 @@ const BookmarkList = ({ data }: { data: any }) => {
   );
 };
 
+const TodoList = ({ data }: { data: any }) => {
+  return (
+    <div className="text-white">
+      {data.result && data.result.length > 0 ? (
+        data.result.map((item: any) => (
+          <div
+            key={item.id}
+            className="mb-1 flex items-start justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
+          >
+            <p className="text-sm text-neutral-200">{item.description}</p>
+            <p className="text-xs text-neutral-400">{item.id}</p>
+          </div>
+        ))
+      ) : (
+        <p className="text-neutral-400">No todos found</p>
+      )}
+    </div>
+  );
+};
+
 const SettingsDisplay = ({ data }: { data: any }) => {
   return (
     <div className="text-white">
@@ -248,6 +268,8 @@ export const Results = ({
         return <BookmarkList data={value} />;
       case "settings":
         return <SettingsDisplay data={value} />;
+      case "todoList":
+        return <TodoList data={value} />;
     }
   };
 

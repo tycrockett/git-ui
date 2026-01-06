@@ -72,6 +72,7 @@ function App() {
         directory={settings.directory}
         home={settings.home}
         tabs={settings.tabs || []}
+        defaultBranch={gitStatus.branches?.defaultBranch}
         currentBranch={gitStatus.branches?.current}
         statusMessage={gitStatus.message}
         onTabClick={handleTabClick}

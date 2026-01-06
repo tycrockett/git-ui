@@ -14,6 +14,7 @@ export interface AppStatus {
   branches?: {
     list: Array<{ hasRemote: boolean; name: string }>;
     current: string;
+    defaultBranch: string;
   };
   gitStatus?: any;
   directoryList?: string[];

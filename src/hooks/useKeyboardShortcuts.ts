@@ -62,7 +62,7 @@ export const useKeyboardShortcuts = ({
               ((e.key === " " || e.key === "Enter") && next !== value)
             ) {
               e.preventDefault();
-              setCmd(next);
+              setCmd(e.key === " " ? `${next} ` : next);
             }
           }
         } else if (spaceCount === 1) {

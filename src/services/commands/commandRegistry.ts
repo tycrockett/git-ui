@@ -18,6 +18,7 @@ import { deleteCommand } from "./commandHandlers/deleteCommand";
 import { stashCommand } from "./commandHandlers/stashCommand";
 import { applyCommand } from "./commandHandlers/applyCommand";
 import { helpCommand } from "./commandHandlers/helpCommand";
+import { todoCommand } from "./commandHandlers/todoCommand";
 
 export const createCommandRegistry = (): Record<string, CommandHandler> => {
   const main: Record<string, CommandHandler> = {
@@ -106,6 +107,12 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       type: "built-in",
       execute: async (context) => {
         await helpCommand(context, main);
+      },
+    },
+    todo: {
+      type: "built-in",
+      execute: async (context) => {
+        await todoCommand(context);
       },
     },
     pwd: {

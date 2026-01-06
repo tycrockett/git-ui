@@ -3,7 +3,7 @@ import { aiCommitMessage } from "../../git/gitCommitOperations";
 
 export const aiCommand = async (context: FullCommandContext): Promise<void> => {
   const command = context.args[0];
-  if (command === "commit") {
+  if (command === "message") {
     if (context.add) {
       context.add({
         type: "message",

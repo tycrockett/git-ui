@@ -2,6 +2,7 @@ import type { CommandContext } from "./gitUtils";
 import type { GitStatusResult, BranchesResult, BranchInfo } from "./gitTypes";
 import { exec } from "./gitUtils";
 import { hasRemoteBranch } from "./gitRemoteOperations";
+import { getDefaultBranch } from "./gitRepositoryOperations";
 
 /**
  * Gets the current branch name
@@ -34,8 +35,11 @@ export const getBranches = async (
       return { hasRemote, name };
     })
   );
-  const current = await getCurrentBranch(directory);
-  return { list: branches, current };
+  const [current, defaultBranch] = await Promise.all([
+    getCurrentBranch(directory),
+    getDefaultBranch(directory),
+  ]);
+  return { list: branches, current, defaultBranch };
 };
 
 /**
