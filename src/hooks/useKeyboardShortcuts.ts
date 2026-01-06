@@ -39,6 +39,13 @@ export const useKeyboardShortcuts = ({
   useEffect(() => {
     const handleKeyDown = async (e: KeyboardEvent) => {
       if (e.key === " " || e.key === "Tab" || e.key === "Enter") {
+        // If Enter is pressed with empty command, submit and skip autocorrection
+        if (e.key === "Enter" && cmdRef.current.trim() === "") {
+          e.preventDefault();
+          void submit("", setCmd);
+          return;
+        }
+        
         if (e.key === "Tab") {
           e.preventDefault();
         }

@@ -23,12 +23,17 @@ function App() {
   }, [loadSettings]);
 
   const ports = usePorts(settings.directory);
-  const { status: gitStatus, setStatus } = useGitStatus(settings.directory);
+  const {
+    status: gitStatus,
+    setStatus,
+    getStatus,
+  } = useGitStatus(settings.directory);
   const { loading, results, setResults, submit } = useCommandExecution({
     settings,
     setSettings,
     ports,
     setStatus,
+    getStatus,
   });
 
   const commands = createCommandRegistry();
