@@ -1,4 +1,5 @@
-import React, { useRef, useEffect } from "react";
+import clsx from "clsx";
+import React from "react";
 
 interface CommandInputProps {
   cmd: string;
@@ -25,7 +26,10 @@ export const CommandInput: React.FC<CommandInputProps> = ({
         disabled={loading}
         value={cmd}
         onChange={onChange}
-        className="cursor-text w-full rounded-md p-2 py-1 bg-neutral-900 text-white outline-none disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 disabled:animate-pulse"
+        className={clsx(
+          "cursor-text w-full rounded-md p-2 py-1 bg-neutral-500/50 backdrop-blur-sm text-white outline-none disabled:bg-neutral-600 disabled:cursor-not-allowed transition-all duration-200 disabled:animate-pulse border border-neutral-600",
+          loading ? "animate-pulse" : ""
+        )}
         style={
           {
             fontFamily: '"Share Tech Mono", monospace',

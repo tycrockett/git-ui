@@ -3,7 +3,7 @@ import { loadSettingsAtom, settingsAtom } from "./stores/directoryStore";
 import { useAtom } from "jotai";
 import { Results } from "./components/SwitchResults";
 import { usePorts } from "./common/usePorts";
-import { Header } from "./components/App";
+import { CommandInput, Header } from "./components/App";
 import {
   useCommandExecution,
   useKeyboardShortcuts,
@@ -74,15 +74,19 @@ function App() {
         tabs={settings.tabs || []}
         currentBranch={gitStatus.branches?.current}
         statusMessage={gitStatus.message}
-        cmd={cmd}
-        loading={loading}
         onTabClick={handleTabClick}
         onTabRemove={removeTab}
-        onChange={onChange}
-        onSubmit={handleSubmit}
-        inputRef={inputRef}
       />
       <div className="p-2">
+        <div className="mb-2">
+          <CommandInput
+            cmd={cmd}
+            loading={loading}
+            onChange={onChange}
+            onSubmit={handleSubmit}
+            inputRef={inputRef}
+          />
+        </div>
         <Results
           query={cmd}
           settings={settings}
