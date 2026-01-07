@@ -147,7 +147,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
       await exec(context, `git checkout ${defaultBranch} -- ${filepath}`, []);
       if (context.add) {
         context.add({
-          type: "message",
+          type: "git-message",
           key: "commitPop",
           message: `Checked out ${filepath} from ${defaultBranch}`,
         });
@@ -164,7 +164,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
 
       if (context.add) {
         context.add({
-          type: "message",
+          type: "git-message",
           key: "commitPop",
           message: `Reset HEAD~ (${currentHash.substring(0, 7)} -> ${newHash.substring(0, 7)})`,
         });
@@ -235,7 +235,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
     await exec(context, `git commit -m "${message}"`, []);
     if (context.add) {
       context.add({
-        type: "message",
+        type: "git-message",
         key: "commitMessage",
         message: `Committed "${message}"`,
       });
@@ -246,8 +246,8 @@ export const commit = async (context: CommandContext): Promise<void> => {
     await push(context);
     if (context.add) {
       context.add({
-        type: "message",
-        key: "push",
+        type: "git-message",
+        key: "gitPush",
         message: `Pushed "${currentBranch}"`,
       });
     }
