@@ -296,7 +296,7 @@ export const Results = ({
         <p className="text-red-500">{result.message}</p>
       ) : null}
       {result.type === "message" ? (
-        <p className="text-white">{result.message}</p>
+        <p className="text-sm text-neutral-200">{result.message}</p>
       ) : null}
       {result.type === "git-message" ? (
         <div className="flex items-center gap-2">
