@@ -28,6 +28,7 @@ interface UseCommandExecutionProps {
   setSettings: (settings: any) => void;
   ports: { update: () => void };
   setStatus: (status: any) => void;
+  getStatus: () => Promise<void>;
 }
 
 export const useCommandExecution = ({
@@ -35,6 +36,7 @@ export const useCommandExecution = ({
   setSettings,
   ports,
   setStatus,
+  getStatus,
 }: UseCommandExecutionProps) => {
   const [loading, setLoading] = useState<boolean>(false);
   const [results, setResults] = useState<Record<string, CommandResult>>({});
@@ -85,7 +87,7 @@ export const useCommandExecution = ({
         setCmd,
       },
       command,
-      cmd
+      cmd.trim()
     );
 
     setCmd("");
@@ -128,6 +130,7 @@ export const useCommandExecution = ({
             inGit,
             gitStatus: gitStatusResult || {},
           }));
+          await getStatus();
         } catch (error) {
           console.error(error);
           setStatus((prev: any) => ({ ...prev, branches: {}, inGit }));

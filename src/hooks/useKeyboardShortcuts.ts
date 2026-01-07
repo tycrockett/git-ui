@@ -76,7 +76,7 @@ export const useKeyboardShortcuts = ({
           const split = cmdRef.current.split(" ");
           const first = split[0];
           const value = split[1];
-          if (first === "branch") {
+          if (first === "branch" && value.trim()) {
             const list = statusRef.current?.branches?.list?.filter(
               (item: { name: string }) =>
                 item.name.toLowerCase().includes(value.toLowerCase())
