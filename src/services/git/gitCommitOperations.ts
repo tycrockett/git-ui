@@ -128,8 +128,13 @@ export const aiCommitMessage = async (
     body: payloadParts.join("\n"),
   });
 
-  if (context.setCmd) {
-    context.setCmd(`commit "${response.data}"`);
+  if (context.add) {
+    context.add({
+      type: "message",
+      key: "aiCommitMessage",
+      message: response.data,
+      isCopiable: true,
+    });
   }
 };
 
@@ -144,13 +149,58 @@ export const commit = async (context: CommandContext): Promise<void> => {
       // --undo=filepath: checkout file from default branch
       const filepath = popArg.replace("--undo=", "");
       const defaultBranch = await getDefaultBranch(context.directory);
-      await exec(context, `git checkout ${defaultBranch} -- ${filepath}`, []);
-      if (context.add) {
-        context.add({
-          type: "git-message",
-          key: "commitPop",
-          message: `Checked out ${filepath} from ${defaultBranch}`,
-        });
+      try {
+        await exec(context, `git checkout ${defaultBranch} -- ${filepath}`, []);
+        if (context.add) {
+          context.add({
+            type: "git-message",
+            key: "commitPop",
+            message: `Checked out ${filepath} from ${defaultBranch}`,
+          });
+        }
+      } catch (error) {
+        // If file doesn't exist on default branch, remove it instead
+        const errorMessage =
+          error instanceof Error ? error.message : String(error);
+        const fileNotFound =
+          errorMessage.includes("did not match") ||
+          errorMessage.includes("pathspec") ||
+          errorMessage.includes("not found");
+
+        if (fileNotFound) {
+          try {
+            // Try to remove the file (handles tracked files)
+            await exec(context, `git rm -f ${filepath}`, []);
+          } catch (rmError) {
+            // If file is staged, unstage it first then remove
+            const rmErrorMessage =
+              rmError instanceof Error ? rmError.message : String(rmError);
+            if (
+              rmErrorMessage.includes("staged") ||
+              rmErrorMessage.includes("index") ||
+              rmErrorMessage.includes("not staged")
+            ) {
+              await exec(context, `git reset HEAD -- ${filepath}`, []);
+              await exec(context, `git rm -f ${filepath}`, []);
+            } else if (rmErrorMessage.includes("not in the index")) {
+              // File is untracked, use regular rm
+              await exec(context, `rm ${filepath}`, []);
+            } else {
+              // Re-throw if it's a different error
+              throw rmError;
+            }
+          }
+          if (context.add) {
+            context.add({
+              type: "git-message",
+              key: "commitPop",
+              message: `Removed ${filepath} (file didn't exist on ${defaultBranch})`,
+            });
+          }
+        } else {
+          // Re-throw if it's a different error
+          throw error;
+        }
       }
     } else {
       // --undo: reset HEAD~ (exact same behavior as before)
@@ -232,6 +282,13 @@ export const commit = async (context: CommandContext): Promise<void> => {
 
   if (message) {
     await exec(context, `git add ${addPath}`, []);
+    if (context.add) {
+      context.add({
+        type: "git-message",
+        key: "gitMessage",
+        message: `Added "${addPath}"`,
+      });
+    }
     await exec(context, `git commit -m "${message}"`, []);
     if (context.add) {
       context.add({
@@ -244,13 +301,6 @@ export const commit = async (context: CommandContext): Promise<void> => {
   const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
   if (pushFlag || hasRemote) {
     await push(context);
-    if (context.add) {
-      context.add({
-        type: "git-message",
-        key: "gitPush",
-        message: `Pushed "${currentBranch}"`,
-      });
-    }
   }
 
   if (context.add) {

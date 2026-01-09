@@ -38,6 +38,7 @@ export const useCommandExecution = ({
   setStatus,
   getStatus,
 }: UseCommandExecutionProps) => {
+  const [updatedAt, setUpdatedAt] = useState<number>(Date.now());
   const [loading, setLoading] = useState<boolean>(false);
   const [results, setResults] = useState<Record<string, CommandResult>>({});
   const settingsRef = useRef(settings);
@@ -94,6 +95,7 @@ export const useCommandExecution = ({
 
     if (command.startsWith(":")) {
       await directCommand(context);
+      setCmd("");
       setLoading(false);
       return;
     }
@@ -143,7 +145,9 @@ export const useCommandExecution = ({
           message: "",
         }));
       }
+      setCmd("");
       setLoading(false);
+      setUpdatedAt(Date.now());
     }
   };
 

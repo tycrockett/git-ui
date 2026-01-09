@@ -27,7 +27,7 @@ export const CommandInput: React.FC<CommandInputProps> = ({
         value={cmd}
         onChange={onChange}
         className={clsx(
-          "cursor-text w-full rounded-md p-2 py-1 bg-neutral-500/50 backdrop-blur-sm text-white outline-none disabled:bg-neutral-600 disabled:cursor-not-allowed transition-all duration-200 disabled:animate-pulse border border-neutral-600",
+          "cursor-text w-full rounded-md p-2 py-1 bg-zinc-500/25 backdrop-blur-sm text-white outline-none disabled:bg-zinc-600 disabled:cursor-not-allowed transition-all duration-200 disabled:animate-pulse border border-zinc-700",
           loading ? "animate-pulse" : ""
         )}
         style={

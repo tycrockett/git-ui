@@ -27,7 +27,7 @@ export const hasRemoteBranch = async (
 export const fetch = async (context: CommandContext): Promise<void> => {
   await exec(context, `git fetch -p`, []);
   if (context.add) {
-    context.add({ type: "message", key: "fetch", message: "Fetched" });
+    context.add({ type: "git-message", key: "gitFetch", message: "Fetched" });
   }
 };
 
@@ -41,17 +41,25 @@ export const push = async (context: CommandContext): Promise<void> => {
     await exec(context, `git push --set-upstream origin ${currentBranch}`, []);
     if (context.add) {
       context.add({
-        type: "message",
-        key: "push",
+        type: "git-message",
+        key: "gitSetUpstream",
         message: `Set Upstream "${currentBranch}"`,
+      });
+    }
+    await exec(context, `git push`, []);
+    if (context.add) {
+      context.add({
+        type: "git-message",
+        key: "gitPush",
+        message: `Pushed "${currentBranch}"`,
       });
     }
   } else {
     await exec(context, `git push`, []);
     if (context.add) {
       context.add({
-        type: "message",
-        key: "push",
+        type: "git-message",
+        key: "gitPush",
         message: `Pushed "${currentBranch}"`,
       });
     }

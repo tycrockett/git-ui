@@ -102,17 +102,31 @@ export const update = async (context: CommandContext): Promise<void> => {
     fromBranch = await getDefaultBranch(context.directory);
   }
   await checkoutBranch(context, fromBranch);
-  await exec(context, `git pull origin ${fromBranch}`, []);
-  await checkoutBranch(context, currentBranch);
-  await exec(context, `git merge ${fromBranch}`, []);
-  await push(context);
   if (context.add) {
     context.add({
-      type: "message",
-      key: "update",
-      message: `Updated from ${fromBranch} to ${currentBranch}`,
+      type: "git-message",
+      key: "gitCheckoutDefault",
+      message: `Checked out ${fromBranch}`,
     });
   }
+  await exec(context, `git pull origin ${fromBranch}`, []);
+  await checkoutBranch(context, currentBranch);
+  if (context.add) {
+    context.add({
+      type: "git-message",
+      key: "gitCheckout",
+      message: `Checked out ${currentBranch}`,
+    });
+  }
+  await exec(context, `git merge ${fromBranch}`, []);
+  if (context.add) {
+    context.add({
+      type: "git-message",
+      key: "gitCheckout",
+      message: `Merged ${fromBranch} into ${currentBranch}`,
+    });
+  }
+  await push(context);
 };
 
 /**

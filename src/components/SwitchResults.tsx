@@ -4,6 +4,7 @@ import {
   CloudCheckIcon,
   CloudSlashIcon,
   GitBranchIcon,
+  CopyIcon,
 } from "@phosphor-icons/react";
 import { useMemo } from "react";
 import { Help } from "./Help";
@@ -293,21 +294,45 @@ export const Results = ({
       {result.type === "output" ? <OutputSwitch value={result} /> : null}
       {result.type === "status" ? <StatusSwitch value={result.key} /> : null}
       {result.type === "error" ? (
-        <p className="text-red-500">{result.message}</p>
+        <pre className="text-red-500 text-sm whitespace-pre-wrap font-mono flex-1">
+          {result.message}
+        </pre>
       ) : null}
       {result.type === "message" ? (
-        <p className="text-sm text-neutral-200">{result.message}</p>
+        <div className="flex items-start gap-2">
+          <p className="text-sm text-neutral-200 flex-1">{result.message}</p>
+          {result.isCopiable ? (
+            <CopyIcon
+              size={16}
+              className="text-neutral-400 hover:text-neutral-200 cursor-pointer flex-shrink-0"
+              onClick={async () => {
+                await navigator.clipboard.writeText(result.message);
+              }}
+            />
+          ) : null}
+        </div>
       ) : null}
       {result.type === "git-message" ? (
-        <div className="flex items-center gap-2">
+        <div className="flex items-start gap-2">
           <GitBranchIcon size={16} className="text-cyan-500" />
-          <p className="text-cyan-500">{result.message}</p>
+          <p className="text-cyan-500 text-sm">{result.message}</p>
         </div>
       ) : null}
       {result.type === "direct" ? (
-        <pre className="text-white text-sm whitespace-pre-wrap font-mono">
-          {result.message}
-        </pre>
+        <div className="flex items-start gap-2">
+          <pre className="text-white text-sm whitespace-pre-wrap font-mono flex-1">
+            {result.message}
+          </pre>
+          {result.isCopiable ? (
+            <CopyIcon
+              size={16}
+              className="text-neutral-400 hover:text-neutral-200 cursor-pointer flex-shrink-0"
+              onClick={async () => {
+                await navigator.clipboard.writeText(result.message);
+              }}
+            />
+          ) : null}
+        </div>
       ) : null}
     </div>
   ));
