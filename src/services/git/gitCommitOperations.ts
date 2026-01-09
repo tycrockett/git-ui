@@ -286,7 +286,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
       context.add({
         type: "git-message",
         key: "gitMessage",
-        message: `Added "${addPath}"`,
+        message: `Added ${addPath}`,
       });
     }
     await exec(context, `git commit -m "${message}"`, []);
@@ -294,7 +294,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
       context.add({
         type: "git-message",
         key: "commitMessage",
-        message: `Committed "${message}"`,
+        message: `Message: ${message}`,
       });
     }
   }

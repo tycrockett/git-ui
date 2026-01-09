@@ -43,7 +43,7 @@ export const push = async (context: CommandContext): Promise<void> => {
       context.add({
         type: "git-message",
         key: "gitSetUpstream",
-        message: `Set Upstream "${currentBranch}"`,
+        message: `Set Upstream ${currentBranch}`,
       });
     }
     await exec(context, `git push`, []);
@@ -51,7 +51,7 @@ export const push = async (context: CommandContext): Promise<void> => {
       context.add({
         type: "git-message",
         key: "gitPush",
-        message: `Pushed "${currentBranch}"`,
+        message: `Pushed ${currentBranch}`,
       });
     }
   } else {
