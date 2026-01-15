@@ -10,16 +10,27 @@ import {
 import { getBranches, getCurrentBranch } from "../../git/gitOperations";
 import { getDefaultBranch } from "../../git/gitRepositoryOperations";
 
-const openGithub = async (context: FullCommandContext): Promise<void> => {
+const openRemoteCompare = async (context: FullCommandContext): Promise<void> => {
   const currentBranch = await getCurrentBranch(context.directory);
-  const base = await exec(
-    context,
-    `git config remote.origin.url | cut -f2 -d. | tr ':' /`,
-    []
-  );
-  const trimmedBase = base.stdout.trim();
-  const url = `"https://github.${trimmedBase}/compare/${currentBranch}?expand=1"`;
-  await exec(context, "open", [url]);
+  const remoteUrl = (await exec(context, `git config --get remote.origin.url`, [])).stdout.trim();
+  
+  // Convert SSH or HTTPS URL to web URL
+  let webUrl = remoteUrl
+    .replace(/^git@([^:]+):/, 'https://$1/')  // git@host:org/repo -> https://host/org/repo
+    .replace(/\.git$/, '');                    // remove .git suffix
+  
+  // Detect provider and build compare URL
+  let compareUrl: string;
+  
+  if (context.settings?.pwd?.[context.directory]?.remote === 'gitlab') {
+    // GitLab: /-/tree/branch?ref_type=heads
+    compareUrl = `${webUrl}/-/tree/${currentBranch}?ref_type=heads`;
+  } else {
+    // GitHub (default): /compare/branch?expand=1
+    compareUrl = `${webUrl}/compare/${currentBranch}?expand=1`;
+  }
+  
+  await exec(context, "open", [`"${compareUrl}"`]);
 };
 
 export const branchCommand = async (
@@ -43,7 +54,7 @@ export const branchCommand = async (
   } else if (context.args.includes("-p") || context.args.includes("--prune")) {
     await prune(context);
   } else if (flags.includes("-r") || flags.includes("--remote")) {
-    await openGithub(context);
+    await openRemoteCompare(context);
   } else if (branchName) {
     if (flags.includes("-n") || flags.includes("--new")) {
       await newBranch(context);

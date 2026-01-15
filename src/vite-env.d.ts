@@ -15,6 +15,25 @@ interface Window {
       args: string[],
       cwd: string
     ) => Promise<{ stdout: string; stderr: string; code: number }>;
+    interactive: {
+      start: (
+        cmd: string,
+        args: string[],
+        cwd: string
+      ) => Promise<{ sessionId: string }>;
+      input: (sessionId: string, data: string) => Promise<void>;
+      kill: (sessionId: string) => Promise<void>;
+      onOutput: (
+        callback: (data: {
+          sessionId: string;
+          data: string;
+          type: "stdout" | "stderr";
+        }) => void
+      ) => () => void;
+      onClosed: (
+        callback: (data: { sessionId: string; code: number }) => void
+      ) => () => void;
+    };
   };
   store: {
     read: (filename: string) => Promise<any>;
@@ -35,5 +54,12 @@ interface Window {
       }) => void
     ) => () => void;
     cleanup: () => void;
+  };
+  drawer: {
+    show: () => Promise<void>;
+    hide: () => Promise<void>;
+    toggle: () => Promise<void>;
+    isVisible: () => Promise<boolean>;
+    onVisibilityChange: (callback: (visible: boolean) => void) => () => void;
   };
 }

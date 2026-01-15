@@ -9,13 +9,15 @@ export type CommandResult = {
     | "help"
     | "metadata"
     | "git-message"
-    | "direct";
+    | "direct"
+    | "interactive";
   key: string;
   message?: string;
   result?: any;
   hide?: boolean;
   id?: number;
   data?: any;
+  sessionId?: string;
 };
 
 export type CommandHandler = {

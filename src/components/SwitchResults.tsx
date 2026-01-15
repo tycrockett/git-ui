@@ -8,6 +8,7 @@ import {
 } from "@phosphor-icons/react";
 import { useMemo } from "react";
 import { Help } from "./Help";
+import { InteractiveTerminal } from "./InteractiveTerminal";
 
 const DirectoryList = ({ data, query }: any) => (
   <div className="text-white flex items-center gap-2 flex-wrap">
@@ -333,6 +334,9 @@ export const Results = ({
             />
           ) : null}
         </div>
+      ) : null}
+      {result.type === "interactive" && result.sessionId ? (
+        <InteractiveTerminal sessionId={result.sessionId} />
       ) : null}
     </div>
   ));
