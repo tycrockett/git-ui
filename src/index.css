@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+:root {
+  font-size: 75%;
+}
+
 @keyframes slideInFromTop {
   from {
     opacity: 0;

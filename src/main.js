@@ -352,7 +352,7 @@ function getDrawerPosition(visible) {
   const y = 0;
   // Math.round((screenHeight - DRAWER_HEIGHT) / 2); // Vertically centered
 
-  return { x, y };
+  return { x, y, screenHeight };
 }
 
 function animateDrawer(show) {
@@ -443,11 +443,11 @@ function stopMouseTracking() {
 }
 
 function createWindow() {
-  const { x, y } = getDrawerPosition(false); // Start hidden
+  const { x, y, screenHeight } = getDrawerPosition(false); // Start hidden
 
   mainWindow = new BrowserWindow({
     width: DRAWER_WIDTH,
-    height: DRAWER_HEIGHT,
+    height: screenHeight,
     x: x,
     y: y,
 
