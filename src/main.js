@@ -1,20 +1,10 @@
-const { app, BrowserWindow, ipcMain, screen } = require("electron");
+const { app, BrowserWindow, ipcMain } = require("electron");
 const path = require("path");
 const { spawn } = require("child_process");
 const started = require("electron-squirrel-startup");
 const fs = require("fs/promises");
 const fsSync = require("fs");
 const DATA_DIR = app.getPath("userData");
-
-// ---- Drawer state -----------------------------------------------
-let isDrawerVisible = false;
-let isAnimating = false;
-let mousePollingInterval = null;
-const DRAWER_WIDTH = 450;
-const DRAWER_HEIGHT = 600;
-const EDGE_TRIGGER_ZONE = 5; // pixels from right edge to trigger
-const ANIMATION_DURATION = 80; // ms
-const ANIMATION_STEPS = 20;
 
 // ---- Interactive command management --------------------------------
 
@@ -271,9 +261,9 @@ ipcMain.handle("cli:interactive:start", async (event, { cmd, args, cwd }) => {
   child.on("close", (code, signal) => {
     console.log(`[cli:interactive] process closed: code=${code}, signal=${signal}`);
     if (mainWindow && !mainWindow.isDestroyed()) {
-      const exitMessage = code !== null 
+      const exitMessage = code !== null
         ? `\n[Process exited with code ${code}]\n`
-        : signal 
+        : signal
         ? `\n[Process terminated by signal: ${signal}]\n`
         : `\n[Process exited]\n`;
       mainWindow.webContents.send("cli:interactive:output", {
@@ -321,142 +311,15 @@ ipcMain.handle("cli:interactive:kill", async (event, { sessionId }) => {
   }
 });
 
-// ---- Drawer IPC handlers ----------------------------------------
-
-ipcMain.handle("drawer:show", () => {
-  animateDrawer(true);
-});
-
-ipcMain.handle("drawer:hide", () => {
-  animateDrawer(false);
-});
-
-ipcMain.handle("drawer:toggle", () => {
-  animateDrawer(!isDrawerVisible);
-});
-
-ipcMain.handle("drawer:isVisible", () => {
-  return isDrawerVisible;
-});
-
 // ---- Window creation --------------------------------------------
 
-function getDrawerPosition(visible) {
-  const primaryDisplay = screen.getPrimaryDisplay();
-  const { width: screenWidth, height: screenHeight } = primaryDisplay.workAreaSize;
-
-  const x = visible
-    ? screenWidth - DRAWER_WIDTH  // Visible: drawer fully on screen
-    : screenWidth;                 // Hidden: drawer off-screen to the right
-
-  const y = 0;
-  // Math.round((screenHeight - DRAWER_HEIGHT) / 2); // Vertically centered
-
-  return { x, y, screenHeight };
-}
-
-function animateDrawer(show) {
-  if (isAnimating || !mainWindow) return;
-  if (show === isDrawerVisible) return;
-
-  isAnimating = true;
-
-  const primaryDisplay = screen.getPrimaryDisplay();
-  const { width: screenWidth } = primaryDisplay.workAreaSize;
-
-  const startX = show ? screenWidth : screenWidth - DRAWER_WIDTH;
-  const endX = show ? screenWidth - DRAWER_WIDTH : screenWidth;
-  const stepSize = (endX - startX) / ANIMATION_STEPS;
-  const stepDuration = ANIMATION_DURATION / ANIMATION_STEPS;
-
-  let currentStep = 0;
-
-  const animate = () => {
-    if (!mainWindow || mainWindow.isDestroyed()) {
-      isAnimating = false;
-      return;
-    }
-
-    currentStep++;
-    const newX = Math.round(startX + (stepSize * currentStep));
-    const [, currentY] = mainWindow.getPosition();
-
-    mainWindow.setPosition(newX, currentY, false);
-
-    if (currentStep < ANIMATION_STEPS) {
-      setTimeout(animate, stepDuration);
-    } else {
-      isAnimating = false;
-      isDrawerVisible = show;
-
-      // Notify renderer of visibility change
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send("drawer:visibility-changed", isDrawerVisible);
-      }
-    }
-  };
-
-  animate();
-}
-
-function startMouseTracking() {
-  if (mousePollingInterval) return;
-
-  mousePollingInterval = setInterval(() => {
-    if (!mainWindow || mainWindow.isDestroyed() || isAnimating) return;
-
-    const mousePos = screen.getCursorScreenPoint();
-    const primaryDisplay = screen.getPrimaryDisplay();
-    const { width: screenWidth } = primaryDisplay.workAreaSize;
-
-    const isNearRightEdge = mousePos.x >= screenWidth - EDGE_TRIGGER_ZONE;
-
-    // Check if mouse is within the window bounds when drawer is visible
-    if (isDrawerVisible) {
-      const [winX, winY] = mainWindow.getPosition();
-      const [winWidth, winHeight] = mainWindow.getSize();
-
-      const isInsideWindow =
-        mousePos.x >= winX &&
-        mousePos.x <= winX + winWidth &&
-        mousePos.y >= winY &&
-        mousePos.y <= winY + winHeight;
-
-      // Hide drawer if mouse is not near edge and not inside window
-      if (!isNearRightEdge && !isInsideWindow) {
-        animateDrawer(false);
-      }
-    } else {
-      // Show drawer if mouse is near right edge
-      if (isNearRightEdge) {
-        animateDrawer(true);
-      }
-    }
-  }, 50); // Poll every 50ms
-}
-
-function stopMouseTracking() {
-  if (mousePollingInterval) {
-    clearInterval(mousePollingInterval);
-    mousePollingInterval = null;
-  }
-}
-
 function createWindow() {
-  const { x, y, screenHeight } = getDrawerPosition(false); // Start hidden
-
   mainWindow = new BrowserWindow({
-    width: DRAWER_WIDTH,
-    height: screenHeight,
-    x: x,
-    y: y,
+    width: 450,
+    height: 600,
 
     title: "GitUI",
     frame: false,
-    alwaysOnTop: true,
-    skipTaskbar: false,
-    resizable: false,
-    movable: false,
 
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -476,12 +339,8 @@ function createWindow() {
 
   // mainWindow.webContents.openDevTools();
 
-  // Start mouse tracking for drawer behavior
-  startMouseTracking();
-
   // Clean up processes when window closes
   mainWindow.on("closed", () => {
-    stopMouseTracking();
     interactiveProcesses.forEach((child) => {
       child.kill();
     });

@@ -35,17 +35,5 @@ contextBridge.exposeInMainWorld("env", {
   homeDir: () => ipcRenderer.invoke("env:home"),
 });
 
-contextBridge.exposeInMainWorld("drawer", {
-  show: () => ipcRenderer.invoke("drawer:show"),
-  hide: () => ipcRenderer.invoke("drawer:hide"),
-  toggle: () => ipcRenderer.invoke("drawer:toggle"),
-  isVisible: () => ipcRenderer.invoke("drawer:isVisible"),
-  onVisibilityChange: (callback) => {
-    const handler = (_event, visible) => callback(visible);
-    ipcRenderer.on("drawer:visibility-changed", handler);
-    return () => ipcRenderer.removeListener("drawer:visibility-changed", handler);
-  },
-});
-
 // sanity check
 console.log("preload loaded");

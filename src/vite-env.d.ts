@@ -55,11 +55,4 @@ interface Window {
     ) => () => void;
     cleanup: () => void;
   };
-  drawer: {
-    show: () => Promise<void>;
-    hide: () => Promise<void>;
-    toggle: () => Promise<void>;
-    isVisible: () => Promise<boolean>;
-    onVisibilityChange: (callback: (visible: boolean) => void) => () => void;
-  };
 }
