@@ -34,14 +34,26 @@ const colorMap = {
   untracked: "text-blue-300",
 };
 
+const statusListKeys = [
+  "modified",
+  "added",
+  "deleted",
+  "renamed",
+  "copied",
+  "untracked",
+];
+
 const GitStatus = ({ data }: any) => {
-  const list = Object.keys(data || {});
+  const list = statusListKeys.filter((key) => Array.isArray(data?.[key]));
   const check = useMemo(() => {
     return list.some((item: string) => data[item].length);
-  }, [list]);
+  }, [list, data]);
 
   return (
     <div className="text-white">
+      {data?.branchStats ? (
+        <p className="text-sm text-neutral-300 mb-2">{data.branchStats}</p>
+      ) : null}
       {check ? (
         list.map((key: any) => (
           <div key={key} className="flex items-start gap-2">
@@ -64,11 +76,11 @@ const GitStatus = ({ data }: any) => {
             ) : null}
           </div>
         ))
-      ) : (
+      ) : !data?.branchStats ? (
         <p className="text-neutral-400">
           Nothing to commit, working tree clean
         </p>
-      )}
+      ) : null}
     </div>
   );
 };

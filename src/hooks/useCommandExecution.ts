@@ -121,16 +121,19 @@ export const useCommandExecution = ({
       const inGit = await isInGit(currentDir);
       if (inGit) {
         try {
-          const gitStatusResult = await gitStatus({
-            ...context,
-            directory: currentDir,
-          });
           const branches = await getBranches(currentDir);
+          // Don't overwrite gitStatus when we just ran "status" – it already has the correct result (e.g. branchStats for status --all)
+          const shouldRefreshGitStatus = command !== "status";
+          const gitStatusResult = shouldRefreshGitStatus
+            ? await gitStatus({ ...context, directory: currentDir })
+            : undefined;
           setStatus((prev: any) => ({
             ...prev,
             branches,
             inGit,
-            gitStatus: gitStatusResult || {},
+            ...(gitStatusResult !== undefined && {
+              gitStatus: gitStatusResult || {},
+            }),
           }));
           await getStatus();
         } catch (error) {

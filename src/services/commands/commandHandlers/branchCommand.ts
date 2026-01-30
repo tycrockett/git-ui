@@ -38,6 +38,9 @@ export const branchCommand = async (
 ): Promise<void> => {
   const branchName = context.args[0];
   const flags = getFlags(context);
+  const renameTo = context.args
+    .find((a) => a.startsWith("--rename="))
+    ?.split("=", 2)[1];
 
   if (flags.includes("--default")) {
     const defaultBranch = await getDefaultBranch(context.directory);
@@ -49,8 +52,9 @@ export const branchCommand = async (
       });
     }
     return;
-  } else if (flags.includes("--rename")) {
-    await renameBranch(context);
+  } else if (renameTo) {
+    await renameBranch(context, renameTo);
+    return;
   } else if (context.args.includes("-p") || context.args.includes("--prune")) {
     await prune(context);
   } else if (flags.includes("-r") || flags.includes("--remote")) {

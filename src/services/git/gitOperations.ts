@@ -55,6 +55,29 @@ export const emptyResult = (): GitStatusResult => ({
 });
 
 /**
+ * Gets "x files changed, x insertions(+), x deletions(-)" for the current branch
+ * from its merge-base with the default branch through HEAD.
+ */
+export const getBranchDiffStats = async (
+  directory: string
+): Promise<string> => {
+  const defaultBranch = await getDefaultBranch(directory);
+  const mergeBaseResult = await window.cli.run("git", [
+    "merge-base",
+    defaultBranch,
+    "HEAD",
+  ], directory);
+  const mergeBase = mergeBaseResult.stdout.trim();
+  if (!mergeBase) return "";
+  const diffResult = await window.cli.run("git", [
+    "diff",
+    "--shortstat",
+    `${mergeBase}..HEAD`,
+  ], directory);
+  return diffResult.stdout.trim() || "0 files changed";
+};
+
+/**
  * Gets git status as a structured result
  */
 export const gitStatus = async (

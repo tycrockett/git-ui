@@ -29,11 +29,13 @@ export const newBranch = async (context: CommandContext): Promise<void> => {
 };
 
 /**
- * Renames the current branch
+ * Renames the current branch to newName
  */
-export const renameBranch = async (context: CommandContext): Promise<void> => {
+export const renameBranch = async (
+  context: CommandContext,
+  newName: string
+): Promise<void> => {
   const currentBranch = await getCurrentBranch(context.directory);
-  const newName = context.args[1];
   const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
 
   // First rename the local branch
