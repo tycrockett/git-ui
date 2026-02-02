@@ -2,16 +2,39 @@ import type { CommandContext } from "./gitUtils";
 import { exec, git, gitCommand } from "./gitUtils";
 import { getBranches, getCurrentBranch } from "./gitOperations";
 import { getDefaultBranch } from "./gitRepositoryOperations";
-import { push, hasRemoteBranch } from "./gitRemoteOperations";
+import { push, hasRemoteBranch, fetch } from "./gitRemoteOperations";
+import { getWorktreeContext, getWorktreeForBranch } from "./gitWorktreeOperations";
+
+export type CheckoutResult = {
+  action: "checkout" | "cd-to-worktree" | "cd-to-main";
+  path?: string;
+};
 
 /**
- * Checks out a branch
+ * Checks out a branch, or returns path to switch to if branch has a worktree
  */
 export const checkoutBranch = async (
   context: CommandContext,
   branch: string
-): Promise<void> => {
+): Promise<CheckoutResult> => {
+  // 1. Get worktree context
+  const wtContext = await getWorktreeContext(context.directory);
+  const defaultBranch = await getDefaultBranch(context.directory);
+
+  // 2. If in worktree and switching to main/default, cd to main repo
+  if (wtContext.isWorktree && branch === defaultBranch) {
+    return { action: "cd-to-main", path: wtContext.mainRepoPath };
+  }
+
+  // 3. Check if target branch has worktree
+  const wtPath = await getWorktreeForBranch(branch, context.directory);
+  if (wtPath) {
+    return { action: "cd-to-worktree", path: wtPath };
+  }
+
+  // 4. Normal checkout
   await exec(context, `git checkout ${branch}`, []);
+  return { action: "checkout" };
 };
 
 /**
@@ -125,7 +148,8 @@ const commitsAheadOfRemote = async (
 };
 
 /**
- * Updates current branch from another branch (default or specified)
+ * Updates current branch from another branch (default or specified).
+ * Stays on current branch: fetch then merge (no checkouts).
  */
 export const update = async (context: CommandContext): Promise<void> => {
   const currentBranch = await getCurrentBranch(context.directory);
@@ -138,57 +162,25 @@ export const update = async (context: CommandContext): Promise<void> => {
     fromBranch = await getDefaultBranch(context.directory);
   }
 
-  const sameBranch = currentBranch === fromBranch;
+  await fetch(context);
 
-  if (!sameBranch) {
-    await checkoutBranch(context, fromBranch);
+  const mergeRef = (await hasRemoteBranch(fromBranch, context.directory))
+    ? `origin/${fromBranch}`
+    : fromBranch;
+
+  const alreadyMerged = await isAncestor(
+    mergeRef,
+    currentBranch,
+    context.directory
+  );
+  if (!alreadyMerged) {
+    await exec(context, `git merge ${mergeRef}`, []);
     if (context.add) {
-      context.add({
-        type: "git-message",
-        key: "gitCheckoutDefault",
-        message: `Checked out ${fromBranch}`,
-      });
-    }
-  }
-
-  await exec(context, `git pull origin ${fromBranch}`, []);
-  if (context.add) {
-    context.add({
-      type: "git-message",
-      key: "gitCheckoutDefault",
-      message: `Pulled ${fromBranch}`,
-    });
-  }
-
-  if (!sameBranch) {
-    await checkoutBranch(context, currentBranch);
-    if (context.add) {
-      context.add({
-        type: "git-message",
-        key: "gitCheckoutDefault",
-        message: `Checked out ${currentBranch}`,
-      });
       context.add({
         type: "git-message",
         key: "gitCheckout",
-        message: `Checked out ${currentBranch}`,
+        message: `Merged ${fromBranch} into ${currentBranch}`,
       });
-    }
-
-    const alreadyMerged = await isAncestor(
-      fromBranch,
-      currentBranch,
-      context.directory
-    );
-    if (!alreadyMerged) {
-      await exec(context, `git merge ${fromBranch}`, []);
-      if (context.add) {
-        context.add({
-          type: "git-message",
-          key: "gitCheckout",
-          message: `Merged ${fromBranch} into ${currentBranch}`,
-        });
-      }
     }
   }
 

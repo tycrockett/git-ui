@@ -9,6 +9,10 @@ import {
 } from "../../git/gitBranchOperations";
 import { getBranches, getCurrentBranch } from "../../git/gitOperations";
 import { getDefaultBranch } from "../../git/gitRepositoryOperations";
+import {
+  createWorktree,
+  createBranchWithWorktree,
+} from "../../git/gitWorktreeOperations";
 
 const openRemoteCompare = async (context: FullCommandContext): Promise<void> => {
   const currentBranch = await getCurrentBranch(context.directory);
@@ -60,15 +64,46 @@ export const branchCommand = async (
   } else if (flags.includes("-r") || flags.includes("--remote")) {
     await openRemoteCompare(context);
   } else if (branchName) {
-    if (flags.includes("-n") || flags.includes("--new")) {
-      await newBranch(context);
-    } else {
-      await checkoutBranch(context, branchName);
+    const hasWorktreeFlag = flags.includes("--worktree") || flags.includes("-w");
+    const isNewBranch = flags.includes("-n") || flags.includes("--new");
+
+    if (hasWorktreeFlag) {
+      let worktreePath: string;
+      if (isNewBranch) {
+        // Get parent branch from args if specified
+        const parentArg = context.args
+          .find((item: string) => item.startsWith("--parent="))
+          ?.split("=")[1];
+        worktreePath = await createBranchWithWorktree(context, branchName, parentArg);
+      } else {
+        worktreePath = await createWorktree(context, branchName);
+      }
+      context.setDirectory(worktreePath);
       if (context.add) {
         context.add({
           type: "message",
+          key: "worktree",
+          message: `Created worktree at ${worktreePath}`,
+        });
+      }
+    } else if (isNewBranch) {
+      await newBranch(context);
+    } else {
+      const result = await checkoutBranch(context, branchName);
+      if (result.path) {
+        context.setDirectory(result.path);
+      }
+      if (context.add) {
+        const actionMessage =
+          result.action === "cd-to-worktree"
+            ? `Switched to worktree at ${result.path}`
+            : result.action === "cd-to-main"
+              ? `Switched to main repo at ${result.path}`
+              : `Switched to branch ${branchName}`;
+        context.add({
+          type: "message",
           key: "checkout",
-          message: `Switched to branch ${branchName}`,
+          message: actionMessage,
         });
       }
     }

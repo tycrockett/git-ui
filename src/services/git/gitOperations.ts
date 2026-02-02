@@ -30,7 +30,8 @@ export const getBranches = async (
 
   const branches = await Promise.all(
     branchLines.map(async (item: string) => {
-      const name = item.replace(/^\*\s*/, "").trim();
+      // Remove * (current branch) and + (checked out in worktree) prefixes
+      const name = item.replace(/^[*+]\s*/, "").trim();
       const hasRemote = await hasRemoteBranch(name, directory);
       return { hasRemote, name };
     })

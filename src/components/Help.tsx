@@ -74,6 +74,55 @@ Help.branch = () => {
             git checkout &lt;branch-name&gt;
           </code>
         </div>
+        <p className="text-sm text-neutral-400">
+          If branch has a worktree, switches to that directory instead of
+          checking out. From a worktree, switching to the default branch returns
+          to the main repo.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Create worktree
+        </p>
+        <div className="flex items-start justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            branch &lt;branch-name&gt; --worktree | -w
+          </code>
+          <div className="text-right space-y-1">
+            <code className="block font-mono text-sm text-neutral-400">
+              git worktree add ~/.worktrees/&lt;repo&gt;-&lt;branch&gt; &lt;branch&gt;
+            </code>
+          </div>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Creates a worktree for an existing branch at
+          ~/.worktrees/&lt;repo&gt;-&lt;branch&gt; and switches to that directory.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Create branch with worktree
+        </p>
+        <div className="flex items-start justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            branch &lt;branch-name&gt; -n --worktree
+          </code>
+          <div className="text-right space-y-1">
+            <code className="block font-mono text-sm text-neutral-400">
+              git worktree add -b &lt;branch&gt; ~/.worktrees/&lt;repo&gt;-&lt;branch&gt;
+            </code>
+          </div>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Creates a new branch and worktree together at
+          ~/.worktrees/&lt;repo&gt;-&lt;branch&gt;, then switches to that directory.
+        </p>
       </div>
 
       <div className="h-px bg-neutral-700" />
@@ -247,7 +296,36 @@ Help.delete = () => {
           </div>
         </div>
         <p className="text-sm text-neutral-400">
-          Switches to default branch, then deletes the current branch.
+          Switches to default branch, then deletes the current branch. If the
+          branch has a worktree, shows a warning and requires --force.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Force delete branch with worktree
+        </p>
+        <div className="flex items-start justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            delete --force | -f
+          </code>
+          <div className="text-right space-y-1">
+            <code className="block font-mono text-sm text-neutral-400">
+              git worktree remove --force &lt;path&gt;
+            </code>
+            <code className="block font-mono text-sm text-neutral-400">
+              git checkout &lt;default-branch&gt;
+            </code>
+            <code className="block font-mono text-sm text-neutral-400">
+              git branch -D &lt;current-branch&gt;
+            </code>
+          </div>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Removes the worktree first, then deletes the branch. If run from
+          within the worktree, switches to main repo before deletion.
         </p>
       </div>
 
