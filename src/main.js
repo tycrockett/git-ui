@@ -23,8 +23,34 @@ function resolveDirectory(relPath) {
   return path.resolve(home, relPath);
 }
 
+function formatCommand(cmd, args) {
+  const parts = [cmd, ...(args || [])].filter(Boolean);
+  return parts.join(" ").trim();
+}
+
+function createCommandError(fullCommand, code, stderr, spawnErr) {
+  if (spawnErr) {
+    const executable = fullCommand.split(/\s+/)[0] || fullCommand;
+    if (spawnErr.code === "ENOENT") {
+      return new Error(
+        `Command '${executable}' not found. Is it installed and in your PATH?`
+      );
+    }
+    return new Error(
+      `Failed to run '${fullCommand}': ${spawnErr.message}`
+    );
+  }
+  if (stderr && stderr.trim()) {
+    return new Error(stderr.trim());
+  }
+  return new Error(
+    `Command failed (exit code ${code}): ${fullCommand}`
+  );
+}
+
 function runCommand(cmd, args = [], relDir) {
   return new Promise((resolve, reject) => {
+    const fullCommand = formatCommand(cmd, args);
     const opts = {
       shell: true, // so `ls` resolves via the shell
       env: process.env, // keep PATH intact
@@ -42,7 +68,7 @@ function runCommand(cmd, args = [], relDir) {
       );
 
       if (!exists) {
-        return reject(new Error(`cwd does not exist: ${cwd}`));
+        return reject(new Error(`Directory does not exist: ${cwd}`));
       }
 
       opts.cwd = cwd;
@@ -65,7 +91,7 @@ function runCommand(cmd, args = [], relDir) {
 
     child.on("error", (err) => {
       console.error("[cli:run] spawn error:", err);
-      reject(err);
+      reject(createCommandError(fullCommand, null, null, err));
     });
 
     child.on("close", (code) => {
@@ -83,12 +109,12 @@ function runCommand(cmd, args = [], relDir) {
           // This prevents the error from slowing down the process
           resolve({
             stdout: "",
-            stderr: errorMessage,
+            stderr: errorMessage.trim(),
             code,
             notGitRepo: true,
           });
         } else {
-          reject(new Error(errorMessage));
+          reject(createCommandError(fullCommand, code, stderr, null));
         }
       }
     });
@@ -244,9 +270,10 @@ ipcMain.handle("cli:interactive:start", async (event, { cmd, args, cwd }) => {
   child.on("error", (err) => {
     console.error("[cli:interactive] spawn error:", err);
     if (mainWindow && !mainWindow.isDestroyed()) {
+      const errMsg = createCommandError(formatCommand(cmd, args), null, null, err);
       mainWindow.webContents.send("cli:interactive:output", {
         sessionId,
-        data: `Error: ${err.message}\n`,
+        data: `${errMsg.message}\n`,
         type: "stderr",
       });
       mainWindow.webContents.send("cli:interactive:closed", {
