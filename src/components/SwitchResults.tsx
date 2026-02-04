@@ -14,20 +14,26 @@ import {
   FilePlusIcon,
   GitCommitIcon,
   TerminalIcon,
+  PencilSimpleIcon,
+  PlusIcon,
+  TrashIcon,
+  ArrowsLeftRightIcon,
+  CopySimpleIcon,
+  QuestionIcon,
 } from "@phosphor-icons/react";
 import { useMemo } from "react";
 
-const gitMessageIconMap: Record<string, React.ElementType> = {
-  fetch: CloudArrowDownIcon,
-  pull: ArrowFatDownIcon,
-  push: ArrowFatUpIcon,
-  checkout: GitBranchIcon,
-  merge: GitMergeIcon,
-  undo: ArrowCounterClockwiseIcon,
-  add: FilePlusIcon,
-  commit: GitCommitIcon,
-  upstream: CloudArrowUpIcon,
-  terminal: TerminalIcon,
+const gitMessageIconMap: Record<string, { icon: React.ElementType; color: string }> = {
+  fetch: { icon: CloudArrowDownIcon, color: "text-blue-400" },
+  pull: { icon: ArrowFatDownIcon, color: "text-blue-400" },
+  push: { icon: ArrowFatUpIcon, color: "text-green-400" },
+  checkout: { icon: GitBranchIcon, color: "text-cyan-500" },
+  merge: { icon: GitMergeIcon, color: "text-purple-400" },
+  undo: { icon: ArrowCounterClockwiseIcon, color: "text-orange-400" },
+  add: { icon: FilePlusIcon, color: "text-green-400" },
+  commit: { icon: GitCommitIcon, color: "text-emerald-400" },
+  upstream: { icon: CloudArrowUpIcon, color: "text-sky-400" },
+  terminal: { icon: TerminalIcon, color: "text-neutral-400" },
 };
 import { Help } from "./Help";
 import { InteractiveTerminal } from "./InteractiveTerminal";
@@ -47,13 +53,13 @@ const DirectoryList = ({ data, query }: any) => (
   </div>
 );
 
-const colorMap = {
-  modified: "text-cyan-300",
-  added: "text-cyan-300",
-  deleted: "text-red-300",
-  renamed: "text-purple-300",
-  copied: "text-yellow-300",
-  untracked: "text-blue-300",
+const statusMap: Record<string, { color: string; icon: React.ElementType }> = {
+  modified: { color: "text-cyan-300", icon: PencilSimpleIcon },
+  added: { color: "text-green-300", icon: PlusIcon },
+  deleted: { color: "text-red-300", icon: TrashIcon },
+  renamed: { color: "text-purple-300", icon: ArrowsLeftRightIcon },
+  copied: { color: "text-yellow-300", icon: CopySimpleIcon },
+  untracked: { color: "text-blue-300", icon: QuestionIcon },
 };
 
 const statusListKeys = [
@@ -77,27 +83,32 @@ const GitStatus = ({ data }: any) => {
         <p className="text-sm text-neutral-300 mb-2">{data.branchStats}</p>
       ) : null}
       {check ? (
-        list.map((key: any) => (
-          <div key={key} className="flex items-start gap-2">
-            {data[key].length ? (
-              <>
-                <p
-                  className={clsx(
-                    "w-20 text-right",
-                    colorMap[key as keyof typeof colorMap]
-                  )}
-                >
-                  {key}
-                </p>
-                <div className="min-w-0 flex-1">
-                  {data[key]?.map((item: any) => (
-                    <p className="text-sm text-neutral-200 break-words">{item.file}</p>
-                  ))}
-                </div>
-              </>
-            ) : null}
-          </div>
-        ))
+        list.map((key: any) => {
+          const status = statusMap[key as keyof typeof statusMap];
+          const IconComponent = status?.icon;
+          return (
+            <div key={key} className="flex items-start gap-2">
+              {data[key].length ? (
+                <>
+                  <span
+                    className={clsx(
+                      "w-28 flex items-center justify-center gap-1 bg-neutral-900 rounded-md px-2 py-1 font-bold",
+                      status?.color
+                    )}
+                  >
+                    {IconComponent && <IconComponent size={14} />}
+                    {key}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    {data[key]?.map((item: any) => (
+                      <p className="text-sm text-neutral-200 break-words">{item.file}</p>
+                    ))}
+                  </div>
+                </>
+              ) : null}
+            </div>
+          );
+        })
       ) : !data?.branchStats ? (
         <p className="text-neutral-400">
           Nothing to commit, working tree clean
@@ -359,10 +370,12 @@ export const Results = ({
       {result.type === "git-message" ? (
         <div className="flex items-start gap-2">
           {(() => {
-            const IconComponent = result.icon ? gitMessageIconMap[result.icon] : GitBranchIcon;
-            return IconComponent ? <IconComponent size={16} className="text-cyan-500" /> : null;
+            const iconConfig = result.icon ? gitMessageIconMap[result.icon] : null;
+            const IconComponent = iconConfig?.icon || GitBranchIcon;
+            const iconColor = iconConfig?.color || "text-cyan-500";
+            return <IconComponent size={16} className={iconColor} />;
           })()}
-          <p className="text-cyan-500 text-sm">{result.message}</p>
+          <p className="text-neutral-200 text-sm">{result.message}</p>
         </div>
       ) : null}
       {result.type === "direct" ? (
