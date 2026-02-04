@@ -169,6 +169,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
             type: "git-message",
             key: "commitPop",
             message: `Reset to ${targetHash.substring(0, 7)} (was ${currentHash.substring(0, 7)})`,
+            icon: "undo",
           });
         }
         return;
@@ -186,6 +187,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
             type: "git-message",
             key: "commitPop",
             message: `Checked out ${filepath} from ${defaultBranch}`,
+            icon: "undo",
           });
         }
       } catch (error) {
@@ -225,6 +227,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
               type: "git-message",
               key: "commitPop",
               message: `Removed ${filepath} (file didn't exist on ${defaultBranch})`,
+              icon: "undo",
             });
           }
         } else {
@@ -247,6 +250,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
           type: "git-message",
           key: "commitPop",
           message: `Reset HEAD~ (${currentHash.substring(0, 7)} -> ${newHash.substring(0, 7)})`,
+          icon: "undo",
         });
       }
     }
@@ -317,6 +321,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
         type: "git-message",
         key: "gitMessage",
         message: `Added ${addPath}`,
+        icon: "add",
       });
     }
     await exec(context, `git commit -m "${message}"`, []);
@@ -325,6 +330,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
         type: "git-message",
         key: "commitMessage",
         message: `Message: ${message}`,
+        icon: "commit",
       });
     }
   }

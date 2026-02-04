@@ -154,6 +154,7 @@ export const update = async (context: CommandContext): Promise<void> => {
         type: "git-message",
         key: "gitPull",
         message: `Pulled ${fromBranch}`,
+        icon: "pull",
       });
     }
     return;
@@ -165,15 +166,25 @@ export const update = async (context: CommandContext): Promise<void> => {
       type: "git-message",
       key: "gitCheckout-1",
       message: `Checked out ${fromBranch}`,
+      icon: "checkout",
     });
   }
 
+  if (context.add) {
+    context.add({
+      type: "git-message",
+      key: "gitPulling",
+      message: `Pulling ${fromBranch}`,
+      icon: "pull",
+    });
+  }
   await exec(context, `git pull origin ${fromBranch}`, []);
   if (context.add) {
     context.add({
       type: "git-message",
       key: "gitPull",
       message: `Pulled ${fromBranch}`,
+      icon: "pull",
     });
   }
   await exec(context, `git checkout ${currentBranch}`, []);
@@ -182,6 +193,16 @@ export const update = async (context: CommandContext): Promise<void> => {
       type: "git-message",
       key: "gitCheckout-2",
       message: `Checked out ${currentBranch}`,
+      icon: "checkout",
+    });
+  }
+
+  if (context.add) {
+    context.add({
+      type: "git-message",
+      key: "gitMerging",
+      message: `Merging ${fromBranch} into ${currentBranch}`,
+      icon: "merge",
     });
   }
   await exec(context, `git merge ${fromBranch}`, []);
@@ -190,6 +211,7 @@ export const update = async (context: CommandContext): Promise<void> => {
       type: "git-message",
       key: "gitMerge",
       message: `Merged ${fromBranch} into ${currentBranch}`,
+      icon: "merge",
     });
   }
 

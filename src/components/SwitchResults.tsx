@@ -5,8 +5,30 @@ import {
   CloudSlashIcon,
   GitBranchIcon,
   CopyIcon,
+  CloudArrowDownIcon,
+  CloudArrowUpIcon,
+  ArrowFatDownIcon,
+  ArrowFatUpIcon,
+  GitMergeIcon,
+  ArrowCounterClockwiseIcon,
+  FilePlusIcon,
+  GitCommitIcon,
+  TerminalIcon,
 } from "@phosphor-icons/react";
 import { useMemo } from "react";
+
+const gitMessageIconMap: Record<string, React.ElementType> = {
+  fetch: CloudArrowDownIcon,
+  pull: ArrowFatDownIcon,
+  push: ArrowFatUpIcon,
+  checkout: GitBranchIcon,
+  merge: GitMergeIcon,
+  undo: ArrowCounterClockwiseIcon,
+  add: FilePlusIcon,
+  commit: GitCommitIcon,
+  upstream: CloudArrowUpIcon,
+  terminal: TerminalIcon,
+};
 import { Help } from "./Help";
 import { InteractiveTerminal } from "./InteractiveTerminal";
 
@@ -336,7 +358,10 @@ export const Results = ({
       ) : null}
       {result.type === "git-message" ? (
         <div className="flex items-start gap-2">
-          <GitBranchIcon size={16} className="text-cyan-500" />
+          {(() => {
+            const IconComponent = result.icon ? gitMessageIconMap[result.icon] : GitBranchIcon;
+            return IconComponent ? <IconComponent size={16} className="text-cyan-500" /> : null;
+          })()}
           <p className="text-cyan-500 text-sm">{result.message}</p>
         </div>
       ) : null}

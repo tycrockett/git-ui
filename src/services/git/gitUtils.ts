@@ -37,6 +37,7 @@ export const exec = async (
       type: "git-message",
       key: Date.now() + Math.random(),
       message: `${command} ${args.join(" ")}`,
+      icon: "terminal",
     });
   }
   return result;
