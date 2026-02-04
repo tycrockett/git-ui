@@ -1,10 +1,19 @@
 // preload.js
 const { contextBridge, ipcRenderer } = require("electron");
 
+function invokeCli(channel, payload) {
+  return ipcRenderer.invoke(channel, payload).then((result) => {
+    if (result && result.__cliError) {
+      throw new Error(result.message);
+    }
+    return result;
+  });
+}
+
 contextBridge.exposeInMainWorld("cli", {
-  git: (args, cwd) => ipcRenderer.invoke("cli:git", { args, cwd }),
-  node: (args, cwd) => ipcRenderer.invoke("cli:node", { args, cwd }),
-  run: (cmd, args, cwd) => ipcRenderer.invoke("cli:run", { cmd, args, cwd }),
+  git: (args, cwd) => invokeCli("cli:git", { args, cwd }),
+  node: (args, cwd) => invokeCli("cli:node", { args, cwd }),
+  run: (cmd, args, cwd) => invokeCli("cli:run", { cmd, args, cwd }),
   interactive: {
     start: (cmd, args, cwd) =>
       ipcRenderer.invoke("cli:interactive:start", { cmd, args, cwd }),

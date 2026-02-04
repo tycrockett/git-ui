@@ -67,9 +67,9 @@ const GitStatus = ({ data }: any) => {
                 >
                   {key}
                 </p>
-                <div>
+                <div className="min-w-0 flex-1">
                   {data[key]?.map((item: any) => (
-                    <p className="text-sm text-neutral-200">{item.file}</p>
+                    <p className="text-sm text-neutral-200 break-words">{item.file}</p>
                   ))}
                 </div>
               </>
@@ -226,7 +226,16 @@ const CommitLogs = ({ data }: any) => (
           className="mb-1 flex items-start justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
         >
           <p>{message}</p>
-          <p className="text-sm text-neutral-200">{hash}</p>
+          <p
+            className="text-sm text-neutral-200 hover:bg-neutral-800 cursor-pointer rounded-md px-1"
+            onClick={(e) => {
+              e.stopPropagation();
+              navigator.clipboard.writeText(hash);
+            }}
+            title="Copy hash"
+          >
+            {hash}
+          </p>
         </div>
       );
     })}

@@ -1,8 +1,8 @@
 import type { CommandContext } from "./gitUtils";
-import { exec, git, gitCommand } from "./gitUtils";
+import { exec, gitCommand } from "./gitUtils";
 import { getBranches, getCurrentBranch } from "./gitOperations";
 import { getDefaultBranch } from "./gitRepositoryOperations";
-import { push, hasRemoteBranch, fetch } from "./gitRemoteOperations";
+import { push, hasRemoteBranch } from "./gitRemoteOperations";
 import { getWorktreeContext, getWorktreeForBranch } from "./gitWorktreeOperations";
 
 export type CheckoutResult = {
@@ -114,21 +114,6 @@ export const prune = async (context: CommandContext): Promise<void> => {
 };
 
 /**
- * Returns true if refA is an ancestor of refB (merge would be no-op)
- */
-const isAncestor = async (
-  refA: string,
-  refB: string,
-  directory: string
-): Promise<boolean> => {
-  const result = await git(
-    ["merge-base", "--is-ancestor", refA, refB],
-    directory
-  );
-  return result.code === 0;
-};
-
-/**
  * Returns number of commits local branch is ahead of its remote, or null if no remote
  */
 const commitsAheadOfRemote = async (
@@ -149,7 +134,7 @@ const commitsAheadOfRemote = async (
 
 /**
  * Updates current branch from another branch (default or specified).
- * Stays on current branch: fetch then merge (no checkouts).
+ * Checkout fromBranch, pull origin main, checkout back, merge fromBranch.
  */
 export const update = async (context: CommandContext): Promise<void> => {
   const currentBranch = await getCurrentBranch(context.directory);
@@ -162,26 +147,50 @@ export const update = async (context: CommandContext): Promise<void> => {
     fromBranch = await getDefaultBranch(context.directory);
   }
 
-  await fetch(context);
-
-  const mergeRef = (await hasRemoteBranch(fromBranch, context.directory))
-    ? `origin/${fromBranch}`
-    : fromBranch;
-
-  const alreadyMerged = await isAncestor(
-    mergeRef,
-    currentBranch,
-    context.directory
-  );
-  if (!alreadyMerged) {
-    await exec(context, `git merge ${mergeRef}`, []);
+  if (fromBranch === currentBranch) {
+    await exec(context, `git pull origin ${fromBranch}`, []);
     if (context.add) {
       context.add({
         type: "git-message",
-        key: "gitCheckout",
-        message: `Merged ${fromBranch} into ${currentBranch}`,
+        key: "gitPull",
+        message: `Pulled ${fromBranch}`,
       });
     }
+    return;
+  }
+  
+  await exec(context, `git checkout ${fromBranch}`, []);
+  if (context.add) {
+    context.add({
+      type: "git-message",
+      key: "gitCheckout-1",
+      message: `Checked out ${fromBranch}`,
+    });
+  }
+
+  await exec(context, `git pull origin ${fromBranch}`, []);
+  if (context.add) {
+    context.add({
+      type: "git-message",
+      key: "gitPull",
+      message: `Pulled ${fromBranch}`,
+    });
+  }
+  await exec(context, `git checkout ${currentBranch}`, []);
+  if (context.add) {
+    context.add({
+      type: "git-message",
+      key: "gitCheckout-2",
+      message: `Checked out ${currentBranch}`,
+    });
+  }
+  await exec(context, `git merge ${fromBranch}`, []);
+  if (context.add) {
+    context.add({
+      type: "git-message",
+      key: "gitMerge",
+      message: `Merged ${fromBranch} into ${currentBranch}`,
+    });
   }
 
   const shouldPush = context.args.some(

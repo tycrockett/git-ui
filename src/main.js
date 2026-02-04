@@ -40,12 +40,18 @@ function createCommandError(fullCommand, code, stderr, spawnErr) {
       `Failed to run '${fullCommand}': ${spawnErr.message}`
     );
   }
-  if (stderr && stderr.trim()) {
-    return new Error(stderr.trim());
+  const stderrTrimmed = stderr && stderr.trim();
+  // Replace generic/unhelpful messages with command-specific ones
+  const isGenericMessage =
+    !stderrTrimmed ||
+    /^Exited with code \d+$/i.test(stderrTrimmed) ||
+    /^Command failed\.?$/i.test(stderrTrimmed);
+  if (isGenericMessage) {
+    return new Error(
+      `Command failed (exit code ${code}): ${fullCommand}`
+    );
   }
-  return new Error(
-    `Command failed (exit code ${code}): ${fullCommand}`
-  );
+  return new Error(stderrTrimmed);
 }
 
 function runCommand(cmd, args = [], relDir) {
@@ -123,51 +129,69 @@ function runCommand(cmd, args = [], relDir) {
 
 // ---- IPC handlers -----------------------------------------------
 
-ipcMain.handle("cli:run", async (_event, { cmd, args, cwd }) => {
-  try {
-    return await runCommand(cmd, args, cwd);
-  } catch (err) {
-    // Handle "not a git repository" errors gracefully
-    const errorMessage = err?.message || String(err);
-    const isGitCommand =
-      cmd === "git" || (typeof cmd === "string" && cmd.includes("git"));
-    const isNotGitRepoError = errorMessage.includes("not a git repository");
-
-    if (isGitCommand && isNotGitRepoError) {
-      return {
-        stdout: "",
-        stderr: errorMessage,
-        code: 128,
-        notGitRepo: true,
-      };
+// Return errors as data so they survive IPC serialization (Error objects get mangled)
+function wrapCliHandler(fn) {
+  return async (...args) => {
+    try {
+      return await fn(...args);
+    } catch (err) {
+      return { __cliError: true, message: err?.message || String(err) };
     }
-    throw err;
-  }
-});
+  };
+}
 
-ipcMain.handle("cli:git", async (_event, { args, cwd }) => {
-  try {
-    return await runCommand("git", args, cwd);
-  } catch (err) {
-    // Handle "not a git repository" errors gracefully
-    const errorMessage = err?.message || String(err);
-    const isNotGitRepoError = errorMessage.includes("not a git repository");
+ipcMain.handle(
+  "cli:run",
+  wrapCliHandler(async (_event, { cmd, args, cwd }) => {
+    try {
+      return await runCommand(cmd, args, cwd);
+    } catch (err) {
+      const errorMessage = err?.message || String(err);
+      const isGitCommand =
+        cmd === "git" || (typeof cmd === "string" && cmd.includes("git"));
+      const isNotGitRepoError = errorMessage.includes("not a git repository");
 
-    if (isNotGitRepoError) {
-      return {
-        stdout: "",
-        stderr: errorMessage,
-        code: 128,
-        notGitRepo: true,
-      };
+      if (isGitCommand && isNotGitRepoError) {
+        return {
+          stdout: "",
+          stderr: errorMessage,
+          code: 128,
+          notGitRepo: true,
+        };
+      }
+      throw err;
     }
-    throw err;
-  }
-});
+  })
+);
 
-ipcMain.handle("cli:node", async (_event, { args, cwd }) => {
-  return runCommand("node", args, cwd);
-});
+ipcMain.handle(
+  "cli:git",
+  wrapCliHandler(async (_event, { args, cwd }) => {
+    try {
+      return await runCommand("git", args, cwd);
+    } catch (err) {
+      const errorMessage = err?.message || String(err);
+      const isNotGitRepoError = errorMessage.includes("not a git repository");
+
+      if (isNotGitRepoError) {
+        return {
+          stdout: "",
+          stderr: errorMessage,
+          code: 128,
+          notGitRepo: true,
+        };
+      }
+      throw err;
+    }
+  })
+);
+
+ipcMain.handle(
+  "cli:node",
+  wrapCliHandler(async (_event, { args, cwd }) => {
+    return runCommand("node", args, cwd);
+  })
+);
 
 function resolveDataPath(filename) {
   if (path.isAbsolute(filename) || filename.includes("..")) {

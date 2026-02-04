@@ -146,8 +146,38 @@ export const commit = async (context: CommandContext): Promise<void> => {
   const popArg = context.args.find((item: string) => item.startsWith("--undo"));
   if (popArg) {
     if (popArg.startsWith("--undo=")) {
+      const value = popArg.replace("--undo=", "").trim();
+      if (!value) {
+        throw new Error("commit --undo= requires a commit hash or file path");
+      }
+
+      // --undo=commit-hash: reset to that commit (if value resolves to a commit)
+      try {
+        const revParseResult = await exec(
+          context,
+          `git rev-parse --verify ${value}^{commit}`,
+          []
+        );
+        const targetHash = revParseResult.stdout.trim();
+        const currentHashResult = await exec(context, `git rev-parse HEAD`, []);
+        const currentHash = currentHashResult.stdout.trim();
+
+        await exec(context, `git reset ${targetHash}`, []);
+
+        if (context.add) {
+          context.add({
+            type: "git-message",
+            key: "commitPop",
+            message: `Reset to ${targetHash.substring(0, 7)} (was ${currentHash.substring(0, 7)})`,
+          });
+        }
+        return;
+      } catch {
+        // Not a valid commit, fall through to file path handling
+      }
+
       // --undo=filepath: checkout file from default branch
-      const filepath = popArg.replace("--undo=", "");
+      const filepath = value;
       const defaultBranch = await getDefaultBranch(context.directory);
       try {
         await exec(context, `git checkout ${defaultBranch} -- ${filepath}`, []);

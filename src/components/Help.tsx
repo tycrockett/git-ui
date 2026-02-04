@@ -450,6 +450,26 @@ Help.commit = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">
+          Reset to specific commit
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            commit --undo=&lt;commit-hash&gt;
+          </code>
+          <code className="font-mono text-sm text-neutral-400 text-right">
+            git reset &lt;commit-hash&gt;
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Resets HEAD to the specified commit (full or short hash). Keeps changes
+          in working directory.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
           Restore file from default branch
         </p>
         <div className="flex items-center justify-between gap-6">
@@ -553,8 +573,63 @@ Help.settings = () => {
           </code>
         </div>
         <p className="text-sm text-neutral-400">
-          Sets a configuration value. Boolean values should be "true" or
-          "false".
+          Sets a configuration value. Boolean values should be &quot;true&quot; or
+          &quot;false&quot;.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Per-directory setting
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            settings set pwd.&lt;property&gt; &lt;value&gt;
+          </code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Sets a value for the current directory only. Use empty value to remove.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Custom command
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            settings set commands.&lt;name&gt; &lt;command&gt;
+          </code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Registers a custom command. Name gets a &quot;/&quot; prefix if omitted. Use empty value to remove.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">List settings</p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            settings list
+          </code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Outputs all current settings.
         </p>
       </div>
     </div>
