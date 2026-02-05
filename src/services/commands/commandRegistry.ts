@@ -21,6 +21,7 @@ import { helpCommand } from "./commandHandlers/helpCommand";
 import { todoCommand } from "./commandHandlers/todoCommand";
 import { terminalCommand } from "./commandHandlers/terminalCommand";
 import { claudeCommand } from "./commandHandlers/claudeCommand";
+import { resetCommand } from "./commandHandlers/resetCommand";
 
 export const createCommandRegistry = (): Record<string, CommandHandler> => {
   const main: Record<string, CommandHandler> = {
@@ -82,6 +83,12 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       type: "git",
       execute: async (context) => {
         await applyCommand(context);
+      },
+    },
+    reset: {
+      type: "git",
+      execute: async (context) => {
+        await resetCommand(context);
       },
     },
     fetch: {

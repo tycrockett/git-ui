@@ -20,6 +20,7 @@ import {
   ArrowsLeftRightIcon,
   CopySimpleIcon,
   QuestionIcon,
+  ArchiveIcon,
 } from "@phosphor-icons/react";
 import { useMemo } from "react";
 
@@ -34,9 +35,41 @@ const gitMessageIconMap: Record<string, { icon: React.ElementType; color: string
   commit: { icon: GitCommitIcon, color: "text-emerald-400" },
   upstream: { icon: CloudArrowUpIcon, color: "text-sky-400" },
   terminal: { icon: TerminalIcon, color: "text-neutral-400" },
+  stash: { icon: ArchiveIcon, color: "text-amber-400" },
 };
 import { Help } from "./Help";
 import { InteractiveTerminal } from "./InteractiveTerminal";
+
+const DiffView = ({ data }: { data: string }) => {
+  const lines = data.split("\n");
+  return (
+    <pre className="text-sm font-mono whitespace-pre-wrap">
+      {lines.map((line, i) => {
+        let className = "text-neutral-300";
+        if (line.startsWith("+++") || line.startsWith("---")) {
+          className = "text-neutral-500 font-bold";
+        } else if (line.startsWith("+")) {
+          className = "text-green-400";
+        } else if (line.startsWith("-")) {
+          className = "text-red-400";
+        } else if (line.startsWith("@@")) {
+          className = "text-cyan-400";
+        } else if (line.startsWith("diff --git")) {
+          className = "text-yellow-300 font-bold";
+        } else if (line.startsWith("index ")) {
+          className = "text-neutral-500";
+        } else if (line.startsWith("━━━")) {
+          className = "text-purple-400 font-bold";
+        }
+        return (
+          <div key={i} className={className}>
+            {line || " "}
+          </div>
+        );
+      })}
+    </pre>
+  );
+};
 
 const DirectoryList = ({ data, query }: any) => (
   <div className="text-white flex items-center gap-2 flex-wrap">
@@ -78,7 +111,7 @@ const GitStatus = ({ data }: any) => {
   }, [list, data]);
 
   return (
-    <div className="text-white">
+    <div className="text-white grid gap-1">
       {data?.branchStats ? (
         <p className="text-sm text-neutral-300 mb-2">{data.branchStats}</p>
       ) : null}
@@ -87,19 +120,19 @@ const GitStatus = ({ data }: any) => {
           const status = statusMap[key as keyof typeof statusMap];
           const IconComponent = status?.icon;
           return (
-            <div key={key} className="flex items-start gap-2">
+            <div key={key} className="flex items-center gap-2">
               {data[key].length ? (
                 <>
                   <span
                     className={clsx(
-                      "w-28 flex items-center justify-center gap-1 bg-neutral-900 rounded-md px-2 py-1 font-bold",
+                      "w-32 flex items-center justify-center gap-2 bg-neutral-900 rounded-md px-2 font-bold",
                       status?.color
                     )}
                   >
-                    {IconComponent && <IconComponent size={14} />}
+                    {IconComponent && <IconComponent size={24} className="min-w-4 max-w-4" />}
                     {key}
                   </span>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 border-l border-neutral-400 pl-2">
                     {data[key]?.map((item: any) => (
                       <p className="text-sm text-neutral-200 break-words">{item.file}</p>
                     ))}
@@ -396,6 +429,9 @@ export const Results = ({
       ) : null}
       {result.type === "interactive" && result.sessionId ? (
         <InteractiveTerminal sessionId={result.sessionId} />
+      ) : null}
+      {result.type === "diff" ? (
+        <DiffView data={result.message} />
       ) : null}
     </div>
   ));

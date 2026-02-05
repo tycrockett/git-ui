@@ -10,7 +10,8 @@ export type CommandResult = {
     | "metadata"
     | "git-message"
     | "direct"
-    | "interactive";
+    | "interactive"
+    | "diff";
   key: string;
   message?: string;
   result?: any;

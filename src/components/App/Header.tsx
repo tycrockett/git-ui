@@ -37,7 +37,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         )}
         {currentBranch && (
-          <p className="text-indigo-500 mx-1">{currentBranch}</p>
+          <p className="text-indigo-400 mx-1 px-2 bg-neutral-900 rounded-md">{currentBranch}</p>
         )}
       </div>
 
