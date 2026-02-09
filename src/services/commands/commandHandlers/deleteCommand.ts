@@ -2,6 +2,7 @@ import type { FullCommandContext } from "../../../types/commands";
 import { exec } from "../../git/gitUtils";
 import { getCurrentBranch } from "../../git/gitOperations";
 import { getDefaultBranch } from "../../git/gitRepositoryOperations";
+import { checkoutBranch } from "../../git/gitBranchOperations";
 import {
   branchHasWorktree,
   getWorktreeContext,
@@ -73,7 +74,13 @@ export const deleteCommand = async (
   }
 
   // No worktree - standard deletion: checkout default branch first, then delete
-  await exec(context, `git checkout ${defaultBranch}`, []);
-  await exec(context, `git branch -D ${branchToDelete}`, []);
+  const result = await checkoutBranch(context, defaultBranch);
+  if (result.path) {
+    context.setDirectory(result.path);
+    const targetContext = { ...context, directory: result.path };
+    await exec(targetContext, `git branch -D ${branchToDelete}`, []);
+  } else {
+    await exec(context, `git branch -D ${branchToDelete}`, []);
+  }
 };
 

@@ -128,7 +128,7 @@ const getHomeDirectory = async (context: CommandContext): Promise<string> => {
 };
 
 /**
- * Creates a worktree for an existing branch at ~/.worktrees/<repo>-<branch>
+ * Creates a worktree for an existing branch at ~/.worktrees/<repo>/<branch>
  */
 export const createWorktree = async (
   context: CommandContext,
@@ -138,8 +138,7 @@ export const createWorktree = async (
     getWorktreeContext(context.directory),
     getHomeDirectory(context),
   ]);
-  const worktreeName = `${wtContext.repoName}-${branch}`;
-  const worktreePath = `${homeDir}/.worktrees/${worktreeName}`;
+  const worktreePath = `${homeDir}/.worktrees/${wtContext.repoName}/${branch}`;
 
   // Check if worktree already exists
   const existing = await getWorktreeForBranch(branch, context.directory);
@@ -147,8 +146,8 @@ export const createWorktree = async (
     throw new Error(`Worktree for '${branch}' already exists at ${existing}`);
   }
 
-  // Create ~/.worktrees directory if needed
-  await exec(context, `mkdir -p "${homeDir}/.worktrees"`, []);
+  // Create ~/.worktrees/<repo> directory if needed
+  await exec(context, `mkdir -p "${homeDir}/.worktrees/${wtContext.repoName}"`, []);
 
   // Create worktree
   await exec(context, `git worktree add "${worktreePath}" ${branch}`, []);
@@ -157,7 +156,7 @@ export const createWorktree = async (
 };
 
 /**
- * Creates a new branch and worktree together at ~/.worktrees/<repo>-<branch>
+ * Creates a new branch and worktree together at ~/.worktrees/<repo>/<branch>
  */
 export const createBranchWithWorktree = async (
   context: CommandContext,
@@ -168,8 +167,7 @@ export const createBranchWithWorktree = async (
     getWorktreeContext(context.directory),
     getHomeDirectory(context),
   ]);
-  const worktreeName = `${wtContext.repoName}-${branchName}`;
-  const worktreePath = `${homeDir}/.worktrees/${worktreeName}`;
+  const worktreePath = `${homeDir}/.worktrees/${wtContext.repoName}/${branchName}`;
 
   // Check if worktree already exists
   const existing = await getWorktreeForBranch(branchName, context.directory);
@@ -177,8 +175,8 @@ export const createBranchWithWorktree = async (
     throw new Error(`Worktree for '${branchName}' already exists at ${existing}`);
   }
 
-  // Create ~/.worktrees directory if needed
-  await exec(context, `mkdir -p "${homeDir}/.worktrees"`, []);
+  // Create ~/.worktrees/<repo> directory if needed
+  await exec(context, `mkdir -p "${homeDir}/.worktrees/${wtContext.repoName}"`, []);
 
   // Create new branch and worktree
   // git worktree add -b <branch> <path> [<parent>]
@@ -190,6 +188,33 @@ export const createBranchWithWorktree = async (
   );
 
   return worktreePath;
+};
+
+export type BranchLocation = {
+  checkedOut: boolean;
+  path: string | null;
+  isMainRepo: boolean;
+};
+
+/**
+ * Finds where a branch is checked out, including the main repo.
+ * Unlike getWorktreeForBranch(), this also considers the main repo.
+ */
+export const findBranchLocation = async (
+  branch: string,
+  directory: string
+): Promise<BranchLocation> => {
+  const [worktrees, wtContext] = await Promise.all([
+    getWorktreeList(directory),
+    getWorktreeContext(directory),
+  ]);
+  const match = worktrees.find((wt) => wt.branch === branch);
+  if (!match) return { checkedOut: false, path: null, isMainRepo: false };
+  return {
+    checkedOut: true,
+    path: match.path,
+    isMainRepo: match.path === wtContext.mainRepoPath,
+  };
 };
 
 /**

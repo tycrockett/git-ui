@@ -24,6 +24,31 @@ export const getFlags = (
 };
 
 /**
+ * Parses a flag from context args, supporting:
+ *   --flag        → { present: true, value: undefined }
+ *   --flag=value  → { present: true, value: "value" }
+ *   (absent)      → { present: false, value: undefined }
+ *
+ * Accepts one or more names (long + short aliases), e.g. getFlag(context, "--show", "-s")
+ */
+export const getFlag = (
+  context: CommandContext,
+  ...names: string[]
+): { present: boolean; value: string | undefined } => {
+  for (const arg of context.args) {
+    for (const name of names) {
+      if (arg === name) {
+        return { present: true, value: undefined };
+      }
+      if (arg.startsWith(`${name}=`)) {
+        return { present: true, value: arg.slice(name.length + 1) };
+      }
+    }
+  }
+  return { present: false, value: undefined };
+};
+
+/**
  * Executes a command and optionally logs it if verbose mode is enabled
  */
 export const exec = async (

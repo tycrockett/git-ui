@@ -61,7 +61,7 @@ export const push = async (context: CommandContext): Promise<void> => {
         type: "git-message",
         key: "gitPushing",
         message: `Pushing ${currentBranch}`,
-        icon: "push",
+        icon: "pushing",
       });
     }
     await exec(context, `git push`, []);
@@ -79,7 +79,7 @@ export const push = async (context: CommandContext): Promise<void> => {
         type: "git-message",
         key: "gitPushing",
         message: `Pushing ${currentBranch}`,
-        icon: "push",
+        icon: "pushing",
       });
     }
     await exec(context, `git push`, []);

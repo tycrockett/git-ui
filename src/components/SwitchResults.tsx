@@ -24,12 +24,16 @@ import {
 } from "@phosphor-icons/react";
 import { useMemo } from "react";
 
-const gitMessageIconMap: Record<string, { icon: React.ElementType; color: string }> = {
-  fetch: { icon: CloudArrowDownIcon, color: "text-blue-400" },
-  pull: { icon: ArrowFatDownIcon, color: "text-blue-400" },
-  push: { icon: ArrowFatUpIcon, color: "text-green-400" },
-  checkout: { icon: GitBranchIcon, color: "text-cyan-500" },
-  merge: { icon: GitMergeIcon, color: "text-purple-400" },
+const gitMessageIconMap: Record<string, { icon: React.ElementType; color: string; weight?: "fill" }> = {
+  fetch: { icon: CloudArrowDownIcon, color: "text-blue-400", weight: "fill" },
+  fetching: { icon: CloudArrowDownIcon, color: "text-blue-400" },
+  pull: { icon: ArrowFatDownIcon, color: "text-blue-400", weight: "fill" },
+  pulling: { icon: ArrowFatDownIcon, color: "text-blue-400" },
+  push: { icon: ArrowFatUpIcon, color: "text-green-400", weight: "fill" },
+  pushing: { icon: ArrowFatUpIcon, color: "text-green-400" },
+  checkout: { icon: GitBranchIcon, color: "text-cyan-500", weight: "fill" },
+  merge: { icon: GitMergeIcon, color: "text-purple-400", weight: "fill" },
+  merging: { icon: GitMergeIcon, color: "text-purple-400" },
   undo: { icon: ArrowCounterClockwiseIcon, color: "text-orange-400" },
   add: { icon: FilePlusIcon, color: "text-green-400" },
   commit: { icon: GitCommitIcon, color: "text-emerald-400" },
@@ -134,7 +138,7 @@ const GitStatus = ({ data }: any) => {
                   </span>
                   <div className="min-w-0 flex-1 border-l border-neutral-400 pl-2">
                     {data[key]?.map((item: any) => (
-                      <p className="text-sm text-neutral-200 break-words">{item.file}</p>
+                      <p className="text-sm text-neutral-200 break-all">{item.file}</p>
                     ))}
                   </div>
                 </>
@@ -406,7 +410,8 @@ export const Results = ({
             const iconConfig = result.icon ? gitMessageIconMap[result.icon] : null;
             const IconComponent = iconConfig?.icon || GitBranchIcon;
             const iconColor = iconConfig?.color || "text-cyan-500";
-            return <IconComponent size={16} className={iconColor} />;
+            const iconWeight = iconConfig?.weight;
+            return <IconComponent size={16} className={iconColor} weight={iconWeight} />;
           })()}
           <p className="text-neutral-200 text-sm">{result.message}</p>
         </div>

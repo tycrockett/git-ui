@@ -1,6 +1,6 @@
 import axios from "axios";
 import type { CommandContext } from "./gitUtils";
-import { exec, getFlags } from "./gitUtils";
+import { exec, getFlags, getFlag } from "./gitUtils";
 import { getCurrentBranch } from "./gitOperations";
 import { getLogs, getDefaultBranch } from "./gitRepositoryOperations";
 import { gitStatus } from "./gitOperations";
@@ -143,10 +143,10 @@ export const aiCommitMessage = async (
  */
 export const commit = async (context: CommandContext): Promise<void> => {
   // Handle --undo flag (reset HEAD~ or checkout file from default branch)
-  const popArg = context.args.find((item: string) => item.startsWith("--undo"));
-  if (popArg) {
-    if (popArg.startsWith("--undo=")) {
-      const value = popArg.replace("--undo=", "").trim();
+  const undo = getFlag(context, "--undo");
+  if (undo.present) {
+    if (undo.value !== undefined) {
+      const value = undo.value.trim();
       if (!value) {
         throw new Error("commit --undo= requires a commit hash or file path");
       }
@@ -257,33 +257,26 @@ export const commit = async (context: CommandContext): Promise<void> => {
     return;
   }
 
-  // Handle --logs flag (show commit logs)
-  const listArg = context.args.find(
-    (item: string) => item.startsWith("--list=") || item.startsWith("-l=")
-  );
-  if (listArg) {
-    const match = listArg.match(/^(?:--list|-l)=(\d+)$/);
-    if (match) {
-      const count = match[1];
-      const flags = context.args.filter(
-        (item: string) => !item.startsWith("--list") && !item.startsWith("-l")
-      );
-      const result = await getLogs(context.directory, [...flags, `-${count}`]);
+  // Handle --list flag (show commit logs)
+  const list = getFlag(context, "--list", "-l");
+  if (list.present) {
+    const flags = context.args.filter(
+      (item: string) => !item.startsWith("--list") && !item.startsWith("-l")
+    );
+    if (list.value && /^\d+$/.test(list.value)) {
+      const result = await getLogs(context.directory, [...flags, `-${list.value}`]);
+      if (context.add) {
+        context.add({ type: "status", key: "commitLogs", result });
+      }
+      return;
+    } else {
+      const currentBranch = await getCurrentBranch(context.directory);
+      const result = await getLogs(context.directory, [...flags, currentBranch]);
       if (context.add) {
         context.add({ type: "status", key: "commitLogs", result });
       }
       return;
     }
-  } else if (context.args.includes("--list") || context.args.includes("-l")) {
-    const flags = context.args.filter(
-      (item: string) => item !== "--list" && item !== "-l"
-    );
-    const currentBranch = await getCurrentBranch(context.directory);
-    const result = await getLogs(context.directory, [...flags, currentBranch]);
-    if (context.add) {
-      context.add({ type: "status", key: "commitLogs", result });
-    }
-    return;
   }
 
   const pushFlag =

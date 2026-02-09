@@ -93,13 +93,13 @@ Help.branch = () => {
           </code>
           <div className="text-right space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
-              git worktree add ~/.worktrees/&lt;repo&gt;-&lt;branch&gt; &lt;branch&gt;
+              git worktree add ~/.worktrees/&lt;repo&gt;/&lt;branch&gt; &lt;branch&gt;
             </code>
           </div>
         </div>
         <p className="text-sm text-neutral-400">
           Creates a worktree for an existing branch at
-          ~/.worktrees/&lt;repo&gt;-&lt;branch&gt; and switches to that directory.
+          ~/.worktrees/&lt;repo&gt;/&lt;branch&gt; and switches to that directory.
         </p>
       </div>
 
@@ -115,13 +115,13 @@ Help.branch = () => {
           </code>
           <div className="text-right space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
-              git worktree add -b &lt;branch&gt; ~/.worktrees/&lt;repo&gt;-&lt;branch&gt;
+              git worktree add -b &lt;branch&gt; ~/.worktrees/&lt;repo&gt;/&lt;branch&gt;
             </code>
           </div>
         </div>
         <p className="text-sm text-neutral-400">
           Creates a new branch and worktree together at
-          ~/.worktrees/&lt;repo&gt;-&lt;branch&gt;, then switches to that directory.
+          ~/.worktrees/&lt;repo&gt;/&lt;branch&gt;, then switches to that directory.
         </p>
       </div>
 

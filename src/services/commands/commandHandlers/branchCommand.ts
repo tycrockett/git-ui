@@ -1,5 +1,5 @@
 import type { FullCommandContext } from "../../../types/commands";
-import { getFlags } from "../../git/gitUtils";
+import { getFlags, getFlag } from "../../git/gitUtils";
 import { exec } from "../../git/gitUtils";
 import {
   checkoutBranch,
@@ -42,9 +42,7 @@ export const branchCommand = async (
 ): Promise<void> => {
   const branchName = context.args[0];
   const flags = getFlags(context);
-  const renameTo = context.args
-    .find((a) => a.startsWith("--rename="))
-    ?.split("=", 2)[1];
+  const rename = getFlag(context, "--rename");
 
   if (flags.includes("--default")) {
     const defaultBranch = await getDefaultBranch(context.directory);
@@ -56,8 +54,8 @@ export const branchCommand = async (
       });
     }
     return;
-  } else if (renameTo) {
-    await renameBranch(context, renameTo);
+  } else if (rename.value) {
+    await renameBranch(context, rename.value);
     return;
   } else if (context.args.includes("-p") || context.args.includes("--prune")) {
     await prune(context);
@@ -71,10 +69,8 @@ export const branchCommand = async (
       let worktreePath: string;
       if (isNewBranch) {
         // Get parent branch from args if specified
-        const parentArg = context.args
-          .find((item: string) => item.startsWith("--parent="))
-          ?.split("=")[1];
-        worktreePath = await createBranchWithWorktree(context, branchName, parentArg);
+        const parent = getFlag(context, "--parent");
+        worktreePath = await createBranchWithWorktree(context, branchName, parent.value);
       } else {
         worktreePath = await createWorktree(context, branchName);
       }

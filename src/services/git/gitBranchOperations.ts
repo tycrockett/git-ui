@@ -1,9 +1,9 @@
 import type { CommandContext } from "./gitUtils";
-import { exec, gitCommand } from "./gitUtils";
+import { exec, gitCommand, getFlag } from "./gitUtils";
 import { getBranches, getCurrentBranch } from "./gitOperations";
 import { getDefaultBranch } from "./gitRepositoryOperations";
 import { push, hasRemoteBranch } from "./gitRemoteOperations";
-import { getWorktreeContext, getWorktreeForBranch } from "./gitWorktreeOperations";
+import { getWorktreeContext, getWorktreeForBranch, findBranchLocation } from "./gitWorktreeOperations";
 
 export type CheckoutResult = {
   action: "checkout" | "cd-to-worktree" | "cd-to-main";
@@ -42,12 +42,9 @@ export const checkoutBranch = async (
  */
 export const newBranch = async (context: CommandContext): Promise<void> => {
   const defaultBranch = await getDefaultBranch(context.directory);
-  const parentArg = context.args
-    .find((item: string) => item.startsWith("--parent="))
-    ?.split("=")[1];
-  const parent = parentArg || defaultBranch;
-  await exec(context, `git checkout ${parent}`, []);
-  await exec(context, `git branch ${context.args[0]}`, []);
+  const parentFlag = getFlag(context, "--parent");
+  const parent = parentFlag.value || defaultBranch;
+  await exec(context, `git branch ${context.args[0]} ${parent}`, []);
   await exec(context, `git checkout ${context.args[0]}`, []);
 };
 
@@ -139,9 +136,7 @@ const commitsAheadOfRemote = async (
 export const update = async (context: CommandContext): Promise<void> => {
   const currentBranch = await getCurrentBranch(context.directory);
 
-  let fromBranch = context.args
-    .find((item: string) => item.startsWith("--from"))
-    ?.split("=")[1];
+  let fromBranch = getFlag(context, "--from").value;
 
   if (!fromBranch) {
     fromBranch = await getDefaultBranch(context.directory);
@@ -160,49 +155,75 @@ export const update = async (context: CommandContext): Promise<void> => {
     return;
   }
   
-  await exec(context, `git checkout ${fromBranch}`, []);
-  if (context.add) {
-    context.add({
-      type: "git-message",
-      key: "gitCheckout-1",
-      message: `Checked out ${fromBranch}`,
-      icon: "checkout",
-    });
+  const fromLocation = await findBranchLocation(fromBranch, context.directory);
+
+  if (fromLocation.checkedOut && fromLocation.path) {
+    // Pull fromBranch in its own directory (no checkout needed)
+    const pullContext = { ...context, directory: fromLocation.path };
+    if (context.add) {
+      context.add({
+        type: "git-message",
+        key: "gitPulling",
+        message: `Pulling ${fromBranch}`,
+        icon: "pulling",
+      });
+    }
+    await exec(pullContext, `git pull origin ${fromBranch}`, []);
+    if (context.add) {
+      context.add({
+        type: "git-message",
+        key: "gitPull",
+        message: `Pulled ${fromBranch}`,
+        icon: "pull",
+      });
+    }
+  } else {
+    // No worktree — use original checkout-pull-checkout flow
+    await exec(context, `git checkout ${fromBranch}`, []);
+    if (context.add) {
+      context.add({
+        type: "git-message",
+        key: "gitCheckout-1",
+        message: `Checked out ${fromBranch}`,
+        icon: "checkout",
+      });
+    }
+
+    if (context.add) {
+      context.add({
+        type: "git-message",
+        key: "gitPulling",
+        message: `Pulling ${fromBranch}`,
+        icon: "pulling",
+      });
+    }
+    await exec(context, `git pull origin ${fromBranch}`, []);
+    if (context.add) {
+      context.add({
+        type: "git-message",
+        key: "gitPull",
+        message: `Pulled ${fromBranch}`,
+        icon: "pull",
+      });
+    }
+    await exec(context, `git checkout ${currentBranch}`, []);
+    if (context.add) {
+      context.add({
+        type: "git-message",
+        key: "gitCheckout-2",
+        message: `Checked out ${currentBranch}`,
+        icon: "checkout",
+      });
+    }
   }
 
-  if (context.add) {
-    context.add({
-      type: "git-message",
-      key: "gitPulling",
-      message: `Pulling ${fromBranch}`,
-      icon: "pull",
-    });
-  }
-  await exec(context, `git pull origin ${fromBranch}`, []);
-  if (context.add) {
-    context.add({
-      type: "git-message",
-      key: "gitPull",
-      message: `Pulled ${fromBranch}`,
-      icon: "pull",
-    });
-  }
-  await exec(context, `git checkout ${currentBranch}`, []);
-  if (context.add) {
-    context.add({
-      type: "git-message",
-      key: "gitCheckout-2",
-      message: `Checked out ${currentBranch}`,
-      icon: "checkout",
-    });
-  }
-
+  // Merge (always from current directory)
   if (context.add) {
     context.add({
       type: "git-message",
       key: "gitMerging",
       message: `Merging ${fromBranch} into ${currentBranch}`,
-      icon: "merge",
+      icon: "merging",
     });
   }
   await exec(context, `git merge ${fromBranch}`, []);
