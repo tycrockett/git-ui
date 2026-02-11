@@ -297,35 +297,9 @@ Help.delete = () => {
         </div>
         <p className="text-sm text-neutral-400">
           Switches to default branch, then deletes the current branch. If the
-          branch has a worktree, shows a warning and requires --force.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Force delete branch with worktree
-        </p>
-        <div className="flex items-start justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            delete --force | -f
-          </code>
-          <div className="text-right space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git worktree remove --force &lt;path&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;default-branch&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git branch -D &lt;current-branch&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Removes the worktree first, then deletes the branch. If run from
-          within the worktree, switches to main repo before deletion.
+          branch has a worktree, automatically removes the worktree and its
+          tab, then deletes the branch. If run from within the worktree,
+          switches to main repo before deletion.
         </p>
       </div>
 

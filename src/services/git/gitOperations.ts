@@ -3,6 +3,7 @@ import type { GitStatusResult, BranchesResult, BranchInfo } from "./gitTypes";
 import { exec } from "./gitUtils";
 import { hasRemoteBranch } from "./gitRemoteOperations";
 import { getDefaultBranch } from "./gitRepositoryOperations";
+import { getWorktreeList, getWorktreeContext } from "./gitWorktreeOperations";
 
 /**
  * Gets the current branch name
@@ -28,12 +29,25 @@ export const getBranches = async (
     .split("\n")
     .filter((line: string) => line.trim());
 
+  // Get actual worktree branches (excluding main repo) for reliable detection
+  const [worktrees, wtContext] = await Promise.all([
+    getWorktreeList(directory),
+    getWorktreeContext(directory),
+  ]);
+  const worktreeBranches = new Set(
+    worktrees
+      .filter((wt) => wt.path !== wtContext.mainRepoPath)
+      .map((wt) => wt.branch)
+      .filter(Boolean)
+  );
+
   const branches = await Promise.all(
     branchLines.map(async (item: string) => {
       // Remove * (current branch) and + (checked out in worktree) prefixes
       const name = item.replace(/^[*+]\s*/, "").trim();
+      const isWorktree = worktreeBranches.has(name);
       const hasRemote = await hasRemoteBranch(name, directory);
-      return { hasRemote, name };
+      return { hasRemote, name, isWorktree };
     })
   );
   const [current, defaultBranch] = await Promise.all([

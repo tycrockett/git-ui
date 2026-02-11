@@ -22,6 +22,7 @@ export type GitStatusResult = {
 export type BranchInfo = {
   hasRemote: boolean;
   name: string;
+  isWorktree: boolean;
 };
 
 export type BranchesResult = {

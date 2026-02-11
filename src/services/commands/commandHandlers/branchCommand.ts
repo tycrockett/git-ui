@@ -8,6 +8,7 @@ import {
   prune,
 } from "../../git/gitBranchOperations";
 import { getBranches, getCurrentBranch } from "../../git/gitOperations";
+import { hasRemoteBranch } from "../../git/gitRemoteOperations";
 import { getDefaultBranch } from "../../git/gitRepositoryOperations";
 import {
   createWorktree,
@@ -16,6 +17,19 @@ import {
 
 const openRemoteCompare = async (context: FullCommandContext): Promise<void> => {
   const currentBranch = await getCurrentBranch(context.directory);
+  const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
+
+  if (!hasRemote) {
+    if (context.add) {
+      context.add({
+        type: "error",
+        key: "remote",
+        message: `No remote branch found for '${currentBranch}'`,
+      });
+    }
+    return;
+  }
+
   const remoteUrl = (await exec(context, `git config --get remote.origin.url`, [])).stdout.trim();
   
   // Convert SSH or HTTPS URL to web URL
@@ -75,6 +89,12 @@ export const branchCommand = async (
         worktreePath = await createWorktree(context, branchName);
       }
       context.setDirectory(worktreePath);
+
+      // Auto-add worktree to tabs
+      const tabs = [...(context.settings.tabs || [])];
+      tabs.push(worktreePath);
+      context.setSettings({ ...context.settings, tabs });
+
       if (context.add) {
         context.add({
           type: "message",

@@ -24,18 +24,11 @@ export const deleteCommand = async (
   const worktreeInfo = await branchHasWorktree(branchToDelete, context.directory);
 
   if (worktreeInfo.hasWorktree && worktreeInfo.path) {
-    const force =
-      context.args.includes("--force") || context.args.includes("-f");
-    if (!force) {
-      if (context.add) {
-        context.add({
-          type: "error",
-          key: "deleteWarning",
-          message: `Branch has worktree at ${worktreeInfo.path}. Use --force to delete both.`,
-        });
-      }
-      return;
-    }
+    // Auto-remove tab for this worktree if one exists
+    const tabs = (context.settings.tabs || []).filter(
+      (tab: string) => tab !== worktreeInfo.path
+    );
+    context.setSettings({ ...context.settings, tabs });
 
     // If in the worktree being deleted, cd to main first and run remaining commands there
     const wtContext = await getWorktreeContext(context.directory);
