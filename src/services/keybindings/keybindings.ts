@@ -1,0 +1,193 @@
+import { atom, getDefaultStore } from "jotai";
+import {
+  toggleEditorAtom,
+  closeEditorAtom,
+  toggleSidebarAtom,
+  openTerminalAtom,
+  splitRightAtom,
+} from "../../stores/editorStore";
+import { toggleSearchPanelAtom } from "../../stores/searchStore";
+
+// --- Types ---
+
+export type KeyBinding = {
+  key: string;       // "cmd+s", "ctrl+c", "cmd+shift+e"
+  command: string;   // "editor.save", "editor.toggle"
+  when?: string;     // "editorFocus", "!terminalFocus", "editorFocus && !inputFocus"
+  args?: any;
+};
+
+export type KeyCombo = {
+  ctrl: boolean;
+  meta: boolean;
+  shift: boolean;
+  alt: boolean;
+  key: string;  // normalized lowercase: "s", "backslash", "backquote", etc.
+};
+
+// --- Key combo parsing ---
+
+const SPECIAL_KEYS: Record<string, string> = {
+  "\\": "\\",
+  "`": "`",
+  backslash: "\\",
+  backquote: "`",
+};
+
+export function parseKeyCombo(str: string): KeyCombo {
+  const combo: KeyCombo = { ctrl: false, meta: false, shift: false, alt: false, key: "" };
+  const parts = str.toLowerCase().split("+");
+
+  for (const part of parts) {
+    switch (part) {
+      case "cmd":
+      case "meta":
+        combo.meta = true;
+        break;
+      case "ctrl":
+      case "control":
+        combo.ctrl = true;
+        break;
+      case "shift":
+        combo.shift = true;
+        break;
+      case "alt":
+      case "opt":
+      case "option":
+        combo.alt = true;
+        break;
+      default:
+        combo.key = SPECIAL_KEYS[part] || part;
+        break;
+    }
+  }
+
+  return combo;
+}
+
+// --- Event matching ---
+
+export function matchesEvent(event: KeyboardEvent, combo: KeyCombo): boolean {
+  if (event.metaKey !== combo.meta) return false;
+  if (event.ctrlKey !== combo.ctrl) return false;
+  if (event.shiftKey !== combo.shift) return false;
+  if (event.altKey !== combo.alt) return false;
+  return event.key.toLowerCase() === combo.key;
+}
+
+// --- When clause evaluation ---
+
+export function evaluateWhen(when: string | undefined, context: Record<string, boolean>): boolean {
+  if (!when) return true;
+
+  const conditions = when.split("&&").map((s) => s.trim());
+
+  for (const cond of conditions) {
+    if (cond.startsWith("!")) {
+      const flag = cond.slice(1).trim();
+      if (context[flag]) return false;
+    } else {
+      if (!context[cond]) return false;
+    }
+  }
+
+  return true;
+}
+
+// --- Default keybindings ---
+
+export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
+  { key: "cmd+e",  command: "editor.toggle" },
+  { key: "cmd+w",  command: "editor.closeTab" },
+  { key: "cmd+b",  command: "sidebar.toggle" },
+  { key: "cmd+shift+f", command: "search.toggle" },
+  { key: "cmd+t",  command: "input.focus" },
+  { key: "cmd+\\", command: "editor.splitRight" },
+  { key: "cmd+`",  command: "editor.openTerminal" },
+  { key: "ctrl+c", command: "input.clear", when: "!terminalFocus" },
+  ...Array.from({ length: 9 }, (_, i) => ({
+    key: `cmd+${i + 1}`,
+    command: "workspace.switchTab",
+    args: { index: i },
+  })),
+];
+
+// --- Pre-parsed keybindings ---
+
+export type ParsedKeyBinding = KeyBinding & { combo: KeyCombo };
+
+export function parseKeybindings(bindings: KeyBinding[]): ParsedKeyBinding[] {
+  return bindings.map((kb) => ({ ...kb, combo: parseKeyCombo(kb.key) }));
+}
+
+// --- Keybindings store ---
+
+const keybindingsBaseAtom = atom<ParsedKeyBinding[]>(
+  parseKeybindings(DEFAULT_KEYBINDINGS)
+);
+
+export const keybindingsAtom = atom((get) => get(keybindingsBaseAtom));
+
+export const loadKeybindingsAtom = atom(null, async (_get, set) => {
+  const stored = await window.store.read("keybindings.json");
+  let bindings: KeyBinding[];
+  if (Array.isArray(stored) && stored.length > 0) {
+    // Merge in any new default bindings whose commands aren't already present
+    const storedCommands = new Set(stored.map((kb: KeyBinding) => kb.command));
+    const missing = DEFAULT_KEYBINDINGS.filter((kb) => !storedCommands.has(kb.command));
+    bindings = [...stored, ...missing];
+  } else {
+    bindings = DEFAULT_KEYBINDINGS;
+  }
+  set(keybindingsBaseAtom, parseKeybindings(bindings));
+});
+
+// --- Command handler type ---
+
+export type CommandHandler = (args?: any) => void;
+
+// --- Default command handlers factory ---
+
+export function createCommandHandlers(deps: {
+  setCmd: (cmd: string) => void;
+  submit: (cmd: string, setCmd: (cmd: string) => void) => Promise<void>;
+  inputRef: React.RefObject<HTMLInputElement>;
+  settingsRef: React.MutableRefObject<any>;
+}): Record<string, CommandHandler> {
+  const { setCmd, submit, inputRef, settingsRef } = deps;
+  const store = getDefaultStore();
+
+  return {
+    "editor.toggle": () => {
+      store.set(toggleEditorAtom);
+    },
+    "editor.closeTab": () => {
+      store.set(closeEditorAtom);
+    },
+    "sidebar.toggle": () => {
+      store.set(toggleSidebarAtom);
+    },
+    "search.toggle": () => {
+      store.set(toggleSearchPanelAtom);
+    },
+    "input.focus": () => {
+      inputRef.current?.focus();
+    },
+    "editor.splitRight": () => {
+      store.set(splitRightAtom);
+    },
+    "editor.openTerminal": () => {
+      store.set(openTerminalAtom, settingsRef.current?.directory || "");
+    },
+    "input.clear": () => {
+      setCmd("");
+    },
+    "workspace.switchTab": (args?: { index: number }) => {
+      if (args === undefined) return;
+      const tabs = settingsRef.current?.tabs || [];
+      if (tabs[args.index]) {
+        void submit(`cd ${tabs[args.index]} --absolute`, setCmd);
+      }
+    },
+  };
+}

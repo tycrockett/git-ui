@@ -1,0 +1,112 @@
+import { atom } from "jotai";
+
+type TreeChild = { name: string; isDirectory: boolean; isIgnored: boolean };
+
+type TreeNodeState = {
+  expanded: boolean;
+  children: TreeChild[] | null;
+  loading: boolean;
+};
+
+type TreeState = Record<string, TreeNodeState>;
+
+const HIDDEN_ENTRIES = new Set([
+  ".git",
+  "node_modules",
+  ".DS_Store",
+  "dist",
+  "build",
+  ".next",
+  ".cache",
+  ".vite",
+  ".idea",
+  ".vscode",
+  "coverage",
+  "thumbs.db",
+]);
+
+export const treeStateAtom = atom<TreeState>({});
+
+export const fetchChildrenAtom = atom(
+  null,
+  async (get, set, dirPath: string) => {
+    const prev = get(treeStateAtom);
+    // Mark loading
+    set(treeStateAtom, {
+      ...prev,
+      [dirPath]: { ...prev[dirPath], expanded: true, loading: true, children: prev[dirPath]?.children ?? null },
+    });
+
+    try {
+      const entries = await window.file.readdir(dirPath);
+      const filtered = entries
+        .filter((e) => !HIDDEN_ENTRIES.has(e.name))
+        .sort((a, b) => {
+          if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
+          return a.name.localeCompare(b.name);
+        });
+
+      // Detect gitignored entries
+      let ignoredSet = new Set<string>();
+      if (filtered.length > 0) {
+        try {
+          const result = await window.cli.git(
+            ["check-ignore", ...filtered.map((e) => e.name)],
+            dirPath
+          );
+          if (result.stdout.trim()) {
+            ignoredSet = new Set(
+              result.stdout.trim().split("\n").map((p) => p.trim())
+            );
+          }
+        } catch {
+          // Not a git repo or git not available — no ignored files
+        }
+      }
+
+      const children: TreeChild[] = filtered.map((e) => ({
+        name: e.name,
+        isDirectory: e.isDirectory,
+        isIgnored: ignoredSet.has(e.name),
+      }));
+
+      const current = get(treeStateAtom);
+      set(treeStateAtom, {
+        ...current,
+        [dirPath]: { expanded: true, children, loading: false },
+      });
+    } catch {
+      const current = get(treeStateAtom);
+      set(treeStateAtom, {
+        ...current,
+        [dirPath]: { expanded: false, children: null, loading: false },
+      });
+    }
+  }
+);
+
+export const toggleNodeAtom = atom(null, async (get, set, dirPath: string) => {
+  const state = get(treeStateAtom);
+  const node = state[dirPath];
+
+  if (node?.expanded) {
+    // Collapse
+    set(treeStateAtom, {
+      ...state,
+      [dirPath]: { ...node, expanded: false },
+    });
+  } else if (node?.children) {
+    // Already fetched, just expand
+    set(treeStateAtom, {
+      ...state,
+      [dirPath]: { ...node, expanded: true },
+    });
+  } else {
+    // First expand — fetch children
+    await set(fetchChildrenAtom, dirPath);
+  }
+});
+
+export const resetTreeAtom = atom(null, (_get, set) => {
+  set(treeStateAtom, {});
+});

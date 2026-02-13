@@ -1,0 +1,622 @@
+import { atom, getDefaultStore } from "jotai";
+import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
+
+type EditorMode = "file" | "diff" | "terminal" | "none";
+
+type EditorState = {
+  mode: EditorMode;
+  visible: boolean;
+  filePath: string;
+  content: string;
+  language: string;
+  isDirty: boolean;
+  diff: {
+    original: string;
+    modified: string;
+    filePath: string;
+    language: string;
+  } | null;
+};
+
+export type Tab = {
+  id: string;
+  mode: EditorMode;
+  filePath: string;
+  content: string;
+  language: string;
+  isDirty: boolean;
+  diff: { original: string; modified: string; filePath: string; language: string } | null;
+  terminalSessionId?: string;
+};
+
+export type EditorGroup = {
+  id: string;
+  tabs: Tab[];
+  activeIndex: number;
+};
+
+type EditorColumns = {
+  groups: EditorGroup[];
+  activeGroupId: string;
+};
+
+const DEFAULT_STATE: EditorState = {
+  mode: "none",
+  visible: false,
+  filePath: "",
+  content: "",
+  language: "plaintext",
+  isDirty: false,
+  diff: null,
+};
+
+const extensionToLanguage: Record<string, string> = {
+  ts: "typescript",
+  tsx: "typescript",
+  js: "javascript",
+  jsx: "javascript",
+  json: "json",
+  md: "markdown",
+  css: "css",
+  scss: "scss",
+  less: "less",
+  html: "html",
+  xml: "xml",
+  yaml: "yaml",
+  yml: "yaml",
+  py: "python",
+  rb: "ruby",
+  rs: "rust",
+  go: "go",
+  dart: "dart",
+  java: "java",
+  c: "c",
+  cpp: "cpp",
+  h: "c",
+  hpp: "cpp",
+  sh: "shell",
+  bash: "shell",
+  zsh: "shell",
+  sql: "sql",
+  graphql: "graphql",
+  svg: "xml",
+  toml: "ini",
+  env: "ini",
+  gitignore: "ini",
+  dockerfile: "dockerfile",
+  makefile: "makefile",
+};
+
+export function detectLanguage(filePath: string): string {
+  const name = filePath.split("/").pop() || "";
+  const lower = name.toLowerCase();
+  if (lower === "dockerfile") return "dockerfile";
+  if (lower === "makefile") return "makefile";
+  const ext = name.split(".").pop()?.toLowerCase() || "";
+  return extensionToLanguage[ext] || "plaintext";
+}
+
+// --- Group helpers ---
+
+let groupCounter = 0;
+function createGroupId(): string {
+  return `group-${++groupCounter}`;
+}
+
+function getActiveGroup(state: EditorColumns): EditorGroup | undefined {
+  return state.groups.find((g) => g.id === state.activeGroupId);
+}
+
+function updateGroup(
+  state: EditorColumns,
+  groupId: string,
+  updater: (group: EditorGroup) => EditorGroup
+): EditorColumns {
+  return {
+    ...state,
+    groups: state.groups.map((g) => (g.id === groupId ? updater(g) : g)),
+  };
+}
+
+function ensureGroup(state: EditorColumns): { state: EditorColumns; groupId: string } {
+  if (state.groups.length > 0 && state.activeGroupId) {
+    return { state, groupId: state.activeGroupId };
+  }
+  const id = createGroupId();
+  return {
+    state: {
+      groups: [{ id, tabs: [], activeIndex: -1 }],
+      activeGroupId: id,
+    },
+    groupId: id,
+  };
+}
+
+// --- Main state atom ---
+
+export const columnsStateAtom = atom<EditorColumns>({
+  groups: [],
+  activeGroupId: "",
+});
+
+// --- Derived atoms ---
+
+export const activeGroupAtom = atom((get) => {
+  const state = get(columnsStateAtom);
+  return getActiveGroup(state) || null;
+});
+
+export const editorVisibleAtom = atom((get) => {
+  const state = get(columnsStateAtom);
+  return state.groups.length > 0 && state.groups.some((g) => g.tabs.length > 0);
+});
+
+export const editorStateAtom = atom<EditorState>((get) => {
+  const group = get(activeGroupAtom);
+  if (!group || group.activeIndex < 0 || group.activeIndex >= group.tabs.length)
+    return DEFAULT_STATE;
+  const tab = group.tabs[group.activeIndex];
+  return {
+    mode: tab.mode,
+    visible: true,
+    filePath: tab.filePath,
+    content: tab.content,
+    language: tab.language,
+    isDirty: tab.isDirty,
+    diff: tab.diff,
+  };
+});
+
+// --- Action atoms ---
+
+export const setActiveGroupAtom = atom(null, (get, set, groupId: string) => {
+  const state = get(columnsStateAtom);
+  if (state.groups.some((g) => g.id === groupId)) {
+    set(columnsStateAtom, { ...state, activeGroupId: groupId });
+  }
+});
+
+export const openFileAtom = atom(null, async (get, set, filePath: string) => {
+  const state = get(columnsStateAtom);
+
+  // Check all groups for existing tab
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === filePath);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const content = await window.file.read(filePath);
+  const language = detectLanguage(filePath);
+  const newTab: Tab = {
+    id: filePath,
+    mode: "file",
+    filePath,
+    content,
+    language,
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
+export const openDiffAtom = atom(
+  null,
+  (get, set, payload: { original: string; modified: string; filePath: string }) => {
+    const state = get(columnsStateAtom);
+    const id = `diff:${payload.filePath}`;
+
+    // Check all groups for existing tab
+    for (const group of state.groups) {
+      const existingIndex = group.tabs.findIndex((t) => t.id === id);
+      if (existingIndex !== -1) {
+        set(columnsStateAtom, {
+          ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+          activeGroupId: group.id,
+        });
+        return;
+      }
+    }
+
+    const language = detectLanguage(payload.filePath);
+    const newTab: Tab = {
+      id,
+      mode: "diff",
+      filePath: payload.filePath,
+      content: "",
+      language,
+      isDirty: false,
+      diff: {
+        original: payload.original,
+        modified: payload.modified,
+        filePath: payload.filePath,
+        language,
+      },
+    };
+
+    const { state: ensured, groupId } = ensureGroup(state);
+    set(
+      columnsStateAtom,
+      updateGroup(ensured, groupId, (g) => ({
+        ...g,
+        tabs: [...g.tabs, newTab],
+        activeIndex: g.tabs.length,
+      }))
+    );
+  }
+);
+
+export const openTerminalAtom = atom(null, async (get, set, cwd: string) => {
+  const { sessionId } = await window.pty.spawn(cwd);
+  const state = get(columnsStateAtom);
+  const newTab: Tab = {
+    id: `terminal:${sessionId}`,
+    mode: "terminal",
+    filePath: cwd,
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
+    terminalSessionId: sessionId,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
+export const switchTabAtom = atom(null, (get, set, index: number) => {
+  const state = get(columnsStateAtom);
+  const group = getActiveGroup(state);
+  if (!group) return;
+  if (index >= 0 && index < group.tabs.length) {
+    set(columnsStateAtom, updateGroup(state, group.id, (g) => ({ ...g, activeIndex: index })));
+  }
+});
+
+export const closeTabAtom = atom(null, (get, set, index: number) => {
+  const state = get(columnsStateAtom);
+  const group = getActiveGroup(state);
+  if (!group) return;
+  if (index < 0 || index >= group.tabs.length) return;
+
+  const tab = group.tabs[index];
+  if (tab.mode === "terminal" && tab.terminalSessionId) {
+    window.pty.kill(tab.terminalSessionId);
+  }
+
+  const newTabs = group.tabs.filter((_, i) => i !== index);
+
+  if (newTabs.length === 0) {
+    // Remove the group entirely
+    const newGroups = state.groups.filter((g) => g.id !== group.id);
+    if (newGroups.length === 0) {
+      set(columnsStateAtom, { groups: [], activeGroupId: "" });
+    } else {
+      const oldIndex = state.groups.findIndex((g) => g.id === group.id);
+      const newActiveIndex = oldIndex > 0 ? oldIndex - 1 : 0;
+      set(columnsStateAtom, {
+        groups: newGroups,
+        activeGroupId: newGroups[newActiveIndex].id,
+      });
+    }
+  } else {
+    let newActive: number;
+    if (group.activeIndex === index) {
+      newActive = index > 0 ? index - 1 : 0;
+    } else if (group.activeIndex > index) {
+      newActive = group.activeIndex - 1;
+    } else {
+      newActive = group.activeIndex;
+    }
+    set(
+      columnsStateAtom,
+      updateGroup(state, group.id, () => ({
+        ...group,
+        tabs: newTabs,
+        activeIndex: newActive,
+      }))
+    );
+  }
+});
+
+export const closeEditorAtom = atom(null, (get, set) => {
+  const group = get(activeGroupAtom);
+  if (group && group.activeIndex >= 0 && group.activeIndex < group.tabs.length) {
+    set(closeTabAtom, group.activeIndex);
+  }
+});
+
+export const updateContentAtom = atom(null, (get, set, content: string) => {
+  const state = get(columnsStateAtom);
+  const group = getActiveGroup(state);
+  if (!group || group.activeIndex < 0 || group.activeIndex >= group.tabs.length) return;
+  const currentTab = group.tabs[group.activeIndex];
+  if (currentTab.content === content) return;
+  set(
+    columnsStateAtom,
+    updateGroup(state, group.id, (g) => ({
+      ...g,
+      tabs: g.tabs.map((tab, i) =>
+        i === g.activeIndex ? { ...tab, content, isDirty: true } : tab
+      ),
+    }))
+  );
+});
+
+export const saveFileAtom = atom(null, async (get, set) => {
+  const state = get(columnsStateAtom);
+  const group = getActiveGroup(state);
+  if (!group || group.activeIndex < 0 || group.activeIndex >= group.tabs.length) return;
+  const tab = group.tabs[group.activeIndex];
+  if (tab.mode !== "file" || !tab.filePath) return;
+
+  let contentToSave = tab.content;
+  const result = await window.format.prettier(tab.filePath, tab.content);
+  if (result.success && result.formatted !== undefined) {
+    contentToSave = result.formatted;
+  }
+
+  await window.file.write(tab.filePath, contentToSave);
+  const freshState = get(columnsStateAtom);
+  const freshGroup = getActiveGroup(freshState);
+  if (!freshGroup) return;
+  set(
+    columnsStateAtom,
+    updateGroup(freshState, freshGroup.id, (g) => ({
+      ...g,
+      tabs: g.tabs.map((t, i) => (i === g.activeIndex ? { ...t, content: contentToSave, isDirty: false } : t)),
+    }))
+  );
+
+  if (tab.filePath.endsWith("keybindings.json")) {
+    getDefaultStore().set(loadKeybindingsAtom);
+  }
+});
+
+export const toggleEditorAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  if (state.groups.length > 0) {
+    state.groups.forEach((group) => {
+      group.tabs.forEach((tab) => {
+        if (tab.mode === "terminal" && tab.terminalSessionId) {
+          window.pty.kill(tab.terminalSessionId);
+        }
+      });
+    });
+    set(columnsStateAtom, { groups: [], activeGroupId: "" });
+  }
+});
+
+export const splitRightAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const group = getActiveGroup(state);
+  if (!group || group.tabs.length <= 1) return;
+  if (group.activeIndex < 0 || group.activeIndex >= group.tabs.length) return;
+
+  const tab = group.tabs[group.activeIndex];
+  const remainingTabs = group.tabs.filter((_, i) => i !== group.activeIndex);
+  const newActiveIndex = group.activeIndex > 0 ? group.activeIndex - 1 : 0;
+
+  const newId = createGroupId();
+  const groupIdx = state.groups.findIndex((g) => g.id === group.id);
+  const newGroups = [...state.groups];
+  // Update the current group (remove the tab)
+  newGroups[groupIdx] = { ...group, tabs: remainingTabs, activeIndex: newActiveIndex };
+  // Insert new group to the right
+  newGroups.splice(groupIdx + 1, 0, { id: newId, tabs: [tab], activeIndex: 0 });
+
+  set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
+});
+
+export const reorderTabAtom = atom(
+  null,
+  (get, set, payload: { groupId: string; fromIndex: number; toIndex: number }) => {
+    const { groupId, fromIndex, toIndex } = payload;
+    if (fromIndex === toIndex) return;
+    const state = get(columnsStateAtom);
+    const group = state.groups.find((g) => g.id === groupId);
+    if (!group) return;
+    if (fromIndex < 0 || fromIndex >= group.tabs.length) return;
+    if (toIndex < 0 || toIndex >= group.tabs.length) return;
+
+    const tabs = [...group.tabs];
+    const [moved] = tabs.splice(fromIndex, 1);
+    tabs.splice(toIndex, 0, moved);
+
+    // Update activeIndex to follow the active tab
+    let newActive = group.activeIndex;
+    if (group.activeIndex === fromIndex) {
+      newActive = toIndex;
+    } else if (fromIndex < group.activeIndex && toIndex >= group.activeIndex) {
+      newActive = group.activeIndex - 1;
+    } else if (fromIndex > group.activeIndex && toIndex <= group.activeIndex) {
+      newActive = group.activeIndex + 1;
+    }
+
+    set(columnsStateAtom, updateGroup(state, groupId, () => ({ ...group, tabs, activeIndex: newActive })));
+  }
+);
+
+export const moveTabToGroupAtom = atom(
+  null,
+  (get, set, payload: { fromGroupId: string; tabIndex: number; toGroupId: string; insertIndex?: number }) => {
+    const { fromGroupId, tabIndex, toGroupId, insertIndex } = payload;
+    if (fromGroupId === toGroupId) return;
+    const state = get(columnsStateAtom);
+    const srcGroup = state.groups.find((g) => g.id === fromGroupId);
+    const dstGroup = state.groups.find((g) => g.id === toGroupId);
+    if (!srcGroup || !dstGroup) return;
+    if (tabIndex < 0 || tabIndex >= srcGroup.tabs.length) return;
+
+    const tab = srcGroup.tabs[tabIndex];
+    const srcTabs = srcGroup.tabs.filter((_, i) => i !== tabIndex);
+
+    // Build new destination group with optional insertion index
+    const dstTabs = [...dstGroup.tabs];
+    const idx = insertIndex !== undefined ? Math.min(insertIndex, dstTabs.length) : dstTabs.length;
+    dstTabs.splice(idx, 0, tab);
+    const newDst: EditorGroup = {
+      ...dstGroup,
+      tabs: dstTabs,
+      activeIndex: idx,
+    };
+
+    if (srcTabs.length === 0) {
+      // Source group is now empty — remove it, keep destination
+      const newGroups = state.groups
+        .filter((g) => g.id !== fromGroupId)
+        .map((g) => (g.id === toGroupId ? newDst : g));
+      set(columnsStateAtom, { groups: newGroups, activeGroupId: toGroupId });
+    } else {
+      const newSrcActive =
+        srcGroup.activeIndex >= srcTabs.length
+          ? srcTabs.length - 1
+          : srcGroup.activeIndex > tabIndex
+            ? srcGroup.activeIndex - 1
+            : srcGroup.activeIndex;
+      const newSrc: EditorGroup = { ...srcGroup, tabs: srcTabs, activeIndex: newSrcActive };
+      const newGroups = state.groups.map((g) =>
+        g.id === fromGroupId ? newSrc : g.id === toGroupId ? newDst : g
+      );
+      set(columnsStateAtom, { groups: newGroups, activeGroupId: toGroupId });
+    }
+  }
+);
+
+export const splitWithTabAtom = atom(
+  null,
+  (get, set, payload: { fromGroupId: string; tabIndex: number }) => {
+    const { fromGroupId, tabIndex } = payload;
+    const state = get(columnsStateAtom);
+    const group = state.groups.find((g) => g.id === fromGroupId);
+    if (!group) return;
+    if (tabIndex < 0 || tabIndex >= group.tabs.length) return;
+    if (group.tabs.length <= 1 && state.groups.length <= 1) return; // Don't split the only tab in the only group
+
+    const tab = group.tabs[tabIndex];
+    const remainingTabs = group.tabs.filter((_, i) => i !== tabIndex);
+    const newActiveIndex = group.activeIndex >= remainingTabs.length
+      ? remainingTabs.length - 1
+      : group.activeIndex > tabIndex
+        ? group.activeIndex - 1
+        : group.activeIndex;
+
+    const newId = createGroupId();
+    const groupIdx = state.groups.findIndex((g) => g.id === fromGroupId);
+
+    if (remainingTabs.length === 0) {
+      // Source group is now empty — remove it, place new group at same position
+      const newGroups = [...state.groups];
+      newGroups[groupIdx] = { id: newId, tabs: [tab], activeIndex: 0 };
+      set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
+    } else {
+      const newGroups = [...state.groups];
+      newGroups[groupIdx] = { ...group, tabs: remainingTabs, activeIndex: newActiveIndex };
+      newGroups.splice(groupIdx + 1, 0, { id: newId, tabs: [tab], activeIndex: 0 });
+      set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
+    }
+  }
+);
+
+// --- Workspace persistence (per-directory editor state) ---
+
+const workspacesAtom = atom<Record<string, EditorColumns>>({});
+
+export const switchWorkspaceAtom = atom(
+  null,
+  (get, set, payload: { from: string; to: string }) => {
+    const { from, to } = payload;
+    if (from === to) return;
+
+    // Save current editor state under the old directory
+    const current = get(columnsStateAtom);
+    const workspaces = get(workspacesAtom);
+    set(workspacesAtom, { ...workspaces, [from]: current });
+
+    // Restore saved state for the new directory (or start empty)
+    const saved = workspaces[to];
+    set(columnsStateAtom, saved || { groups: [], activeGroupId: "" });
+  }
+);
+
+// --- Line reveal ---
+
+export const pendingRevealAtom = atom<{ line: number; column: number } | null>(null);
+
+export const openFileAtLineAtom = atom(
+  null,
+  async (get, set, payload: { filePath: string; line: number; column: number }) => {
+    await set(openFileAtom, payload.filePath);
+    set(pendingRevealAtom, { line: payload.line, column: payload.column });
+  }
+);
+
+// --- File refresh (external changes) ---
+
+export const refreshFileAtom = atom(null, async (get, set, filePath: string) => {
+  const state = get(columnsStateAtom);
+  let updated = false;
+
+  let newContent: string | null = null;
+  for (const group of state.groups) {
+    for (const tab of group.tabs) {
+      if (tab.id === filePath && tab.mode === "file" && !tab.isDirty) {
+        if (newContent === null) {
+          try {
+            newContent = await window.file.read(filePath);
+          } catch {
+            return; // file may have been deleted
+          }
+        }
+        if (newContent !== tab.content) {
+          updated = true;
+        }
+        break;
+      }
+    }
+  }
+
+  if (!updated || newContent === null) return;
+
+  const freshState = get(columnsStateAtom);
+  set(columnsStateAtom, {
+    ...freshState,
+    groups: freshState.groups.map((g) => ({
+      ...g,
+      tabs: g.tabs.map((tab) =>
+        tab.id === filePath && tab.mode === "file" && !tab.isDirty
+          ? { ...tab, content: newContent! }
+          : tab
+      ),
+    })),
+  });
+});
+
+// --- Sidebar ---
+
+export const sidebarVisibleAtom = atom(true);
+
+export const toggleSidebarAtom = atom(null, (get, set) => {
+  set(sidebarVisibleAtom, !get(sidebarVisibleAtom));
+});

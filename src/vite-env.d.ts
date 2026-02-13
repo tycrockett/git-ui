@@ -1,5 +1,10 @@
 /// <reference types="vite/client" />
 
+declare module "monaco-themes/themes/*.json" {
+  const value: Record<string, unknown>;
+  export default value;
+}
+
 interface Window {
   cli: {
     git: (
@@ -38,9 +43,58 @@ interface Window {
   store: {
     read: (filename: string) => Promise<any>;
     write: (filename: string, data: any) => Promise<boolean>;
+    path: (filename: string) => Promise<string>;
   };
   env: {
     homeDir: () => Promise<string>;
+  };
+  file: {
+    read: (filePath: string) => Promise<string>;
+    write: (filePath: string, content: string) => Promise<boolean>;
+    stat: (filePath: string) => Promise<{ exists: boolean; isFile: boolean; size: number }>;
+    readdir: (dirPath: string) => Promise<{ name: string; isDirectory: boolean }[]>;
+  };
+  pty: {
+    spawn: (
+      cwd: string,
+      cols?: number,
+      rows?: number
+    ) => Promise<{ sessionId: string }>;
+    write: (sessionId: string, data: string) => Promise<void>;
+    resize: (sessionId: string, cols: number, rows: number) => Promise<void>;
+    kill: (sessionId: string) => Promise<void>;
+    onData: (
+      callback: (data: { sessionId: string; data: string }) => void
+    ) => () => void;
+    onExit: (
+      callback: (data: {
+        sessionId: string;
+        exitCode: number;
+        signal: number;
+      }) => void
+    ) => () => void;
+  };
+  format: {
+    prettier: (
+      filePath: string,
+      content: string
+    ) => Promise<{ success: boolean; formatted?: string; error?: string }>;
+  };
+  search: {
+    execute: (opts: {
+      query: string;
+      cwd: string;
+      caseSensitive: boolean;
+      regex: boolean;
+      sessionId: string;
+    }) => Promise<void>;
+    cancel: (sessionId: string) => Promise<void>;
+    onResult: (
+      callback: (data: { sessionId: string; line?: string; data?: any }) => void
+    ) => () => void;
+    onDone: (
+      callback: (data: { sessionId: string }) => void
+    ) => () => void;
   };
   watch: {
     start: (directory: string) => Promise<boolean>;

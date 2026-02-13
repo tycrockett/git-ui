@@ -778,6 +778,32 @@ Help.help = () => {
   );
 };
 
+Help.edit = () => {
+  return (
+    <div className="text-white space-y-4">
+      <div className="text-xs uppercase tracking-wide text-neutral-400">
+        Edit
+      </div>
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">Open file in editor</p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            edit &lt;file&gt;
+          </code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Opens a file in the Monaco editor panel. Supports syntax highlighting,
+          save with Cmd+S, and close with Cmd+W. Use Cmd+E to toggle the editor panel.
+        </p>
+      </div>
+    </div>
+  );
+};
+
 Help.pwd = () => {
   return (
     <div className="text-white space-y-4">

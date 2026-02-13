@@ -22,6 +22,7 @@ import { todoCommand } from "./commandHandlers/todoCommand";
 import { terminalCommand } from "./commandHandlers/terminalCommand";
 import { claudeCommand } from "./commandHandlers/claudeCommand";
 import { resetCommand } from "./commandHandlers/resetCommand";
+import { editCommand } from "./commandHandlers/editCommand";
 
 export const createCommandRegistry = (): Record<string, CommandHandler> => {
   const main: Record<string, CommandHandler> = {
@@ -134,6 +135,12 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       type: "built-in",
       execute: async (context) => {
         await claudeCommand(context);
+      },
+    },
+    edit: {
+      type: "built-in",
+      execute: async (context) => {
+        await editCommand(context);
       },
     },
     pwd: {

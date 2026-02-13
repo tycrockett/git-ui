@@ -1,0 +1,75 @@
+import { useEffect, useRef } from "react";
+import { useAtom } from "jotai";
+import { settingsAtom } from "../../stores/directoryStore";
+import {
+  treeStateAtom,
+  fetchChildrenAtom,
+  resetTreeAtom,
+} from "../../stores/fileTreeStore";
+import { toggleSearchPanelAtom } from "../../stores/searchStore";
+import { TreeNode } from "./TreeNode";
+
+export function FileTree() {
+  const [settings] = useAtom(settingsAtom);
+  const [treeState] = useAtom(treeStateAtom);
+  const [, fetchChildren] = useAtom(fetchChildrenAtom);
+  const [, resetTree] = useAtom(resetTreeAtom);
+  const [, toggleSearch] = useAtom(toggleSearchPanelAtom);
+  const prevDir = useRef<string>("");
+
+  const directory = settings.directory;
+
+  useEffect(() => {
+    if (!directory) return;
+    if (directory === prevDir.current) return;
+    prevDir.current = directory;
+    resetTree();
+    fetchChildren(directory);
+  }, [directory, fetchChildren, resetTree]);
+
+  const root = treeState[directory];
+  const children = root?.children;
+  const dirName = directory.split("/").pop() || directory;
+
+  if (!directory) return null;
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="px-2 py-1.5 flex items-center justify-between">
+        <span className="text-[10px] uppercase tracking-wider font-medium" style={{ color: "var(--theme-fg-faint)" }}>
+          {dirName}
+        </span>
+        <button
+          onClick={() => toggleSearch()}
+          className="cursor-pointer"
+          style={{ color: "var(--theme-fg-faint)" }}
+          title="Search files (Cmd+Shift+F)"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+        </button>
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        {root?.loading && !children ? (
+          <div className="px-3 py-1 text-xs" style={{ color: "var(--theme-fg-faint)" }}>Loading...</div>
+        ) : children ? (
+          <>
+            {children.map((child) => (
+              <TreeNode
+                key={child.name}
+                name={child.name}
+                path={`${directory}/${child.name}`}
+                isDirectory={child.isDirectory}
+                isIgnored={child.isIgnored}
+                depth={0}
+              />
+            ))}
+            <div className="h-24" />
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}

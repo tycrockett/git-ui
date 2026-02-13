@@ -35,10 +35,13 @@ export const getFlag = (
   context: CommandContext,
   ...names: string[]
 ): { present: boolean; value: string | undefined } => {
-  for (const arg of context.args) {
+  for (let i = 0; i < context.args.length; i++) {
+    const arg = context.args[i];
     for (const name of names) {
       if (arg === name) {
-        return { present: true, value: undefined };
+        const nextArg = context.args[i + 1];
+        const value = nextArg && !nextArg.startsWith("-") ? nextArg : undefined;
+        return { present: true, value };
       }
       if (arg.startsWith(`${name}=`)) {
         return { present: true, value: arg.slice(name.length + 1) };

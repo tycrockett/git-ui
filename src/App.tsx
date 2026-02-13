@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { loadSettingsAtom, settingsAtom } from "./stores/directoryStore";
+import { loadThemeAtom } from "./stores/themeStore";
+import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
 import { useAtom } from "jotai";
-import { Results } from "./components/SwitchResults";
 import { usePorts } from "./common/usePorts";
-import { CommandInput, Header } from "./components/App";
+import { Header } from "./components/App";
 import {
   useCommandExecution,
   useKeyboardShortcuts,
@@ -11,16 +12,31 @@ import {
 } from "./hooks";
 import { createCommandRegistry } from "./services/commands";
 import type { CommandResult } from "./types/commands";
+import {
+  editorVisibleAtom,
+  sidebarVisibleAtom,
+  switchWorkspaceAtom,
+} from "./stores/editorStore";
+import { EditorPanel } from "./components/Editor";
+import { FileTree } from "./components/FileTree";
+import { SearchPanel } from "./components/Search";
+import { sidebarModeAtom } from "./stores/searchStore";
+import { useSplitPane } from "./hooks/useSplitPane";
 
 function App() {
   const [settings, setSettings] = useAtom(settingsAtom);
   const [cmd, setCmd] = useState<string>("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const [resultsOpen, setResultsOpen] = useState<boolean>(false);
 
   const [, loadSettings] = useAtom(loadSettingsAtom);
+  const [, loadTheme] = useAtom(loadThemeAtom);
+  const [, loadKeybindings] = useAtom(loadKeybindingsAtom);
   useEffect(() => {
     void loadSettings();
-  }, [loadSettings]);
+    void loadTheme();
+    void loadKeybindings();
+  }, [loadSettings, loadTheme, loadKeybindings]);
 
   const ports = usePorts(settings.directory);
   const {
@@ -38,19 +54,42 @@ function App() {
 
   const commands = createCommandRegistry();
 
+  const wrappedSubmit = useCallback(
+    async (
+      cmd: string,
+      setCmd: React.Dispatch<React.SetStateAction<string>>,
+    ) => {
+      if (!cmd.trim()) return;
+      setResults((prev) => {
+        if (!prev["fileSearch"]) return prev;
+        const { fileSearch: _, ...rest } = prev;
+        return rest;
+      });
+      await submit(cmd, setCmd);
+      const command = cmd.trim().split(/\s+/)[0].toLowerCase();
+      if (command === "cd" || command === "terminal") {
+        setResultsOpen(false);
+      } else {
+        setResultsOpen(true);
+      }
+      inputRef.current?.focus();
+    },
+    [submit, inputRef],
+  );
+
   useKeyboardShortcuts({
     cmd,
     setCmd,
     settings,
     commands,
     status: gitStatus,
-    submit: (cmd: string) => submit(cmd, setCmd),
+    submit: (cmd: string) => wrappedSubmit(cmd, setCmd),
     inputRef,
   });
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    await submit(cmd, setCmd);
+    await wrappedSubmit(cmd, setCmd);
   };
 
   const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -58,7 +97,7 @@ function App() {
   };
 
   const handleTabClick = (tab: string) => {
-    void submit(`cd ${tab} --absolute`, setCmd);
+    void wrappedSubmit(`cd ${tab} --absolute`, setCmd);
   };
 
   const removeTab = (e: React.MouseEvent<HTMLButtonElement>, tab: string) => {
@@ -68,39 +107,154 @@ function App() {
   };
 
   const resultsList = Object.values(results).sort(
-    (a: CommandResult, b: CommandResult) => (b.id || 0) - (a.id || 0)
+    (a: CommandResult, b: CommandResult) => (b.id || 0) - (a.id || 0),
   );
 
+  // Re-focus input when loading finishes (unless a terminal has focus)
+  useEffect(() => {
+    if (!loading && !document.activeElement?.closest(".xterm")) {
+      inputRef.current?.focus();
+    }
+  }, [loading]);
+
+  // Clear input when it loses focus (delayed to allow clicks on results)
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const handleBlur = () => {
+      timer = setTimeout(() => setCmd(""), 150);
+    };
+    input.addEventListener("blur", handleBlur);
+    return () => {
+      clearTimeout(timer);
+      input.removeEventListener("blur", handleBlur);
+    };
+  }, []);
+
+  // Close dropdown when results are cleared (e.g. `clear` command)
+  useEffect(() => {
+    if (Object.keys(results).length === 0) {
+      setResultsOpen(false);
+    }
+  }, [results]);
+
+  // Live file search when typing "edit <query>"
+  useEffect(() => {
+    const match = cmd.match(/^edit\s+(.+)/i);
+    if (!match) {
+      setResults((prev) => {
+        if (!prev["fileSearch"]) return prev;
+        const { fileSearch: _, ...rest } = prev;
+        return rest;
+      });
+      return;
+    }
+    const query = match[1].trim();
+    if (!query) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        const result = await window.cli.run(
+          "find",
+          [".", "-type", "f", "-iname", `*${query}*`, "-not", "-path", "*/node_modules/*", "-not", "-path", "*/.git/*", "-not", "-path", "*/dist/*"],
+          settings.directory
+        );
+        const matches = (result.stdout || "")
+          .split("\n")
+          .map((l: string) => l.trim().replace(/^\.\//, ""))
+          .filter(Boolean);
+        setResults((prev) => ({
+          ...prev,
+          fileSearch: {
+            type: "output" as const,
+            key: "fileSearch",
+            message: `Files matching "${query}"`,
+            result: matches,
+            directory: settings.directory,
+            id: Date.now(),
+          },
+        }));
+        setResultsOpen(true);
+      } catch {
+        // ignore search errors while typing
+      }
+    }, 150);
+
+    return () => clearTimeout(timer);
+  }, [cmd, settings.directory]);
+
+  const [editorVisible] = useAtom(editorVisibleAtom);
+  const [sidebarVisible] = useAtom(sidebarVisibleAtom);
+  const [sidebarMode] = useAtom(sidebarModeAtom);
+  const [, switchWorkspace] = useAtom(switchWorkspaceAtom);
+
+  const prevDirectoryRef = useRef(settings.directory);
+  useEffect(() => {
+    const prev = prevDirectoryRef.current;
+    const next = settings.directory;
+    if (prev && next && prev !== next) {
+      switchWorkspace({ from: prev, to: next });
+    }
+    prevDirectoryRef.current = next;
+  }, [settings.directory, switchWorkspace]);
+  const { leftPaneWidth, handleDividerMouseDown } = useSplitPane(250);
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-zinc-950 to-zinc-800">
+    <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
       <Header
         directory={settings.directory}
-        home={settings.home}
         tabs={settings.tabs || []}
         defaultBranch={gitStatus.branches?.defaultBranch}
         currentBranch={gitStatus.branches?.current}
+        branches={gitStatus.branches?.list || []}
+        onBranchSelect={(branch: string) =>
+          wrappedSubmit(`branch ${branch}`, setCmd)
+        }
         statusMessage={gitStatus.message}
         onTabClick={handleTabClick}
         onTabRemove={removeTab}
+        cmd={cmd}
+        loading={loading}
+        onCmdChange={onChange}
+        onCmdSubmit={handleSubmit}
+        inputRef={inputRef}
+        resultsOpen={resultsOpen}
+        onResultsClose={() => setResultsOpen(false)}
+        results={resultsList}
+        query={cmd}
+        settings={settings}
+        status={gitStatus}
+        metadata={{ ports: ports.data }}
       />
-      <div className="p-2">
-        <div className="mb-2">
-          <CommandInput
-            cmd={cmd}
-            loading={loading}
-            onChange={onChange}
-            onSubmit={handleSubmit}
-            inputRef={inputRef}
-          />
-        </div>
-        <Results
-          query={cmd}
-          settings={settings}
-          status={gitStatus}
-          results={resultsList}
-          key={resultsList[0]?.id}
-          metadata={{ ports: ports.data }}
-        />
+      <div className="flex-1 flex overflow-hidden">
+        {/* Left pane */}
+        {sidebarVisible && (
+          <div
+            className="flex flex-col overflow-hidden"
+            style={{ width: editorVisible ? leftPaneWidth : "100%" }}
+          >
+            <div className="flex-1 overflow-y-auto">
+              {sidebarMode === "files" ? <FileTree /> : <SearchPanel />}
+            </div>
+          </div>
+        )}
+
+        {/* Divider + Editor panel */}
+        {editorVisible && (
+          <>
+            {sidebarVisible && (
+              <div
+                className="w-px cursor-col-resize flex-shrink-0 transition-colors"
+                style={{ background: "var(--theme-border)" }}
+                onMouseDown={handleDividerMouseDown}
+              />
+            )}
+            <div className="flex-1 min-w-[300px] overflow-hidden">
+              <EditorPanel />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

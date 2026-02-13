@@ -2,6 +2,30 @@
 
 :root {
   font-size: 75%;
+  --theme-bg: #0c0c0f;
+  --theme-bg-lighter: #141417;
+  --theme-bg-surface: #1a1a1e;
+  --theme-bg-hover: #222226;
+  --theme-bg-input: #1e1e22;
+  --theme-bg-widget: #18181b;
+  --theme-border: #3f3f46;
+  --theme-border-subtle: #27272a;
+  --theme-fg: #e4e4e7;
+  --theme-fg-muted: #a1a1aa;
+  --theme-fg-faint: #52525b;
+  --theme-accent: #00ffff;
+  --theme-accent-muted: #67e8f9;
+  --theme-selection: #164e63;
+  --theme-line-highlight: #18181b;
+  --theme-scrollbar-thumb: #27272a;
+  --theme-scrollbar-hover: #3f3f46;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
 }
 
 @keyframes slideInFromTop {
@@ -17,4 +41,40 @@
 
 .animate-in {
   animation: slideInFromTop 0.15s ease-in;
+}
+
+@keyframes dropdownSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dropdown-animate-in {
+  animation: dropdownSlideIn 0.15s ease-out;
+}
+
+/* Theme-aware menu items */
+.theme-menu-item:hover {
+  background: var(--theme-bg-hover);
+}
+
+/* Global scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--theme-scrollbar-thumb, #27272a);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--theme-scrollbar-hover, #3f3f46);
 }

@@ -30,6 +30,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
+import "@xterm/xterm/css/xterm.css";
+import "./services/monaco/monacoSetup";
 
 const container = document.getElementById("root");
 if (!container) {

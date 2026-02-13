@@ -7,6 +7,7 @@ interface CommandInputProps {
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   inputRef: React.RefObject<HTMLInputElement>;
+  onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
 }
 
 export const CommandInput: React.FC<CommandInputProps> = ({
@@ -15,6 +16,7 @@ export const CommandInput: React.FC<CommandInputProps> = ({
   onChange,
   onSubmit,
   inputRef,
+  onKeyDown,
 }) => {
   return (
     <form
@@ -26,15 +28,19 @@ export const CommandInput: React.FC<CommandInputProps> = ({
         disabled={loading}
         value={cmd}
         onChange={onChange}
+        onKeyDown={onKeyDown}
         className={clsx(
-          "cursor-text w-full rounded-md p-2 py-1 bg-zinc-500/25 backdrop-blur-sm text-white outline-none disabled:bg-zinc-600 disabled:cursor-not-allowed transition-all duration-200 disabled:animate-pulse border border-zinc-700",
+          "cursor-text w-full rounded-md p-2 py-1 backdrop-blur-sm outline-none disabled:cursor-not-allowed transition-all duration-200 disabled:animate-pulse",
           loading ? "animate-pulse" : ""
         )}
         style={
           {
             fontFamily: '"Share Tech Mono", monospace',
-            caretColor: "#00ffff",
+            caretColor: "var(--theme-accent)",
             caretShape: "block",
+            background: "var(--theme-bg-input)",
+            color: "var(--theme-fg)",
+            border: "1px solid var(--theme-border)",
           } as React.CSSProperties
         }
       />

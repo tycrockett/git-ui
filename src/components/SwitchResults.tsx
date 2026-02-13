@@ -23,7 +23,9 @@ import {
   QuestionIcon,
   ArchiveIcon,
 } from "@phosphor-icons/react";
-import { useMemo } from "react";
+import { useMemo, useCallback } from "react";
+import { getDefaultStore } from "jotai";
+import { openFileAtom, openDiffAtom } from "../stores/editorStore";
 
 const gitMessageIconMap: Record<string, { icon: React.ElementType; color: string; weight?: "fill" }> = {
   fetch: { icon: CloudArrowDownIcon, color: "text-blue-400", weight: "fill" },
@@ -109,11 +111,21 @@ const statusListKeys = [
   "untracked",
 ];
 
-const GitStatus = ({ data }: any) => {
+const GitStatus = ({ data, directory }: { data: any; directory?: string }) => {
   const list = statusListKeys.filter((key) => Array.isArray(data?.[key]));
   const check = useMemo(() => {
     return list.some((item: string) => data[item].length);
   }, [list, data]);
+
+  const handleFileClick = useCallback(
+    (file: string) => {
+      if (!directory) return;
+      const absolutePath = `${directory}/${file}`;
+      const store = getDefaultStore();
+      store.set(openFileAtom, absolutePath);
+    },
+    [directory]
+  );
 
   return (
     <div className="text-white grid gap-1">
@@ -139,7 +151,13 @@ const GitStatus = ({ data }: any) => {
                   </span>
                   <div className="min-w-0 flex-1 border-l border-neutral-400 pl-2">
                     {data[key]?.map((item: any) => (
-                      <p className="text-sm text-neutral-200 break-all">{item.file}</p>
+                      <p
+                        key={item.file}
+                        className="text-sm text-neutral-200 break-all cursor-pointer hover:text-cyan-300 transition-colors"
+                        onClick={() => handleFileClick(item.file)}
+                      >
+                        {item.file}
+                      </p>
                     ))}
                   </div>
                 </>
@@ -338,6 +356,34 @@ const Metadata = ({ value, settings, metadata }: any) => {
   }
 };
 
+const DiffOpenButton = ({ data, message }: { data: any; message?: string }) => {
+  const handleOpen = useCallback(() => {
+    const store = getDefaultStore();
+    store.set(openDiffAtom, {
+      original: data.original,
+      modified: data.modified,
+      filePath: data.filePath || "diff",
+    });
+  }, [data]);
+
+  return (
+    <div>
+      <button
+        onClick={handleOpen}
+        className="flex items-center gap-2 text-sm text-cyan-400 hover:text-cyan-300 transition-colors cursor-pointer"
+      >
+        <PencilSimpleIcon size={14} />
+        Open diff in editor: {data.filePath || "changes"}
+      </button>
+      {message && (
+        <pre className="text-sm font-mono whitespace-pre-wrap text-neutral-500 mt-1 max-h-24 overflow-hidden">
+          {message.slice(0, 200)}{message.length > 200 ? "..." : ""}
+        </pre>
+      )}
+    </div>
+  );
+};
+
 export const Results = ({
   status,
   results,
@@ -353,10 +399,42 @@ export const Results = ({
       case "directoryList":
         return <DirectoryList data={status.directoryList} query={query} />;
       case "gitStatus":
-        return <GitStatus data={status.gitStatus} query={query} />;
+        return <GitStatus data={status.gitStatus} directory={settings?.directory} />;
       case "commitLogs":
         return <CommitLogs data={status.commitLogs} query={query} />;
     }
+  };
+
+  const FileSearchResults = ({ data }: { data: any }) => {
+    const handleClick = useCallback(
+      (file: string) => {
+        const absolutePath = `${data.directory}/${file}`;
+        const store = getDefaultStore();
+        store.set(openFileAtom, absolutePath);
+      },
+      [data.directory]
+    );
+
+    if (!data.result || data.result.length === 0) {
+      return <p className="text-neutral-400 text-sm">No matching files found</p>;
+    }
+
+    return (
+      <div>
+        <p className="text-neutral-400 text-xs mb-1">{data.message}</p>
+        <div className="grid gap-0.5">
+          {data.result.map((file: string) => (
+            <p
+              key={file}
+              className="text-sm text-neutral-200 hover:text-cyan-300 cursor-pointer hover:bg-neutral-700 rounded px-1 py-0.5 transition-colors truncate"
+              onMouseDown={(e) => { e.preventDefault(); handleClick(file); }}
+            >
+              {file}
+            </p>
+          ))}
+        </div>
+      </div>
+    );
   };
 
   const OutputSwitch = ({ value }: { value: any }) => {
@@ -369,6 +447,8 @@ export const Results = ({
         return <SettingsDisplay data={value} />;
       case "todoList":
         return <TodoList data={value} />;
+      case "fileSearch":
+        return <FileSearchResults data={value} />;
     }
   };
 
@@ -380,10 +460,8 @@ export const Results = ({
   return results.map((result: any, index: number) => (
     <div
       key={result.id + "-" + result.key}
-      className={clsx(
-        "p-2 bg-zinc-800 rounded-md mb-2 border border-zinc-700",
-        index === 0 ? "animate-in" : ""
-      )}
+      className="p-2 rounded-md mb-2"
+      style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border)" }}
     >
       {result.type === "metadata" ? (
         <Metadata value={result} settings={settings} metadata={metadata} />
@@ -442,7 +520,11 @@ export const Results = ({
         <InteractiveTerminal sessionId={result.sessionId} />
       ) : null}
       {result.type === "diff" ? (
-        <DiffView data={result.message} />
+        result.data?.original !== undefined && result.data?.modified !== undefined ? (
+          <DiffOpenButton data={result.data} message={result.message} />
+        ) : (
+          <DiffView data={result.message} />
+        )
       ) : null}
     </div>
   ));

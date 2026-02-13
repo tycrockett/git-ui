@@ -4,11 +4,14 @@ const { spawn } = require("child_process");
 const started = require("electron-squirrel-startup");
 const fs = require("fs/promises");
 const fsSync = require("fs");
+const pty = require("node-pty");
 const DATA_DIR = app.getPath("userData");
 
 // ---- Interactive command management --------------------------------
 
 const interactiveProcesses = new Map();
+const ptyProcesses = new Map();
+const searchProcesses = new Map();
 let mainWindow = null;
 
 if (started) {
@@ -236,6 +239,10 @@ ipcMain.handle("env:home", () => {
   return app.getPath("home");
 });
 
+ipcMain.handle("store:path", (_evt, filename) => {
+  return resolveDataPath(filename);
+});
+
 // ---- Interactive command handlers ---------------------------------
 
 ipcMain.handle("cli:interactive:start", async (event, { cmd, args, cwd }) => {
@@ -362,12 +369,370 @@ ipcMain.handle("cli:interactive:kill", async (event, { sessionId }) => {
   }
 });
 
+// ---- PTY handlers ------------------------------------------------
+
+ipcMain.handle("pty:spawn", async (_event, { cwd, cols, rows }) => {
+  const sessionId = `pty-${Date.now()}`;
+  const shell = process.env.SHELL || "/bin/zsh";
+  const resolvedCwd = cwd && cwd.startsWith("/") ? cwd : cwd ? resolveDirectory(cwd) : home;
+
+  const ptyProcess = pty.spawn(shell, [], {
+    name: "xterm-256color",
+    cols: cols || 80,
+    rows: rows || 24,
+    cwd: resolvedCwd,
+    env: process.env,
+  });
+
+  ptyProcess.onData((data) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("pty:data", { sessionId, data });
+    }
+  });
+
+  ptyProcess.onExit(({ exitCode, signal }) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("pty:exit", { sessionId, exitCode, signal });
+    }
+    ptyProcesses.delete(sessionId);
+  });
+
+  ptyProcesses.set(sessionId, ptyProcess);
+  return { sessionId };
+});
+
+ipcMain.handle("pty:write", async (_event, { sessionId, data }) => {
+  const proc = ptyProcesses.get(sessionId);
+  if (proc) proc.write(data);
+});
+
+ipcMain.handle("pty:resize", async (_event, { sessionId, cols, rows }) => {
+  const proc = ptyProcesses.get(sessionId);
+  if (proc) proc.resize(cols, rows);
+});
+
+ipcMain.handle("pty:kill", async (_event, { sessionId }) => {
+  const proc = ptyProcesses.get(sessionId);
+  if (proc) {
+    proc.kill();
+    ptyProcesses.delete(sessionId);
+  }
+});
+
+// ---- Format handler ------------------------------------
+
+const nativeFormatters = {
+  ".dart": { cmd: "dart", args: ["format", "--output=show"] },
+  ".go": { cmd: "gofmt" },
+  ".rs": { cmd: "rustfmt" },
+  ".py": { cmd: "black", args: ["-", "-q"] },
+  ".rb": { cmd: "rubocop", args: ["--stdin", "--auto-correct", "-"] },
+  ".swift": { cmd: "swift-format" },
+  ".zig": { cmd: "zig", args: ["fmt", "--stdin"] },
+  ".ex": { cmd: "mix", args: ["format", "-"] },
+  ".exs": { cmd: "mix", args: ["format", "-"] },
+  ".elm": { cmd: "elm-format", args: ["--stdin"] },
+  ".lua": { cmd: "stylua", args: ["-"] },
+  ".sh": { cmd: "shfmt" },
+  ".bash": { cmd: "shfmt" },
+};
+
+function getNativeFormatter(filePath) {
+  const ext = require("path").extname(filePath).toLowerCase();
+  return nativeFormatters[ext] || null;
+}
+
+async function formatWithNative(formatter, content) {
+  const { execFile } = require("child_process");
+  return new Promise((resolve) => {
+    const proc = execFile(
+      formatter.cmd,
+      formatter.args || [],
+      { timeout: 5000, maxBuffer: 10 * 1024 * 1024 },
+      (err, stdout) => {
+        if (err) {
+          resolve({ success: false, error: err.message });
+        } else {
+          resolve({ success: true, formatted: stdout });
+        }
+      }
+    );
+    proc.stdin.write(content);
+    proc.stdin.end();
+  });
+}
+
+ipcMain.handle("format:prettier", async (_evt, { filePath, content }) => {
+  // Try prettier first
+  try {
+    const prettier = require("prettier");
+    const info = await prettier.getFileInfo(filePath);
+    if (info.inferredParser) {
+      const formatted = await prettier.format(content, { filepath: filePath });
+      return { success: true, formatted };
+    }
+  } catch (_) {
+    // Prettier failed — fall through to native formatter
+  }
+
+  // Fall back to native formatter
+  const formatter = getNativeFormatter(filePath);
+  if (formatter) {
+    return formatWithNative(formatter, content);
+  }
+
+  return { success: false, error: "no formatter available" };
+});
+
+// ---- File I/O handlers ------------------------------------------
+
+ipcMain.handle("file:read", async (_evt, filePath) => {
+  return fs.readFile(filePath, "utf8");
+});
+
+ipcMain.handle("file:write", async (_evt, { filePath, content }) => {
+  await fs.writeFile(filePath, content, "utf8");
+  return true;
+});
+
+ipcMain.handle("file:stat", async (_evt, filePath) => {
+  try {
+    const stat = await fs.stat(filePath);
+    return { exists: true, isFile: stat.isFile(), size: stat.size };
+  } catch {
+    return { exists: false, isFile: false, size: 0 };
+  }
+});
+
+ipcMain.handle("file:readdir", async (_evt, dirPath) => {
+  const names = await fs.readdir(dirPath);
+  const results = await Promise.all(
+    names.map(async (name) => {
+      try {
+        const s = await fs.stat(path.join(dirPath, name));
+        return { name, isDirectory: s.isDirectory() };
+      } catch {
+        return { name, isDirectory: false };
+      }
+    })
+  );
+  return results;
+});
+
+// ---- Search handlers --------------------------------------------
+
+let rgAvailable = null; // null = unknown, true/false = cached
+
+async function checkRg() {
+  if (rgAvailable !== null) return rgAvailable;
+  return new Promise((resolve) => {
+    const child = spawn("which", ["rg"], { shell: true });
+    child.on("close", (code) => {
+      rgAvailable = code === 0;
+      resolve(rgAvailable);
+    });
+    child.on("error", () => {
+      rgAvailable = false;
+      resolve(false);
+    });
+  });
+}
+
+const BINARY_EXTENSIONS = new Set([
+  ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".webp", ".svg",
+  ".woff", ".woff2", ".ttf", ".eot", ".otf",
+  ".zip", ".gz", ".tar", ".rar", ".7z",
+  ".pdf", ".doc", ".docx", ".xls", ".xlsx",
+  ".exe", ".dll", ".so", ".dylib", ".o",
+  ".mp3", ".mp4", ".avi", ".mov", ".wav",
+  ".db", ".sqlite", ".lock",
+]);
+
+const SKIP_DIRS = new Set([".git", "node_modules", ".next", "dist", "build", ".cache", "coverage"]);
+
+function isBinaryFile(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  return BINARY_EXTENSIONS.has(ext);
+}
+
+async function nodeFallbackSearch(cwd, query, caseSensitive, useRegex, sessionId) {
+  let pattern;
+  try {
+    pattern = useRegex
+      ? new RegExp(query, caseSensitive ? "g" : "gi")
+      : new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), caseSensitive ? "g" : "gi");
+  } catch {
+    return;
+  }
+
+  async function walk(dir) {
+    let entries;
+    try {
+      entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (SKIP_DIRS.has(entry.name)) continue;
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(fullPath);
+      } else if (entry.isFile() && !isBinaryFile(entry.name)) {
+        try {
+          const content = await fs.readFile(fullPath, "utf8");
+          const lines = content.split("\n");
+          for (let i = 0; i < lines.length; i++) {
+            pattern.lastIndex = 0;
+            let match;
+            while ((match = pattern.exec(lines[i])) !== null) {
+              if (mainWindow && !mainWindow.isDestroyed()) {
+                mainWindow.webContents.send("search:result", {
+                  sessionId,
+                  data: {
+                    type: "match",
+                    filePath: fullPath,
+                    line: i + 1,
+                    column: match.index + 1,
+                    text: lines[i],
+                    matchStart: match.index,
+                    matchEnd: match.index + match[0].length,
+                  },
+                });
+              }
+              if (!useRegex) break; // only first match per line for literal search
+            }
+          }
+        } catch {
+          // skip unreadable files
+        }
+      }
+    }
+  }
+
+  await walk(cwd);
+}
+
+ipcMain.handle("search:execute", async (_event, { query, cwd, caseSensitive, regex, sessionId }) => {
+  // Cancel existing search with this sessionId
+  const existing = searchProcesses.get(sessionId);
+  if (existing) {
+    existing.kill();
+    searchProcesses.delete(sessionId);
+  }
+
+  if (!query) return;
+
+  const resolvedCwd = cwd.startsWith("/") ? cwd : resolveDirectory(cwd);
+  const hasRg = await checkRg();
+
+  if (hasRg) {
+    const args = ["--json", "-n", "--column"];
+    if (!caseSensitive) args.push("-i");
+    if (!regex) args.push("-F");
+    args.push("--", query, resolvedCwd);
+
+    const child = spawn("rg", args, { shell: false, env: process.env });
+    searchProcesses.set(sessionId, child);
+
+    let buffer = "";
+    child.stdout.on("data", (data) => {
+      buffer += data.toString();
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send("search:result", {
+            sessionId,
+            line,
+          });
+        }
+      }
+    });
+
+    child.on("close", () => {
+      searchProcesses.delete(sessionId);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("search:done", { sessionId });
+      }
+    });
+
+    child.on("error", () => {
+      searchProcesses.delete(sessionId);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("search:done", { sessionId });
+      }
+    });
+  } else {
+    // Node.js fallback
+    const controller = { killed: false, kill() { this.killed = true; } };
+    searchProcesses.set(sessionId, controller);
+
+    // Run in background
+    (async () => {
+      try {
+        await nodeFallbackSearch(resolvedCwd, query, caseSensitive, regex, sessionId);
+      } finally {
+        searchProcesses.delete(sessionId);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send("search:done", { sessionId });
+        }
+      }
+    })();
+  }
+});
+
+ipcMain.handle("search:cancel", async (_event, { sessionId }) => {
+  const proc = searchProcesses.get(sessionId);
+  if (proc) {
+    proc.kill();
+    searchProcesses.delete(sessionId);
+  }
+});
+
+// ---- File watch handlers ----------------------------------------
+
+const fileWatchers = new Map(); // directory -> FSWatcher
+
+ipcMain.handle("watch:start", async (_event, directory) => {
+  if (fileWatchers.has(directory)) return true;
+  try {
+    const watcher = fsSync.watch(directory, { recursive: true }, (event, filename) => {
+      if (!filename) return;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("watch:changed", {
+          directory,
+          event,
+          path: require("path").join(directory, filename),
+          relativePath: filename,
+        });
+      }
+    });
+    fileWatchers.set(directory, watcher);
+    return true;
+  } catch (err) {
+    console.error("[watch] failed to start:", err);
+    return false;
+  }
+});
+
+ipcMain.handle("watch:stop", async (_event, directory) => {
+  const watcher = fileWatchers.get(directory);
+  if (watcher) {
+    watcher.close();
+    fileWatchers.delete(directory);
+  }
+  return true;
+});
+
 // ---- Window creation --------------------------------------------
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 450,
-    height: 600,
+    width: 900,
+    height: 700,
+    minWidth: 450,
+    minHeight: 400,
 
     title: "GitUI",
     frame: false,
@@ -396,6 +761,16 @@ function createWindow() {
       child.kill();
     });
     interactiveProcesses.clear();
+    ptyProcesses.forEach((proc) => {
+      proc.kill();
+    });
+    ptyProcesses.clear();
+    searchProcesses.forEach((proc) => {
+      proc.kill();
+    });
+    searchProcesses.clear();
+    fileWatchers.forEach((w) => w.close());
+    fileWatchers.clear();
     mainWindow = null;
   });
 }
@@ -416,5 +791,15 @@ app.on("window-all-closed", () => {
     child.kill();
   });
   interactiveProcesses.clear();
+  ptyProcesses.forEach((proc) => {
+    proc.kill();
+  });
+  ptyProcesses.clear();
+  searchProcesses.forEach((proc) => {
+    proc.kill();
+  });
+  searchProcesses.clear();
+  fileWatchers.forEach((w) => w.close());
+  fileWatchers.clear();
   if (process.platform !== "darwin") app.quit();
 });

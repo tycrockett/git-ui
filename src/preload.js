@@ -38,10 +38,72 @@ contextBridge.exposeInMainWorld("store", {
   read: (filename) => ipcRenderer.invoke("read-json", filename),
   write: (filename, data) =>
     ipcRenderer.invoke("write-json", { filename, data }),
+  path: (filename) => ipcRenderer.invoke("store:path", filename),
 });
 
 contextBridge.exposeInMainWorld("env", {
   homeDir: () => ipcRenderer.invoke("env:home"),
+});
+
+contextBridge.exposeInMainWorld("file", {
+  read: (filePath) => ipcRenderer.invoke("file:read", filePath),
+  write: (filePath, content) =>
+    ipcRenderer.invoke("file:write", { filePath, content }),
+  stat: (filePath) => ipcRenderer.invoke("file:stat", filePath),
+  readdir: (dirPath) => ipcRenderer.invoke("file:readdir", dirPath),
+});
+
+contextBridge.exposeInMainWorld("pty", {
+  spawn: (cwd, cols, rows) =>
+    ipcRenderer.invoke("pty:spawn", { cwd, cols, rows }),
+  write: (sessionId, data) =>
+    ipcRenderer.invoke("pty:write", { sessionId, data }),
+  resize: (sessionId, cols, rows) =>
+    ipcRenderer.invoke("pty:resize", { sessionId, cols, rows }),
+  kill: (sessionId) => ipcRenderer.invoke("pty:kill", { sessionId }),
+  onData: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on("pty:data", handler);
+    return () => ipcRenderer.removeListener("pty:data", handler);
+  },
+  onExit: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on("pty:exit", handler);
+    return () => ipcRenderer.removeListener("pty:exit", handler);
+  },
+});
+
+contextBridge.exposeInMainWorld("format", {
+  prettier: (filePath, content) =>
+    ipcRenderer.invoke("format:prettier", { filePath, content }),
+});
+
+contextBridge.exposeInMainWorld("search", {
+  execute: (opts) => ipcRenderer.invoke("search:execute", opts),
+  cancel: (sessionId) => ipcRenderer.invoke("search:cancel", { sessionId }),
+  onResult: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on("search:result", handler);
+    return () => ipcRenderer.removeListener("search:result", handler);
+  },
+  onDone: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on("search:done", handler);
+    return () => ipcRenderer.removeListener("search:done", handler);
+  },
+});
+
+contextBridge.exposeInMainWorld("watch", {
+  start: (directory) => ipcRenderer.invoke("watch:start", directory),
+  stop: (directory) => ipcRenderer.invoke("watch:stop", directory),
+  onChanged: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on("watch:changed", handler);
+    return () => ipcRenderer.removeListener("watch:changed", handler);
+  },
+  cleanup: () => {
+    ipcRenderer.removeAllListeners("watch:changed");
+  },
 });
 
 // sanity check

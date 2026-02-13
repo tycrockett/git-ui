@@ -1,5 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useMemo } from "react";
+import { useAtomValue } from "jotai";
 import { ls } from "../utils/directoryUtils";
+import {
+  keybindingsAtom,
+  matchesEvent,
+  evaluateWhen,
+  createCommandHandlers,
+} from "../services/keybindings/keybindings";
 
 interface UseKeyboardShortcutsProps {
   cmd: string;
@@ -36,8 +43,21 @@ export const useKeyboardShortcuts = ({
     settingsRef.current = settings;
   }, [settings]);
 
+  const parsedKeybindings = useAtomValue(keybindingsAtom);
+
+  const commandHandlers = useMemo(
+    () => createCommandHandlers({ setCmd, submit, inputRef, settingsRef }),
+    [setCmd, submit, inputRef]
+  );
+
   useEffect(() => {
     const handleKeyDown = async (e: KeyboardEvent) => {
+      const isMonacoFocused = document.activeElement?.closest('.monaco-editor');
+      const isTerminalFocused = document.activeElement?.closest('.xterm');
+      if (isMonacoFocused && !e.metaKey && !e.ctrlKey) return;
+      if (isTerminalFocused && !e.metaKey && !e.ctrlKey) return;
+
+      // --- Autocomplete logic (Tab/Space/Enter) — kept as-is ---
       if (e.key === " " || e.key === "Tab" || e.key === "Enter") {
         // If Enter is pressed with empty command, submit and skip autocorrection
         if (e.key === "Enter" && cmdRef.current.trim() === "") {
@@ -45,7 +65,7 @@ export const useKeyboardShortcuts = ({
           void submit("", setCmd);
           return;
         }
-        
+
         if (e.key === "Tab") {
           e.preventDefault();
         }
@@ -62,8 +82,6 @@ export const useKeyboardShortcuts = ({
           );
           const next = list[0];
           if (next) {
-            // Tab: always prevent default and autocomplete when match found
-            // Space/Enter: only prevent default and autocomplete if partial match (next !== value)
             if (
               e.key === "Tab" ||
               ((e.key === " " || e.key === "Enter") && next !== value)
@@ -95,33 +113,27 @@ export const useKeyboardShortcuts = ({
             }
           }
         }
-      } else if (e.ctrlKey && e.key === "c") {
-        setCmd("");
-      } else if (
-        e.metaKey &&
-        !isNaN(Number(e.key)) &&
-        Number(e.key) >= 1 &&
-        Number(e.key) <= 9
-      ) {
-        const tabIndex = Number(e.key) - 1;
-        const tabs = settingsRef.current?.tabs || [];
-        if (tabs[tabIndex]) {
-          e.preventDefault();
-          void submit(`cd ${tabs[tabIndex]} --absolute`, setCmd);
-        }
+        return;
       }
 
-      if (
-        inputRef.current &&
-        inputRef.current !== document.activeElement &&
-        !e.metaKey
-      ) {
-        inputRef.current.focus();
+      // --- Declarative keybinding matching ---
+      const context: Record<string, boolean> = {
+        terminalFocus: !!isTerminalFocused,
+        editorFocus: !!isMonacoFocused,
+      };
+
+      for (const binding of parsedKeybindings) {
+        if (matchesEvent(e, binding.combo) && evaluateWhen(binding.when, context)) {
+          e.preventDefault();
+          commandHandlers[binding.command]?.(binding.args);
+          return;
+        }
       }
     };
+
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [commands, submit, setCmd, inputRef]);
+  }, [commands, submit, setCmd, inputRef, commandHandlers, parsedKeybindings]);
 };

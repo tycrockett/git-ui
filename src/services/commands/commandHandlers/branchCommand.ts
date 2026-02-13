@@ -13,6 +13,7 @@ import { getDefaultBranch } from "../../git/gitRepositoryOperations";
 import {
   createWorktree,
   createBranchWithWorktree,
+  getWorktreeForBranch,
 } from "../../git/gitWorktreeOperations";
 
 const openRemoteCompare = async (context: FullCommandContext): Promise<void> => {
@@ -69,7 +70,34 @@ export const branchCommand = async (
     }
     return;
   } else if (rename.value) {
+    const currentBranch = await getCurrentBranch(context.directory);
+    const worktreePath = await getWorktreeForBranch(currentBranch, context.directory);
+
     await renameBranch(context, rename.value);
+
+    if (worktreePath) {
+      const newWorktreePath = worktreePath.replace(/\/[^/]+$/, `/${rename.value}`);
+      await exec(context, `git worktree move "${worktreePath}" "${newWorktreePath}"`, []);
+
+      const tabs = [...(context.settings?.tabs || [])];
+      const tabIndex = tabs.indexOf(worktreePath);
+      if (tabIndex !== -1) {
+        tabs[tabIndex] = newWorktreePath;
+        context.setSettings({ ...context.settings, tabs });
+      }
+
+      if (context.directory === worktreePath) {
+        context.setDirectory(newWorktreePath);
+      }
+
+      if (context.add) {
+        context.add({
+          type: "message",
+          key: "renameWorktree",
+          message: `Moved worktree to ${newWorktreePath}`,
+        });
+      }
+    }
     return;
   } else if (context.args.includes("-p") || context.args.includes("--prune")) {
     await prune(context);
