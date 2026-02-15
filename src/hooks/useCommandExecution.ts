@@ -50,7 +50,11 @@ export const useCommandExecution = ({
   const submit = async (cmd: string, setCmd: (cmd: string) => void) => {
     setLoading(true);
 
-    const { command, args } = parseCommand(cmd);
+    // Rewrite @path/to-file → edit path/to-file
+    const normalized = cmd.trimStart().startsWith("@")
+      ? "edit " + cmd.trimStart().slice(1)
+      : cmd;
+    const { command, args } = parseCommand(normalized);
 
     let dir = settings.directory;
     const _setDirectory = (newDirectory: string) => {

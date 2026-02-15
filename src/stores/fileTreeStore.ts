@@ -10,21 +10,6 @@ type TreeNodeState = {
 
 type TreeState = Record<string, TreeNodeState>;
 
-const HIDDEN_ENTRIES = new Set([
-  ".git",
-  "node_modules",
-  ".DS_Store",
-  "dist",
-  "build",
-  ".next",
-  ".cache",
-  ".vite",
-  ".idea",
-  ".vscode",
-  "coverage",
-  "thumbs.db",
-]);
-
 export const treeStateAtom = atom<TreeState>({});
 
 export const fetchChildrenAtom = atom(
@@ -40,7 +25,6 @@ export const fetchChildrenAtom = atom(
     try {
       const entries = await window.file.readdir(dirPath);
       const filtered = entries
-        .filter((e) => !HIDDEN_ENTRIES.has(e.name))
         .sort((a, b) => {
           if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
           return a.name.localeCompare(b.name);
@@ -105,6 +89,15 @@ export const toggleNodeAtom = atom(null, async (get, set, dirPath: string) => {
     // First expand — fetch children
     await set(fetchChildrenAtom, dirPath);
   }
+});
+
+export const refreshExpandedAtom = atom(null, async (get, set) => {
+  const state = get(treeStateAtom);
+  const expandedPaths = Object.entries(state)
+    .filter(([, node]) => node.expanded)
+    .map(([p]) => p);
+
+  await Promise.all(expandedPaths.map((p) => set(fetchChildrenAtom, p)));
 });
 
 export const resetTreeAtom = atom(null, (_get, set) => {

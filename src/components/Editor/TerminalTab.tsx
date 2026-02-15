@@ -60,6 +60,33 @@ function monacoToXtermTheme(themeKey: string): ITheme {
   };
 }
 
+// --- Global terminal instance cache ---
+// Keeps xterm Terminal instances alive across component remounts (e.g. workspace switches)
+// so the terminal buffer, scrollback, and PTY data listener are preserved.
+
+type CachedTerminal = {
+  term: Terminal;
+  fitAddon: FitAddon;
+  cleanup: () => void;
+};
+
+const terminalInstances = new Map<string, CachedTerminal>();
+
+// Component-level exit callbacks, kept in sync via a ref
+const exitCallbacks = new Map<string, () => void>();
+
+/** Dispose a cached terminal instance (called on PTY exit or explicit tab close). */
+export function disposeTerminalInstance(sessionId: string) {
+  const cached = terminalInstances.get(sessionId);
+  if (cached) {
+    cached.cleanup();
+    terminalInstances.delete(sessionId);
+  }
+  exitCallbacks.delete(sessionId);
+}
+
+// ---
+
 interface TerminalTabProps {
   sessionId: string;
   visible: boolean;
@@ -70,8 +97,17 @@ export function TerminalTab({ sessionId, visible, onExit }: TerminalTabProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
-  const attachedRef = useRef(false);
   const [theme] = useAtom(themeAtom);
+
+  // Keep exit callback current without re-running effects
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
+
+  // Register the component-level exit callback so the global PTY-exit handler can call it
+  useEffect(() => {
+    exitCallbacks.set(sessionId, () => onExitRef.current?.());
+    return () => { exitCallbacks.delete(sessionId); };
+  }, [sessionId]);
 
   // Update terminal theme when editor theme changes
   useEffect(() => {
@@ -79,49 +115,89 @@ export function TerminalTab({ sessionId, visible, onExit }: TerminalTabProps) {
     termRef.current.options.theme = monacoToXtermTheme(theme);
   }, [theme]);
 
+  // Create or re-attach terminal instance
   useEffect(() => {
-    if (!containerRef.current || attachedRef.current) return;
-    attachedRef.current = true;
+    if (!containerRef.current) return;
 
-    const term = new Terminal({
-      cursorBlink: true,
-      cursorStyle: "block",
-      fontSize: 12,
-      fontFamily: "'Share Tech Mono', monospace",
-      theme: monacoToXtermTheme(theme),
-    });
+    const cached = terminalInstances.get(sessionId);
 
-    const fitAddon = new FitAddon();
-    term.loadAddon(fitAddon);
-    term.loadAddon(new WebLinksAddon());
-
-    term.open(containerRef.current);
-    fitAddon.fit();
-    term.focus();
-
-    termRef.current = term;
-    fitAddonRef.current = fitAddon;
-
-    // Send keystrokes to PTY
-    term.onData((data) => {
-      window.pty.write(sessionId, data);
-    });
-
-    // Receive PTY output
-    const unsubData = window.pty.onData(({ sessionId: sid, data }) => {
-      if (sid === sessionId) {
-        term.write(data);
+    if (cached) {
+      // Re-attach existing terminal to the new container element
+      const { term, fitAddon } = cached;
+      if (term.element) {
+        containerRef.current.appendChild(term.element);
       }
-    });
+      termRef.current = term;
+      fitAddonRef.current = fitAddon;
 
-    // Handle PTY exit — close the tab
-    const unsubExit = window.pty.onExit(({ sessionId: sid }) => {
-      if (sid === sessionId) {
-        onExit?.();
-      }
-    });
+      term.options.theme = monacoToXtermTheme(theme);
 
-    // ResizeObserver for auto-fit
+      // Re-fit after layout settles
+      requestAnimationFrame(() => {
+        try {
+          fitAddon.fit();
+          term.focus();
+          const dims = fitAddon.proposeDimensions();
+          if (dims) window.pty.resize(sessionId, dims.cols, dims.rows);
+        } catch {
+          // ignore fit errors during rapid switches
+        }
+      });
+    } else {
+      // First mount — create a brand new terminal
+      const term = new Terminal({
+        cursorBlink: true,
+        cursorStyle: "block",
+        fontSize: 12,
+        fontFamily: "'Share Tech Mono', monospace",
+        theme: monacoToXtermTheme(theme),
+      });
+
+      const fitAddon = new FitAddon();
+      term.loadAddon(fitAddon);
+      term.loadAddon(new WebLinksAddon());
+
+      term.open(containerRef.current);
+      fitAddon.fit();
+      term.focus();
+
+      termRef.current = term;
+      fitAddonRef.current = fitAddon;
+
+      // Send keystrokes to PTY
+      term.onData((data) => {
+        window.pty.write(sessionId, data);
+      });
+
+      // Receive PTY output (global — stays alive while cached)
+      const unsubData = window.pty.onData(({ sessionId: sid, data }) => {
+        if (sid === sessionId) {
+          term.write(data);
+        }
+      });
+
+      // Handle PTY exit (global — cleans up cache entry)
+      const unsubExit = window.pty.onExit(({ sessionId: sid }) => {
+        if (sid === sessionId) {
+          const cb = exitCallbacks.get(sessionId);
+          disposeTerminalInstance(sessionId);
+          cb?.();
+        }
+      });
+
+      // Store in cache
+      terminalInstances.set(sessionId, {
+        term,
+        fitAddon,
+        cleanup: () => {
+          unsubData();
+          unsubExit();
+          term.dispose();
+        },
+      });
+    }
+
+    // ResizeObserver for auto-fit (per-mount, cleaned up on unmount)
     const resizeObserver = new ResizeObserver(() => {
       if (fitAddonRef.current && containerRef.current) {
         try {
@@ -139,12 +215,10 @@ export function TerminalTab({ sessionId, visible, onExit }: TerminalTabProps) {
 
     return () => {
       resizeObserver.disconnect();
-      unsubData();
-      unsubExit();
-      term.dispose();
+      // Don't dispose the terminal — leave it in the cache so it can be re-attached later.
+      // The PTY data listener stays active so the buffer keeps accumulating output.
       termRef.current = null;
       fitAddonRef.current = null;
-      attachedRef.current = false;
     };
   }, [sessionId]);
 

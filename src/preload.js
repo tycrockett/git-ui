@@ -78,6 +78,11 @@ contextBridge.exposeInMainWorld("format", {
     ipcRenderer.invoke("format:prettier", { filePath, content }),
 });
 
+contextBridge.exposeInMainWorld("lint", {
+  eslint: (filePath, content, cwd) =>
+    ipcRenderer.invoke("lint:eslint", { filePath, content, cwd }),
+});
+
 contextBridge.exposeInMainWorld("search", {
   execute: (opts) => ipcRenderer.invoke("search:execute", opts),
   cancel: (sessionId) => ipcRenderer.invoke("search:cancel", { sessionId }),

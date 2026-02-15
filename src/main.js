@@ -484,6 +484,42 @@ ipcMain.handle("format:prettier", async (_evt, { filePath, content }) => {
   return { success: false, error: "no formatter available" };
 });
 
+// ---- ESLint handler -----------------------------------------------
+
+const eslintCache = new Map();
+
+ipcMain.handle("lint:eslint", async (_evt, { filePath, content, cwd }) => {
+  try {
+    const eslintPath = require.resolve("eslint", { paths: [cwd] });
+    const { ESLint } = require(eslintPath);
+
+    let eslint = eslintCache.get(cwd);
+    if (!eslint) {
+      eslint = new ESLint({ cwd });
+      eslintCache.set(cwd, eslint);
+    }
+
+    const results = await eslint.lintText(content, { filePath });
+    const diagnostics = [];
+    for (const result of results) {
+      for (const msg of result.messages) {
+        diagnostics.push({
+          severity: msg.severity,
+          message: msg.ruleId ? `${msg.message} (${msg.ruleId})` : msg.message,
+          startLine: msg.line || 1,
+          startCol: msg.column || 1,
+          endLine: msg.endLine || msg.line || 1,
+          endCol: msg.endColumn || (msg.column || 1) + 1,
+          ruleId: msg.ruleId || null,
+        });
+      }
+    }
+    return { success: true, diagnostics };
+  } catch (_) {
+    return { success: false };
+  }
+});
+
 // ---- File I/O handlers ------------------------------------------
 
 ipcMain.handle("file:read", async (_evt, filePath) => {

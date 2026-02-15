@@ -38,33 +38,76 @@ export const editCommand = async (
     return;
   }
 
-  // Search for files matching the query
+  // Search for files matching the query — try git ls-files first, fall back to find
+  const query = filePath.toLowerCase();
+  let matches: string[] = [];
+
   try {
-    const result = await window.cli.run(
-      "find",
-      [".", "-type", "f", "-iname", `*${filePath}*`, "-not", "-path", "*/node_modules/*", "-not", "-path", "*/.git/*", "-not", "-path", "*/dist/*"],
+    const result = await window.cli.git(
+      ["ls-files", "--cached", "--others", "--exclude-standard"],
       context.directory
     );
-    const matches = (result.stdout || "")
+    const allFiles = (result.stdout || "")
       .split("\n")
-      .map((l: string) => l.trim().replace(/^\.\//, ""))
+      .map((l: string) => l.trim())
       .filter(Boolean);
+    matches = allFiles.filter((f: string) => f.toLowerCase().includes(query));
+  } catch {
+    // Not a git repo or git failed — fall back to find with properly quoted pattern
+    try {
+      const result = await window.cli.run(
+        "find",
+        [
+          ".",
+          "-type", "f",
+          "-iname", `'*${filePath}*'`,
+          "-not", "-path", "'*/node_modules/*'",
+          "-not", "-path", "'*/.git/*'",
+          "-not", "-path", "'*/dist/*'",
+        ],
+        context.directory
+      );
+      matches = (result.stdout || "")
+        .split("\n")
+        .map((l: string) => l.trim().replace(/^\.\//, ""))
+        .filter(Boolean);
+    } catch {
+      // find also failed
+    }
+  }
 
+  // If exactly one match, open it directly
+  if (matches.length === 1) {
+    const store = getDefaultStore();
+    const matchPath = matches[0].startsWith("/")
+      ? matches[0]
+      : `${context.directory}/${matches[0]}`;
+    await store.set(openFileAtom, matchPath);
     if (context.add) {
+      context.add({
+        type: "git-message",
+        key: "editOpen",
+        message: `Opened ${matches[0]}`,
+        icon: "terminal",
+      });
+    }
+    return;
+  }
+
+  if (context.add) {
+    if (matches.length === 0) {
+      context.add({
+        type: "error",
+        key: "editError",
+        message: `No files matching "${filePath}"`,
+      });
+    } else {
       context.add({
         type: "output",
         key: "fileSearch",
         message: `Files matching "${filePath}"`,
         result: matches,
         directory: context.directory,
-      });
-    }
-  } catch {
-    if (context.add) {
-      context.add({
-        type: "error",
-        key: "editError",
-        message: `File not found: ${filePath}`,
       });
     }
   }

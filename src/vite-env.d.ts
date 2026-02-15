@@ -80,6 +80,24 @@ interface Window {
       content: string
     ) => Promise<{ success: boolean; formatted?: string; error?: string }>;
   };
+  lint: {
+    eslint: (
+      filePath: string,
+      content: string,
+      cwd: string
+    ) => Promise<{
+      success: boolean;
+      diagnostics?: Array<{
+        severity: number;
+        message: string;
+        startLine: number;
+        startCol: number;
+        endLine: number;
+        endCol: number;
+        ruleId: string | null;
+      }>;
+    }>;
+  };
   search: {
     execute: (opts: {
       query: string;

@@ -4,17 +4,18 @@ import { settingsAtom } from "../../stores/directoryStore";
 import {
   treeStateAtom,
   fetchChildrenAtom,
-  resetTreeAtom,
+  refreshExpandedAtom,
 } from "../../stores/fileTreeStore";
 import { toggleSearchPanelAtom } from "../../stores/searchStore";
+import { useDirectoryWatch } from "../../common/useDirectoryWatch";
 import { TreeNode } from "./TreeNode";
 
 export function FileTree() {
   const [settings] = useAtom(settingsAtom);
   const [treeState] = useAtom(treeStateAtom);
   const [, fetchChildren] = useAtom(fetchChildrenAtom);
-  const [, resetTree] = useAtom(resetTreeAtom);
   const [, toggleSearch] = useAtom(toggleSearchPanelAtom);
+  const [, refreshExpanded] = useAtom(refreshExpandedAtom);
   const prevDir = useRef<string>("");
 
   const directory = settings.directory;
@@ -23,9 +24,12 @@ export function FileTree() {
     if (!directory) return;
     if (directory === prevDir.current) return;
     prevDir.current = directory;
-    resetTree();
+    // Don't reset tree state — cached entries from previous directories are
+    // preserved so expanded folders persist when switching back.
     fetchChildren(directory);
-  }, [directory, fetchChildren, resetTree]);
+  }, [directory, fetchChildren]);
+
+  useDirectoryWatch(directory, () => refreshExpanded(), 500);
 
   const root = treeState[directory];
   const children = root?.children;

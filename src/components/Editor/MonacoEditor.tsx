@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import Editor, { DiffEditor } from "@monaco-editor/react";
 import { useAtom } from "jotai";
 import {
@@ -10,6 +10,7 @@ import {
 import type { Tab } from "../../stores/editorStore";
 import { registerTheme } from "../../services/monaco/monacoSetup";
 import { themeAtom } from "../../stores/themeStore";
+import { settingsAtom } from "../../stores/directoryStore";
 import type { editor } from "monaco-editor";
 
 interface MonacoEditorProps {
@@ -21,9 +22,38 @@ export function MonacoEditor({ tab }: MonacoEditorProps) {
   const [, saveFile] = useAtom(saveFileAtom);
   const [, closeEditor] = useAtom(closeEditorAtom);
   const [theme] = useAtom(themeAtom);
+  const [settings] = useAtom(settingsAtom);
   const [pendingReveal, setPendingReveal] = useAtom(pendingRevealAtom);
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
+  const monacoRef = useRef<any>(null);
+  const lintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingCursorRef = useRef<{ position: { lineNumber: number; column: number } | null; scrollTop: number } | null>(null);
+
+  const lintFile = useCallback(async (filePath: string, content: string, cwd: string) => {
+    try {
+      const result = await window.lint.eslint(filePath, content, cwd);
+      const ed = editorRef.current;
+      const m = monacoRef.current;
+      if (!ed || !m) return;
+      const model = ed.getModel();
+      if (!model) return;
+      if (!result.success || !result.diagnostics) {
+        m.editor.setModelMarkers(model, "eslint", []);
+        return;
+      }
+      const markers = result.diagnostics.map((d) => ({
+        severity: d.severity === 2 ? m.MarkerSeverity.Error : m.MarkerSeverity.Warning,
+        message: d.message,
+        startLineNumber: d.startLine,
+        startColumn: d.startCol,
+        endLineNumber: d.endLine,
+        endColumn: d.endCol,
+      }));
+      m.editor.setModelMarkers(model, "eslint", markers);
+    } catch {
+      // linting failure should never affect the editor
+    }
+  }, []);
 
   // Restore cursor after format-on-save causes the library to re-apply content
   useEffect(() => {
@@ -83,21 +113,40 @@ export function MonacoEditor({ tab }: MonacoEditorProps) {
 
   useEffect(() => {
     return () => {
+      if (lintTimerRef.current) clearTimeout(lintTimerRef.current);
+      const m = monacoRef.current;
+      const ed = editorRef.current;
+      if (m && ed) {
+        const model = ed.getModel();
+        if (model) m.editor.setModelMarkers(model, "eslint", []);
+      }
       editorRef.current = null;
+      monacoRef.current = null;
     };
   }, []);
 
   const handleEditorMount = (ed: editor.IStandaloneCodeEditor, monaco: any) => {
     editorRef.current = ed;
+    monacoRef.current = monaco;
     registerTheme(monaco);
 
-    ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+    // Lint on mount
+    if (tab.filePath && settings.directory) {
+      lintFile(tab.filePath, tab.content, settings.directory);
+    }
+
+    ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, async () => {
       // Stash cursor position before save triggers a re-render
       pendingCursorRef.current = {
         position: ed.getPosition(),
         scrollTop: ed.getScrollTop(),
       };
-      saveFile();
+      await saveFile();
+      // Re-lint after save (post-format)
+      const model = ed.getModel();
+      if (model && tab.filePath && settings.directory) {
+        lintFile(tab.filePath, model.getValue(), settings.directory);
+      }
     });
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyW, () => {
       closeEditor();
@@ -137,7 +186,15 @@ export function MonacoEditor({ tab }: MonacoEditorProps) {
         language={tab.language}
         theme={theme}
         onChange={(value) => {
-          if (value !== undefined) updateContent(value);
+          if (value !== undefined) {
+            updateContent(value);
+            if (tab.filePath && settings.directory) {
+              if (lintTimerRef.current) clearTimeout(lintTimerRef.current);
+              lintTimerRef.current = setTimeout(() => {
+                lintFile(tab.filePath!, value, settings.directory);
+              }, 750);
+            }
+          }
         }}
         onMount={handleEditorMount}
         options={{
