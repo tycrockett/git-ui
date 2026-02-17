@@ -31,7 +31,7 @@ export const getLogs = async (
   ]);
   const command =
     currentBranch === defaultBranch
-      ? "git log --oneline --name-only --no-merges -5 " + args.join(" ")
+      ? "git log --oneline --name-only --no-merges -5 " + args.join(" ") + " --"
       : `git show --name-only --oneline ${defaultBranch}..HEAD`;
   const result = await window.cli.run(command, [], directory);
   try {

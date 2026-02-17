@@ -110,25 +110,19 @@ export const Header: React.FC<HeaderProps> = ({
     }
   }, [branchDropdownOpen]);
 
-  // Show input overlay on focus, hide on outside click
+  // Track input focus for results dropdown visibility
   useEffect(() => {
     const input = inputRef.current;
     if (!input) return;
     const onFocus = () => setInputVisible(true);
+    const onBlur = () => setTimeout(() => setInputVisible(false), 150);
     input.addEventListener("focus", onFocus);
-    return () => input.removeEventListener("focus", onFocus);
-  }, [inputRef]);
-
-  useEffect(() => {
-    if (!inputVisible) return;
-    const handler = (e: MouseEvent) => {
-      if (inputWrapperRef.current?.contains(e.target as Node)) return;
-      setInputVisible(false);
-      inputRef.current?.blur();
+    input.addEventListener("blur", onBlur);
+    return () => {
+      input.removeEventListener("focus", onFocus);
+      input.removeEventListener("blur", onBlur);
     };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [inputVisible, inputRef]);
+  }, [inputRef]);
 
   // Close menu on outside click
   useEffect(() => {
@@ -163,7 +157,35 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <div className="[-webkit-app-region:drag] sticky top-0 z-10 p-2 rounded-md grid gap-2 relative">
       <div className="flex items-center gap-2">
-        <div className="flex-1 min-w-0">
+        <div className="[-webkit-app-region:no-drag] relative" ref={inputWrapperRef} style={{ width: 300 }}>
+          <CommandInput
+            cmd={cmd}
+            loading={loading}
+            directory={directory}
+            onChange={onCmdChange}
+            onSubmit={onCmdSubmit}
+            inputRef={inputRef}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                inputRef.current?.blur();
+              }
+            }}
+          />
+          <ResultsDropdown
+            open={resultsOpen}
+            onClose={() => {
+              onResultsClose();
+              inputRef.current?.blur();
+            }}
+            inputRef={inputRef}
+            query={query}
+            settings={settings}
+            status={status}
+            results={results}
+            metadata={metadata}
+          />
+        </div>
+        <div className="flex-shrink-0">
           <TabBar
             tabs={tabs}
             currentDirectory={directory}
@@ -171,6 +193,7 @@ export const Header: React.FC<HeaderProps> = ({
             onTabRemove={onTabRemove}
           />
         </div>
+        <div className="flex-1 min-w-0" />
         <div className="flex-shrink-0 flex items-center relative" ref={branchDropdownRef}>
           {defaultBranch !== currentBranch && (
             <div className="flex items-center">
@@ -360,45 +383,6 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           )}
         </div>
-      </div>
-      <div
-        ref={inputWrapperRef}
-        className={
-          inputVisible
-            ? "[-webkit-app-region:no-drag] absolute inset-x-0 top-0 z-50 p-2 max-w-[400px] mx-auto"
-            : "fixed -left-[9999px] opacity-0"
-        }
-      >
-        <CommandInput
-          cmd={cmd}
-          loading={loading}
-          onChange={onCmdChange}
-          onSubmit={onCmdSubmit}
-          inputRef={inputRef}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              setInputVisible(false);
-              inputRef.current?.blur();
-            }
-          }}
-        />
-
-        {inputVisible && (
-          <ResultsDropdown
-            open={resultsOpen}
-            onClose={() => {
-              onResultsClose();
-              setInputVisible(false);
-              inputRef.current?.blur();
-            }}
-            inputRef={inputRef}
-            query={query}
-            settings={settings}
-            status={status}
-            results={results}
-            metadata={metadata}
-          />
-        )}
       </div>
     </div>
   );

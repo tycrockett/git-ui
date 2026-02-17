@@ -613,6 +613,143 @@ export const refreshFileAtom = atom(null, async (get, set, filePath: string) => 
   });
 });
 
+// --- Session persistence (survive sleep / restart) ---
+
+type SerializedTab = {
+  filePath: string;
+  mode: "file";
+};
+
+type SerializedGroup = {
+  tabs: SerializedTab[];
+  activeIndex: number;
+};
+
+type SerializedSession = {
+  groups: SerializedGroup[];
+  activeGroupIndex: number;
+};
+
+function serializeSession(state: EditorColumns): SerializedSession | null {
+  const groups: SerializedGroup[] = [];
+  for (const group of state.groups) {
+    const tabs: SerializedTab[] = [];
+    let activeOffset = 0;
+    for (let i = 0; i < group.tabs.length; i++) {
+      const tab = group.tabs[i];
+      // Only persist file tabs (terminals and diffs are transient)
+      if (tab.mode === "file" && tab.filePath) {
+        tabs.push({ filePath: tab.filePath, mode: "file" });
+      } else if (i < group.activeIndex) {
+        activeOffset++;
+      }
+    }
+    if (tabs.length > 0) {
+      groups.push({
+        tabs,
+        activeIndex: Math.max(0, Math.min(group.activeIndex - activeOffset, tabs.length - 1)),
+      });
+    }
+  }
+  if (groups.length === 0) return null;
+
+  const origActiveIdx = state.groups.findIndex((g) => g.id === state.activeGroupId);
+  // Find the closest persisted group to the original active one
+  let activeGroupIndex = 0;
+  if (origActiveIdx >= 0) {
+    let persistedIdx = 0;
+    for (let i = 0; i < state.groups.length; i++) {
+      const group = state.groups[i];
+      const hasFileTabs = group.tabs.some((t) => t.mode === "file" && t.filePath);
+      if (i === origActiveIdx) {
+        activeGroupIndex = hasFileTabs ? persistedIdx : Math.max(0, persistedIdx - 1);
+        break;
+      }
+      if (hasFileTabs) persistedIdx++;
+    }
+  }
+
+  return { groups, activeGroupIndex: Math.min(activeGroupIndex, groups.length - 1) };
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let sessionReady = false;
+
+export function flushSessionSave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  if (!sessionReady) return;
+  const store = getDefaultStore();
+  const state = store.get(columnsStateAtom);
+  const session = serializeSession(state);
+  // Don't overwrite a good session with null — only write if there's data
+  if (session) {
+    window.store.write("session.json", session);
+  }
+}
+
+export function debouncedSaveSession() {
+  if (!sessionReady) return;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSessionSave, 500);
+}
+
+export function initSessionListeners() {
+  window.addEventListener("beforeunload", flushSessionSave);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushSessionSave();
+  });
+}
+
+export const loadSessionAtom = atom(null, async (_get, set) => {
+  const session: SerializedSession | null = await window.store.read("session.json");
+  if (!session || !session.groups || session.groups.length === 0) {
+    sessionReady = true;
+    return;
+  }
+
+  const groups: EditorGroup[] = [];
+  for (const sg of session.groups) {
+    const tabs: Tab[] = [];
+    for (const st of sg.tabs) {
+      try {
+        const content = await window.file.read(st.filePath);
+        const language = detectLanguage(st.filePath);
+        tabs.push({
+          id: st.filePath,
+          mode: "file",
+          filePath: st.filePath,
+          content,
+          language,
+          isDirty: false,
+          diff: null,
+        });
+      } catch {
+        // File no longer exists — skip
+      }
+    }
+    if (tabs.length > 0) {
+      groups.push({
+        id: createGroupId(),
+        tabs,
+        activeIndex: Math.min(sg.activeIndex, tabs.length - 1),
+      });
+    }
+  }
+
+  if (groups.length === 0) {
+    sessionReady = true;
+    return;
+  }
+
+  const activeIdx = Math.min(session.activeGroupIndex ?? 0, groups.length - 1);
+  set(columnsStateAtom, {
+    groups,
+    activeGroupId: groups[activeIdx].id,
+  });
+  sessionReady = true;
+});
+
 // --- Sidebar ---
 
 export const sidebarVisibleAtom = atom(true);

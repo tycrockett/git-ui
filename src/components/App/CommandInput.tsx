@@ -4,6 +4,7 @@ import React from "react";
 interface CommandInputProps {
   cmd: string;
   loading: boolean;
+  directory?: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   inputRef: React.RefObject<HTMLInputElement>;
@@ -13,6 +14,7 @@ interface CommandInputProps {
 export const CommandInput: React.FC<CommandInputProps> = ({
   cmd,
   loading,
+  directory,
   onChange,
   onSubmit,
   inputRef,
@@ -21,8 +23,17 @@ export const CommandInput: React.FC<CommandInputProps> = ({
   return (
     <form
       onSubmit={onSubmit}
+      className="relative"
       style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
     >
+      {!cmd && (
+        <div className="absolute inset-0 z-10 flex items-center justify-between px-2 pointer-events-none" style={{ fontFamily: '"Share Tech Mono", monospace', color: "var(--theme-fg-muted)" }}>
+          <span className="truncate" style={{ opacity: 0.55 }}>
+            {directory ? directory.replace(/^\/Users\/[^/]+/, "~") : ""}
+          </span>
+          <span className="flex-shrink-0 ml-1">{"\u2318T"}</span>
+        </div>
+      )}
       <input
         ref={inputRef}
         disabled={loading}

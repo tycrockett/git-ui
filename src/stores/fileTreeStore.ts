@@ -1,4 +1,4 @@
-import { atom } from "jotai";
+import { atom, getDefaultStore } from "jotai";
 
 type TreeChild = { name: string; isDirectory: boolean; isIgnored: boolean };
 
@@ -11,6 +11,55 @@ type TreeNodeState = {
 type TreeState = Record<string, TreeNodeState>;
 
 export const treeStateAtom = atom<TreeState>({});
+
+// --- Persist expanded paths ---
+
+let treeSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let treeReady = false;
+
+export function flushTreeSave() {
+  if (treeSaveTimer) clearTimeout(treeSaveTimer);
+  treeSaveTimer = null;
+  if (!treeReady) return;
+  const store = getDefaultStore();
+  const state = store.get(treeStateAtom);
+  const expandedPaths = Object.entries(state)
+    .filter(([, node]) => node.expanded)
+    .map(([p]) => p);
+  window.store.write("tree-state.json", { expandedPaths });
+}
+
+export function debouncedSaveTreeState() {
+  if (!treeReady) return;
+  if (treeSaveTimer) clearTimeout(treeSaveTimer);
+  treeSaveTimer = setTimeout(flushTreeSave, 500);
+}
+
+export function initTreeListeners() {
+  window.addEventListener("beforeunload", flushTreeSave);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushTreeSave();
+  });
+}
+
+export const loadTreeStateAtom = atom(null, async (_get, set) => {
+  const saved = await window.store.read("tree-state.json");
+  if (!saved?.expandedPaths?.length) {
+    treeReady = true;
+    return;
+  }
+
+  const paths: string[] = saved.expandedPaths;
+  // Fetch children for each previously-expanded path (this populates the tree)
+  for (const p of paths) {
+    try {
+      await set(fetchChildrenAtom, p);
+    } catch {
+      // Directory may no longer exist
+    }
+  }
+  treeReady = true;
+});
 
 export const fetchChildrenAtom = atom(
   null,

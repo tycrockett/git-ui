@@ -111,5 +111,13 @@ contextBridge.exposeInMainWorld("watch", {
   },
 });
 
+contextBridge.exposeInMainWorld("lifecycle", {
+  onSuspend: (callback) => {
+    const handler = () => callback();
+    ipcRenderer.on("app:suspend", handler);
+    return () => ipcRenderer.removeListener("app:suspend", handler);
+  },
+});
+
 // sanity check
 console.log("preload loaded");

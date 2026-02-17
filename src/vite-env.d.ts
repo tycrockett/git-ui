@@ -127,4 +127,7 @@ interface Window {
     ) => () => void;
     cleanup: () => void;
   };
+  lifecycle: {
+    onSuspend: (callback: () => void) => () => void;
+  };
 }

@@ -270,8 +270,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
       }
       return;
     } else {
-      const currentBranch = await getCurrentBranch(context.directory);
-      const result = await getLogs(context.directory, [...flags, currentBranch]);
+      const result = await getLogs(context.directory, flags);
       if (context.add) {
         context.add({ type: "status", key: "commitLogs", result });
       }

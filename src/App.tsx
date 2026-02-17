@@ -13,7 +13,12 @@ import {
 import { createCommandRegistry } from "./services/commands";
 import type { CommandResult } from "./types/commands";
 import {
+  columnsStateAtom,
   editorVisibleAtom,
+  loadSessionAtom,
+  debouncedSaveSession,
+  flushSessionSave,
+  initSessionListeners,
   sidebarVisibleAtom,
   switchWorkspaceAtom,
 } from "./stores/editorStore";
@@ -21,7 +26,15 @@ import { EditorPanel } from "./components/Editor";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
 import { sidebarModeAtom } from "./stores/searchStore";
+import {
+  treeStateAtom,
+  loadTreeStateAtom,
+  debouncedSaveTreeState,
+  flushTreeSave,
+  initTreeListeners,
+} from "./stores/fileTreeStore";
 import { useSplitPane } from "./hooks/useSplitPane";
+import { getDefaultStore } from "jotai";
 
 function App() {
   const [settings, setSettings] = useAtom(settingsAtom);
@@ -32,11 +45,36 @@ function App() {
   const [, loadSettings] = useAtom(loadSettingsAtom);
   const [, loadTheme] = useAtom(loadThemeAtom);
   const [, loadKeybindings] = useAtom(loadKeybindingsAtom);
+  const [, loadSession] = useAtom(loadSessionAtom);
+  const [, loadTreeState] = useAtom(loadTreeStateAtom);
   useEffect(() => {
     void loadSettings();
     void loadTheme();
     void loadKeybindings();
-  }, [loadSettings, loadTheme, loadKeybindings]);
+    void loadSession();
+    void loadTreeState();
+  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState]);
+
+  // Subscribe to state changes and debounce-save to disk
+  useEffect(() => {
+    initSessionListeners();
+    initTreeListeners();
+    const store = getDefaultStore();
+    const unsubEditor = store.sub(columnsStateAtom, debouncedSaveSession);
+    const unsubTree = store.sub(treeStateAtom, debouncedSaveTreeState);
+
+    // Flush all pending saves immediately before OS sleep/suspend
+    const unsubSuspend = window.lifecycle.onSuspend(() => {
+      flushSessionSave();
+      flushTreeSave();
+    });
+
+    return () => {
+      unsubEditor();
+      unsubTree();
+      unsubSuspend();
+    };
+  }, []);
 
   const ports = usePorts(settings.directory);
   const {
