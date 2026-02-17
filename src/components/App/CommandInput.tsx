@@ -41,7 +41,7 @@ export const CommandInput: React.FC<CommandInputProps> = ({
         onChange={onChange}
         onKeyDown={onKeyDown}
         className={clsx(
-          "cursor-text w-full rounded-md p-2 py-1 backdrop-blur-sm outline-none disabled:cursor-not-allowed transition-all duration-200 disabled:animate-pulse",
+          "cursor-text w-full rounded-md px-2 py-0.5 backdrop-blur-sm outline-none disabled:cursor-not-allowed transition-all duration-200 disabled:animate-pulse",
           loading ? "animate-pulse" : ""
         )}
         style={

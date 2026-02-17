@@ -157,34 +157,6 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <div className="[-webkit-app-region:drag] sticky top-0 z-10 p-2 rounded-md grid gap-2 relative">
       <div className="flex items-center gap-2">
-        <div className="[-webkit-app-region:no-drag] relative" ref={inputWrapperRef} style={{ width: 300 }}>
-          <CommandInput
-            cmd={cmd}
-            loading={loading}
-            directory={directory}
-            onChange={onCmdChange}
-            onSubmit={onCmdSubmit}
-            inputRef={inputRef}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                inputRef.current?.blur();
-              }
-            }}
-          />
-          <ResultsDropdown
-            open={resultsOpen}
-            onClose={() => {
-              onResultsClose();
-              inputRef.current?.blur();
-            }}
-            inputRef={inputRef}
-            query={query}
-            settings={settings}
-            status={status}
-            results={results}
-            metadata={metadata}
-          />
-        </div>
         <div className="flex-shrink-0">
           <TabBar
             tabs={tabs}
@@ -195,20 +167,14 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
         <div className="flex-1 min-w-0" />
         <div className="flex-shrink-0 flex items-center relative" ref={branchDropdownRef}>
-          {defaultBranch !== currentBranch && (
-            <div className="flex items-center">
-              <p style={{ color: "var(--theme-fg-muted)" }}>{defaultBranch}</p>
-              <CaretRightIcon size={12} style={{ color: "var(--theme-fg-muted)" }} />
-            </div>
-          )}
           {currentBranch && (
             <button
               onClick={() => {
                 setBranchDropdownOpen(!branchDropdownOpen);
                 setBranchFilter("");
               }}
-              className="[-webkit-app-region:no-drag] flex items-center gap-1 mx-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
-              style={{ color: "var(--theme-accent)", background: "var(--theme-bg-surface)", }}
+              className="[-webkit-app-region:no-drag] flex items-center gap-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+              style={{ color: "var(--theme-accent)" }}
             >
               <span>{currentBranch}</span>
               <CaretDownIcon size={10} className={`transition-transform ${branchDropdownOpen ? "rotate-180" : ""}`} />
@@ -271,6 +237,34 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </div>
           )}
+        </div>
+        <div className="[-webkit-app-region:no-drag] relative" ref={inputWrapperRef} style={{ width: 300 }}>
+          <CommandInput
+            cmd={cmd}
+            loading={loading}
+            directory={directory}
+            onChange={onCmdChange}
+            onSubmit={onCmdSubmit}
+            inputRef={inputRef}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                inputRef.current?.blur();
+              }
+            }}
+          />
+          <ResultsDropdown
+            open={resultsOpen}
+            onClose={() => {
+              onResultsClose();
+              inputRef.current?.blur();
+            }}
+            inputRef={inputRef}
+            query={query}
+            settings={settings}
+            status={status}
+            results={results}
+            metadata={metadata}
+          />
         </div>
 
         {/* Three-dots menu */}
