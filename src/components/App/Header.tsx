@@ -14,6 +14,7 @@ import {
   CheckIcon,
   GearIcon,
   KeyboardIcon,
+  SpinnerIcon,
 } from "@phosphor-icons/react";
 import { useSetAtom } from "jotai";
 import { themeAtom } from "../../stores/themeStore";
@@ -33,10 +34,12 @@ interface HeaderProps {
   currentBranch?: string;
   defaultBranch?: string;
   branches: BranchInfo[];
+  branchesLoading?: boolean;
   onBranchSelect: (branch: string) => void;
   statusMessage?: string;
   onTabClick: (tab: string) => void;
   onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: string) => void;
+  onTabReorder: (tabs: string[]) => void;
   cmd: string;
   loading: boolean;
   onCmdChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -57,10 +60,12 @@ export const Header: React.FC<HeaderProps> = ({
   currentBranch,
   defaultBranch,
   branches,
+  branchesLoading,
   onBranchSelect,
   statusMessage: _statusMessage,
   onTabClick,
   onTabRemove,
+  onTabReorder,
   cmd,
   loading,
   onCmdChange,
@@ -163,11 +168,19 @@ export const Header: React.FC<HeaderProps> = ({
             currentDirectory={directory}
             onTabClick={onTabClick}
             onTabRemove={onTabRemove}
+            onTabReorder={onTabReorder}
           />
         </div>
         <div className="flex-1 min-w-0" />
         <div className="flex-shrink-0 flex items-center relative" ref={branchDropdownRef}>
-          {currentBranch && (
+          {branchesLoading && !currentBranch ? (
+            <div
+              className="[-webkit-app-region:no-drag] flex items-center gap-1 px-2 py-0.5"
+              style={{ color: "var(--theme-fg-muted)" }}
+            >
+              <SpinnerIcon size={12} className="animate-spin" />
+            </div>
+          ) : currentBranch ? (
             <button
               onClick={() => {
                 setBranchDropdownOpen(!branchDropdownOpen);
@@ -179,7 +192,7 @@ export const Header: React.FC<HeaderProps> = ({
               <span>{currentBranch}</span>
               <CaretDownIcon size={10} className={`transition-transform ${branchDropdownOpen ? "rotate-180" : ""}`} />
             </button>
-          )}
+          ) : null}
 
           {/* Branch dropdown */}
           {branchDropdownOpen && (
@@ -206,7 +219,12 @@ export const Header: React.FC<HeaderProps> = ({
                 />
               </div>
               <div className="max-h-64 overflow-y-auto">
-                {filteredBranches.length === 0 ? (
+                {branchesLoading ? (
+                  <div className="flex items-center gap-2 px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>
+                    <SpinnerIcon size={12} className="animate-spin" />
+                    <span>Loading branches...</span>
+                  </div>
+                ) : filteredBranches.length === 0 ? (
                   <div className="px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>No branches found</div>
                 ) : (
                   filteredBranches.map((branch) => (

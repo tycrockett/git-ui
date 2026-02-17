@@ -81,6 +81,7 @@ function App() {
     status: gitStatus,
     setStatus,
     getStatus,
+    branchesLoading,
   } = useGitStatus(settings.directory);
   const { loading, results, setResults, submit } = useCommandExecution({
     settings,
@@ -103,11 +104,13 @@ function App() {
         const { fileSearch: _, ...rest } = prev;
         return rest;
       });
-      await submit(cmd, setCmd);
       const command = cmd.trim().split(/\s+/)[0].toLowerCase();
-      if (command === "cd" || command === "terminal") {
+      const isNonResultCommand = command === "cd" || command === "terminal";
+      if (isNonResultCommand) {
         setResultsOpen(false);
-      } else {
+      }
+      await submit(cmd, setCmd);
+      if (!isNonResultCommand) {
         setResultsOpen(true);
       }
       inputRef.current?.focus();
@@ -141,6 +144,10 @@ function App() {
   const removeTab = (e: React.MouseEvent<HTMLButtonElement>, tab: string) => {
     e.stopPropagation();
     const tabs = (settings.tabs || []).filter((item: string) => item !== tab);
+    setSettings({ ...settings, tabs });
+  };
+
+  const reorderTabs = (tabs: string[]) => {
     setSettings({ ...settings, tabs });
   };
 
@@ -246,12 +253,14 @@ function App() {
         defaultBranch={gitStatus.branches?.defaultBranch}
         currentBranch={gitStatus.branches?.current}
         branches={gitStatus.branches?.list || []}
+        branchesLoading={branchesLoading}
         onBranchSelect={(branch: string) =>
           wrappedSubmit(`branch ${branch}`, setCmd)
         }
         statusMessage={gitStatus.message}
         onTabClick={handleTabClick}
         onTabRemove={removeTab}
+        onTabReorder={reorderTabs}
         cmd={cmd}
         loading={loading}
         onCmdChange={onChange}

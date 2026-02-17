@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { XIcon } from "@phosphor-icons/react";
 
 interface TabBarProps {
@@ -6,6 +6,7 @@ interface TabBarProps {
   currentDirectory: string;
   onTabClick: (tab: string) => void;
   onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: string) => void;
+  onTabReorder: (tabs: string[]) => void;
 }
 
 export const TabBar: React.FC<TabBarProps> = ({
@@ -13,27 +14,66 @@ export const TabBar: React.FC<TabBarProps> = ({
   currentDirectory,
   onTabClick,
   onTabRemove,
+  onTabReorder,
 }) => {
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
+
+  const handleDragStart = (e: React.DragEvent, index: number) => {
+    setDragIndex(index);
+    e.dataTransfer.effectAllowed = "move";
+  };
+
+  const handleDragOver = (e: React.DragEvent, index: number) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setDropIndex(index);
+  };
+
+  const handleDrop = (e: React.DragEvent, index: number) => {
+    e.preventDefault();
+    if (dragIndex === null || dragIndex === index) return;
+    const reordered = [...tabs];
+    const [moved] = reordered.splice(dragIndex, 1);
+    reordered.splice(index, 0, moved);
+    onTabReorder(reordered);
+  };
+
+  const handleDragEnd = () => {
+    setDragIndex(null);
+    setDropIndex(null);
+  };
+
   return (
     <div
       className="flex items-center gap-0.5 flex-wrap py-1"
     >
-      {tabs?.map((tab: string) => {
+      {tabs?.map((tab: string, index: number) => {
         const isActive = currentDirectory === tab;
+        const isDragging = dragIndex === index;
+        const isDropTarget = dropIndex === index && dragIndex !== index;
         return (
         <div
-          key={tab + currentDirectory}
+          key={tab}
+          draggable
+          onDragStart={(e) => handleDragStart(e, index)}
+          onDragOver={(e) => handleDragOver(e, index)}
+          onDrop={(e) => handleDrop(e, index)}
+          onDragEnd={handleDragEnd}
           className="[-webkit-app-region:no-drag] min-w-max flex items-center justify-between gap-2 rounded-md px-1 py-0.5 cursor-pointer transition-colors"
           style={{
             background: isActive ? "var(--theme-bg-surface)" : "transparent",
             color: isActive ? "var(--theme-accent)" : "var(--theme-fg-muted)",
             border: isActive ? "1px solid var(--theme-border)" : "1px solid transparent",
+            opacity: isDragging ? 0.4 : 1,
+            borderLeft: isDropTarget && dragIndex !== null && dragIndex > index ? "2px solid var(--theme-accent)" : undefined,
+            borderRight: isDropTarget && dragIndex !== null && dragIndex < index ? "2px solid var(--theme-accent)" : undefined,
           }}
           onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
           onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
           onClick={() => onTabClick(tab)}
         >
-          <p key={tab}>{tab.split("/").pop() || ""}</p>
+          <p>{tab.split("/").pop() || ""}</p>
           <button
             onClick={(e) => onTabRemove(e, tab)}
             className="rounded-md cursor-pointer"

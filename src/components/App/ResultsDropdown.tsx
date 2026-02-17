@@ -57,7 +57,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   return (
     <div
       ref={dropdownRef}
-      className="absolute top-full right-0 z-50 max-h-[60vh] overflow-y-auto backdrop-blur-sm shadow-2xl rounded-md"
+      className="fixed right-2 z-50 max-h-[60vh] overflow-y-auto backdrop-blur-sm shadow-2xl rounded-md"
       style={{ width: 450, background: "color-mix(in srgb, var(--theme-bg-widget), black 20%)", boxShadow: "0 8px 30px rgba(0,0,0,0.4)", WebkitAppRegion: "no-drag" } as React.CSSProperties}
     >
       <div className="p-2">
