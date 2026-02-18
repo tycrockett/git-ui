@@ -75,6 +75,14 @@ export const TabBar: React.FC<TabBarProps> = ({
           onClick={() => onTabClick(tab)}
         >
           <p>{tab.name}</p>
+          {index < 9 && (
+            <span
+              className="text-[10px] opacity-50 ml-1"
+              style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
+            >
+              {"\u2318"}{index + 1}
+            </span>
+          )}
           <button
             onClick={(e) => onTabRemove(e, tab)}
             className="p-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
