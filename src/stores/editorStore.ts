@@ -2,7 +2,7 @@ import { atom, getDefaultStore } from "jotai";
 import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -353,6 +353,43 @@ export const openSettingsAtom = atom(null, (get, set) => {
   const newTab: Tab = {
     id: settingsId,
     mode: "settings",
+    filePath: "",
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
+export const openDebugAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const debugId = "debug:panel";
+
+  // Check all groups for existing debug tab
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === debugId);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id: debugId,
+    mode: "debug",
     filePath: "",
     content: "",
     language: "",
