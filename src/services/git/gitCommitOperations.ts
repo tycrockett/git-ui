@@ -318,10 +318,62 @@ export const commit = async (context: CommandContext): Promise<void> => {
     return;
   }
 
+  // Handle --amend flag (rewrite commit message)
+  const amend = getFlag(context, "--amend");
+  if (amend.present) {
+    const hash = getFlag(context, "--hash");
+    const newMessage = amend.value;
+
+    if (!newMessage) {
+      throw new Error("commit --amend requires a message");
+    }
+
+    const escapedMessage = newMessage.replace(/"/g, '\\"');
+
+    if (hash.present && hash.value) {
+      // Reword a specific commit via rebase
+      const targetHash = hash.value.trim();
+      await exec(
+        context,
+        `GIT_SEQUENCE_EDITOR="sed -i '' 's/^pick ${targetHash}/reword ${targetHash}/'" GIT_EDITOR="printf '${escapedMessage.replace(/'/g, "'\\''")}' >" git rebase -i ${targetHash}~1`,
+        []
+      );
+      if (context.add) {
+        context.add({
+          type: "git-message",
+          key: "commitAmend",
+          message: `Rewrote message for ${targetHash.substring(0, 7)}: ${newMessage}`,
+          icon: "commit",
+        });
+      }
+    } else {
+      // Amend the last commit's message
+      await exec(context, `git commit --amend -m "${escapedMessage}"`, []);
+      if (context.add) {
+        context.add({
+          type: "git-message",
+          key: "commitAmend",
+          message: `Amended last commit: ${newMessage}`,
+          icon: "commit",
+        });
+      }
+    }
+
+    if (context.add) {
+      context.add({
+        type: "status",
+        key: "gitStatus",
+        result: await gitStatus(context),
+        hide: true,
+      });
+    }
+    return;
+  }
+
   const pushFlag =
     context.args.includes("--push") || context.args.includes("-p");
 
-  const flags = getFlags(context, ["--push", "-p", "--ai"]);
+  const flags = getFlags(context, ["--push", "-p", "--ai", "--amend", "--hash"]);
 
   if (flags.length > 0) {
     throw new Error("Invalid flags provided");

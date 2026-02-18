@@ -26,13 +26,26 @@ const exitCallbacks = new Map<string, () => void>();
 const pendingRespawn = new Set<string>();
 const terminalCwds = new Map<string, string>();
 
-/** Mark all live terminal sessions for respawn (called on OS resume). */
-export function markAllForRespawn() {
-  for (const sessionId of terminalInstances.keys()) {
+/** Proactively respawn all terminal PTYs after waking from sleep. */
+export function respawnAllTerminals() {
+  for (const [sessionId, cached] of terminalInstances.entries()) {
+    // Mark as pending so any stale exit events from dead PTYs are suppressed
     pendingRespawn.add(sessionId);
+    const cwd = terminalCwds.get(sessionId) || "";
+    const dims = cached.fitAddon.proposeDimensions();
+    window.pty
+      .respawn(sessionId, cwd, dims?.cols, dims?.rows)
+      .then(() => {
+        cached.term.write("\r\n\x1b[33m[Session restored]\x1b[0m\r\n");
+        // Delay clearing the flag to absorb any stale exit events still in the IPC queue
+        setTimeout(() => pendingRespawn.delete(sessionId), 3000);
+      })
+      .catch(() => {
+        pendingRespawn.delete(sessionId);
+      });
   }
-  // Auto-clear after 5s in case some exits never fire
-  setTimeout(() => pendingRespawn.clear(), 5000);
+  // Safety net: clear all flags after 10s
+  setTimeout(() => pendingRespawn.clear(), 10000);
 }
 
 /** Dispose a cached terminal instance (called on PTY exit or explicit tab close). */
@@ -143,31 +156,17 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
         }
       });
 
-      // Handle PTY exit (global — cleans up cache entry, or respawns after sleep)
+      // Handle PTY exit (global — cleans up cache entry, or ignores stale exits after sleep respawn)
       const unsubExit = window.pty.onExit(({ sessionId: sid }) => {
         if (sid === sessionId) {
           if (pendingRespawn.has(sessionId)) {
-            // Sleep/wake — respawn the PTY, keep xterm alive
-            pendingRespawn.delete(sessionId);
-            const respawnCwd = terminalCwds.get(sessionId) || "";
-            const dims = fitAddon.proposeDimensions();
-            window.pty
-              .respawn(sessionId, respawnCwd, dims?.cols, dims?.rows)
-              .then(() => {
-                term.write("\r\n\x1b[33m[Session restored]\x1b[0m\r\n");
-              })
-              .catch(() => {
-                // Respawn failed — fall back to normal close
-                const cb = exitCallbacks.get(sessionId);
-                disposeTerminalInstance(sessionId);
-                cb?.();
-              });
-          } else {
-            // Normal exit (user typed `exit`, etc.)
-            const cb = exitCallbacks.get(sessionId);
-            disposeTerminalInstance(sessionId);
-            cb?.();
+            // Stale exit from a PTY that died during sleep — already respawned proactively
+            return;
           }
+          // Normal exit (user typed `exit`, etc.)
+          const cb = exitCallbacks.get(sessionId);
+          disposeTerminalInstance(sessionId);
+          cb?.();
         }
       });
 

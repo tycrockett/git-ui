@@ -391,6 +391,9 @@ ipcMain.handle("pty:spawn", async (_event, { cwd, cols, rows }) => {
   });
 
   ptyProcess.onExit(({ exitCode, signal }) => {
+    // Guard: only fire if this process is still the registered one for this session.
+    // Prevents stale exit events after pty:respawn replaces the process.
+    if (ptyProcesses.get(sessionId) !== ptyProcess) return;
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send("pty:exit", { sessionId, exitCode, signal });
     }
@@ -445,6 +448,8 @@ ipcMain.handle("pty:respawn", async (_event, { sessionId, cwd, cols, rows }) => 
   });
 
   ptyProcess.onExit(({ exitCode, signal }) => {
+    // Guard: only fire if this process is still the registered one for this session.
+    if (ptyProcesses.get(sessionId) !== ptyProcess) return;
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send("pty:exit", { sessionId, exitCode, signal });
     }
