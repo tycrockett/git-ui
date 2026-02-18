@@ -178,14 +178,29 @@ export const createBranchWithWorktree = async (
   // Create ~/.worktrees/<repo> directory if needed
   await exec(context, `mkdir -p "${homeDir}/.worktrees/${wtContext.repoName}"`, []);
 
-  // Create new branch and worktree
-  // git worktree add -b <branch> <path> [<parent>]
-  const parentRef = parentBranch ? ` ${parentBranch}` : "";
-  await exec(
-    context,
-    `git worktree add -b ${branchName} "${worktreePath}"${parentRef}`,
-    []
-  );
+  // Check if branch already exists — if so, just attach a worktree to it (no -b)
+  let branchExists = false;
+  try {
+    await gitCommand(["rev-parse", "--verify", branchName], context.directory);
+    branchExists = true;
+  } catch {
+    branchExists = false;
+  }
+
+  if (branchExists) {
+    await exec(
+      context,
+      `git worktree add "${worktreePath}" ${branchName}`,
+      []
+    );
+  } else {
+    const parentRef = parentBranch ? ` ${parentBranch}` : "";
+    await exec(
+      context,
+      `git worktree add -b ${branchName} "${worktreePath}"${parentRef}`,
+      []
+    );
+  }
 
   return worktreePath;
 };
