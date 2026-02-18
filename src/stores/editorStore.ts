@@ -120,6 +120,14 @@ function updateGroup(
   };
 }
 
+function findTabById(state: EditorColumns, tabId: string): { groupId: string; tabIndex: number } | null {
+  for (const group of state.groups) {
+    const idx = group.tabs.findIndex((t) => t.id === tabId);
+    if (idx !== -1) return { groupId: group.id, tabIndex: idx };
+  }
+  return null;
+}
+
 function ensureGroup(state: EditorColumns): { state: EditorColumns; groupId: string } {
   if (state.groups.length > 0 && state.activeGroupId) {
     return { state, groupId: state.activeGroupId };
@@ -470,28 +478,42 @@ export const closeEditorAtom = atom(null, (get, set) => {
   }
 });
 
-export const updateContentAtom = atom(null, (get, set, content: string) => {
+export const updateContentAtom = atom(null, (get, set, payload: { tabId: string; content: string }) => {
+  const { tabId, content } = payload;
   const state = get(columnsStateAtom);
-  const group = getActiveGroup(state);
-  if (!group || group.activeIndex < 0 || group.activeIndex >= group.tabs.length) return;
-  const currentTab = group.tabs[group.activeIndex];
-  if (currentTab.content === content) return;
+  const found = findTabById(state, tabId);
+  if (!found) return;
+  const { groupId, tabIndex } = found;
+  const group = state.groups.find((g) => g.id === groupId)!;
+  if (group.tabs[tabIndex].content === content) return;
   set(
     columnsStateAtom,
-    updateGroup(state, group.id, (g) => ({
+    updateGroup(state, groupId, (g) => ({
       ...g,
       tabs: g.tabs.map((tab, i) =>
-        i === g.activeIndex ? { ...tab, content, isDirty: true } : tab
+        i === tabIndex ? { ...tab, content, isDirty: true } : tab
       ),
     }))
   );
 });
 
-export const saveFileAtom = atom(null, async (get, set) => {
+export const saveFileAtom = atom(null, async (get, set, tabId?: string) => {
   const state = get(columnsStateAtom);
-  const group = getActiveGroup(state);
-  if (!group || group.activeIndex < 0 || group.activeIndex >= group.tabs.length) return;
-  const tab = group.tabs[group.activeIndex];
+
+  let tab: Tab;
+  let targetTabId: string;
+
+  if (tabId) {
+    const found = findTabById(state, tabId);
+    if (!found) return;
+    tab = state.groups.find((g) => g.id === found.groupId)!.tabs[found.tabIndex];
+  } else {
+    const group = getActiveGroup(state);
+    if (!group || group.activeIndex < 0 || group.activeIndex >= group.tabs.length) return;
+    tab = group.tabs[group.activeIndex];
+  }
+  targetTabId = tab.id;
+
   if (tab.mode !== "file" || !tab.filePath || tab.isVirtual) return;
 
   let contentToSave = tab.content;
@@ -504,14 +526,16 @@ export const saveFileAtom = atom(null, async (get, set) => {
   }
 
   await window.file.write(tab.filePath, contentToSave);
+
+  // Re-find the tab by ID after async operations (active group may have changed)
   const freshState = get(columnsStateAtom);
-  const freshGroup = getActiveGroup(freshState);
-  if (!freshGroup) return;
+  const freshFound = findTabById(freshState, targetTabId);
+  if (!freshFound) return;
   set(
     columnsStateAtom,
-    updateGroup(freshState, freshGroup.id, (g) => ({
+    updateGroup(freshState, freshFound.groupId, (g) => ({
       ...g,
-      tabs: g.tabs.map((t, i) => (i === g.activeIndex ? { ...t, content: contentToSave, isDirty: false } : t)),
+      tabs: g.tabs.map((t, i) => (i === freshFound.tabIndex ? { ...t, content: contentToSave, isDirty: false } : t)),
     }))
   );
 

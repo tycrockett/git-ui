@@ -50,7 +50,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
 
   const handleSave = () => {
     if (!isActive) setActiveGroup(group.id);
-    saveFile();
+    if (activeTab) saveFile(activeTab.id);
   };
 
   // --- Drag-and-drop ---
