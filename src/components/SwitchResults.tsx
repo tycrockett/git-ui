@@ -481,7 +481,8 @@ export const Results = ({
                 e.currentTarget.style.color = "var(--theme-fg)";
                 e.currentTarget.style.background = "transparent";
               }}
-              onMouseDown={(e) => { e.preventDefault(); handleClick(file); }}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleClick(file)}
             >
               {file}
             </p>
