@@ -177,10 +177,52 @@ Help.branch = () => {
       <div className="h-px bg-neutral-700" />
 
       <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Delete branch
+        </p>
+        <div className="flex items-start justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            branch --delete | -d
+          </code>
+          <div className="text-right space-y-1">
+            <code className="block font-mono text-sm text-neutral-400">
+              git checkout &lt;default-branch&gt;
+            </code>
+            <code className="block font-mono text-sm text-neutral-400">
+              git branch -D &lt;current-branch&gt;
+            </code>
+          </div>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Switches to default branch, then deletes the current branch. If the
+          branch has a worktree, automatically removes the worktree and its
+          tab, then deletes the branch.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Delete remote branch
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            branch -d --remote | -r
+          </code>
+          <code className="font-mono text-sm text-neutral-400 text-right">
+            git push origin -d &lt;current-branch&gt;
+          </code>
+        </div>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Open repo</p>
         <div className="flex items-center justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">
-            branch --remote | -r
+            branch --origin | -o
           </code>
           <code className="font-mono text-sm text-neutral-500 text-right">
             built-in
@@ -249,6 +291,25 @@ Help.update = () => {
           then pushes.
         </p>
       </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Fetch from remote
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            update --fetch | -f
+          </code>
+          <code className="font-mono text-sm text-neutral-400 text-right">
+            git fetch -p
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Fetches from remote and prunes deleted remote branches.
+        </p>
+      </div>
     </div>
   );
 };
@@ -273,54 +334,6 @@ Help.status = () => {
   );
 };
 
-Help.delete = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Delete
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Delete local branch
-        </p>
-        <div className="flex items-start justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">delete</code>
-          <div className="text-right space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;default-branch&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git branch -D &lt;current-branch&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Switches to default branch, then deletes the current branch. If the
-          branch has a worktree, automatically removes the worktree and its
-          tab, then deletes the branch. If run from within the worktree,
-          switches to main repo before deletion.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Delete remote branch
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            delete --remote | -r
-          </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git push origin -d &lt;current-branch&gt;
-          </code>
-        </div>
-      </div>
-    </div>
-  );
-};
 
 Help.stash = () => {
   return (
@@ -333,38 +346,48 @@ Help.stash = () => {
         <p className="text-sm font-semibold text-neutral-200">Stash changes</p>
         <div className="flex items-start justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">stash</code>
-          <div className="text-right space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git add .
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git stash
-            </code>
-          </div>
+          <code className="font-mono text-sm text-neutral-400 text-right">
+            git stash -u
+          </code>
         </div>
         <p className="text-sm text-neutral-400">
-          Stages all changes, then stashes them.
+          Stashes all changes including untracked files.
         </p>
       </div>
-    </div>
-  );
-};
 
-Help.apply = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Apply
-      </div>
+      <div className="h-px bg-neutral-700" />
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Apply stash</p>
         <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">apply</code>
+          <code className="font-mono text-sm text-indigo-400">stash apply</code>
           <code className="font-mono text-sm text-neutral-400 text-right">
             git stash apply
           </code>
         </div>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">Hard reset</p>
+        <div className="flex items-start justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            stash --hard
+          </code>
+          <div className="text-right space-y-1">
+            <code className="block font-mono text-sm text-neutral-400">
+              git reset --hard
+            </code>
+            <code className="block font-mono text-sm text-neutral-400">
+              git clean -fd
+            </code>
+          </div>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Destructively resets working directory. Discards all changes and
+          removes untracked files.
+        </p>
       </div>
     </div>
   );
@@ -477,57 +500,30 @@ Help.commit = () => {
           --list=&lt;n&gt; or -l=&lt;n&gt;.
         </p>
       </div>
-    </div>
-  );
-};
 
-Help.fetch = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Fetch
-      </div>
+      <div className="h-px bg-neutral-700" />
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">
-          Fetch from remote
+          AI commit
         </p>
         <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">fetch</code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git fetch -p
+          <code className="font-mono text-sm text-indigo-400">
+            commit --ai
           </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Fetches from remote and prunes deleted remote branches.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.ai = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">AI</div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Generate AI commit message
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">ai message</code>
           <code className="font-mono text-sm text-neutral-500 text-right">
             built-in
           </code>
         </div>
         <p className="text-sm text-neutral-400">
-          Generates a commit message using AI based on current changes.
+          Generates a commit message using AI based on staged changes, then
+          auto-commits and pushes if remote exists.
         </p>
       </div>
     </div>
   );
 };
+
 
 Help.settings = () => {
   return (

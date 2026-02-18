@@ -12,7 +12,7 @@ import { push } from "./gitRemoteOperations";
  */
 export const aiCommitMessage = async (
   context: CommandContext
-): Promise<void> => {
+): Promise<string> => {
   const directory = context.directory;
   const PER_FILE_LINE_CAP = 300;
   const TOTAL_LINE_CAP = 1800;
@@ -33,7 +33,7 @@ export const aiCommitMessage = async (
 
   if (statusLines.length === 0 && context.setCmd) {
     context.setCmd("");
-    return;
+    return "";
   }
 
   const filesWithMeta: string[] = [];
@@ -128,14 +128,7 @@ export const aiCommitMessage = async (
     body: payloadParts.join("\n"),
   });
 
-  if (context.add) {
-    context.add({
-      type: "message",
-      key: "aiCommitMessage",
-      message: response.data,
-      isCopiable: true,
-    });
-  }
+  return response.data;
 };
 
 /**
@@ -278,10 +271,57 @@ export const commit = async (context: CommandContext): Promise<void> => {
     }
   }
 
+  // Handle --ai flag (generate AI commit message and auto-commit)
+  const aiFlag = getFlag(context, "--ai");
+  if (aiFlag.present) {
+    if (context.add) {
+      context.add({
+        type: "message",
+        key: "aiCommitMessage",
+        message: "AI is generating a commit message...",
+      });
+    }
+    const aiMessage = await aiCommitMessage(context);
+    if (!aiMessage) {
+      if (context.add) {
+        context.add({
+          type: "message",
+          key: "aiCommitMessage",
+          message: "No changes to commit",
+        });
+      }
+      return;
+    }
+    const escapedMessage = aiMessage.replace(/"/g, '\\"');
+    await exec(context, `git commit -m "${escapedMessage}"`, []);
+    if (context.add) {
+      context.add({
+        type: "git-message",
+        key: "commitMessage",
+        message: `Message: ${aiMessage}`,
+        icon: "commit",
+      });
+    }
+    const currentBranch = await getCurrentBranch(context.directory);
+    const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
+    if (hasRemote) {
+      await push(context);
+    }
+    if (context.add) {
+      context.add({
+        type: "status",
+        key: "gitStatus",
+        result: await gitStatus(context),
+        hide: true,
+      });
+    }
+    return;
+  }
+
   const pushFlag =
     context.args.includes("--push") || context.args.includes("-p");
 
-  const flags = getFlags(context, ["--push", "-p"]);
+  const flags = getFlags(context, ["--push", "-p", "--ai"]);
 
   if (flags.length > 0) {
     throw new Error("Invalid flags provided");

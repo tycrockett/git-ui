@@ -253,3 +253,4 @@ export const update = async (context: CommandContext): Promise<void> => {
 export const stash = async (context: CommandContext): Promise<void> => {
   await exec(context, `git stash -u`, []);
 };
+
