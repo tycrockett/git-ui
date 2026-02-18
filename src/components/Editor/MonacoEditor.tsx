@@ -170,7 +170,7 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, async () => {
       const position = ed.getPosition();
       const scrollTop = ed.getScrollTop();
-      const formatted = await saveFile();
+      const formatted = await saveFile(tabRef.current.id);
 
       // Apply formatted content directly to the model (avoids model.setValue flash).
       // When the atom re-render fires, content already matches → effect is a no-op.
@@ -204,7 +204,7 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
   const handleChange = useCallback((value: string | undefined) => {
     const t = tabRef.current;
     if (value !== undefined && !t.isVirtual) {
-      updateContent(value);
+      updateContent({ tabId: t.id, content: value });
       gitGutterRef.current.onContentChange(value);
       if (t.filePath && settingsRef.current.directory) {
         if (lintTimerRef.current) clearTimeout(lintTimerRef.current);
