@@ -106,6 +106,7 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "cmd+\\", command: "editor.splitRight" },
   { key: "cmd+shift+\\", command: "editor.splitLeft" },
   { key: "cmd+`",  command: "editor.openTerminal" },
+  { key: "cmd+shift+r", command: "app.restart" },
   { key: "ctrl+c", command: "input.clear", when: "!terminalFocus" },
   ...Array.from({ length: 9 }, (_, i) => ({
     key: `cmd+${i + 1}`,
@@ -183,6 +184,9 @@ export function createCommandHandlers(deps: {
     },
     "editor.openTerminal": () => {
       store.set(openTerminalAtom, settingsRef.current?.directory || "");
+    },
+    "app.restart": () => {
+      window.lifecycle.relaunch();
     },
     "input.clear": () => {
       setCmd("");

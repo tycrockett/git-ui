@@ -968,6 +968,11 @@ function createWindow() {
 
 // ---- App lifecycle ----------------------------------------------
 
+ipcMain.handle("app:relaunch", () => {
+  app.relaunch();
+  app.exit(0);
+});
+
 app.whenReady().then(() => {
   createWindow();
 
