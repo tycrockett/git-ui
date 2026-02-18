@@ -27,7 +27,7 @@ import {
   switchWorkspaceAtom,
 } from "./stores/editorStore";
 import { EditorPanel } from "./components/Editor";
-import { markAllForRespawn } from "./components/Editor/TerminalTab";
+import { respawnAllTerminals } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
 import { sidebarModeAtom } from "./stores/searchStore";
@@ -76,7 +76,7 @@ function App() {
 
     // Respawn terminal PTYs after waking from sleep
     const unsubResume = window.lifecycle.onResume(() => {
-      markAllForRespawn();
+      respawnAllTerminals();
     });
 
     return () => {
