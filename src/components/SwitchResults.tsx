@@ -52,24 +52,29 @@ const DiffView = ({ data }: { data: string }) => {
   return (
     <pre className="text-sm font-mono whitespace-pre-wrap">
       {lines.map((line, i) => {
-        let className = "text-neutral-300";
+        let className = "";
+        let color = "var(--theme-fg)";
+        let fontWeight: string | undefined;
         if (line.startsWith("+++") || line.startsWith("---")) {
-          className = "text-neutral-500 font-bold";
+          color = "var(--theme-fg-faint)";
+          fontWeight = "bold";
         } else if (line.startsWith("+")) {
-          className = "text-green-400";
+          color = "var(--theme-gutter-added)";
         } else if (line.startsWith("-")) {
-          className = "text-red-400";
+          color = "var(--theme-gutter-deleted)";
         } else if (line.startsWith("@@")) {
-          className = "text-cyan-400";
+          color = "var(--theme-accent)";
         } else if (line.startsWith("diff --git")) {
-          className = "text-yellow-300 font-bold";
+          color = "var(--theme-accent-muted)";
+          fontWeight = "bold";
         } else if (line.startsWith("index ")) {
-          className = "text-neutral-500";
+          color = "var(--theme-fg-faint)";
         } else if (line.startsWith("━━━")) {
-          className = "text-purple-400 font-bold";
+          color = "var(--theme-accent-muted)";
+          fontWeight = "bold";
         }
         return (
-          <div key={i} className={className}>
+          <div key={i} className={className} style={{ color, fontWeight }}>
             {line || " "}
           </div>
         );
@@ -79,13 +84,16 @@ const DiffView = ({ data }: { data: string }) => {
 };
 
 const DirectoryList = ({ data, query }: any) => (
-  <div className="text-white flex items-center gap-2 flex-wrap">
+  <div className="flex items-center gap-2 flex-wrap">
     {data.map((item: string) => (
       <div
         key={item}
-        className="mb-1 flex items-center justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
+        className="mb-1 flex items-center justify-between gap-2 cursor-pointer rounded-md p-1"
+        style={{ color: "var(--theme-fg)" }}
+        onMouseEnter={(e) => e.currentTarget.style.background = "var(--theme-bg-hover)"}
+        onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
       >
-        <p className="text-sm text-neutral-200">
+        <p className="text-sm">
           {highlightMatches(item, query)}
         </p>
       </div>
@@ -94,9 +102,9 @@ const DirectoryList = ({ data, query }: any) => (
 );
 
 const statusMap: Record<string, { color: string; icon: React.ElementType }> = {
-  modified: { color: "text-cyan-300", icon: PencilSimpleIcon },
-  added: { color: "text-green-300", icon: PlusIcon },
-  deleted: { color: "text-red-300", icon: TrashIcon },
+  modified: { color: "var(--theme-gutter-modified)", icon: PencilSimpleIcon },
+  added: { color: "var(--theme-gutter-added)", icon: PlusIcon },
+  deleted: { color: "var(--theme-gutter-deleted)", icon: TrashIcon },
   renamed: { color: "text-purple-300", icon: ArrowsLeftRightIcon },
   copied: { color: "text-yellow-300", icon: CopySimpleIcon },
   untracked: { color: "text-blue-300", icon: QuestionIcon },
@@ -128,45 +136,52 @@ const GitStatus = ({ data, directory }: { data: any; directory?: string }) => {
   );
 
   return (
-    <div className="text-white grid gap-1">
+    <div className="grid gap-1">
       {data?.branchStats ? (
-        <p className="text-sm text-neutral-300 mb-2">{data.branchStats}</p>
+        <p className="text-sm mb-2" style={{ color: "var(--theme-fg-muted)" }}>{data.branchStats}</p>
       ) : null}
       {check ? (
         list.map((key: any) => {
           const status = statusMap[key as keyof typeof statusMap];
           const IconComponent = status?.icon;
+          const isThemeColor = status?.color.startsWith("var(");
+          if (!data[key].length) return null;
           return (
-            <div key={key} className="flex items-center gap-2">
-              {data[key].length ? (
-                <>
-                  <span
-                    className={clsx(
-                      "w-32 flex items-center justify-center gap-2 bg-neutral-900 rounded-md px-2 font-bold",
-                      status?.color
-                    )}
+            <div key={key} className="mb-2">
+              <div
+                className={clsx(
+                  "flex items-center gap-1.5 text-base font-bold mb-0.5",
+                  !isThemeColor && status?.color
+                )}
+                style={isThemeColor ? { color: status?.color } : undefined}
+              >
+                {IconComponent && <IconComponent size={18} />}
+                {key}
+              </div>
+              <div className="grid ml-6">
+                {data[key]?.map((item: any) => (
+                  <p
+                    key={item.file}
+                    data-selectable
+                    className="text-base break-all cursor-pointer transition-colors rounded-md px-2 py-1"
+                    style={{ color: "var(--theme-fg)" }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = "rgba(0,0,0,0.3)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = "transparent";
+                    }}
+                    onClick={() => handleFileClick(item.file)}
                   >
-                    {IconComponent && <IconComponent size={24} className="min-w-4 max-w-4" />}
-                    {key}
-                  </span>
-                  <div className="min-w-0 flex-1 border-l border-neutral-400 pl-2">
-                    {data[key]?.map((item: any) => (
-                      <p
-                        key={item.file}
-                        className="text-sm text-neutral-200 break-all cursor-pointer hover:text-cyan-300 transition-colors"
-                        onClick={() => handleFileClick(item.file)}
-                      >
-                        {item.file}
-                      </p>
-                    ))}
-                  </div>
-                </>
-              ) : null}
+                    {item.file}
+                  </p>
+                ))}
+              </div>
             </div>
           );
         })
       ) : !data?.branchStats ? (
-        <p className="text-neutral-400">
+        <p style={{ color: "var(--theme-fg-faint)" }}>
           Nothing to commit, working tree clean
         </p>
       ) : null}
@@ -175,10 +190,17 @@ const GitStatus = ({ data, directory }: { data: any; directory?: string }) => {
 };
 
 const Branches = ({ data, query }: any) => (
-  <div className="text-white">
+  <div>
     {data?.list?.map((item: { hasRemote: boolean; name: string; isWorktree: boolean }) => (
-      <div key={item.name} className="flex items-center justify-between gap-2 hover:bg-neutral-900 cursor-pointer rounded-md px-1">
-        <p className={item.name === data?.current ? "text-cyan-500" : ""}>
+      <div
+        key={item.name}
+        data-selectable
+        className="flex items-center justify-between gap-2 cursor-pointer rounded-md px-1"
+        style={{ color: "var(--theme-fg)" }}
+        onMouseEnter={(e) => e.currentTarget.style.background = "var(--theme-bg-hover)"}
+        onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+      >
+        <p style={item.name === data?.current ? { color: "var(--theme-accent)" } : undefined}>
           {highlightMatches(item.name, query)}
         </p>
         <div className="flex items-center gap-1.5">
@@ -186,7 +208,7 @@ const Branches = ({ data, query }: any) => (
             <TreeStructureIcon size={10} className="text-amber-400" />
           )}
           {item.hasRemote ? (
-            <CloudCheckIcon size={16} className="text-cyan-500" />
+            <CloudCheckIcon size={16} style={{ color: "var(--theme-accent)" }} />
           ) : (
             <CloudSlashIcon size={16} className="text-pink-500" />
           )}
@@ -196,77 +218,86 @@ const Branches = ({ data, query }: any) => (
   </div>
 );
 
-const OutputCommands = ({ data }: { data: any }) => {
-  const grouped = data.result.main.reduce((acc: any, item: any) => {
-    const type = item.type || "built-in";
-    if (!acc[type]) {
-      acc[type] = [];
-    }
-    acc[type].push(item);
-    return acc;
-  }, {});
-
-  const typeLabels: Record<string, string> = {
-    git: "Git Commands",
-    "built-in": "Built-in Commands",
-    terminal: "Terminal Commands",
-  };
-
-  const typeColors: Record<string, string> = {
-    git: "text-cyan-300",
-    "built-in": "text-neutral-200",
-    terminal: "text-neutral-200",
-  };
+const OutputCommands = ({ data, onRunCommand }: { data: any; onRunCommand?: (cmd: string) => void }) => {
+  const groups = data.result.groups;
+  const custom = data.result.custom;
 
   return (
     <>
-      <p className="text-sm font-bold text-neutral-200">Commands</p>
-      {Object.keys(grouped).map((type) => (
-        <div key={type} className="my-2">
-          <p className="text-xs text-neutral-400 mb-1">
-            {typeLabels[type] || type}
-          </p>
-          <div className="text-white flex items-center flex-wrap">
-            {grouped[type].map((item: any) => (
-              <div
-                key={item.name}
-                className="flex items-center justify-between hover:bg-neutral-700 cursor-pointer rounded-md px-2 py-1"
-              >
-                <p className={clsx("text-sm", typeColors[type])}>{item.name}</p>
-              </div>
-            ))}
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-sm font-bold" style={{ color: "var(--theme-fg)" }}>Commands</p>
+        <p className="text-xs font-mono" style={{ color: "var(--theme-fg-faint)" }}>help [command] for details</p>
+      </div>
+      {groups.map((group: any) => (
+        <div key={group.label} className="mb-3">
+          <p className="text-xs uppercase tracking-wider pb-1 mb-1" style={{ color: "var(--theme-fg-faint)", borderBottom: "1px solid var(--theme-border-subtle)" }}>{group.label}</p>
+          <div className="grid">
+            {group.entries.map((entry: any) => {
+              const Icon = entry.icon;
+              return (
+                <div
+                  key={entry.name}
+                  data-selectable
+                  className="rounded-md px-2 py-2.5 cursor-pointer transition-colors"
+                  onMouseEnter={(e) => e.currentTarget.style.background = "rgba(0,0,0,0.3)"}
+                  onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+                  onClick={() => onRunCommand?.(`help ${entry.name}`)}
+                >
+                  <div className="flex items-center gap-2">
+                    <Icon size={16} className="flex-shrink-0" style={{ color: "var(--theme-fg-muted)" }} />
+                    <code className="font-mono text-sm" style={{ color: "var(--theme-accent)" }}>{entry.name}</code>
+                    {entry.flags.length > 0 && (
+                      <div className="flex items-center gap-1 ml-auto">
+                        {entry.flags.map((f: any) => (
+                          <span
+                            key={f.flag}
+                            className="text-xs font-mono rounded px-1.5 py-0.5"
+                            style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)" }}
+                          >
+                            {f.flag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-sm ml-7 mt-0.5" style={{ color: "var(--theme-fg-muted)" }}>{entry.description}</p>
+                </div>
+              );
+            })}
           </div>
         </div>
       ))}
-      <div className="mb-3 text-white flex items-center flex-wrap border-t border-neutral-700 pt-2">
-        <p className="text-xs text-neutral-400 mb-1 w-full">Custom Commands</p>
-        {data.result.custom.map((item: any) => (
-          <div
-            key={item.name}
-            className="flex items-center justify-between hover:bg-neutral-700 cursor-pointer rounded-md px-2 py-1"
-          >
-            <p className="text-sm text-neutral-200">{item.name}</p>
+      {custom.length > 0 && (
+        <div className="pt-2 mb-2" style={{ borderTop: "1px solid var(--theme-border)" }}>
+          <p className="text-xs uppercase tracking-wider mb-1" style={{ color: "var(--theme-fg-faint)" }}>Custom</p>
+          <div className="flex items-center flex-wrap gap-1">
+            {custom.map((item: any) => (
+              <span
+                key={item.name}
+                data-selectable
+                className="text-sm font-mono rounded px-2 py-0.5 cursor-pointer transition-colors"
+                style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
+                onMouseEnter={(e) => e.currentTarget.style.background = "var(--theme-bg-hover)"}
+                onMouseLeave={(e) => e.currentTarget.style.background = "var(--theme-bg-surface)"}
+                onClick={() => onRunCommand?.(`help ${item.name}`)}
+              >
+                {item.name}
+              </span>
+            ))}
           </div>
-        ))}
-      </div>
-      <p className="text-white">
-        <span className="rounded-md border border-neutral-700 p-2 py-1 bg-neutral-700">
-          help [command]
-        </span>{" "}
-        for more information
-      </p>
+        </div>
+      )}
     </>
   );
 };
 
 const BookmarkList = ({ data }: { data: any }) => {
-  console.log("data", data);
   return (
-    <div className="text-white">
+    <div>
       {data.result.map((item: any) => (
         <div key={item.key} className="flex items-center justify-between gap-2">
-          <p className="text-sm text-neutral-200">{item.value}</p>
-          <p className="text-sm text-cyan-200">{item.key}</p>
+          <p className="text-sm" style={{ color: "var(--theme-fg)" }}>{item.value}</p>
+          <p className="text-sm" style={{ color: "var(--theme-accent)" }}>{item.key}</p>
         </div>
       ))}
     </div>
@@ -275,19 +306,21 @@ const BookmarkList = ({ data }: { data: any }) => {
 
 const TodoList = ({ data }: { data: any }) => {
   return (
-    <div className="text-white">
+    <div>
       {data.result && data.result.length > 0 ? (
         data.result.map((item: any) => (
           <div
             key={item.id}
-            className="mb-1 flex items-start justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
+            className="mb-1 flex items-start justify-between gap-2 cursor-pointer rounded-md p-1"
+            onMouseEnter={(e) => e.currentTarget.style.background = "var(--theme-bg-hover)"}
+            onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
           >
-            <p className="text-sm text-neutral-200">{item.description}</p>
-            <p className="text-xs text-neutral-400">{item.id}</p>
+            <p className="text-sm" style={{ color: "var(--theme-fg)" }}>{item.description}</p>
+            <p className="text-xs" style={{ color: "var(--theme-fg-faint)" }}>{item.id}</p>
           </div>
         ))
       ) : (
-        <p className="text-neutral-400">No todos found</p>
+        <p style={{ color: "var(--theme-fg-faint)" }}>No todos found</p>
       )}
     </div>
   );
@@ -295,13 +328,13 @@ const TodoList = ({ data }: { data: any }) => {
 
 const SettingsDisplay = ({ data }: { data: any }) => {
   return (
-    <div className="text-white">
+    <div>
       {Object.entries(data.result || {}).map(([key, value]) => (
         <div key={key} className="flex items-center justify-between gap-2">
-          <pre className="text-sm text-neutral-200 whitespace-pre-wrap font-mono">
+          <pre className="text-sm whitespace-pre-wrap font-mono" style={{ color: "var(--theme-fg)" }}>
             {typeof value === "object" ? JSON.stringify(value) : String(value)}
           </pre>
-          <p className="text-sm text-cyan-200">{key}</p>
+          <p className="text-sm" style={{ color: "var(--theme-accent)" }}>{key}</p>
         </div>
       ))}
     </div>
@@ -309,7 +342,7 @@ const SettingsDisplay = ({ data }: { data: any }) => {
 };
 
 const CommitLogs = ({ data }: any) => (
-  <div className="text-white">
+  <div>
     {Object.keys(data || {}).map((item) => {
       const split = item.split(" ");
       const hash = split[0];
@@ -317,11 +350,18 @@ const CommitLogs = ({ data }: any) => (
       return (
         <div
           key={item}
-          className="mb-1 flex items-start justify-between gap-2 hover:bg-neutral-700 cursor-pointer rounded-md p-1"
+          data-selectable
+          className="mb-1 flex items-start justify-between gap-2 cursor-pointer rounded-md p-1"
+          style={{ color: "var(--theme-fg)" }}
+          onMouseEnter={(e) => e.currentTarget.style.background = "var(--theme-bg-hover)"}
+          onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
         >
           <p>{message}</p>
           <p
-            className="text-sm text-neutral-200 hover:bg-neutral-800 cursor-pointer rounded-md px-1"
+            className="text-sm cursor-pointer rounded-md px-1"
+            style={{ color: "var(--theme-fg-muted)" }}
+            onMouseEnter={(e) => e.currentTarget.style.background = "var(--theme-bg-surface)"}
+            onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
             onClick={(e) => {
               e.stopPropagation();
               navigator.clipboard.writeText(hash);
@@ -341,14 +381,14 @@ const Metadata = ({ value, settings, metadata }: any) => {
     case "ports":
       const ports = metadata?.ports?.[settings.directory] || [];
       return (
-        <div className="text-white">
-          <p className="text-sm text-neutral-200">{ports?.at(0)?.path}</p>
+        <div>
+          <p className="text-sm" style={{ color: "var(--theme-fg)" }}>{ports?.at(0)?.path}</p>
           {ports?.map((port: any) => (
             <div
               key={port.port}
               className="flex items-center justify-between gap-2"
             >
-              <p className="text-sm text-cyan-200">{port.port}</p>
+              <p className="text-sm" style={{ color: "var(--theme-accent)" }}>{port.port}</p>
             </div>
           ))}
         </div>
@@ -370,13 +410,17 @@ const DiffOpenButton = ({ data, message }: { data: any; message?: string }) => {
     <div>
       <button
         onClick={handleOpen}
-        className="flex items-center gap-2 text-sm text-cyan-400 hover:text-cyan-300 transition-colors cursor-pointer"
+        className="flex items-center gap-2 text-sm transition-colors cursor-pointer"
+        style={{ color: "var(--theme-accent)" }}
       >
         <PencilSimpleIcon size={14} />
         Open diff in editor: {data.filePath || "changes"}
       </button>
       {message && (
-        <pre className="text-sm font-mono whitespace-pre-wrap text-neutral-500 mt-1 max-h-24 overflow-hidden">
+        <pre
+          className="text-sm font-mono whitespace-pre-wrap mt-1 max-h-24 overflow-hidden"
+          style={{ color: "var(--theme-fg-faint)" }}
+        >
           {message.slice(0, 200)}{message.length > 200 ? "..." : ""}
         </pre>
       )}
@@ -390,8 +434,8 @@ export const Results = ({
   query,
   settings,
   metadata,
+  onRunCommand,
 }: any) => {
-  console.log("results", status);
   const StatusSwitch = ({ value }: { value: string }) => {
     switch (value) {
       case "branches":
@@ -416,17 +460,27 @@ export const Results = ({
     );
 
     if (!data.result || data.result.length === 0) {
-      return <p className="text-neutral-400 text-sm">No matching files found</p>;
+      return <p className="text-sm" style={{ color: "var(--theme-fg-faint)" }}>No matching files found</p>;
     }
 
     return (
       <div>
-        <p className="text-neutral-400 text-xs mb-1">{data.message}</p>
+        <p className="text-xs mb-1" style={{ color: "var(--theme-fg-faint)" }}>{data.message}</p>
         <div className="grid gap-0.5">
           {data.result.map((file: string) => (
             <p
               key={file}
-              className="text-sm text-neutral-200 hover:text-cyan-300 cursor-pointer hover:bg-neutral-700 rounded px-1 py-0.5 transition-colors truncate"
+              data-selectable
+              className="text-sm cursor-pointer rounded px-1 py-0.5 transition-colors truncate"
+              style={{ color: "var(--theme-fg)" }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.color = "var(--theme-accent)";
+                e.currentTarget.style.background = "var(--theme-bg-hover)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.color = "var(--theme-fg)";
+                e.currentTarget.style.background = "transparent";
+              }}
               onMouseDown={(e) => { e.preventDefault(); handleClick(file); }}
             >
               {file}
@@ -440,7 +494,7 @@ export const Results = ({
   const OutputSwitch = ({ value }: { value: any }) => {
     switch (value.key) {
       case "cmds":
-        return <OutputCommands data={value} />;
+        return <OutputCommands data={value} onRunCommand={onRunCommand} />;
       case "bookmarkList":
         return <BookmarkList data={value} />;
       case "settings":
@@ -461,7 +515,7 @@ export const Results = ({
     <div
       key={result.id + "-" + result.key}
       className="p-2 rounded-md mb-2"
-      style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border)" }}
+      style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border-subtle)" }}
     >
       {result.type === "metadata" ? (
         <Metadata value={result} settings={settings} metadata={metadata} />
@@ -470,17 +524,21 @@ export const Results = ({
       {result.type === "output" ? <OutputSwitch value={result} /> : null}
       {result.type === "status" ? <StatusSwitch value={result.key} /> : null}
       {result.type === "error" ? (
-        <pre className="text-red-500 text-sm whitespace-pre-wrap font-mono flex-1">
+        <pre
+          className="text-sm whitespace-pre-wrap font-mono flex-1"
+          style={{ color: "var(--theme-gutter-deleted)" }}
+        >
           {result.message}
         </pre>
       ) : null}
       {result.type === "message" ? (
         <div className="flex items-start gap-2">
-          <p className="text-sm text-neutral-200 flex-1">{result.message}</p>
+          <p className="text-sm flex-1" style={{ color: "var(--theme-fg)" }}>{result.message}</p>
           {result.isCopiable ? (
             <CopyIcon
               size={16}
-              className="text-neutral-400 hover:text-neutral-200 cursor-pointer flex-shrink-0"
+              className="cursor-pointer flex-shrink-0"
+              style={{ color: "var(--theme-fg-faint)" }}
               onClick={async () => {
                 await navigator.clipboard.writeText(result.message);
               }}
@@ -497,18 +555,22 @@ export const Results = ({
             const iconWeight = iconConfig?.weight;
             return <IconComponent size={16} className={iconColor} weight={iconWeight} />;
           })()}
-          <p className="text-neutral-200 text-sm">{result.message}</p>
+          <p className="text-sm" style={{ color: "var(--theme-fg)" }}>{result.message}</p>
         </div>
       ) : null}
       {result.type === "direct" ? (
         <div className="flex items-start gap-2">
-          <pre className="text-white text-sm whitespace-pre-wrap font-mono flex-1">
+          <pre
+            className="text-sm whitespace-pre-wrap font-mono flex-1"
+            style={{ color: "var(--theme-fg)" }}
+          >
             {result.message}
           </pre>
           {result.isCopiable ? (
             <CopyIcon
               size={16}
-              className="text-neutral-400 hover:text-neutral-200 cursor-pointer flex-shrink-0"
+              className="cursor-pointer flex-shrink-0"
+              style={{ color: "var(--theme-fg-faint)" }}
               onClick={async () => {
                 await navigator.clipboard.writeText(result.message);
               }}

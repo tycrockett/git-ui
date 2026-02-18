@@ -46,6 +46,7 @@ interface HeaderProps {
   loading: boolean;
   onCmdChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onCmdSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+  onRunCommand?: (cmd: string) => void;
   inputRef: React.RefObject<HTMLInputElement>;
   resultsOpen: boolean;
   onResultsClose: () => void;
@@ -72,6 +73,7 @@ export const Header: React.FC<HeaderProps> = ({
   loading,
   onCmdChange,
   onCmdSubmit,
+  onRunCommand,
   inputRef,
   resultsOpen,
   onResultsClose,
@@ -285,6 +287,7 @@ export const Header: React.FC<HeaderProps> = ({
             status={status}
             results={results}
             metadata={metadata}
+            onRunCommand={onRunCommand}
           />
         </div>
 

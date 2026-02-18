@@ -140,17 +140,13 @@ export function registerDefinitionProvider(m: typeof monaco) {
       const sameFile = results.filter((r) => r.filePath === currentFilePath);
       const best = sameFile.length > 0 ? sameFile[0] : results[0];
 
-      // Defer navigation so Monaco finishes processing the null return
-      // before we scroll/reveal.  Without this, Monaco resets the viewport
-      // after provideDefinition resolves.
-      setTimeout(() => {
-        store.set(openFileAtLineAtom, {
-          filePath: best.filePath,
-          line: best.line,
-          column: best.column,
-        });
-      }, 0);
-      return null;
+      // Return a Location — Monaco shows an underline on Cmd+hover and
+      // navigates only on Cmd+click.  Cross-file navigation is handled
+      // by the registerEditorOpener above.
+      return {
+        uri: m.Uri.file(best.filePath),
+        range: new m.Range(best.line, best.column, best.line, best.column + symbol.length),
+      };
     },
   };
 

@@ -481,6 +481,8 @@ export const saveFileAtom = atom(null, async (get, set) => {
   if (tab.filePath.endsWith("keybindings.json")) {
     getDefaultStore().set(loadKeybindingsAtom);
   }
+
+  return contentToSave;
 });
 
 export const toggleEditorAtom = atom(null, (get, set) => {

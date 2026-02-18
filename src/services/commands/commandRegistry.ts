@@ -1,5 +1,4 @@
 import type { CommandHandler } from "../../types/commands";
-import { aiCommand } from "./commandHandlers/aiCommand";
 import { branchCommand } from "./commandHandlers/branchCommand";
 import { commitCommand } from "./commandHandlers/commitCommand";
 import { bookmarkCommand } from "./commandHandlers/bookmarkCommand";
@@ -11,28 +10,18 @@ import {
 } from "./commandHandlers/directoryCommand";
 import { settingsCommand } from "./commandHandlers/settingsCommand";
 import { portsCommand } from "./commandHandlers/portsCommand";
-import { fetch } from "../git/gitRemoteOperations";
 import { changeDirectory, createDirectory } from "../../utils/directoryUtils";
 import { updateCommand } from "./commandHandlers/updateCommand";
 import { statusCommand } from "./commandHandlers/statusCommand";
-import { deleteCommand } from "./commandHandlers/deleteCommand";
 import { stashCommand } from "./commandHandlers/stashCommand";
 import { applyCommand } from "./commandHandlers/applyCommand";
 import { helpCommand } from "./commandHandlers/helpCommand";
 import { todoCommand } from "./commandHandlers/todoCommand";
 import { terminalCommand } from "./commandHandlers/terminalCommand";
-import { claudeCommand } from "./commandHandlers/claudeCommand";
-import { resetCommand } from "./commandHandlers/resetCommand";
 import { editCommand } from "./commandHandlers/editCommand";
 
 export const createCommandRegistry = (): Record<string, CommandHandler> => {
   const main: Record<string, CommandHandler> = {
-    ai: {
-      type: "built-in",
-      execute: async (context) => {
-        await aiCommand(context);
-      },
-    },
     settings: {
       type: "built-in",
       execute: async (context) => {
@@ -69,12 +58,6 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
         await statusCommand(context);
       },
     },
-    delete: {
-      type: "git",
-      execute: async (context) => {
-        await deleteCommand(context);
-      },
-    },
     stash: {
       type: "git",
       execute: async (context) => {
@@ -85,18 +68,6 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       type: "git",
       execute: async (context) => {
         await applyCommand(context);
-      },
-    },
-    reset: {
-      type: "git",
-      execute: async (context) => {
-        await resetCommand(context);
-      },
-    },
-    fetch: {
-      type: "git",
-      execute: async (context) => {
-        await fetch(context);
       },
     },
     bm: {
@@ -120,7 +91,7 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
     help: {
       type: "built-in",
       execute: async (context) => {
-        await helpCommand(context, main);
+        await helpCommand(context);
       },
     },
     todo: {
@@ -133,12 +104,6 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       type: "built-in",
       execute: async (context) => {
         await terminalCommand(context);
-      },
-    },
-    claude: {
-      type: "built-in",
-      execute: async (context) => {
-        await claudeCommand(context);
       },
     },
     edit: {

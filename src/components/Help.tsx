@@ -2,946 +2,239 @@ import React from "react";
 
 export const Help: Record<string, () => React.JSX.Element> = {};
 
-Help.branch = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Branch
+const HelpSection = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <div className="space-y-1">
+    <div className="text-xs uppercase tracking-wider mb-2" style={{ color: "var(--theme-fg-faint)" }}>{title}</div>
+    {children}
+  </div>
+);
+
+const HelpEntry = ({
+  usage,
+  git,
+  description,
+}: {
+  usage: string;
+  git?: string | string[];
+  description?: string;
+}) => (
+  <div className="py-2" style={{ borderBottom: "1px solid var(--theme-border-subtle)" }}>
+    <code className="font-mono text-sm" style={{ color: "var(--theme-accent)" }}>{usage}</code>
+    {description && <p className="text-sm mt-0.5" style={{ color: "var(--theme-fg-muted)" }}>{description}</p>}
+    {git && (
+      <div
+        className="mt-1.5 rounded px-2 py-1.5 font-mono text-sm"
+        style={{ background: "var(--theme-bg-lighter)", color: "var(--theme-fg-faint)" }}
+      >
+        {(Array.isArray(git) ? git : [git]).map((cmd, i) => (
+          <div key={i}>{cmd}</div>
+        ))}
       </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">List branches</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">branch</code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git branch
-          </code>
-        </div>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Show default branch</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            branch --default
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Displays the default branch name for the repository.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Create branch</p>
-        <div className="flex items-start justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            branch &lt;branch-name&gt; --new | -n
-          </code>
-          <div className="text-right space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;parent&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git branch &lt;branch-name&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;branch-name&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Checks out parent branch (default branch or --parent=), creates new
-          branch, then switches to it.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Switch branch</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            branch &lt;branch-name&gt;
-          </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git checkout &lt;branch-name&gt;
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          If branch has a worktree, switches to that directory instead of
-          checking out. From a worktree, switching to the default branch returns
-          to the main repo.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Create worktree
-        </p>
-        <div className="flex items-start justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            branch &lt;branch-name&gt; --worktree | -w
-          </code>
-          <div className="text-right space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git worktree add ~/.worktrees/&lt;repo&gt;/&lt;branch&gt; &lt;branch&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Creates a worktree for an existing branch at
-          ~/.worktrees/&lt;repo&gt;/&lt;branch&gt; and switches to that directory.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Create branch with worktree
-        </p>
-        <div className="flex items-start justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            branch &lt;branch-name&gt; -n --worktree
-          </code>
-          <div className="text-right space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git worktree add -b &lt;branch&gt; ~/.worktrees/&lt;repo&gt;/&lt;branch&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Creates a new branch and worktree together at
-          ~/.worktrees/&lt;repo&gt;/&lt;branch&gt;, then switches to that directory.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Rename branch</p>
-        <div className="flex items-start justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            branch --rename &lt;new-name&gt;
-          </code>
-          <div className="text-right space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git branch -m &lt;new-name&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git push origin --delete &lt;old-name&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git push origin -u &lt;new-name&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Renames local branch. If remote exists, deletes old remote branch and
-          pushes new one.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Prune branches</p>
-        <div className="flex items-start justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            branch --prune | -p
-          </code>
-          <div className="text-right space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;default-branch&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git branch -d &lt;branch&gt; (for each)
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Switches to default branch, then removes local branches with no remote
-          counterpart.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Open repo</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            branch --remote | -r
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Opens GitHub compare page for current branch.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.clear = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Clear
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Clear Terminal Results
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.update = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Update
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Update current branch
-        </p>
-        <div className="flex items-start justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            update [--from=&lt;branch&gt;]
-          </code>
-          <div className="text-right space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;from-branch&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git pull origin &lt;from-branch&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;current-branch&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git merge &lt;from-branch&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git push
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Updates the current branch from the default branch (or specified
-          branch with --from=). Updates from-branch, merges into current branch,
-          then pushes.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.status = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Status
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Git status</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">status</code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git status --porcelain
-          </code>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-Help.delete = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Delete
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Delete local branch
-        </p>
-        <div className="flex items-start justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">delete</code>
-          <div className="text-right space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;default-branch&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git branch -D &lt;current-branch&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Switches to default branch, then deletes the current branch. If the
-          branch has a worktree, automatically removes the worktree and its
-          tab, then deletes the branch. If run from within the worktree,
-          switches to main repo before deletion.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Delete remote branch
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            delete --remote | -r
-          </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git push origin -d &lt;current-branch&gt;
-          </code>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-Help.stash = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Stash
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Stash changes</p>
-        <div className="flex items-start justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">stash</code>
-          <div className="text-right space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git add .
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git stash
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Stages all changes, then stashes them.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.apply = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Apply
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Apply stash</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">apply</code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git stash apply
-          </code>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-Help.commit = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Commit
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Commit changes</p>
-        <div className="flex items-start justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            commit [&lt;path&gt;] ["&lt;message&gt;"] [--push | -p]
-          </code>
-          <div className="text-right space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git add &lt;path&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git commit -m &quot;&lt;message&gt;&quot;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git push [--set-upstream origin &lt;branch&gt;]
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Stages changes at path (defaults to "."), commits with message, then
-          pushes if branch has remote or --push flag is used.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Undo last commit
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            commit --undo
-          </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git reset HEAD~
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Resets HEAD to previous commit, keeping changes in working directory.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Reset to specific commit
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            commit --undo=&lt;commit-hash&gt;
-          </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git reset &lt;commit-hash&gt;
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Resets HEAD to the specified commit (full or short hash). Keeps changes
-          in working directory.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Restore file from default branch
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            commit --undo=&lt;filepath&gt;
-          </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git checkout &lt;default-branch&gt; -- &lt;filepath&gt;
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Checks out the specified file from the default branch, restoring it to
-          the version from that branch.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">List commits</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            commit --list | -l [--list=&lt;n&gt; | -l=&lt;n&gt;]
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Shows commit log. Optionally specify number of commits with
-          --list=&lt;n&gt; or -l=&lt;n&gt;.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.fetch = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Fetch
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Fetch from remote
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">fetch</code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git fetch -p
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Fetches from remote and prunes deleted remote branches.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.ai = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">AI</div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Generate AI commit message
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">ai message</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Generates a commit message using AI based on current changes.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.settings = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Settings
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Set setting</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            settings set &lt;key&gt; &lt;value&gt;
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Sets a configuration value. Boolean values should be &quot;true&quot; or
-          &quot;false&quot;.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Per-directory setting
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            settings set pwd.&lt;property&gt; &lt;value&gt;
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Sets a value for the current directory only. Use empty value to remove.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Custom command
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            settings set commands.&lt;name&gt; &lt;command&gt;
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Registers a custom command. Name gets a &quot;/&quot; prefix if omitted. Use empty value to remove.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">List settings</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            settings list
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Outputs all current settings.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.bm = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Bookmark
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Add bookmark</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            bm add &lt;name&gt;
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Creates a bookmark for the current directory.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Go to bookmark</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            bm go &lt;name&gt;
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Switches to the directory saved in the bookmark.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">List bookmarks</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">bm list</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">Shows all saved bookmarks.</p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Remove bookmark
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            bm rm &lt;name&gt;
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">Deletes a bookmark.</p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Add to tabs</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">tab</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Adds the current directory to tabs.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Add to tabs with name</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">tab --name &lt;name&gt;</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Adds the current directory to tabs with a custom name.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Remove from tabs
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">tab rm</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Removes the current directory from tabs.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.ports = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Ports
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">List ports</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">ports</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">Shows active ports.</p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Kill port</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            ports kill &lt;port&gt;
-          </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            kill -9 &lt;port&gt;
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Kills the process on the specified port.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.help = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Help
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Show help</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            help [&lt;command&gt;]
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Shows help for a specific command. Without arguments, lists all
-          available commands.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.edit = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Edit
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Open file in editor</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            edit &lt;file&gt;
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Opens a file in the Monaco editor panel. Supports syntax highlighting,
-          save with Cmd+S, and close with Cmd+W. Use Cmd+E to toggle the editor panel.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.pwd = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Print Working Directory
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Show current directory
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">pwd</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Displays the current working directory path.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.mkdir = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Make Directory
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Create directory
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            mkdir &lt;directory-name&gt;
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Creates a new directory in the current location.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.cd = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Change Directory
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Change directory
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">
-            cd &lt;directory&gt;
-          </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Changes to the specified directory.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help[".."] = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Parent Directory
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Go to parent directory
-        </p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">..</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Changes to the parent directory (one level up).
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.ls = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        List
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">List directory</p>
-        <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">ls</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Lists files and directories in the current directory.
-        </p>
-      </div>
-    </div>
-  );
-};
+    )}
+  </div>
+);
+
+Help.branch = () => (
+  <HelpSection title="branch">
+    <HelpEntry usage="branch" git="git branch" description="List all local branches." />
+    <HelpEntry usage="branch <name>" git="git checkout <name>" description="Switches to worktree directory if one exists for that branch." />
+    <HelpEntry
+      usage="branch <name> -n"
+      git={["git checkout <parent>", "git branch <name>", "git checkout <name>"]}
+      description="Parent defaults to default branch. Override with --parent=<branch>."
+    />
+    <HelpEntry
+      usage="branch <name> -w"
+      git="git worktree add ~/.worktrees/<repo>/<name> <name>"
+      description="Adds worktree at ~/.worktrees/<repo>/<name> and cd's into it."
+    />
+    <HelpEntry
+      usage="branch <name> -n -w"
+      git="git worktree add -b <name> ~/.worktrees/<repo>/<name>"
+      description="Creates branch and worktree in one step."
+    />
+    <HelpEntry
+      usage="branch --rename <new>"
+      git={["git branch -m <new>", "git push origin --delete <old>", "git push origin -u <new>"]}
+      description="Renames locally. If remote tracking exists, deletes old and pushes new."
+    />
+    <HelpEntry
+      usage="branch --prune"
+      git={["git checkout <default>", "git branch -d ... (each)"]}
+      description="Deletes local branches whose remote has been deleted."
+    />
+    <HelpEntry
+      usage="branch -d"
+      git={["git checkout <default>", "git branch -D <current>"]}
+      description="Also cleans up worktree and tab if they exist."
+    />
+    <HelpEntry usage="branch -d -r" git="git push origin -d <current>" />
+    <HelpEntry usage="branch --default" description="Prints the default branch name." />
+    <HelpEntry usage="branch -o" description="Opens GitHub compare page in browser." />
+  </HelpSection>
+);
+
+Help.commit = () => (
+  <HelpSection title="commit">
+    <HelpEntry
+      usage='commit [<path>] ["<msg>"] [-p]'
+      git={["git add <path>", 'git commit -m "<msg>"', "git push"]}
+      description="Path defaults to `.` — pushes automatically if tracking branch exists. Use -p to force push even without remote."
+    />
+    <HelpEntry
+      usage="commit --ai"
+      description="Generates message from diff, commits, and pushes."
+    />
+    <HelpEntry
+      usage="commit --undo"
+      git="git reset HEAD~"
+      description="Soft reset — changes stay in working tree."
+    />
+    <HelpEntry
+      usage="commit --undo=<hash>"
+      git="git reset <hash>"
+      description="Soft reset to any commit."
+    />
+    <HelpEntry
+      usage="commit --undo=<file>"
+      git="git checkout <default> -- <file>"
+      description="Restores a single file from the default branch."
+    />
+    <HelpEntry
+      usage="commit -l [=<n>]"
+      git="git log --oneline"
+      description="Defaults to 10. Use -l=<n> to show more."
+    />
+  </HelpSection>
+);
+
+Help.update = () => (
+  <HelpSection title="update">
+    <HelpEntry
+      usage="update [--from=<branch>]"
+      git={["git checkout <from>", "git pull origin <from>", "git checkout <current>", "git merge <from>", "git push"]}
+      description="Pulls the source branch, merges into current, pushes. Defaults to default branch."
+    />
+    <HelpEntry
+      usage="update -f"
+      git="git fetch -p"
+      description="Fetch + prune stale remote-tracking refs."
+    />
+  </HelpSection>
+);
+
+Help.status = () => (
+  <HelpSection title="status">
+    <HelpEntry usage="status" git="git status --porcelain" description="Grouped by modified, added, deleted, renamed, untracked." />
+  </HelpSection>
+);
+
+Help.stash = () => (
+  <HelpSection title="stash">
+    <HelpEntry
+      usage="stash"
+      git={["git add .", "git stash"]}
+      description="Stages everything first so untracked files are included."
+    />
+    <HelpEntry
+      usage="stash --apply"
+      git="git stash apply"
+      description="Applies without dropping the stash entry."
+    />
+    <HelpEntry
+      usage="stash --hard"
+      git={["git reset --hard", "git clean -fd"]}
+      description="Nuclear option — drops all changes and untracked files."
+    />
+  </HelpSection>
+);
+
+Help.clear = () => (
+  <HelpSection title="clear">
+    <HelpEntry usage="clear" description="Clears the results dropdown." />
+  </HelpSection>
+);
+
+Help.settings = () => (
+  <HelpSection title="settings">
+    <HelpEntry usage="settings set <key> <value>" description="Booleans as true/false." />
+    <HelpEntry usage="settings set pwd.<key> <value>" description="Scoped to current directory. Empty value removes it." />
+    <HelpEntry usage="settings set commands.<name> <cmd>" description="Custom command alias. Gets / prefix. Empty value removes it." />
+    <HelpEntry usage="settings list" description="Dump all settings." />
+  </HelpSection>
+);
+
+Help.bm = () => (
+  <HelpSection title="bookmark / tab">
+    <HelpEntry usage="bm add <name>" description="Save current directory as a named bookmark." />
+    <HelpEntry usage="bm go <name>" description="cd to bookmarked path." />
+    <HelpEntry usage="bm list" />
+    <HelpEntry usage="bm rm <name>" />
+    <HelpEntry usage="tab" description="Pin current directory as a workspace tab." />
+    <HelpEntry usage="tab --name <name>" description="Pin with a custom label." />
+    <HelpEntry usage="tab rm" description="Remove current directory's tab." />
+  </HelpSection>
+);
+
+Help.ports = () => (
+  <HelpSection title="ports">
+    <HelpEntry usage="ports" description="List listening ports for current project." />
+    <HelpEntry usage="ports kill <port>" git="kill -9 <pid>" description="Kills the process bound to that port." />
+  </HelpSection>
+);
+
+Help.help = () => (
+  <HelpSection title="help">
+    <HelpEntry usage="help" description="List all commands." />
+    <HelpEntry usage="help <command>" description="Detailed help for a specific command." />
+  </HelpSection>
+);
+
+Help.edit = () => (
+  <HelpSection title="edit">
+    <HelpEntry usage="edit <file>" description="Open by exact path. Cmd+S save, Cmd+W close, Cmd+E toggle editor." />
+    <HelpEntry usage="edit <query>" description="Fuzzy search — if one match, opens it. Multiple matches shown as a list." />
+  </HelpSection>
+);
+
+Help.pwd = () => (
+  <HelpSection title="pwd">
+    <HelpEntry usage="pwd" description="Print working directory." />
+  </HelpSection>
+);
+
+Help.mkdir = () => (
+  <HelpSection title="mkdir">
+    <HelpEntry usage="mkdir <name>" description="Create directory in cwd." />
+  </HelpSection>
+);
+
+Help.cd = () => (
+  <HelpSection title="cd">
+    <HelpEntry usage="cd <path>" description="Relative or absolute. Updates file tree and git context." />
+  </HelpSection>
+);
+
+Help[".."] = () => (
+  <HelpSection title="..">
+    <HelpEntry usage=".." description="Shorthand for cd .." />
+  </HelpSection>
+);
+
+Help.ls = () => (
+  <HelpSection title="ls">
+    <HelpEntry usage="ls" description="List cwd contents." />
+  </HelpSection>
+);
+
+Help.todo = () => (
+  <HelpSection title="todo">
+    <HelpEntry usage="todo" description="Show todo list from todos.json." />
+  </HelpSection>
+);
+
+Help.terminal = () => (
+  <HelpSection title="terminal">
+    <HelpEntry usage="terminal" description="Opens an interactive PTY tab in cwd." />
+  </HelpSection>
+);

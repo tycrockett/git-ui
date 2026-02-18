@@ -11,10 +11,129 @@ import { getBranches, getCurrentBranch } from "../../git/gitOperations";
 import { hasRemoteBranch } from "../../git/gitRemoteOperations";
 import { getDefaultBranch } from "../../git/gitRepositoryOperations";
 import {
+  branchHasWorktree,
   createWorktree,
   createBranchWithWorktree,
+  getWorktreeContext,
   getWorktreeForBranch,
+  getWorktreeList,
+  removeWorktree,
 } from "../../git/gitWorktreeOperations";
+
+const directoryExists = async (path: string): Promise<boolean> => {
+  try {
+    await window.cli.run("ls", [], path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const deleteBranch = async (context: FullCommandContext): Promise<void> => {
+  const deleteRemote =
+    context.args.includes("-r") || context.args.includes("--remote");
+  const dirExists = await directoryExists(context.directory);
+
+  if (!dirExists) {
+    const tabs = (context.settings.tabs || []).map((t: any) =>
+      typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t
+    );
+    let fallbackDir: string | null = null;
+    for (const tab of tabs) {
+      if (tab.path !== context.directory && await directoryExists(tab.path)) {
+        fallbackDir = tab.path;
+        break;
+      }
+    }
+    if (!fallbackDir) {
+      fallbackDir = context.settings.home;
+    }
+
+    const worktrees = await getWorktreeList(fallbackDir);
+    const staleWorktree = worktrees.find((wt) => wt.path === context.directory);
+
+    if (!staleWorktree?.branch) {
+      throw new Error(`Could not determine branch for missing directory ${context.directory}`);
+    }
+
+    const branchToDelete = staleWorktree.branch;
+    const wtContext = await getWorktreeContext(fallbackDir);
+    const mainDir = wtContext.mainRepoPath;
+    const mainContext = { ...context, directory: mainDir };
+
+    await exec(mainContext, "git worktree prune", []);
+
+    const updatedTabs = tabs.filter(
+      (tab: { path: string }) => tab.path !== context.directory
+    );
+    context.setSettings({ ...context.settings, tabs: updatedTabs });
+    context.setDirectory(mainDir);
+
+    await exec(mainContext, `git branch -D ${branchToDelete}`, []);
+
+    if (context.add) {
+      context.add({
+        type: "message",
+        key: "removeWorktree",
+        message: `Pruned stale worktree and deleted branch ${branchToDelete}`,
+      });
+    }
+    return;
+  }
+
+  const branchToDelete = await getCurrentBranch(context.directory);
+  const defaultBranch = await getDefaultBranch(context.directory);
+
+  if (deleteRemote) {
+    await exec(context, `git push origin -d ${branchToDelete}`, []);
+    return;
+  }
+
+  const worktreeInfo = await branchHasWorktree(branchToDelete, context.directory);
+
+  if (worktreeInfo.hasWorktree && worktreeInfo.path) {
+    const tabs = (context.settings.tabs || []).map((t: any) =>
+      typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t
+    ).filter(
+      (tab: { path: string }) => tab.path !== worktreeInfo.path
+    );
+    context.setSettings({ ...context.settings, tabs });
+
+    const wtContext = await getWorktreeContext(context.directory);
+    const mainDir = wtContext.mainRepoPath;
+    const mainContext = { ...context, directory: mainDir };
+
+    if (wtContext.isWorktree) {
+      context.setDirectory(mainDir);
+    }
+
+    try {
+      await removeWorktree(mainContext, worktreeInfo.path, true);
+    } catch {
+      await exec(mainContext, "git worktree prune", []);
+    }
+
+    if (context.add) {
+      context.add({
+        type: "message",
+        key: "removeWorktree",
+        message: `Removed worktree at ${worktreeInfo.path}`,
+      });
+    }
+
+    await exec(mainContext, `git branch -D ${branchToDelete}`, []);
+    return;
+  }
+
+  const result = await checkoutBranch(context, defaultBranch);
+  if (result.path) {
+    context.setDirectory(result.path);
+    const targetContext = { ...context, directory: result.path };
+    await exec(targetContext, `git branch -D ${branchToDelete}`, []);
+  } else {
+    await exec(context, `git branch -D ${branchToDelete}`, []);
+  }
+};
 
 const openRemoteCompare = async (context: FullCommandContext): Promise<void> => {
   const currentBranch = await getCurrentBranch(context.directory);
@@ -105,7 +224,9 @@ export const branchCommand = async (
     return;
   } else if (context.args.includes("-p") || context.args.includes("--prune")) {
     await prune(context);
-  } else if (flags.includes("-r") || flags.includes("--remote")) {
+  } else if (flags.includes("-d") || flags.includes("--delete")) {
+    await deleteBranch(context);
+  } else if (flags.includes("-o") || flags.includes("--origin")) {
     await openRemoteCompare(context);
   } else if (branchName) {
     const hasWorktreeFlag = flags.includes("--worktree") || flags.includes("-w");

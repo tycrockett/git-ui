@@ -34,7 +34,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       ? group.tabs[group.activeIndex]
       : null;
 
-  const showMonaco = activeTab && (activeTab.mode === "file" || activeTab.mode === "diff");
   const showSave = activeTab?.isDirty && activeTab?.mode === "file";
 
   const handleTabClick = (index: number) => {
@@ -226,7 +225,15 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       {/* Content area */}
       <div className="flex-1 overflow-hidden relative">
         {activeTab?.mode === "settings" && <SettingsTab />}
-        {showMonaco && activeTab && <MonacoEditor tab={activeTab} />}
+        {group.tabs
+          .filter((tab) => tab.mode === "file" || tab.mode === "diff")
+          .map((tab) => (
+            <MonacoEditor
+              key={tab.id}
+              tab={tab}
+              visible={activeTab?.id === tab.id}
+            />
+          ))}
         {group.tabs
           .filter((tab) => tab.mode === "terminal" && tab.terminalSessionId)
           .map((tab) => {
