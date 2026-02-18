@@ -1,19 +1,13 @@
 import type { FullCommandContext } from "../../../types/commands";
-import type { CommandHandler } from "../../../types/commands";
+import { helpGroups } from "../helpMetadata";
 
 export const helpCommand = async (
   context: FullCommandContext,
-  mainCommands: Record<string, CommandHandler>
 ): Promise<void> => {
   const commandName = context.args[0];
 
-  // If no command specified, list all commands (like cmds list)
+  // If no command specified, show grouped help overview
   if (!commandName) {
-    const mainList = Object.keys(mainCommands).map((item: string) => ({
-      name: item,
-      type: mainCommands[item].type,
-    }));
-
     const custom = Object.keys(context.settings.commands || {}).map(
       (item: string) => ({
         name: item,
@@ -22,7 +16,7 @@ export const helpCommand = async (
     );
 
     const result = {
-      main: mainList,
+      groups: helpGroups,
       custom: custom,
     };
 

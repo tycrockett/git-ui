@@ -12,7 +12,8 @@ import type { EditorGroup as EditorGroupData } from "../../stores/editorStore";
 import { MonacoEditor } from "./MonacoEditor";
 import { TerminalTab } from "./TerminalTab";
 import { SettingsTab } from "./SettingsTab";
-import { FloppyDisk, X, Terminal, GearSix } from "@phosphor-icons/react";
+import { DebugTab } from "./DebugTab";
+import { FloppyDisk, X, Terminal, GearSix, Bug } from "@phosphor-icons/react";
 
 interface EditorGroupProps {
   group: EditorGroupData;
@@ -34,7 +35,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       ? group.tabs[group.activeIndex]
       : null;
 
-  const showMonaco = activeTab && (activeTab.mode === "file" || activeTab.mode === "diff");
   const showSave = activeTab?.isDirty && activeTab?.mode === "file";
 
   const handleTabClick = (index: number) => {
@@ -155,7 +155,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                   ? `Terminal: ${fileName}`
                   : tab.mode === "settings"
                     ? "Code"
-                    : fileName;
+                    : tab.mode === "debug"
+                      ? "Debug"
+                      : fileName;
 
             return (
               <div key={tab.id} className="flex items-center relative flex-shrink-0">
@@ -187,6 +189,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                   )}
                   {tab.mode === "settings" && (
                     <GearSix size={12} className="flex-shrink-0" />
+                  )}
+                  {tab.mode === "debug" && (
+                    <Bug size={12} className="flex-shrink-0" />
                   )}
                   {tab.isDirty && (
                     <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
@@ -226,7 +231,16 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       {/* Content area */}
       <div className="flex-1 overflow-hidden relative">
         {activeTab?.mode === "settings" && <SettingsTab />}
-        {showMonaco && activeTab && <MonacoEditor tab={activeTab} />}
+        {activeTab?.mode === "debug" && <DebugTab />}
+        {group.tabs
+          .filter((tab) => tab.mode === "file" || tab.mode === "diff")
+          .map((tab) => (
+            <MonacoEditor
+              key={tab.id}
+              tab={tab}
+              visible={activeTab?.id === tab.id}
+            />
+          ))}
         {group.tabs
           .filter((tab) => tab.mode === "terminal" && tab.terminalSessionId)
           .map((tab) => {

@@ -276,6 +276,7 @@ function App() {
         loading={loading}
         onCmdChange={onChange}
         onCmdSubmit={handleSubmit}
+        onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
         inputRef={inputRef}
         resultsOpen={resultsOpen}
         onResultsClose={() => setResultsOpen(false)}
