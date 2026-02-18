@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useSetAtom } from "jotai";
-import { columnsStateAtom, splitWithTabAtom, refreshFileAtom } from "../../stores/editorStore";
+import { columnsStateAtom, columnWidthsAtom, splitWithTabAtom, refreshFileAtom } from "../../stores/editorStore";
 import { EditorGroup } from "./EditorGroup";
 
 export function EditorPanel() {
@@ -9,8 +9,8 @@ export function EditorPanel() {
   const [splitDragOver, setSplitDragOver] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Store widths as fractions keyed by group id
-  const [widths, setWidths] = useState<Record<string, number>>({});
+  // Store widths as fractions keyed by group id (persisted per workspace)
+  const [widths, setWidths] = useAtom(columnWidthsAtom);
 
   // When groups change, assign equal fractions to new groups
   useEffect(() => {

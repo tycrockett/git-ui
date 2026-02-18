@@ -195,9 +195,9 @@ function App() {
     }
   }, [results]);
 
-  // Live file search when typing "edit <query>"
+  // Live file search when typing "edit <query>" or "@<query>"
   useEffect(() => {
-    const match = cmd.match(/^edit\s+(.+)/i);
+    const match = cmd.match(/^(?:edit\s+|@)(.+)/i);
     if (!match) {
       setResults((prev) => {
         if (!prev["fileSearch"]) return prev;

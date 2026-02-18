@@ -689,7 +689,10 @@ export const splitWithTabAtom = atom(
 
 // --- Workspace persistence (per-directory editor state) ---
 
+export const columnWidthsAtom = atom<Record<string, number>>({});
+
 const workspacesAtom = atom<Record<string, EditorColumns>>({});
+const workspaceWidthsAtom = atom<Record<string, Record<string, number>>>({});
 
 export const switchWorkspaceAtom = atom(
   null,
@@ -699,12 +702,16 @@ export const switchWorkspaceAtom = atom(
 
     // Save current editor state under the old directory
     const current = get(columnsStateAtom);
+    const currentWidths = get(columnWidthsAtom);
     const workspaces = get(workspacesAtom);
+    const allWidths = get(workspaceWidthsAtom);
     set(workspacesAtom, { ...workspaces, [from]: current });
+    set(workspaceWidthsAtom, { ...allWidths, [from]: currentWidths });
 
     // Restore saved state for the new directory (or start empty)
     const saved = workspaces[to];
     set(columnsStateAtom, saved || { groups: [], activeGroupId: "" });
+    set(columnWidthsAtom, allWidths[to] || {});
   }
 );
 

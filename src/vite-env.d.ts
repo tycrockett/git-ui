@@ -140,5 +140,6 @@ interface Window {
   lifecycle: {
     onSuspend: (callback: () => void) => () => void;
     onResume: (callback: () => void) => () => void;
+    relaunch: () => Promise<void>;
   };
 }
