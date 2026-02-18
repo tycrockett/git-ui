@@ -1,10 +1,16 @@
+export interface Tab {
+  name: string;
+  path: string;
+}
+
 export interface Settings {
   directory: string;
   home: string;
   verbose?: boolean;
-  tabs?: string[];
+  tabs?: Tab[];
   bookmarks?: Record<string, string>;
   commands?: Record<string, string>;
+  formatOnSave?: boolean;
   [key: string]: any;
 }
 

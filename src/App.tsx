@@ -12,6 +12,10 @@ import {
 } from "./hooks";
 import { createCommandRegistry } from "./services/commands";
 import type { CommandResult } from "./types/commands";
+import type { Tab } from "./types/app";
+
+const normalizeTab = (t: any): Tab =>
+  typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
 import {
   columnsStateAtom,
   editorVisibleAtom,
@@ -23,6 +27,7 @@ import {
   switchWorkspaceAtom,
 } from "./stores/editorStore";
 import { EditorPanel } from "./components/Editor";
+import { markAllForRespawn } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
 import { sidebarModeAtom } from "./stores/searchStore";
@@ -69,10 +74,16 @@ function App() {
       flushTreeSave();
     });
 
+    // Respawn terminal PTYs after waking from sleep
+    const unsubResume = window.lifecycle.onResume(() => {
+      markAllForRespawn();
+    });
+
     return () => {
       unsubEditor();
       unsubTree();
       unsubSuspend();
+      unsubResume();
     };
   }, []);
 
@@ -137,17 +148,17 @@ function App() {
     setCmd(e.target.value);
   };
 
-  const handleTabClick = (tab: string) => {
-    void wrappedSubmit(`cd ${tab} --absolute`, setCmd);
+  const handleTabClick = (tab: { name: string; path: string }) => {
+    void wrappedSubmit(`cd ${tab.path} --absolute`, setCmd);
   };
 
-  const removeTab = (e: React.MouseEvent<HTMLButtonElement>, tab: string) => {
+  const removeTab = (e: React.MouseEvent<HTMLButtonElement>, tab: { name: string; path: string }) => {
     e.stopPropagation();
-    const tabs = (settings.tabs || []).filter((item: string) => item !== tab);
+    const tabs = (settings.tabs || []).map(normalizeTab).filter((item) => item.path !== tab.path);
     setSettings({ ...settings, tabs });
   };
 
-  const reorderTabs = (tabs: string[]) => {
+  const reorderTabs = (tabs: { name: string; path: string }[]) => {
     setSettings({ ...settings, tabs });
   };
 
@@ -249,7 +260,7 @@ function App() {
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
       <Header
         directory={settings.directory}
-        tabs={settings.tabs || []}
+        tabs={(settings.tabs || []).map(normalizeTab)}
         defaultBranch={gitStatus.branches?.defaultBranch}
         currentBranch={gitStatus.branches?.current}
         branches={gitStatus.branches?.list || []}
@@ -279,7 +290,7 @@ function App() {
         {sidebarVisible && (
           <div
             className="flex flex-col overflow-hidden"
-            style={{ width: editorVisible ? leftPaneWidth : "100%" }}
+            style={{ width: leftPaneWidth }}
           >
             <div className="flex-1 overflow-y-auto">
               {sidebarMode === "files" ? <FileTree /> : <SearchPanel />}

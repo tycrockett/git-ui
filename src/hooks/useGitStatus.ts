@@ -11,9 +11,11 @@ interface GitStatusState {
 export const useGitStatus = (directory: string) => {
   const [status, setStatus] = useState<GitStatusState>({ message: "" });
   const [branchesLoading, setBranchesLoading] = useState(false);
-  const prevDirRef = useRef(directory);
+  const currentDirRef = useRef(directory);
+  currentDirRef.current = directory;
 
   // When directory changes, clear stale branches and mark as loading
+  const prevDirRef = useRef(directory);
   useEffect(() => {
     if (prevDirRef.current !== directory) {
       prevDirRef.current = directory;
@@ -30,8 +32,10 @@ export const useGitStatus = (directory: string) => {
   }, [status.branches, branchesLoading]);
 
   const getStatus = async () => {
-    if (!directory) return;
-    const isInGitResult = await isInGit(directory);
+    const dir = directory;
+    if (!dir) return;
+    const isInGitResult = await isInGit(dir);
+    if (currentDirRef.current !== dir) return;
     if (!isInGitResult) {
       setStatus((prev) => ({ ...prev, message: "", inGit: false }));
       return;
@@ -39,8 +43,9 @@ export const useGitStatus = (directory: string) => {
     const statusResult = await window.cli.run(
       "git diff --shortstat",
       [],
-      directory
+      dir
     );
+    if (currentDirRef.current !== dir) return;
     setStatus((prev) => ({
       ...prev,
       inGit: true,
@@ -49,7 +54,8 @@ export const useGitStatus = (directory: string) => {
     }));
 
     try {
-      const branches = await getBranches(directory);
+      const branches = await getBranches(dir);
+      if (currentDirRef.current !== dir) return;
       setStatus((prev) => ({ ...prev, branches }));
     } catch {
       // ignore branch fetch errors

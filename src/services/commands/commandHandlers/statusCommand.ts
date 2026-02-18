@@ -1,13 +1,15 @@
 import type { FullCommandContext } from "../../../types/commands";
 import { gitStatus, getBranchDiffStats } from "../../git/gitOperations";
 import { exec, getFlag } from "../../git/gitUtils";
-import { detectLanguage } from "../../../stores/editorStore";
+import { openContentTabAtom, openDiffAtom } from "../../../stores/editorStore";
+import { getDefaultStore } from "jotai";
 
 export const statusCommand = async (
   context: FullCommandContext
 ): Promise<void> => {
   const all = context.args.includes("--all");
   const show = getFlag(context, "--show", "-s");
+  const store = getDefaultStore();
 
   if (show.present) {
     let output = "";
@@ -56,8 +58,8 @@ export const statusCommand = async (
         }
       }
 
-      // For single-file path diffs, provide data for Monaco DiffEditor
-      if (!isCommitHash && context.add) {
+      // For single-file path diffs, open in diff editor
+      if (!isCommitHash) {
         let original = "";
         try {
           const headContent = await exec(context, "git", [
@@ -79,26 +81,24 @@ export const statusCommand = async (
           modified = "";
         }
 
-        context.add({
-          type: "diff",
-          key: "statusShow",
-          message: output.trim(),
-          data: {
-            original,
-            modified,
-            filePath: show.value,
-            language: detectLanguage(show.value),
-          },
+        store.set(openDiffAtom, {
+          original,
+          modified,
+          filePath: show.value,
         });
         return;
       }
 
-      if (context.add) {
-        context.add({ type: "diff", key: "statusShow", message: output.trim() });
-      }
+      // Commit hash diff — open in a virtual tab
+      store.set(openContentTabAtom, {
+        id: `status:${show.value}`,
+        content: output.trim(),
+        language: "diff",
+        label: `${show.value.slice(0, 8)}`,
+      });
       return;
     } else {
-      // --show with no value: show all diffs (existing behavior)
+      // --show with no value: show all diffs
       const staged = await exec(context, "git", ["diff", "--cached"]);
       const unstaged = await exec(context, "git", ["diff"]);
 
@@ -114,9 +114,12 @@ export const statusCommand = async (
       }
     }
 
-    if (context.add) {
-      context.add({ type: "diff", key: "statusShow", message: output.trim() });
-    }
+    store.set(openContentTabAtom, {
+      id: "status:show",
+      content: output.trim(),
+      language: "diff",
+      label: "Changes",
+    });
     return;
   }
 
@@ -128,4 +131,3 @@ export const statusCommand = async (
     context.add({ type: "status", key: "gitStatus", result });
   }
 };
-

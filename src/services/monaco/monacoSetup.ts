@@ -1,7 +1,11 @@
 import { loader } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import type { editor } from "monaco-editor";
-import { gitUiDarkTheme } from "./monacoTheme";
+import { getDefaultStore } from "jotai";
+import { groveDarkTheme } from "./monacoTheme";
+import { buildDefinitionMatchers } from "./definitionPatterns";
+import { openFileAtLineAtom, activeGroupAtom } from "../../stores/editorStore";
+import { settingsAtom } from "../../stores/directoryStore";
 
 import dracula from "./themes/Dracula.json";
 import monokai from "./themes/Monokai.json";
@@ -13,11 +17,12 @@ import oceanicNext from "./themes/Oceanic Next.json";
 import tomorrowNight from "./themes/Tomorrow-Night.json";
 import cobalt2 from "./themes/Cobalt2.json";
 import monokaiBright from "./themes/Monokai Bright.json";
+import atomOneDark from "./themes/Atom One Dark.json";
 
 loader.config({ monaco });
 
 export const THEME_REGISTRY: Record<string, { label: string; data: editor.IStandaloneThemeData }> = {
-  "git-ui-dark": { label: "Git UI Dark", data: gitUiDarkTheme },
+  "grove-dark": { label: "Grove Dark", data: groveDarkTheme },
   dracula: { label: "Dracula", data: dracula as unknown as editor.IStandaloneThemeData },
   monokai: { label: "Monokai", data: monokai as unknown as editor.IStandaloneThemeData },
   "night-owl": { label: "Night Owl", data: nightOwl as unknown as editor.IStandaloneThemeData },
@@ -28,9 +33,131 @@ export const THEME_REGISTRY: Record<string, { label: string; data: editor.IStand
   "tomorrow-night": { label: "Tomorrow Night", data: tomorrowNight as unknown as editor.IStandaloneThemeData },
   cobalt2: { label: "Cobalt2", data: cobalt2 as unknown as editor.IStandaloneThemeData },
   "monokai-bright": { label: "Monokai Bright", data: monokaiBright as unknown as editor.IStandaloneThemeData },
+  "atom-one-dark": { label: "Atom One Dark", data: atomOneDark as unknown as editor.IStandaloneThemeData },
 };
 
 let registered = false;
+
+// Register a "diff" language for unified diff syntax highlighting
+monaco.languages.register({ id: "diff" });
+monaco.languages.setMonarchTokensProvider("diff", {
+  tokenizer: {
+    root: [
+      [/^diff --git.*$/, "keyword"],
+      [/^index .*$/, "comment"],
+      [/^---.*$/, "type.identifier"],
+      [/^\+\+\+.*$/, "type.identifier"],
+      [/^@@.*@@.*$/, "tag"],
+      [/^\+.*$/, "string"],
+      [/^-.*$/, "invalid"],
+      [/^━.*$/, "keyword"],
+    ],
+  },
+});
+
+// --- Go-to-Definition provider (Cmd+Click) ---
+// Registered via the actual Monaco instance from the editor's onMount callback
+// to guarantee we use the same instance the editor runs on.
+
+const DEFINITION_LANGUAGES = [
+  "typescript", "javascript", "python", "go", "rust", "c", "cpp",
+  "java", "ruby", "json", "html", "css", "scss", "less", "markdown",
+  "yaml", "shell", "sql", "graphql", "xml", "dart", "ini", "plaintext",
+  "dockerfile", "makefile",
+];
+
+let definitionProviderRegistered = false;
+
+export function registerDefinitionProvider(m: typeof monaco) {
+  if (definitionProviderRegistered) return;
+  definitionProviderRegistered = true;
+
+  // Register an editor opener so Monaco can delegate cross-file navigation
+  // to our tab system instead of failing silently.
+  try {
+    m.editor.registerEditorOpener({
+      openCodeEditor(_source, resource, selectionOrPosition) {
+        const filePath = resource.path;
+        if (!filePath) return false;
+
+        let line = 1;
+        let column = 1;
+        if (selectionOrPosition) {
+          if ("lineNumber" in selectionOrPosition) {
+            line = selectionOrPosition.lineNumber;
+            column = (selectionOrPosition as any).column ?? 1;
+          } else if ("startLineNumber" in selectionOrPosition) {
+            line = selectionOrPosition.startLineNumber;
+            column = selectionOrPosition.startColumn;
+          }
+        }
+
+        getDefaultStore().set(openFileAtLineAtom, { filePath, line, column });
+        return true;
+      },
+    });
+  } catch {
+    // Older Monaco versions may not have registerEditorOpener
+  }
+
+  const provider: monaco.languages.DefinitionProvider = {
+    provideDefinition: async (model, position) => {
+      const word = model.getWordAtPosition(position);
+      if (!word || word.word.length < 2) return null;
+
+      const symbol = word.word;
+      const language = model.getLanguageId();
+      const store = getDefaultStore();
+      const settings = store.get(settingsAtom);
+      const cwd = settings.directory;
+      if (!cwd) return null;
+
+      // 1. Literal word search via rg (returns all lines containing the symbol)
+      let response: any;
+      try {
+        response = await window.search.definition({ symbol, cwd });
+      } catch {
+        return null;
+      }
+
+      const hits = Array.isArray(response) ? response : response?.results ?? [];
+      if (hits.length === 0) return null;
+
+      // 2. Filter for definition lines using JS regex matchers
+      const matchers = buildDefinitionMatchers(symbol, language);
+      const definitions = hits.filter((h) =>
+        matchers.some((re) => re.test(h.text))
+      );
+
+      const results = definitions.length > 0 ? definitions : hits;
+      if (results.length === 0) return null;
+
+      // 3. Route same-file vs cross-file
+      const group = store.get(activeGroupAtom);
+      const currentFilePath = group?.tabs[group.activeIndex]?.filePath || "";
+
+      // Prefer same-file definitions, then cross-file
+      const sameFile = results.filter((r) => r.filePath === currentFilePath);
+      const best = sameFile.length > 0 ? sameFile[0] : results[0];
+
+      // Defer navigation so Monaco finishes processing the null return
+      // before we scroll/reveal.  Without this, Monaco resets the viewport
+      // after provideDefinition resolves.
+      setTimeout(() => {
+        store.set(openFileAtLineAtom, {
+          filePath: best.filePath,
+          line: best.line,
+          column: best.column,
+        });
+      }, 0);
+      return null;
+    },
+  };
+
+  for (const lang of DEFINITION_LANGUAGES) {
+    m.languages.registerDefinitionProvider(lang, provider);
+  }
+}
 
 export function registerAllThemes() {
   if (registered) return;
@@ -40,9 +167,9 @@ export function registerAllThemes() {
   }
 }
 
-// Register git-ui-dark eagerly so it exists before any editor mounts,
+// Register grove-dark eagerly so it exists before any editor mounts,
 // preventing a white flash from the default light theme.
-monaco.editor.defineTheme("git-ui-dark", gitUiDarkTheme);
+monaco.editor.defineTheme("grove-dark", groveDarkTheme);
 
 export function registerTheme(_monacoInstance: typeof monaco) {
   registerAllThemes();

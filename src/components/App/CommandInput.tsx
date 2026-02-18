@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import React from "react";
+import React, { useState } from "react";
 
 interface CommandInputProps {
   cmd: string;
@@ -20,6 +20,7 @@ export const CommandInput: React.FC<CommandInputProps> = ({
   inputRef,
   onKeyDown,
 }) => {
+  const [focused, setFocused] = useState(false);
   return (
     <form
       onSubmit={onSubmit}
@@ -27,11 +28,11 @@ export const CommandInput: React.FC<CommandInputProps> = ({
       style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
     >
       {!cmd && (
-        <div className="absolute inset-0 z-10 flex items-center justify-between px-2 pointer-events-none" style={{ fontFamily: '"Share Tech Mono", monospace', color: "var(--theme-fg-muted)" }}>
-          <span className="truncate" style={{ opacity: 0.55 }}>
-            {directory ? directory.replace(/^\/Users\/[^/]+/, "~") : ""}
+        <div className="absolute inset-0 z-10 flex items-center justify-between px-2 pointer-events-none" style={{ fontFamily: '"JetBrains Mono", monospace', color: "var(--theme-fg-muted)" }}>
+          <span className="truncate" style={{ opacity: 0.55, direction: "rtl" }}>
+            <bdo dir="ltr">{directory ? directory.replace(/^\/Users\/[^/]+/, "~") : ""}</bdo>
           </span>
-          <span className="flex-shrink-0 ml-1">{"\u2318T"}</span>
+          <span className="flex-shrink-0 ml-6">{"\u2318T"}</span>
         </div>
       )}
       <input
@@ -40,18 +41,22 @@ export const CommandInput: React.FC<CommandInputProps> = ({
         value={cmd}
         onChange={onChange}
         onKeyDown={onKeyDown}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         className={clsx(
           "cursor-text w-full rounded-md px-2 py-0.5 backdrop-blur-sm outline-none disabled:cursor-not-allowed transition-all duration-200 disabled:animate-pulse",
           loading ? "animate-pulse" : ""
         )}
         style={
           {
-            fontFamily: '"Share Tech Mono", monospace',
+            fontFamily: '"JetBrains Mono", monospace',
             caretColor: "var(--theme-accent)",
             caretShape: "block",
             background: "var(--theme-bg-input)",
             color: "var(--theme-fg)",
-            border: "1px solid var(--theme-border)",
+            border: `1px solid ${focused ? "var(--theme-accent)" : "var(--theme-border)"}`,
+            boxShadow: focused ? "0 2px 12px rgba(0, 0, 0, 0.25)" : "none",
+            transform: focused ? "translateY(-1px)" : "none",
           } as React.CSSProperties
         }
       />

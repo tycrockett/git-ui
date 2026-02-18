@@ -1,6 +1,5 @@
 import { atom } from "jotai";
-
-type Settings = { directory: string; home: string };
+import type { Settings } from "../types/app";
 
 const DEFAULT_SETTINGS: Settings = { directory: "", home: "" };
 

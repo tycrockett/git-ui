@@ -1,8 +1,8 @@
 {
-  "name": "my-app",
-  "productName": "my-app",
+  "name": "grove",
+  "productName": "Grove",
   "version": "1.0.0",
-  "description": "My Electron application description",
+  "description": "A git-native IDE",
   "main": ".vite/build/main.js",
   "scripts": {
     "start": "electron-forge start",

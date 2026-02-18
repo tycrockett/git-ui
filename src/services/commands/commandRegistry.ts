@@ -3,6 +3,7 @@ import { aiCommand } from "./commandHandlers/aiCommand";
 import { branchCommand } from "./commandHandlers/branchCommand";
 import { commitCommand } from "./commandHandlers/commitCommand";
 import { bookmarkCommand } from "./commandHandlers/bookmarkCommand";
+import { tabCommand } from "./commandHandlers/tabCommand";
 import {
   pwdCommand,
   cdCommand,
@@ -96,15 +97,18 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       type: "git",
       execute: async (context) => {
         await fetch(context);
-        if (context.add) {
-          context.add({ type: "message", key: "fetch", message: "Fetched" });
-        }
       },
     },
     bm: {
       type: "built-in",
       execute: async (context) => {
         return await bookmarkCommand(context);
+      },
+    },
+    tab: {
+      type: "built-in",
+      execute: async (context) => {
+        return await tabCommand(context);
       },
     },
     ports: {

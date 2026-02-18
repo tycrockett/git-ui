@@ -1,6 +1,6 @@
 import type { editor } from "monaco-editor";
 
-export const gitUiDarkTheme: editor.IStandaloneThemeData = {
+export const groveDarkTheme: editor.IStandaloneThemeData = {
   base: "vs-dark",
   inherit: true,
   rules: [

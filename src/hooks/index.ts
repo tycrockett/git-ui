@@ -1,3 +1,4 @@
 export * from "./useCommandExecution";
 export * from "./useKeyboardShortcuts";
 export * from "./useGitStatus";
+export * from "./useGitGutter";

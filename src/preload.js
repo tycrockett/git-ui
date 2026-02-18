@@ -61,6 +61,8 @@ contextBridge.exposeInMainWorld("pty", {
   resize: (sessionId, cols, rows) =>
     ipcRenderer.invoke("pty:resize", { sessionId, cols, rows }),
   kill: (sessionId) => ipcRenderer.invoke("pty:kill", { sessionId }),
+  respawn: (sessionId, cwd, cols, rows) =>
+    ipcRenderer.invoke("pty:respawn", { sessionId, cwd, cols, rows }),
   onData: (callback) => {
     const handler = (_event, data) => callback(data);
     ipcRenderer.on("pty:data", handler);
@@ -86,6 +88,7 @@ contextBridge.exposeInMainWorld("lint", {
 contextBridge.exposeInMainWorld("search", {
   execute: (opts) => ipcRenderer.invoke("search:execute", opts),
   cancel: (sessionId) => ipcRenderer.invoke("search:cancel", { sessionId }),
+  definition: (opts) => ipcRenderer.invoke("search:definition", opts),
   onResult: (callback) => {
     const handler = (_event, data) => callback(data);
     ipcRenderer.on("search:result", handler);
@@ -116,6 +119,11 @@ contextBridge.exposeInMainWorld("lifecycle", {
     const handler = () => callback();
     ipcRenderer.on("app:suspend", handler);
     return () => ipcRenderer.removeListener("app:suspend", handler);
+  },
+  onResume: (callback) => {
+    const handler = () => callback();
+    ipcRenderer.on("app:resume", handler);
+    return () => ipcRenderer.removeListener("app:resume", handler);
   },
 });
 

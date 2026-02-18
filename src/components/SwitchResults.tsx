@@ -177,19 +177,19 @@ const GitStatus = ({ data, directory }: { data: any; directory?: string }) => {
 const Branches = ({ data, query }: any) => (
   <div className="text-white">
     {data?.list?.map((item: { hasRemote: boolean; name: string; isWorktree: boolean }) => (
-      <div key={item.name} className="flex items-center gap-2">
-        {item.hasRemote ? (
-          <CloudCheckIcon size={16} className="text-cyan-500" />
-        ) : (
-          <CloudSlashIcon size={16} className="text-pink-500" />
-        )}
-        <div className="flex items-center gap-0.5 hover:bg-neutral-900 cursor-pointer rounded-md px-1">
-        {item.isWorktree && (
-          <TreeStructureIcon size={10} className="text-amber-400" />
-        )}
+      <div key={item.name} className="flex items-center justify-between gap-2 hover:bg-neutral-900 cursor-pointer rounded-md px-1">
         <p className={item.name === data?.current ? "text-cyan-500" : ""}>
           {highlightMatches(item.name, query)}
         </p>
+        <div className="flex items-center gap-1.5">
+          {item.isWorktree && (
+            <TreeStructureIcon size={10} className="text-amber-400" />
+          )}
+          {item.hasRemote ? (
+            <CloudCheckIcon size={16} className="text-cyan-500" />
+          ) : (
+            <CloudSlashIcon size={16} className="text-pink-500" />
+          )}
         </div>
       </div>
     ))}

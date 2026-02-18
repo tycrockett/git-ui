@@ -1,12 +1,13 @@
 import React, { useState } from "react";
 import { XIcon } from "@phosphor-icons/react";
+import type { Tab } from "../../types/app";
 
 interface TabBarProps {
-  tabs: string[];
+  tabs: Tab[];
   currentDirectory: string;
-  onTabClick: (tab: string) => void;
-  onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: string) => void;
-  onTabReorder: (tabs: string[]) => void;
+  onTabClick: (tab: Tab) => void;
+  onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => void;
+  onTabReorder: (tabs: Tab[]) => void;
 }
 
 export const TabBar: React.FC<TabBarProps> = ({
@@ -48,13 +49,13 @@ export const TabBar: React.FC<TabBarProps> = ({
     <div
       className="flex items-center gap-0.5 flex-wrap py-1"
     >
-      {tabs?.map((tab: string, index: number) => {
-        const isActive = currentDirectory === tab;
+      {tabs?.map((tab: Tab, index: number) => {
+        const isActive = currentDirectory === tab.path;
         const isDragging = dragIndex === index;
         const isDropTarget = dropIndex === index && dragIndex !== index;
         return (
         <div
-          key={tab}
+          key={tab.path}
           draggable
           onDragStart={(e) => handleDragStart(e, index)}
           onDragOver={(e) => handleDragOver(e, index)}
@@ -63,8 +64,8 @@ export const TabBar: React.FC<TabBarProps> = ({
           className="[-webkit-app-region:no-drag] min-w-max flex items-center justify-between gap-2 rounded-md px-1 py-0.5 cursor-pointer transition-colors"
           style={{
             background: isActive ? "var(--theme-bg-surface)" : "transparent",
-            color: isActive ? "var(--theme-accent)" : "var(--theme-fg-muted)",
-            border: isActive ? "1px solid var(--theme-border)" : "1px solid transparent",
+            color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)",
+            fontWeight: isActive ? 600 : undefined,
             opacity: isDragging ? 0.4 : 1,
             borderLeft: isDropTarget && dragIndex !== null && dragIndex > index ? "2px solid var(--theme-accent)" : undefined,
             borderRight: isDropTarget && dragIndex !== null && dragIndex < index ? "2px solid var(--theme-accent)" : undefined,
@@ -73,12 +74,13 @@ export const TabBar: React.FC<TabBarProps> = ({
           onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
           onClick={() => onTabClick(tab)}
         >
-          <p>{tab.split("/").pop() || ""}</p>
+          <p>{tab.name}</p>
           <button
             onClick={(e) => onTabRemove(e, tab)}
-            className="rounded-md cursor-pointer"
+            className="p-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+            style={{ borderRadius: 4 }}
           >
-            <XIcon size={16} style={{ color: isActive ? "var(--theme-accent)" : "var(--theme-fg-muted)" }} />
+            <XIcon size={16} style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }} />
           </button>
         </div>
         );

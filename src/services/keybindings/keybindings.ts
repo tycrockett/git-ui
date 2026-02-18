@@ -5,6 +5,7 @@ import {
   toggleSidebarAtom,
   openTerminalAtom,
   splitRightAtom,
+  splitLeftAtom,
 } from "../../stores/editorStore";
 import { toggleSearchPanelAtom } from "../../stores/searchStore";
 
@@ -103,6 +104,7 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "cmd+shift+f", command: "search.toggle" },
   { key: "cmd+t",  command: "input.focus" },
   { key: "cmd+\\", command: "editor.splitRight" },
+  { key: "cmd+shift+\\", command: "editor.splitLeft" },
   { key: "cmd+`",  command: "editor.openTerminal" },
   { key: "ctrl+c", command: "input.clear", when: "!terminalFocus" },
   ...Array.from({ length: 9 }, (_, i) => ({
@@ -176,6 +178,9 @@ export function createCommandHandlers(deps: {
     "editor.splitRight": () => {
       store.set(splitRightAtom);
     },
+    "editor.splitLeft": () => {
+      store.set(splitLeftAtom);
+    },
     "editor.openTerminal": () => {
       store.set(openTerminalAtom, settingsRef.current?.directory || "");
     },
@@ -184,9 +189,11 @@ export function createCommandHandlers(deps: {
     },
     "workspace.switchTab": (args?: { index: number }) => {
       if (args === undefined) return;
-      const tabs = settingsRef.current?.tabs || [];
+      const tabs = (settingsRef.current?.tabs || []).map((t: any) =>
+        typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t
+      );
       if (tabs[args.index]) {
-        void submit(`cd ${tabs[args.index]} --absolute`, setCmd);
+        void submit(`cd ${tabs[args.index].path} --absolute`, setCmd);
       }
     },
   };

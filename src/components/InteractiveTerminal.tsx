@@ -89,7 +89,8 @@ export const InteractiveTerminal = ({ sessionId }: InteractiveTerminalProps) => 
         </div>
         <button
           onClick={handleKill}
-          className="text-neutral-400 hover:text-neutral-200 transition-colors"
+          className="text-neutral-400 hover:text-neutral-200 hover:bg-[var(--theme-bg-hover)] p-0.5 cursor-pointer transition-colors"
+          style={{ borderRadius: 4 }}
           title="Kill process"
         >
           <X size={16} />

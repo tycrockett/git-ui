@@ -419,6 +419,42 @@ ipcMain.handle("pty:kill", async (_event, { sessionId }) => {
   }
 });
 
+ipcMain.handle("pty:respawn", async (_event, { sessionId, cwd, cols, rows }) => {
+  // Kill any lingering process for this sessionId
+  const existing = ptyProcesses.get(sessionId);
+  if (existing) {
+    try { existing.kill(); } catch {}
+    ptyProcesses.delete(sessionId);
+  }
+
+  const shell = process.env.SHELL || "/bin/zsh";
+  const resolvedCwd = cwd && cwd.startsWith("/") ? cwd : cwd ? resolveDirectory(cwd) : home;
+
+  const ptyProcess = pty.spawn(shell, [], {
+    name: "xterm-256color",
+    cols: cols || 80,
+    rows: rows || 24,
+    cwd: resolvedCwd,
+    env: process.env,
+  });
+
+  ptyProcess.onData((data) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("pty:data", { sessionId, data });
+    }
+  });
+
+  ptyProcess.onExit(({ exitCode, signal }) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("pty:exit", { sessionId, exitCode, signal });
+    }
+    ptyProcesses.delete(sessionId);
+  });
+
+  ptyProcesses.set(sessionId, ptyProcess);
+  return { sessionId };
+});
+
 // ---- Format handler ------------------------------------
 
 const nativeFormatters = {
@@ -557,21 +593,46 @@ ipcMain.handle("file:readdir", async (_evt, dirPath) => {
 
 // ---- Search handlers --------------------------------------------
 
-let rgAvailable = null; // null = unknown, true/false = cached
+let rgPath = undefined; // undefined = unknown, null = not found, string = full path
+
+const RG_KNOWN_PATHS = [
+  "/opt/homebrew/bin/rg",
+  "/usr/local/bin/rg",
+  "/usr/bin/rg",
+  "/home/linuxbrew/.linuxbrew/bin/rg",
+];
 
 async function checkRg() {
-  if (rgAvailable !== null) return rgAvailable;
-  return new Promise((resolve) => {
+  if (rgPath !== undefined) return !!rgPath;
+
+  // Try `which rg` first (works when launched from a terminal)
+  const found = await new Promise((resolve) => {
+    let out = "";
     const child = spawn("which", ["rg"], { shell: true });
-    child.on("close", (code) => {
-      rgAvailable = code === 0;
-      resolve(rgAvailable);
-    });
-    child.on("error", () => {
-      rgAvailable = false;
-      resolve(false);
-    });
+    child.stdout.on("data", (d) => { out += d.toString(); });
+    child.on("close", (code) => resolve(code === 0 ? out.trim() : null));
+    child.on("error", () => resolve(null));
   });
+
+  if (found) {
+    rgPath = found;
+    return true;
+  }
+
+  // Fallback: check well-known paths (Electron from Finder lacks shell PATH)
+  for (const p of RG_KNOWN_PATHS) {
+    if (fsSync.existsSync(p)) {
+      rgPath = p;
+      return true;
+    }
+  }
+
+  rgPath = null;
+  return false;
+}
+
+function getRgPath() {
+  return rgPath || "rg";
 }
 
 const BINARY_EXTENSIONS = new Set([
@@ -667,7 +728,7 @@ ipcMain.handle("search:execute", async (_event, { query, cwd, caseSensitive, reg
     if (!regex) args.push("-F");
     args.push("--", query, resolvedCwd);
 
-    const child = spawn("rg", args, { shell: false, env: process.env });
+    const child = spawn(getRgPath(), args, { shell: false, env: process.env });
     searchProcesses.set(sessionId, child);
 
     let buffer = "";
@@ -716,6 +777,94 @@ ipcMain.handle("search:execute", async (_event, { query, cwd, caseSensitive, reg
       }
     })();
   }
+});
+
+async function nodeDefinitionSearch(dir, symbol) {
+  const results = [];
+  const wordRe = new RegExp("\\b" + symbol.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b");
+
+  async function walk(d) {
+    let entries;
+    try { entries = await fs.readdir(d, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (results.length >= 50) return;
+      if (SKIP_DIRS.has(entry.name)) continue;
+      const fullPath = path.join(d, entry.name);
+      if (entry.isDirectory()) {
+        await walk(fullPath);
+      } else if (entry.isFile() && !isBinaryFile(entry.name)) {
+        try {
+          const content = await fs.readFile(fullPath, "utf8");
+          const lines = content.split("\n");
+          for (let i = 0; i < lines.length; i++) {
+            if (wordRe.test(lines[i])) {
+              const col = lines[i].indexOf(symbol);
+              results.push({ filePath: fullPath, line: i + 1, column: Math.max(col + 1, 1), text: lines[i] });
+            }
+          }
+        } catch {}
+      }
+    }
+  }
+
+  await walk(dir);
+  return results;
+}
+
+ipcMain.handle("search:definition", async (_event, { symbol, cwd }) => {
+  const resolvedCwd = cwd.startsWith("/") ? cwd : resolveDirectory(cwd);
+  const hasRg = await checkRg();
+
+  if (!hasRg) {
+    const results = await nodeDefinitionSearch(resolvedCwd, symbol);
+    return { results };
+  }
+
+  const rg = getRgPath();
+  const args = ["--json", "-n", "--column", "--max-count", "50", "-w", "-F", "--", symbol, resolvedCwd];
+
+  return new Promise((resolve) => {
+    const results = [];
+    let buffer = "";
+    const child = spawn(rg, args, { shell: false, env: process.env });
+
+    const timeout = setTimeout(() => {
+      child.kill();
+      resolve({ results });
+    }, 3000);
+
+    child.stdout.on("data", (data) => {
+      buffer += data.toString();
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const parsed = JSON.parse(line);
+          if (parsed.type === "match") {
+            const d = parsed.data;
+            const filePath = d.path?.text;
+            const lineNum = d.line_number;
+            const text = d.lines?.text || "";
+            const col = d.submatches?.[0]?.start ?? 0;
+            if (filePath && lineNum) {
+              results.push({ filePath, line: lineNum, column: col + 1, text });
+            }
+          }
+        } catch {}
+      }
+    });
+
+    child.on("close", () => {
+      clearTimeout(timeout);
+      resolve({ results });
+    });
+
+    child.on("error", () => {
+      clearTimeout(timeout);
+      nodeDefinitionSearch(resolvedCwd, symbol).then((fallback) => resolve({ results: fallback }));
+    });
+  });
 });
 
 ipcMain.handle("search:cancel", async (_event, { sessionId }) => {
@@ -770,7 +919,7 @@ function createWindow() {
     minWidth: 450,
     minHeight: 400,
 
-    title: "GitUI",
+    title: "Grove",
     frame: false,
 
     webPreferences: {
@@ -825,6 +974,13 @@ app.whenReady().then(() => {
   powerMonitor.on("suspend", () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send("app:suspend");
+    }
+  });
+
+  // Notify renderer when waking from sleep so terminals can respawn
+  powerMonitor.on("resume", () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("app:resume");
     }
   });
 });

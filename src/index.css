@@ -19,6 +19,9 @@
   --theme-line-highlight: #18181b;
   --theme-scrollbar-thumb: #27272a;
   --theme-scrollbar-hover: #3f3f46;
+  --theme-gutter-added: #16a34a;
+  --theme-gutter-modified: #3b82f6;
+  --theme-gutter-deleted: #ef4444;
 }
 
 html,
@@ -77,4 +80,20 @@ body,
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--theme-scrollbar-hover, #3f3f46);
+}
+
+/* Git gutter decorations */
+.git-gutter-added {
+  border-left: 3px solid var(--theme-gutter-added, #16a34a) !important;
+  margin-left: 3px;
+}
+.git-gutter-modified {
+  border-left: 3px solid var(--theme-gutter-modified, #3b82f6) !important;
+  margin-left: 3px;
+}
+.git-gutter-deleted {
+  border-left: 3px solid var(--theme-gutter-deleted, #ef4444) !important;
+  margin-left: 3px;
+  height: 4px !important;
+  margin-top: -2px;
 }

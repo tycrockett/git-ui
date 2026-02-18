@@ -3,6 +3,7 @@ import { useAtom } from "jotai";
 import { TabBar } from "./TabBar";
 import { CommandInput } from "./CommandInput";
 import { ResultsDropdown } from "./ResultsDropdown";
+import type { Tab } from "../../types/app";
 import {
   CaretDownIcon,
   CaretRightIcon,
@@ -15,10 +16,11 @@ import {
   GearIcon,
   KeyboardIcon,
   SpinnerIcon,
+  CodeIcon,
 } from "@phosphor-icons/react";
 import { useSetAtom } from "jotai";
 import { themeAtom } from "../../stores/themeStore";
-import { openFileAtom } from "../../stores/editorStore";
+import { openFileAtom, openSettingsAtom } from "../../stores/editorStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
 import { DEFAULT_KEYBINDINGS } from "../../services/keybindings/keybindings";
 
@@ -30,16 +32,16 @@ interface BranchInfo {
 
 interface HeaderProps {
   directory: string;
-  tabs: string[];
+  tabs: Tab[];
   currentBranch?: string;
   defaultBranch?: string;
   branches: BranchInfo[];
   branchesLoading?: boolean;
   onBranchSelect: (branch: string) => void;
   statusMessage?: string;
-  onTabClick: (tab: string) => void;
-  onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: string) => void;
-  onTabReorder: (tabs: string[]) => void;
+  onTabClick: (tab: Tab) => void;
+  onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => void;
+  onTabReorder: (tabs: Tab[]) => void;
   cmd: string;
   loading: boolean;
   onCmdChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -92,6 +94,7 @@ export const Header: React.FC<HeaderProps> = ({
   const themeFilterRef = useRef<HTMLInputElement>(null);
   const [theme, setTheme] = useAtom(themeAtom);
   const openFile = useSetAtom(openFileAtom);
+  const openSettings = useSetAtom(openSettingsAtom);
   const [inputVisible, setInputVisible] = useState(false);
   const inputWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -295,8 +298,8 @@ export const Header: React.FC<HeaderProps> = ({
                 setThemeFilter("");
               }
             }}
-            className="[-webkit-app-region:no-drag] flex items-center justify-center w-6 h-6 rounded transition-colors cursor-pointer"
-            style={{ color: "var(--theme-fg-muted)" }}
+            className="[-webkit-app-region:no-drag] flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+            style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
           >
             <DotsThreeVerticalIcon size={16} weight="bold" />
           </button>
@@ -328,6 +331,16 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <KeyboardIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
                 <span className="flex-1" style={{ color: "var(--theme-fg)" }}>Keybindings</span>
+              </button>
+              <button
+                onClick={() => {
+                  openSettings();
+                  setMenuOpen(false);
+                }}
+                className="theme-menu-item w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer"
+              >
+                <CodeIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+                <span className="flex-1" style={{ color: "var(--theme-fg)" }}>Code</span>
               </button>
               <button
                 onClick={async () => {

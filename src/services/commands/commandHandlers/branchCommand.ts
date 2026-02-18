@@ -40,13 +40,15 @@ const openRemoteCompare = async (context: FullCommandContext): Promise<void> => 
   
   // Detect provider and build compare URL
   let compareUrl: string;
-  
-  if (context.settings?.pwd?.[context.directory]?.remote === 'gitlab') {
-    // GitLab: /-/tree/branch?ref_type=heads
-    compareUrl = `${webUrl}/-/tree/${currentBranch}?ref_type=heads`;
-  } else {
-    // GitHub (default): /compare/branch?expand=1
+  const host = new URL(webUrl).hostname;
+  const isGitHub = host === 'github.com' || host.endsWith('.github.com');
+
+  if (isGitHub) {
+    // GitHub: /compare/branch?expand=1
     compareUrl = `${webUrl}/compare/${currentBranch}?expand=1`;
+  } else {
+    // GitLab / self-hosted: /-/tree/branch?ref_type=heads
+    compareUrl = `${webUrl}/-/tree/${currentBranch}?ref_type=heads`;
   }
   
   await exec(context, "open", [`"${compareUrl}"`]);
@@ -79,10 +81,12 @@ export const branchCommand = async (
       const newWorktreePath = worktreePath.replace(/\/[^/]+$/, `/${rename.value}`);
       await exec(context, `git worktree move "${worktreePath}" "${newWorktreePath}"`, []);
 
-      const tabs = [...(context.settings?.tabs || [])];
-      const tabIndex = tabs.indexOf(worktreePath);
+      const tabs = [...(context.settings?.tabs || [])].map((t: any) =>
+        typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t
+      );
+      const tabIndex = tabs.findIndex((t) => t.path === worktreePath);
       if (tabIndex !== -1) {
-        tabs[tabIndex] = newWorktreePath;
+        tabs[tabIndex] = { ...tabs[tabIndex], path: newWorktreePath };
         context.setSettings({ ...context.settings, tabs });
       }
 
@@ -119,8 +123,10 @@ export const branchCommand = async (
       context.setDirectory(worktreePath);
 
       // Auto-add worktree to tabs
-      const tabs = [...(context.settings.tabs || [])];
-      tabs.push(worktreePath);
+      const tabs = [...(context.settings.tabs || [])].map((t: any) =>
+        typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t
+      );
+      tabs.push({ name: worktreePath.split("/").pop() || branchName, path: worktreePath });
       context.setSettings({ ...context.settings, tabs });
 
       if (context.add) {

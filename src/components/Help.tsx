@@ -684,7 +684,7 @@ Help.bm = () => {
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Add to tabs</p>
         <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">bm tab</code>
+          <code className="font-mono text-sm text-indigo-400">tab</code>
           <code className="font-mono text-sm text-neutral-500 text-right">
             built-in
           </code>
@@ -697,11 +697,26 @@ Help.bm = () => {
       <div className="h-px bg-neutral-700" />
 
       <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">Add to tabs with name</p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">tab --name &lt;name&gt;</code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Adds the current directory to tabs with a custom name.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">
           Remove from tabs
         </p>
         <div className="flex items-center justify-between gap-6">
-          <code className="font-mono text-sm text-indigo-400">bm x</code>
+          <code className="font-mono text-sm text-indigo-400">tab rm</code>
           <code className="font-mono text-sm text-neutral-500 text-right">
             built-in
           </code>

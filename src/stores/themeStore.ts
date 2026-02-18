@@ -2,7 +2,7 @@ import { atom } from "jotai";
 import { registerAllThemes, THEME_REGISTRY } from "../services/monaco/monacoSetup";
 import * as monaco from "monaco-editor";
 
-const DEFAULT_THEME = "git-ui-dark";
+const DEFAULT_THEME = "grove-dark";
 
 function hexToRgb(hex: string): [number, number, number] {
   const h = hex.replace("#", "");
@@ -76,6 +76,9 @@ function applyThemeCssVars(themeKey: string) {
     "--theme-line-highlight": lineHighlight,
     "--theme-scrollbar-thumb": lighten(bg, 0.12),
     "--theme-scrollbar-hover": lighten(bg, 0.2),
+    "--theme-gutter-added": colors["editorGutter.addedBackground"] || "#16a34a",
+    "--theme-gutter-modified": colors["editorGutter.modifiedBackground"] || "#3b82f6",
+    "--theme-gutter-deleted": colors["editorGutter.deletedBackground"] || "#ef4444",
   };
 
   const root = document.documentElement;

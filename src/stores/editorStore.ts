@@ -1,7 +1,8 @@
 import { atom, getDefaultStore } from "jotai";
 import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
+import { settingsAtom } from "./directoryStore";
 
-type EditorMode = "file" | "diff" | "terminal" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -27,6 +28,7 @@ export type Tab = {
   isDirty: boolean;
   diff: { original: string; modified: string; filePath: string; language: string } | null;
   terminalSessionId?: string;
+  isVirtual?: boolean;
 };
 
 export type EditorGroup = {
@@ -214,6 +216,53 @@ export const openFileAtom = atom(null, async (get, set, filePath: string) => {
   );
 });
 
+export const openContentTabAtom = atom(
+  null,
+  (get, set, payload: { id: string; content: string; language: string; label?: string }) => {
+    const state = get(columnsStateAtom);
+
+    // Check all groups for existing tab with same id
+    for (const group of state.groups) {
+      const existingIndex = group.tabs.findIndex((t) => t.id === payload.id);
+      if (existingIndex !== -1) {
+        // Update content in place and focus
+        set(columnsStateAtom, {
+          ...updateGroup(state, group.id, (g) => ({
+            ...g,
+            tabs: g.tabs.map((t, i) =>
+              i === existingIndex ? { ...t, content: payload.content } : t
+            ),
+            activeIndex: existingIndex,
+          })),
+          activeGroupId: group.id,
+        });
+        return;
+      }
+    }
+
+    const newTab: Tab = {
+      id: payload.id,
+      mode: "file",
+      filePath: payload.label || payload.id,
+      content: payload.content,
+      language: payload.language,
+      isDirty: false,
+      diff: null,
+      isVirtual: true,
+    };
+
+    const { state: ensured, groupId } = ensureGroup(state);
+    set(
+      columnsStateAtom,
+      updateGroup(ensured, groupId, (g) => ({
+        ...g,
+        tabs: [...g.tabs, newTab],
+        activeIndex: g.tabs.length,
+      }))
+    );
+  }
+);
+
 export const openDiffAtom = atom(
   null,
   (get, set, payload: { original: string; modified: string; filePath: string }) => {
@@ -272,6 +321,43 @@ export const openTerminalAtom = atom(null, async (get, set, cwd: string) => {
     isDirty: false,
     diff: null,
     terminalSessionId: sessionId,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
+export const openSettingsAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const settingsId = "settings:code";
+
+  // Check all groups for existing settings tab
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === settingsId);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id: settingsId,
+    mode: "settings",
+    filePath: "",
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
   };
 
   const { state: ensured, groupId } = ensureGroup(state);
@@ -369,12 +455,15 @@ export const saveFileAtom = atom(null, async (get, set) => {
   const group = getActiveGroup(state);
   if (!group || group.activeIndex < 0 || group.activeIndex >= group.tabs.length) return;
   const tab = group.tabs[group.activeIndex];
-  if (tab.mode !== "file" || !tab.filePath) return;
+  if (tab.mode !== "file" || !tab.filePath || tab.isVirtual) return;
 
   let contentToSave = tab.content;
-  const result = await window.format.prettier(tab.filePath, tab.content);
-  if (result.success && result.formatted !== undefined) {
-    contentToSave = result.formatted;
+  const settings = get(settingsAtom);
+  if (settings.formatOnSave !== false) {
+    const result = await window.format.prettier(tab.filePath, tab.content);
+    if (result.success && result.formatted !== undefined) {
+      contentToSave = result.formatted;
+    }
   }
 
   await window.file.write(tab.filePath, contentToSave);
@@ -425,6 +514,26 @@ export const splitRightAtom = atom(null, (get, set) => {
   newGroups[groupIdx] = { ...group, tabs: remainingTabs, activeIndex: newActiveIndex };
   // Insert new group to the right
   newGroups.splice(groupIdx + 1, 0, { id: newId, tabs: [tab], activeIndex: 0 });
+
+  set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
+});
+
+export const splitLeftAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const group = getActiveGroup(state);
+  if (!group || group.tabs.length <= 1) return;
+  if (group.activeIndex < 0 || group.activeIndex >= group.tabs.length) return;
+
+  const tab = group.tabs[group.activeIndex];
+  const remainingTabs = group.tabs.filter((_, i) => i !== group.activeIndex);
+  const newActiveIndex = group.activeIndex > 0 ? group.activeIndex - 1 : 0;
+
+  const newId = createGroupId();
+  const groupIdx = state.groups.findIndex((g) => g.id === group.id);
+  const newGroups = [...state.groups];
+  newGroups[groupIdx] = { ...group, tabs: remainingTabs, activeIndex: newActiveIndex };
+  // Insert new group to the left
+  newGroups.splice(groupIdx, 0, { id: newId, tabs: [tab], activeIndex: 0 });
 
   set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
 });
@@ -615,10 +724,9 @@ export const refreshFileAtom = atom(null, async (get, set, filePath: string) => 
 
 // --- Session persistence (survive sleep / restart) ---
 
-type SerializedTab = {
-  filePath: string;
-  mode: "file";
-};
+type SerializedTab =
+  | { mode: "file"; filePath: string }
+  | { mode: "terminal"; cwd: string };
 
 type SerializedGroup = {
   tabs: SerializedTab[];
@@ -637,9 +745,10 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
     let activeOffset = 0;
     for (let i = 0; i < group.tabs.length; i++) {
       const tab = group.tabs[i];
-      // Only persist file tabs (terminals and diffs are transient)
       if (tab.mode === "file" && tab.filePath) {
-        tabs.push({ filePath: tab.filePath, mode: "file" });
+        tabs.push({ mode: "file", filePath: tab.filePath });
+      } else if (tab.mode === "terminal" && tab.filePath) {
+        tabs.push({ mode: "terminal", cwd: tab.filePath });
       } else if (i < group.activeIndex) {
         activeOffset++;
       }
@@ -660,12 +769,14 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
     let persistedIdx = 0;
     for (let i = 0; i < state.groups.length; i++) {
       const group = state.groups[i];
-      const hasFileTabs = group.tabs.some((t) => t.mode === "file" && t.filePath);
+      const hasPersistableTabs = group.tabs.some(
+        (t) => (t.mode === "file" && t.filePath) || (t.mode === "terminal" && t.filePath)
+      );
       if (i === origActiveIdx) {
-        activeGroupIndex = hasFileTabs ? persistedIdx : Math.max(0, persistedIdx - 1);
+        activeGroupIndex = hasPersistableTabs ? persistedIdx : Math.max(0, persistedIdx - 1);
         break;
       }
-      if (hasFileTabs) persistedIdx++;
+      if (hasPersistableTabs) persistedIdx++;
     }
   }
 
@@ -682,9 +793,11 @@ export function flushSessionSave() {
   const store = getDefaultStore();
   const state = store.get(columnsStateAtom);
   const session = serializeSession(state);
-  // Don't overwrite a good session with null — only write if there's data
   if (session) {
     window.store.write("session.json", session);
+  } else {
+    // All tabs closed — clear persisted session so stale terminals aren't revived
+    window.store.write("session.json", null);
   }
 }
 
@@ -712,20 +825,38 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
   for (const sg of session.groups) {
     const tabs: Tab[] = [];
     for (const st of sg.tabs) {
-      try {
-        const content = await window.file.read(st.filePath);
-        const language = detectLanguage(st.filePath);
-        tabs.push({
-          id: st.filePath,
-          mode: "file",
-          filePath: st.filePath,
-          content,
-          language,
-          isDirty: false,
-          diff: null,
-        });
-      } catch {
-        // File no longer exists — skip
+      if (st.mode === "terminal") {
+        try {
+          const { sessionId } = await window.pty.spawn(st.cwd);
+          tabs.push({
+            id: `terminal:${sessionId}`,
+            mode: "terminal",
+            filePath: st.cwd,
+            content: "",
+            language: "",
+            isDirty: false,
+            diff: null,
+            terminalSessionId: sessionId,
+          });
+        } catch {
+          // PTY spawn failed — skip
+        }
+      } else {
+        try {
+          const content = await window.file.read(st.filePath);
+          const language = detectLanguage(st.filePath);
+          tabs.push({
+            id: st.filePath,
+            mode: "file",
+            filePath: st.filePath,
+            content,
+            language,
+            isDirty: false,
+            diff: null,
+          });
+        } catch {
+          // File no longer exists — skip
+        }
       }
     }
     if (tabs.length > 0) {

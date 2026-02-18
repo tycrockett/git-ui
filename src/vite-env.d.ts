@@ -63,6 +63,12 @@ interface Window {
     write: (sessionId: string, data: string) => Promise<void>;
     resize: (sessionId: string, cols: number, rows: number) => Promise<void>;
     kill: (sessionId: string) => Promise<void>;
+    respawn: (
+      sessionId: string,
+      cwd: string,
+      cols?: number,
+      rows?: number
+    ) => Promise<{ sessionId: string }>;
     onData: (
       callback: (data: { sessionId: string; data: string }) => void
     ) => () => void;
@@ -113,6 +119,10 @@ interface Window {
     onDone: (
       callback: (data: { sessionId: string }) => void
     ) => () => void;
+    definition: (opts: {
+      symbol: string;
+      cwd: string;
+    }) => Promise<Array<{ filePath: string; line: number; column: number; text: string }>>;
   };
   watch: {
     start: (directory: string) => Promise<boolean>;
@@ -129,5 +139,6 @@ interface Window {
   };
   lifecycle: {
     onSuspend: (callback: () => void) => () => void;
+    onResume: (callback: () => void) => () => void;
   };
 }

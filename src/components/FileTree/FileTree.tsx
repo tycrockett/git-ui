@@ -45,8 +45,8 @@ export function FileTree() {
         </span>
         <button
           onClick={() => toggleSearch()}
-          className="cursor-pointer"
-          style={{ color: "var(--theme-fg-faint)" }}
+          className="cursor-pointer p-0.5 transition-colors hover:bg-[var(--theme-bg-hover)]"
+          style={{ color: "var(--theme-fg-faint)", borderRadius: 4 }}
           title="Search files (Cmd+Shift+F)"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

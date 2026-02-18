@@ -4,35 +4,7 @@ export const bookmarkCommand = async (
   context: FullCommandContext
 ): Promise<void | null> => {
   const command = context.args[0];
-  if (command === "x") {
-    const tabs = context.settings.tabs.filter(
-      (item: string) => item !== context.directory
-    );
-    context.setSettings({ ...context.settings, tabs });
-    if (context.add) {
-      context.add({
-        type: "message",
-        key: "bookmarkX",
-        message: `Removed ${context.directory} from tabs`,
-      });
-    }
-    return null;
-  } else if (command === "tab") {
-    const tabs = context.settings.tabs || [];
-    tabs.push(context.directory);
-    context.setSettings({
-      ...context.settings,
-      tabs,
-    });
-    if (context.add) {
-      context.add({
-        type: "message",
-        key: "bookmarkTab",
-        message: `Added ${context.directory} to tabs`,
-      });
-    }
-    return null;
-  } else if (command === "add") {
+  if (command === "add") {
     if (!context.args[1]) {
       throw new Error("No bookmark name provided");
     }

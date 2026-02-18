@@ -8,9 +8,10 @@ import {
   pendingRevealAtom,
 } from "../../stores/editorStore";
 import type { Tab } from "../../stores/editorStore";
-import { registerTheme } from "../../services/monaco/monacoSetup";
+import { registerTheme, registerDefinitionProvider } from "../../services/monaco/monacoSetup";
 import { themeAtom } from "../../stores/themeStore";
 import { settingsAtom } from "../../stores/directoryStore";
+import { useGitGutter } from "../../hooks/useGitGutter";
 import type { editor } from "monaco-editor";
 
 interface MonacoEditorProps {
@@ -24,6 +25,7 @@ export function MonacoEditor({ tab }: MonacoEditorProps) {
   const [theme] = useAtom(themeAtom);
   const [settings] = useAtom(settingsAtom);
   const [pendingReveal, setPendingReveal] = useAtom(pendingRevealAtom);
+  const gitGutter = useGitGutter(tab.filePath, settings.directory);
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<any>(null);
   const lintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -107,6 +109,7 @@ export function MonacoEditor({ tab }: MonacoEditorProps) {
         ed.setPosition({ lineNumber: line, column: Math.min(position.column, maxCol) });
       }
       ed.setScrollTop(scrollTop);
+      gitGutter.onContentChange(tab.content);
     }
     externalContentRef.current = tab.content;
   }, [tab.content, tab.isDirty]);
@@ -129,11 +132,20 @@ export function MonacoEditor({ tab }: MonacoEditorProps) {
     editorRef.current = ed;
     monacoRef.current = monaco;
     registerTheme(monaco);
+    registerDefinitionProvider(monaco);
+
+    // Git gutter decorations
+    gitGutter.onMount(ed);
 
     // Lint on mount
     if (tab.filePath && settings.directory) {
       lintFile(tab.filePath, tab.content, settings.directory);
     }
+
+    // F12 = Go to Definition (fallback for Cmd+Click)
+    ed.addCommand(monaco.KeyCode.F12, () => {
+      ed.trigger("keyboard", "editor.action.revealDefinition", null);
+    });
 
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, async () => {
       // Stash cursor position before save triggers a re-render
@@ -142,6 +154,8 @@ export function MonacoEditor({ tab }: MonacoEditorProps) {
         scrollTop: ed.getScrollTop(),
       };
       await saveFile();
+      // Re-sync git gutter after save
+      gitGutter.onSave();
       // Re-lint after save (post-format)
       const model = ed.getModel();
       if (model && tab.filePath && settings.directory) {
@@ -170,7 +184,7 @@ export function MonacoEditor({ tab }: MonacoEditorProps) {
           readOnly: true,
           minimap: { enabled: false },
           fontSize: 12,
-          fontFamily: "'Share Tech Mono', monospace",
+          fontFamily: "'JetBrains Mono', monospace",
           scrollBeyondLastLine: false,
           renderSideBySide: true,
         }}
@@ -186,8 +200,9 @@ export function MonacoEditor({ tab }: MonacoEditorProps) {
         language={tab.language}
         theme={theme}
         onChange={(value) => {
-          if (value !== undefined) {
+          if (value !== undefined && !tab.isVirtual) {
             updateContent(value);
+            gitGutter.onContentChange(value);
             if (tab.filePath && settings.directory) {
               if (lintTimerRef.current) clearTimeout(lintTimerRef.current);
               lintTimerRef.current = setTimeout(() => {
@@ -200,10 +215,11 @@ export function MonacoEditor({ tab }: MonacoEditorProps) {
         options={{
           minimap: { enabled: false },
           fontSize: 12,
-          fontFamily: "'Share Tech Mono', monospace",
+          fontFamily: "'JetBrains Mono', monospace",
           scrollBeyondLastLine: true,
           automaticLayout: true,
           padding: { top: 4, bottom: 4 },
+          readOnly: tab.isVirtual,
         }}
       />
     );

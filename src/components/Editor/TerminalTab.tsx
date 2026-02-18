@@ -75,6 +75,19 @@ const terminalInstances = new Map<string, CachedTerminal>();
 // Component-level exit callbacks, kept in sync via a ref
 const exitCallbacks = new Map<string, () => void>();
 
+// --- Respawn support (sleep/wake) ---
+const pendingRespawn = new Set<string>();
+const terminalCwds = new Map<string, string>();
+
+/** Mark all live terminal sessions for respawn (called on OS resume). */
+export function markAllForRespawn() {
+  for (const sessionId of terminalInstances.keys()) {
+    pendingRespawn.add(sessionId);
+  }
+  // Auto-clear after 5s in case some exits never fire
+  setTimeout(() => pendingRespawn.clear(), 5000);
+}
+
 /** Dispose a cached terminal instance (called on PTY exit or explicit tab close). */
 export function disposeTerminalInstance(sessionId: string) {
   const cached = terminalInstances.get(sessionId);
@@ -83,6 +96,7 @@ export function disposeTerminalInstance(sessionId: string) {
     terminalInstances.delete(sessionId);
   }
   exitCallbacks.delete(sessionId);
+  terminalCwds.delete(sessionId);
 }
 
 // ---
@@ -90,10 +104,11 @@ export function disposeTerminalInstance(sessionId: string) {
 interface TerminalTabProps {
   sessionId: string;
   visible: boolean;
+  cwd?: string;
   onExit?: () => void;
 }
 
-export function TerminalTab({ sessionId, visible, onExit }: TerminalTabProps) {
+export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
@@ -108,6 +123,11 @@ export function TerminalTab({ sessionId, visible, onExit }: TerminalTabProps) {
     exitCallbacks.set(sessionId, () => onExitRef.current?.());
     return () => { exitCallbacks.delete(sessionId); };
   }, [sessionId]);
+
+  // Track cwd for respawn
+  useEffect(() => {
+    if (cwd) terminalCwds.set(sessionId, cwd);
+  }, [sessionId, cwd]);
 
   // Update terminal theme when editor theme changes
   useEffect(() => {
@@ -149,7 +169,7 @@ export function TerminalTab({ sessionId, visible, onExit }: TerminalTabProps) {
         cursorBlink: true,
         cursorStyle: "block",
         fontSize: 12,
-        fontFamily: "'Share Tech Mono', monospace",
+        fontFamily: "'JetBrains Mono', monospace",
         theme: monacoToXtermTheme(theme),
       });
 
@@ -176,12 +196,31 @@ export function TerminalTab({ sessionId, visible, onExit }: TerminalTabProps) {
         }
       });
 
-      // Handle PTY exit (global — cleans up cache entry)
+      // Handle PTY exit (global — cleans up cache entry, or respawns after sleep)
       const unsubExit = window.pty.onExit(({ sessionId: sid }) => {
         if (sid === sessionId) {
-          const cb = exitCallbacks.get(sessionId);
-          disposeTerminalInstance(sessionId);
-          cb?.();
+          if (pendingRespawn.has(sessionId)) {
+            // Sleep/wake — respawn the PTY, keep xterm alive
+            pendingRespawn.delete(sessionId);
+            const respawnCwd = terminalCwds.get(sessionId) || "";
+            const dims = fitAddon.proposeDimensions();
+            window.pty
+              .respawn(sessionId, respawnCwd, dims?.cols, dims?.rows)
+              .then(() => {
+                term.write("\r\n\x1b[33m[Session restored]\x1b[0m\r\n");
+              })
+              .catch(() => {
+                // Respawn failed — fall back to normal close
+                const cb = exitCallbacks.get(sessionId);
+                disposeTerminalInstance(sessionId);
+                cb?.();
+              });
+          } else {
+            // Normal exit (user typed `exit`, etc.)
+            const cb = exitCallbacks.get(sessionId);
+            disposeTerminalInstance(sessionId);
+            cb?.();
+          }
         }
       });
 

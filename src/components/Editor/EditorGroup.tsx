@@ -11,7 +11,8 @@ import {
 import type { EditorGroup as EditorGroupData } from "../../stores/editorStore";
 import { MonacoEditor } from "./MonacoEditor";
 import { TerminalTab } from "./TerminalTab";
-import { FloppyDisk, X, Terminal } from "@phosphor-icons/react";
+import { SettingsTab } from "./SettingsTab";
+import { FloppyDisk, X, Terminal, GearSix } from "@phosphor-icons/react";
 
 interface EditorGroupProps {
   group: EditorGroupData;
@@ -137,7 +138,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       />
       {/* Tab bar */}
       <div
-        className="flex items-center min-h-[32px]"
+        className="flex items-center min-h-[26px]"
         style={{ background: "var(--theme-bg-lighter)", borderBottom: "1px solid var(--theme-border)" }}
         onDragOver={handleBarDragOver}
         onDragLeave={handleDragLeave}
@@ -152,7 +153,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                 ? `Diff: ${fileName}`
                 : tab.mode === "terminal"
                   ? `Terminal: ${fileName}`
-                  : fileName;
+                  : tab.mode === "settings"
+                    ? "Code"
+                    : fileName;
 
             return (
               <div key={tab.id} className="flex items-center relative flex-shrink-0">
@@ -166,30 +169,35 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                   onDragStart={(e) => handleDragStart(e, index)}
                   onDragOver={(e) => handleTabDragOver(e, index)}
                   onClick={() => handleTabClick(index)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 cursor-pointer flex-shrink-0 select-none"
+                  className="flex items-center gap-1.5 px-3 py-1 my-0.5 mx-0.5 cursor-pointer flex-shrink-0 select-none"
                   style={isTabActive ? {
+                    borderRadius: 4,
                     background: "var(--theme-bg)",
                     color: "var(--theme-fg)",
                     borderBottom: "1px solid var(--theme-accent)",
                   } : {
-                    background: "var(--theme-bg-lighter)",
+                    borderRadius: 4,
+                    background: "transparent",
                     color: "var(--theme-fg-faint)",
-                    borderBottom: "1px solid transparent",
+                    borderBottom: "2px solid transparent",
                   }}
                 >
                   {tab.mode === "terminal" && (
                     <Terminal size={12} className="flex-shrink-0" />
                   )}
+                  {tab.mode === "settings" && (
+                    <GearSix size={12} className="flex-shrink-0" />
+                  )}
                   {tab.isDirty && (
                     <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
                   )}
-                  <span className="text-xs truncate max-w-[120px]" title={tab.filePath}>
+                  <span className="text-sm truncate max-w-[120px]" title={tab.filePath}>
                     {label}
                   </span>
                   <button
                     onClick={(e) => handleTabClose(e, index)}
-                    className="ml-1 rounded p-0.5 transition-colors"
-                    style={{ color: "var(--theme-fg-faint)" }}
+                    className="ml-1 p-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+                    style={{ color: "var(--theme-fg-faint)", borderRadius: 4 }}
                   >
                     <X size={10} />
                   </button>
@@ -206,8 +214,8 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
           <div className="flex items-center px-2 flex-shrink-0">
             <button
               onClick={handleSave}
-              className="p-1 rounded transition-colors"
-              style={{ color: "var(--theme-fg-muted)" }}
+              className="p-1 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+              style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
               title="Save (Cmd+S)"
             >
               <FloppyDisk size={14} />
@@ -217,6 +225,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       </div>
       {/* Content area */}
       <div className="flex-1 overflow-hidden relative">
+        {activeTab?.mode === "settings" && <SettingsTab />}
         {showMonaco && activeTab && <MonacoEditor tab={activeTab} />}
         {group.tabs
           .filter((tab) => tab.mode === "terminal" && tab.terminalSessionId)
@@ -227,6 +236,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                 key={tab.id}
                 sessionId={tab.terminalSessionId!}
                 visible={activeTab?.id === tab.id}
+                cwd={tab.filePath}
                 onExit={() => {
                   setActiveGroup(group.id);
                   closeTab(tabIndex);
