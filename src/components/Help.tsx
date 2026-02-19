@@ -789,26 +789,26 @@ Help.help = () => {
   );
 };
 
-Help.edit = () => {
+Help["@"] = () => {
   return (
     <div className="text-white space-y-4">
       <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Edit
+        @ — Open File
       </div>
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Open file in editor</p>
         <div className="flex items-center justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">
-            edit &lt;file&gt;
+            @&lt;file&gt;
           </code>
           <code className="font-mono text-sm text-neutral-500 text-right">
             built-in
           </code>
         </div>
         <p className="text-sm text-neutral-400">
-          Opens a file in the Monaco editor panel. Supports syntax highlighting,
-          save with Cmd+S, and close with Cmd+W. Use Cmd+E to toggle the editor panel.
+          Opens a file in the editor. Accepts a path or partial filename to search for.
+          If multiple matches are found, displays a list to choose from.
         </p>
       </div>
     </div>
@@ -913,6 +913,33 @@ Help[".."] = () => {
         </div>
         <p className="text-sm text-neutral-400">
           Changes to the parent directory (one level up).
+        </p>
+      </div>
+    </div>
+  );
+};
+
+Help.notes = () => {
+  return (
+    <div className="text-white space-y-4">
+      <div className="text-xs uppercase tracking-wide text-neutral-400">
+        Notes
+      </div>
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Open project notes
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">notes</code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Opens a markdown notes file specific to the current directory. The
+          file is stored in the app data directory and created automatically
+          on first use.
         </p>
       </div>
     </div>

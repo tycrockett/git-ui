@@ -414,6 +414,17 @@ ipcMain.handle("pty:resize", async (_event, { sessionId, cols, rows }) => {
   if (proc) proc.resize(cols, rows);
 });
 
+ipcMain.handle("pty:ping", async (_event, { sessionId }) => {
+  const proc = ptyProcesses.get(sessionId);
+  if (!proc) return { alive: false };
+  try {
+    process.kill(proc.pid, 0); // signal 0 = check existence without killing
+    return { alive: true };
+  } catch {
+    return { alive: false };
+  }
+});
+
 ipcMain.handle("pty:kill", async (_event, { sessionId }) => {
   const proc = ptyProcesses.get(sessionId);
   if (proc) {
@@ -569,6 +580,11 @@ ipcMain.handle("file:read", async (_evt, filePath) => {
 
 ipcMain.handle("file:write", async (_evt, { filePath, content }) => {
   await fs.writeFile(filePath, content, "utf8");
+  return true;
+});
+
+ipcMain.handle("file:mkdir", async (_evt, dirPath) => {
+  await fs.mkdir(dirPath, { recursive: true });
   return true;
 });
 
@@ -987,7 +1003,7 @@ app.whenReady().then(() => {
     }
   });
 
-  // Notify renderer when waking from sleep so terminals can respawn
+  // Notify renderer when waking from sleep so terminals can refresh/respawn
   powerMonitor.on("resume", () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send("app:resume");
