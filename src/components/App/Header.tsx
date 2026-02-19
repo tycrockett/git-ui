@@ -167,11 +167,13 @@ export const Header: React.FC<HeaderProps> = ({
               className="[-webkit-app-region:no-drag] flex items-center gap-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
               style={{ color: "var(--theme-accent)" }}
             >
+              {branch.hasRemote ? (
+                <CloudCheckIcon size={10} style={{ color: "var(--theme-accent)" }} />
+              ) : (
+                <CloudSlashIcon size={10} className="text-pink-500" />
+              )}
               {currentBranchInfo?.isWorktree && (
                 <TreeStructureIcon size={10} className="text-amber-400" />
-              )}
-              {currentBranchInfo && !currentBranchInfo.hasRemote && (
-                <CloudSlashIcon size={10} className="text-pink-500" />
               )}
               <span>{currentBranch}</span>
               <CaretDownIcon size={10} className={`transition-transform ${branchDropdownOpen ? "rotate-180" : ""}`} />

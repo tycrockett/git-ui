@@ -252,12 +252,14 @@ function App() {
   const [sidebarMode] = useAtom(sidebarModeAtom);
   const [, switchWorkspace] = useAtom(switchWorkspaceAtom);
 
+  const [dirAnimating, setDirAnimating] = useState(false);
   const prevDirectoryRef = useRef(settings.directory);
   useEffect(() => {
     const prev = prevDirectoryRef.current;
     const next = settings.directory;
     if (prev && next && prev !== next) {
       switchWorkspace({ from: prev, to: next });
+      setDirAnimating(true);
     }
     prevDirectoryRef.current = next;
   }, [settings.directory, switchWorkspace]);
@@ -293,7 +295,10 @@ function App() {
         status={gitStatus}
         metadata={{ ports: ports.data }}
       />
-      <div className="flex-1 flex overflow-hidden">
+      <div
+        className={`flex-1 flex overflow-hidden${dirAnimating ? " animate-in" : ""}`}
+        onAnimationEnd={() => setDirAnimating(false)}
+      >
         {/* Left pane */}
         {sidebarVisible && (
           <div
