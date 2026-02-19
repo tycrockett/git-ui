@@ -304,6 +304,34 @@ const BookmarkList = ({ data }: { data: any }) => {
   );
 };
 
+const NotesList = ({ data }: { data: any }) => {
+  const handleClick = useCallback((path: string) => {
+    const store = getDefaultStore();
+    store.set(openFileAtom, path);
+  }, []);
+
+  return (
+    <div>
+      {data.result && data.result.length > 0 ? (
+        data.result.map((item: any) => (
+          <div
+            key={item.path}
+            data-selectable
+            className="mb-1 flex items-center justify-between gap-2 cursor-pointer rounded-md p-1"
+            onMouseEnter={(e) => e.currentTarget.style.background = "var(--theme-bg-hover)"}
+            onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+            onClick={() => handleClick(item.path)}
+          >
+            <p className="text-sm truncate" style={{ color: "var(--theme-fg)" }}>{item.name}</p>
+          </div>
+        ))
+      ) : (
+        <p style={{ color: "var(--theme-fg-faint)" }}>No notes found</p>
+      )}
+    </div>
+  );
+};
+
 const TodoList = ({ data }: { data: any }) => {
   return (
     <div>
@@ -500,6 +528,8 @@ export const Results = ({
         return <BookmarkList data={value} />;
       case "settings":
         return <SettingsDisplay data={value} />;
+      case "notesList":
+        return <NotesList data={value} />;
       case "todoList":
         return <TodoList data={value} />;
       case "fileSearch":

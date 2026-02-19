@@ -12,6 +12,25 @@ export const notesCommand = async (
   const notesDir = await window.store.path("notes");
   await window.file.mkdir(notesDir);
 
+  if (context.args.includes("--list")) {
+    const entries = await window.file.readdir(notesDir);
+    const notes = entries
+      .filter((e) => !e.isDirectory && e.name.endsWith(".md"))
+      .map((e) => ({
+        name: e.name.replace(/\.md$/, "").replace(/_/g, "/"),
+        path: `${notesDir}/${e.name}`,
+      }));
+
+    if (context.add) {
+      context.add({
+        type: "output",
+        key: "notesList",
+        result: notes,
+      });
+    }
+    return;
+  }
+
   const filename = sanitizeDirectory(context.directory) + ".md";
   const notesPath = `${notesDir}/${filename}`;
 
