@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { loadSettingsAtom, settingsAtom } from "./stores/directoryStore";
 import { loadThemeAtom } from "./stores/themeStore";
 import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
+import { loadSnippetsAtom } from "./services/snippets/snippetStore";
+import { useLspDiagnostics } from "./hooks/useLspDiagnostics";
 import { useAtom } from "jotai";
 import { usePorts } from "./common/usePorts";
 import { Header } from "./components/App";
@@ -52,13 +54,18 @@ function App() {
   const [, loadKeybindings] = useAtom(loadKeybindingsAtom);
   const [, loadSession] = useAtom(loadSessionAtom);
   const [, loadTreeState] = useAtom(loadTreeStateAtom);
+  const [, loadSnippets] = useAtom(loadSnippetsAtom);
   useEffect(() => {
     void loadSettings();
     void loadTheme();
     void loadKeybindings();
     void loadSession();
     void loadTreeState();
-  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState]);
+    void loadSnippets();
+  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadSnippets]);
+
+  // LSP diagnostics listener
+  useLspDiagnostics();
 
   // Subscribe to state changes and debounce-save to disk
   useEffect(() => {

@@ -11,6 +11,8 @@ export interface Settings {
   bookmarks?: Record<string, string>;
   commands?: Record<string, string>;
   formatOnSave?: boolean;
+  minimap?: boolean;
+  languages?: Record<string, { tabSize?: number; insertSpaces?: boolean; formatOnSave?: boolean; fontSize?: number }>;
   [key: string]: any;
 }
 

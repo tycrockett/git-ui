@@ -13,7 +13,9 @@ import { MonacoEditor } from "./MonacoEditor";
 import { TerminalTab } from "./TerminalTab";
 import { SettingsTab } from "./SettingsTab";
 import { DebugTab } from "./DebugTab";
-import { FloppyDisk, X, Terminal, GearSix, Bug } from "@phosphor-icons/react";
+import { ImageTab } from "./ImageTab";
+import { Breadcrumbs } from "./Breadcrumbs";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage } from "@phosphor-icons/react";
 
 interface EditorGroupProps {
   group: EditorGroupData;
@@ -154,10 +156,12 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                 : tab.mode === "terminal"
                   ? `Terminal: ${fileName}`
                   : tab.mode === "settings"
-                    ? "Code"
+                    ? "Settings"
                     : tab.mode === "debug"
                       ? "Debug"
-                      : fileName;
+                      : tab.mode === "image"
+                        ? fileName
+                        : fileName;
 
             return (
               <div key={tab.id} className="flex items-center relative flex-shrink-0">
@@ -192,6 +196,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                   )}
                   {tab.mode === "debug" && (
                     <Bug size={12} className="flex-shrink-0" />
+                  )}
+                  {tab.mode === "image" && (
+                    <FileImage size={12} className="flex-shrink-0" />
                   )}
                   {tab.isDirty && (
                     <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
@@ -228,10 +235,13 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
           </div>
         )}
       </div>
+      {/* Breadcrumbs */}
+      {activeTab?.mode === "file" && activeTab.filePath && <Breadcrumbs tab={activeTab} />}
       {/* Content area */}
       <div className="flex-1 overflow-hidden relative">
         {activeTab?.mode === "settings" && <SettingsTab />}
         {activeTab?.mode === "debug" && <DebugTab />}
+        {activeTab?.mode === "image" && <ImageTab tab={activeTab} />}
         {group.tabs
           .filter((tab) => tab.mode === "file" || tab.mode === "diff")
           .map((tab) => (

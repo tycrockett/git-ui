@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useAtom } from "jotai";
 import { settingsAtom } from "../../stores/directoryStore";
 import {
@@ -9,6 +9,7 @@ import {
 import { toggleSearchPanelAtom } from "../../stores/searchStore";
 import { useDirectoryWatch } from "../../common/useDirectoryWatch";
 import { TreeNode } from "./TreeNode";
+import { ContextMenu, type MenuState } from "./ContextMenu";
 
 export function FileTree() {
   const [settings] = useAtom(settingsAtom);
@@ -16,6 +17,7 @@ export function FileTree() {
   const [, fetchChildren] = useAtom(fetchChildrenAtom);
   const [, toggleSearch] = useAtom(toggleSearchPanelAtom);
   const [, refreshExpanded] = useAtom(refreshExpandedAtom);
+  const [menuState, setMenuState] = useState<MenuState>(null);
   const prevDir = useRef<string>("");
 
   const directory = settings.directory;
@@ -30,6 +32,10 @@ export function FileTree() {
   }, [directory, fetchChildren]);
 
   useDirectoryWatch(directory, () => refreshExpanded(), 500);
+
+  const handleContextMenu = useCallback((e: React.MouseEvent, path: string, isDirectory: boolean) => {
+    setMenuState({ x: e.clientX, y: e.clientY, path, isDirectory });
+  }, []);
 
   const root = treeState[directory];
   const children = root?.children;
@@ -68,12 +74,14 @@ export function FileTree() {
                 isDirectory={child.isDirectory}
                 isIgnored={child.isIgnored}
                 depth={0}
+                onContextMenu={handleContextMenu}
               />
             ))}
             <div className="h-24" />
           </>
         ) : null}
       </div>
+      <ContextMenu menu={menuState} onClose={() => setMenuState(null)} />
     </div>
   );
 }

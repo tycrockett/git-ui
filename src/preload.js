@@ -52,6 +52,9 @@ contextBridge.exposeInMainWorld("file", {
   mkdir: (dirPath) => ipcRenderer.invoke("file:mkdir", dirPath),
   stat: (filePath) => ipcRenderer.invoke("file:stat", filePath),
   readdir: (dirPath) => ipcRenderer.invoke("file:readdir", dirPath),
+  rename: (oldPath, newPath) =>
+    ipcRenderer.invoke("file:rename", { oldPath, newPath }),
+  delete: (filePath) => ipcRenderer.invoke("file:delete", filePath),
 });
 
 contextBridge.exposeInMainWorld("pty", {
@@ -75,6 +78,45 @@ contextBridge.exposeInMainWorld("pty", {
     ipcRenderer.on("pty:exit", handler);
     return () => ipcRenderer.removeListener("pty:exit", handler);
   },
+});
+
+contextBridge.exposeInMainWorld("lsp", {
+  start: (serverId, command, args, cwd) =>
+    ipcRenderer.invoke("lsp:start", { serverId, command, args, cwd }),
+  stop: (serverId) => ipcRenderer.invoke("lsp:stop", { serverId }),
+  request: (serverId, method, params) =>
+    ipcRenderer.invoke("lsp:request", { serverId, method, params }),
+  notify: (serverId, method, params) =>
+    ipcRenderer.invoke("lsp:notify", { serverId, method, params }),
+  detect: (command) => ipcRenderer.invoke("lsp:detect", { command }),
+  onNotification: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on("lsp:notification", handler);
+    return () => ipcRenderer.removeListener("lsp:notification", handler);
+  },
+});
+
+contextBridge.exposeInMainWorld("dap", {
+  start: (sessionId, command, args, cwd) =>
+    ipcRenderer.invoke("dap:start", { sessionId, command, args, cwd }),
+  request: (sessionId, command, args) =>
+    ipcRenderer.invoke("dap:request", { sessionId, command, args }),
+  stop: (sessionId) => ipcRenderer.invoke("dap:stop", { sessionId }),
+  onEvent: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on("dap:event", handler);
+    return () => ipcRenderer.removeListener("dap:event", handler);
+  },
+  onOutput: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on("dap:output", handler);
+    return () => ipcRenderer.removeListener("dap:output", handler);
+  },
+});
+
+contextBridge.exposeInMainWorld("git", {
+  stagePatch: (patch, cwd) =>
+    ipcRenderer.invoke("git:stage-patch", { patch, cwd }),
 });
 
 contextBridge.exposeInMainWorld("format", {

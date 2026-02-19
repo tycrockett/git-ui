@@ -6,6 +6,7 @@ import { groveDarkTheme } from "./monacoTheme";
 import { buildDefinitionMatchers } from "./definitionPatterns";
 import { openFileAtLineAtom, activeGroupAtom } from "../../stores/editorStore";
 import { settingsAtom } from "../../stores/directoryStore";
+import { emmetHTML, emmetCSS } from "emmet-monaco-es";
 
 import dracula from "./themes/Dracula.json";
 import monokai from "./themes/Monokai.json";
@@ -153,6 +154,15 @@ export function registerDefinitionProvider(m: typeof monaco) {
   for (const lang of DEFINITION_LANGUAGES) {
     m.languages.registerDefinitionProvider(lang, provider);
   }
+}
+
+let emmetRegistered = false;
+
+export function registerEmmet(m: typeof monaco) {
+  if (emmetRegistered) return;
+  emmetRegistered = true;
+  emmetHTML(m, ["html", "javascript", "javascriptreact", "typescript", "typescriptreact"]);
+  emmetCSS(m, ["css", "scss", "less"]);
 }
 
 export function registerAllThemes() {

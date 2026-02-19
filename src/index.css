@@ -97,3 +97,30 @@ body,
   height: 4px !important;
   margin-top: -2px;
 }
+
+/* Git blame annotations */
+.git-blame-annotation {
+  opacity: 0.4;
+  font-size: 10px !important;
+  font-style: italic;
+  color: var(--theme-fg-faint) !important;
+}
+
+/* Merge conflict decorations */
+.conflict-current-block {
+  background: rgba(239, 68, 68, 0.12) !important;
+}
+.conflict-incoming-block {
+  background: rgba(59, 130, 246, 0.12) !important;
+}
+
+/* Git gutter stage icon */
+.git-gutter-stage-icon {
+  cursor: pointer;
+}
+.git-gutter-stage-icon::before {
+  content: "+";
+  color: var(--theme-gutter-added, #16a34a);
+  font-size: 12px;
+  font-weight: bold;
+}

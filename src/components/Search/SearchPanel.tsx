@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAtom } from "jotai";
 import { settingsAtom } from "../../stores/directoryStore";
 import {
@@ -9,6 +9,10 @@ import {
   searchResultsAtom,
   executeSearchAtom,
   sidebarModeAtom,
+  searchIncludeGlobAtom,
+  searchExcludeGlobAtom,
+  searchReplaceQueryAtom,
+  searchReplaceModeAtom,
   useSearchListener,
 } from "../../stores/searchStore";
 import { SearchResults } from "./SearchResults";
@@ -22,6 +26,12 @@ export function SearchPanel() {
   const [, executeSearch] = useAtom(executeSearchAtom);
   const [, setResults] = useAtom(searchResultsAtom);
   const [, setSidebarMode] = useAtom(sidebarModeAtom);
+  const [includeGlob, setIncludeGlob] = useAtom(searchIncludeGlobAtom);
+  const [excludeGlob, setExcludeGlob] = useAtom(searchExcludeGlobAtom);
+  const [replaceQuery, setReplaceQuery] = useAtom(searchReplaceQueryAtom);
+  const [replaceMode, setReplaceMode] = useAtom(searchReplaceModeAtom);
+  const [filtersVisible, setFiltersVisible] = useState(false);
+  const [replaceError, setReplaceError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   useSearchListener();
@@ -32,7 +42,6 @@ export function SearchPanel() {
     if (cwd) executeSearch(cwd);
   }, [cwd, executeSearch]);
 
-  // Focus input on mount
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
@@ -42,6 +51,45 @@ export function SearchPanel() {
       e.preventDefault();
       runSearch();
     }
+  };
+
+  const [results] = useAtom(searchResultsAtom);
+
+  const handleReplaceAll = async () => {
+    setReplaceError("");
+    try {
+      let pattern: RegExp;
+      if (regex) {
+        pattern = new RegExp(query, caseSensitive ? "g" : "gi");
+      } else {
+        pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), caseSensitive ? "g" : "gi");
+      }
+
+      for (const fileResult of results) {
+        try {
+          const content = await window.file.read(fileResult.filePath);
+          const newContent = content.replace(pattern, replaceQuery);
+          if (newContent !== content) {
+            await window.file.write(fileResult.filePath, newContent);
+          }
+        } catch {
+          // skip files that can't be read/written
+        }
+      }
+      // Re-run search to refresh results
+      runSearch();
+    } catch (err: any) {
+      setReplaceError(err.message || "Replace failed");
+    }
+  };
+
+  const toggleBtnStyle = (active: boolean) => active ? {
+    background: "color-mix(in srgb, var(--theme-accent) 20%, transparent)",
+    border: "1px solid var(--theme-accent)",
+    color: "var(--theme-accent)",
+  } : {
+    border: "1px solid var(--theme-border)",
+    color: "var(--theme-fg-faint)",
   };
 
   return (
@@ -89,14 +137,7 @@ export function SearchPanel() {
           <button
             onClick={() => setCaseSensitive(!caseSensitive)}
             className="px-1.5 py-0.5 text-[10px] rounded cursor-pointer flex-shrink-0"
-            style={caseSensitive ? {
-              background: "color-mix(in srgb, var(--theme-accent) 20%, transparent)",
-              border: "1px solid var(--theme-accent)",
-              color: "var(--theme-accent)",
-            } : {
-              border: "1px solid var(--theme-border)",
-              color: "var(--theme-fg-faint)",
-            }}
+            style={toggleBtnStyle(caseSensitive)}
             title="Case Sensitive"
           >
             Aa
@@ -104,14 +145,7 @@ export function SearchPanel() {
           <button
             onClick={() => setRegex(!regex)}
             className="px-1.5 py-0.5 text-[10px] rounded cursor-pointer flex-shrink-0"
-            style={regex ? {
-              background: "color-mix(in srgb, var(--theme-accent) 20%, transparent)",
-              border: "1px solid var(--theme-accent)",
-              color: "var(--theme-accent)",
-            } : {
-              border: "1px solid var(--theme-border)",
-              color: "var(--theme-fg-faint)",
-            }}
+            style={toggleBtnStyle(regex)}
             title="Regex"
           >
             .*
@@ -120,6 +154,73 @@ export function SearchPanel() {
             <span className="text-[10px] flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>Searching...</span>
           )}
         </div>
+
+        {/* Replace row */}
+        {replaceMode && (
+          <div className="flex items-center gap-1">
+            <input
+              type="text"
+              value={replaceQuery}
+              onChange={(e) => setReplaceQuery(e.target.value)}
+              placeholder="Replace..."
+              className="flex-1 rounded px-2 py-1 text-xs outline-none"
+              style={{ background: "var(--theme-bg-input)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" }}
+            />
+            <button
+              onClick={handleReplaceAll}
+              className="px-1.5 py-0.5 text-[10px] rounded cursor-pointer flex-shrink-0"
+              style={{ border: "1px solid var(--theme-border)", color: "var(--theme-fg-faint)" }}
+              title="Replace All"
+            >
+              All
+            </button>
+          </div>
+        )}
+        {replaceError && (
+          <div className="text-[10px] px-1" style={{ color: "var(--theme-gutter-deleted, #ef4444)" }}>{replaceError}</div>
+        )}
+
+        {/* Toggle buttons */}
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setReplaceMode(!replaceMode)}
+            className="px-1.5 py-0.5 text-[10px] rounded cursor-pointer"
+            style={toggleBtnStyle(replaceMode)}
+            title="Toggle Replace"
+          >
+            Replace
+          </button>
+          <button
+            onClick={() => setFiltersVisible(!filtersVisible)}
+            className="px-1.5 py-0.5 text-[10px] rounded cursor-pointer"
+            style={toggleBtnStyle(filtersVisible)}
+            title="Toggle Filters"
+          >
+            Filters
+          </button>
+        </div>
+
+        {/* Filter inputs */}
+        {filtersVisible && (
+          <div className="flex flex-col gap-1">
+            <input
+              type="text"
+              value={includeGlob}
+              onChange={(e) => setIncludeGlob(e.target.value)}
+              placeholder="Include (e.g. *.ts, src/**)"
+              className="rounded px-2 py-1 text-xs outline-none"
+              style={{ background: "var(--theme-bg-input)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" }}
+            />
+            <input
+              type="text"
+              value={excludeGlob}
+              onChange={(e) => setExcludeGlob(e.target.value)}
+              placeholder="Exclude (e.g. *.test.ts, dist/**)"
+              className="rounded px-2 py-1 text-xs outline-none"
+              style={{ background: "var(--theme-bg-input)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" }}
+            />
+          </div>
+        )}
       </div>
       <div className="flex-1 overflow-y-auto">
         <SearchResults />

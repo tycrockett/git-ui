@@ -48,12 +48,32 @@ interface Window {
   env: {
     homeDir: () => Promise<string>;
   };
+  lsp: {
+    start: (serverId: string, command: string, args: string[], cwd: string) => Promise<{ success: boolean }>;
+    stop: (serverId: string) => Promise<{ success: boolean }>;
+    request: (serverId: string, method: string, params: any) => Promise<any>;
+    notify: (serverId: string, method: string, params: any) => Promise<{ success: boolean }>;
+    detect: (command: string) => Promise<{ available: boolean; path: string }>;
+    onNotification: (callback: (data: { serverId: string; method: string; params: any }) => void) => () => void;
+  };
+  dap: {
+    start: (sessionId: string, command: string, args: string[], cwd: string) => Promise<{ success: boolean }>;
+    request: (sessionId: string, command: string, args: any) => Promise<any>;
+    stop: (sessionId: string) => Promise<{ success: boolean }>;
+    onEvent: (callback: (data: { sessionId: string; event: string; body: any }) => void) => () => void;
+    onOutput: (callback: (data: { sessionId: string; output: string; category: string }) => void) => () => void;
+  };
+  git: {
+    stagePatch: (patch: string, cwd: string) => Promise<{ success: boolean }>;
+  };
   file: {
     read: (filePath: string) => Promise<string>;
     write: (filePath: string, content: string) => Promise<boolean>;
     mkdir: (dirPath: string) => Promise<boolean>;
     stat: (filePath: string) => Promise<{ exists: boolean; isFile: boolean; size: number }>;
     readdir: (dirPath: string) => Promise<{ name: string; isDirectory: boolean }[]>;
+    rename: (oldPath: string, newPath: string) => Promise<boolean>;
+    delete: (filePath: string) => Promise<boolean>;
   };
   pty: {
     spawn: (
@@ -113,6 +133,8 @@ interface Window {
       caseSensitive: boolean;
       regex: boolean;
       sessionId: string;
+      includeGlob?: string;
+      excludeGlob?: string;
     }) => Promise<void>;
     cancel: (sessionId: string) => Promise<void>;
     onResult: (

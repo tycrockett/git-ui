@@ -6,7 +6,20 @@ import { themeAtom } from "../../stores/themeStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
 import { monacoToXtermTheme } from "../../services/monaco/xtermTheme";
-import { Play, Stop } from "@phosphor-icons/react";
+import { Play, Stop, ArrowRight, ArrowDown, ArrowUp } from "@phosphor-icons/react";
+import {
+  debugStatusAtom,
+  callStackAtom,
+  variablesAtom,
+  debugOutputAtom,
+  startDebugSessionAtom,
+  stopDebugSessionAtom,
+  continueAtom,
+  stepOverAtom,
+  stepInAtom,
+  stepOutAtom,
+} from "../../stores/debugStore";
+import { useDapEvents } from "../../hooks/useDapEvents";
 
 interface LaunchConfig {
   name: string;
@@ -47,12 +60,23 @@ function buildShellCommand(config: LaunchConfig, cwd: string): string {
 export function DebugTab() {
   const [settings] = useAtom(settingsAtom);
   const [theme] = useAtom(themeAtom);
+  const [debugStatus] = useAtom(debugStatusAtom);
+  const [callStack] = useAtom(callStackAtom);
+  const [variables] = useAtom(variablesAtom);
+  const [debugOutput] = useAtom(debugOutputAtom);
+  const [, startDebug] = useAtom(startDebugSessionAtom);
+  const [, stopDebug] = useAtom(stopDebugSessionAtom);
+  const [, doContinue] = useAtom(continueAtom);
+  const [, doStepOver] = useAtom(stepOverAtom);
+  const [, doStepIn] = useAtom(stepInAtom);
+  const [, doStepOut] = useAtom(stepOutAtom);
 
   const [launchJsonPath, setLaunchJsonPath] = useState(".vscode/launch.json");
   const [configs, setConfigs] = useState<LaunchConfig[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isRunning, setIsRunning] = useState(false);
+  const [mode, setMode] = useState<"pty" | "dap">("pty");
 
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -62,6 +86,8 @@ export function DebugTab() {
   const exitUnsubRef = useRef<(() => void) | null>(null);
 
   const cwd = settings.directory;
+
+  useDapEvents();
 
   // --- Load launch.json ---
   useEffect(() => {
@@ -112,14 +138,12 @@ export function DebugTab() {
     termRef.current = term;
     fitAddonRef.current = fitAddon;
 
-    // Send keystrokes to active PTY session
     term.onData((data) => {
       if (sessionIdRef.current) {
         window.pty.write(sessionIdRef.current, data);
       }
     });
 
-    // ResizeObserver for auto-fit
     const resizeObserver = new ResizeObserver(() => {
       if (fitAddonRef.current && containerRef.current) {
         try {
@@ -128,16 +152,13 @@ export function DebugTab() {
           if (dims && sessionIdRef.current) {
             window.pty.resize(sessionIdRef.current, dims.cols, dims.rows);
           }
-        } catch {
-          // ignore resize errors during teardown
-        }
+        } catch {}
       }
     });
     resizeObserver.observe(containerRef.current);
 
     return () => {
       resizeObserver.disconnect();
-      // Kill any active session
       if (sessionIdRef.current) {
         window.pty.kill(sessionIdRef.current);
         sessionIdRef.current = null;
@@ -150,14 +171,12 @@ export function DebugTab() {
     };
   }, []);
 
-  // --- Update terminal theme ---
   useEffect(() => {
     if (termRef.current) {
       termRef.current.options.theme = monacoToXtermTheme(theme);
     }
   }, [theme]);
 
-  // --- Kill existing session helper ---
   const killSession = useCallback(() => {
     if (sessionIdRef.current) {
       window.pty.kill(sessionIdRef.current);
@@ -170,15 +189,18 @@ export function DebugTab() {
     setIsRunning(false);
   }, []);
 
-  // --- Run handler ---
   const handleRun = useCallback(async () => {
     const config = configs[selectedIndex];
     if (!config || !cwd) return;
 
-    // Kill any existing session
-    killSession();
+    if (mode === "dap") {
+      const program = config.program?.replace(/\$\{workspaceFolder\}/g, cwd) || "";
+      startDebug({ type: config.type, program, cwd });
+      return;
+    }
 
-    // Clear terminal
+    // PTY mode
+    killSession();
     termRef.current?.reset();
 
     const command = buildShellCommand(config, cwd);
@@ -191,7 +213,6 @@ export function DebugTab() {
       sessionIdRef.current = sessionId;
       setIsRunning(true);
 
-      // Wire PTY data to terminal
       const unsubData = window.pty.onData(({ sessionId: sid, data }) => {
         if (sid === sessionId) {
           termRef.current?.write(data);
@@ -199,7 +220,6 @@ export function DebugTab() {
       });
       dataUnsubRef.current = unsubData;
 
-      // Handle PTY exit
       const unsubExit = window.pty.onExit(({ sessionId: sid }) => {
         if (sid === sessionId) {
           sessionIdRef.current = null;
@@ -212,7 +232,6 @@ export function DebugTab() {
       });
       exitUnsubRef.current = unsubExit;
 
-      // Fit and resize
       if (fitAddonRef.current) {
         fitAddonRef.current.fit();
         const dims = fitAddonRef.current.proposeDimensions();
@@ -221,15 +240,23 @@ export function DebugTab() {
         }
       }
 
-      // Write the command to the PTY
       window.pty.write(sessionId, command + "\r");
     } catch (err: any) {
       termRef.current?.write(`\r\n\x1b[31mFailed to spawn: ${err?.message || err}\x1b[0m\r\n`);
       setIsRunning(false);
     }
-  }, [configs, selectedIndex, cwd, killSession]);
+  }, [configs, selectedIndex, cwd, killSession, mode, startDebug]);
+
+  const handleStop = useCallback(() => {
+    if (mode === "dap") {
+      stopDebug();
+    } else {
+      killSession();
+    }
+  }, [mode, killSession, stopDebug]);
 
   const bgColor = THEME_REGISTRY[theme]?.data?.colors?.["editor.background"] || "#1a1b2e";
+  const running = mode === "dap" ? debugStatus === "running" || debugStatus === "paused" || debugStatus === "launching" : isRunning;
 
   return (
     <div className="absolute inset-0 flex flex-col" style={{ color: "var(--theme-fg)" }}>
@@ -238,6 +265,20 @@ export function DebugTab() {
         className="flex items-center gap-2 px-3 py-2 flex-shrink-0"
         style={{ borderBottom: "1px solid var(--theme-border)" }}
       >
+        {/* Mode toggle */}
+        <button
+          onClick={() => setMode(mode === "pty" ? "dap" : "pty")}
+          className="px-1.5 py-0.5 text-[10px] rounded cursor-pointer flex-shrink-0"
+          style={{
+            border: "1px solid var(--theme-border)",
+            color: "var(--theme-fg-faint)",
+            background: mode === "dap" ? "color-mix(in srgb, var(--theme-accent) 20%, transparent)" : "transparent",
+          }}
+          title="Toggle DAP/PTY mode"
+        >
+          {mode === "dap" ? "DAP" : "PTY"}
+        </button>
+
         {/* Config dropdown */}
         <select
           value={selectedIndex}
@@ -263,7 +304,6 @@ export function DebugTab() {
           )}
         </select>
 
-        {/* launch.json path input */}
         <input
           type="text"
           value={launchJsonPath}
@@ -279,10 +319,27 @@ export function DebugTab() {
           }}
         />
 
-        {/* Run / Stop button */}
-        {isRunning ? (
+        {/* DAP controls */}
+        {mode === "dap" && debugStatus === "paused" && (
+          <div className="flex items-center gap-1">
+            <button onClick={() => doContinue()} className="p-1 cursor-pointer hover:bg-[var(--theme-bg-hover)]" style={{ borderRadius: 4, color: "var(--theme-fg-muted)" }} title="Continue">
+              <Play size={12} />
+            </button>
+            <button onClick={() => doStepOver()} className="p-1 cursor-pointer hover:bg-[var(--theme-bg-hover)]" style={{ borderRadius: 4, color: "var(--theme-fg-muted)" }} title="Step Over">
+              <ArrowRight size={12} />
+            </button>
+            <button onClick={() => doStepIn()} className="p-1 cursor-pointer hover:bg-[var(--theme-bg-hover)]" style={{ borderRadius: 4, color: "var(--theme-fg-muted)" }} title="Step In">
+              <ArrowDown size={12} />
+            </button>
+            <button onClick={() => doStepOut()} className="p-1 cursor-pointer hover:bg-[var(--theme-bg-hover)]" style={{ borderRadius: 4, color: "var(--theme-fg-muted)" }} title="Step Out">
+              <ArrowUp size={12} />
+            </button>
+          </div>
+        )}
+
+        {running ? (
           <button
-            onClick={killSession}
+            onClick={handleStop}
             className="flex items-center gap-1 px-2 py-1 text-xs cursor-pointer"
             style={{
               background: "var(--theme-bg-lighter)",
@@ -315,7 +372,6 @@ export function DebugTab() {
         )}
       </div>
 
-      {/* Error message */}
       {loadError && (
         <div
           className="px-3 py-1.5 text-xs flex-shrink-0"
@@ -325,12 +381,83 @@ export function DebugTab() {
         </div>
       )}
 
-      {/* Terminal area */}
-      <div
-        ref={containerRef}
-        className="flex-1 overflow-hidden"
-        style={{ backgroundColor: bgColor, padding: "4px" }}
-      />
+      {/* Main content */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Terminal / Output area */}
+        <div className="flex-1 overflow-hidden relative">
+          {mode === "pty" ? (
+            <div
+              ref={containerRef}
+              className="absolute inset-0"
+              style={{ backgroundColor: bgColor, padding: "4px" }}
+            />
+          ) : (
+            <div
+              className="absolute inset-0 overflow-y-auto p-2 text-xs font-mono"
+              style={{ backgroundColor: bgColor, color: "var(--theme-fg-muted)" }}
+            >
+              {debugOutput.map((line, i) => (
+                <div key={i}>{line}</div>
+              ))}
+              {debugStatus === "paused" && <div style={{ color: "var(--theme-accent)" }}>Paused</div>}
+            </div>
+          )}
+          {/* Hidden container for xterm when in DAP mode */}
+          {mode === "dap" && (
+            <div ref={containerRef} style={{ width: 0, height: 0, overflow: "hidden", position: "absolute" }} />
+          )}
+        </div>
+
+        {/* DAP side panels */}
+        {mode === "dap" && (debugStatus === "paused" || debugStatus === "running") && (
+          <div
+            className="w-56 flex-shrink-0 overflow-y-auto text-xs"
+            style={{ borderLeft: "1px solid var(--theme-border)", background: "var(--theme-bg-lighter)" }}
+          >
+            {/* Call Stack */}
+            <div className="p-2">
+              <div className="text-[10px] uppercase tracking-wider font-medium mb-1" style={{ color: "var(--theme-fg-faint)" }}>
+                Call Stack
+              </div>
+              {callStack.map((frame, i) => (
+                <div
+                  key={frame.id}
+                  className="py-0.5 px-1 cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                  style={{
+                    color: i === 0 ? "var(--theme-accent)" : "var(--theme-fg-muted)",
+                    borderRadius: 2,
+                  }}
+                >
+                  <div className="truncate">{frame.name}</div>
+                  <div className="truncate" style={{ color: "var(--theme-fg-faint)" }}>
+                    {frame.filePath.split("/").pop()}:{frame.line}
+                  </div>
+                </div>
+              ))}
+              {callStack.length === 0 && (
+                <div style={{ color: "var(--theme-fg-faint)" }}>No frames</div>
+              )}
+            </div>
+
+            {/* Variables */}
+            <div className="p-2" style={{ borderTop: "1px solid var(--theme-border)" }}>
+              <div className="text-[10px] uppercase tracking-wider font-medium mb-1" style={{ color: "var(--theme-fg-faint)" }}>
+                Variables
+              </div>
+              {variables.map((v, i) => (
+                <div key={i} className="py-0.5 flex gap-1">
+                  <span style={{ color: "var(--theme-accent-muted)" }}>{v.name}</span>
+                  <span style={{ color: "var(--theme-fg-faint)" }}>=</span>
+                  <span className="truncate" style={{ color: "var(--theme-fg-muted)" }}>{v.value}</span>
+                </div>
+              ))}
+              {variables.length === 0 && (
+                <div style={{ color: "var(--theme-fg-faint)" }}>No variables</div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
