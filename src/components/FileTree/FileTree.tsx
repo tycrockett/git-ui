@@ -33,6 +33,9 @@ export function FileTree() {
     fetchChildren(directory);
   }, [directory, fetchChildren]);
 
+  const root = treeState[directory];
+  const children = root?.children;
+
   // Clear stagger flag after the entrance animation window
   const count = children?.length ?? 0;
   const staggerDelay = count > 30 ? 12 : count > 15 ? 16 : 20;
@@ -50,9 +53,6 @@ export function FileTree() {
   const handleContextMenu = useCallback((e: React.MouseEvent, path: string, isDirectory: boolean) => {
     setMenuState({ x: e.clientX, y: e.clientY, path, isDirectory });
   }, []);
-
-  const root = treeState[directory];
-  const children = root?.children;
   const dirName = directory.split("/").pop() || directory;
 
   if (!directory) return null;
