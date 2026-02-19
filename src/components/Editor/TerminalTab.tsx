@@ -6,6 +6,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { themeAtom } from "../../stores/themeStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
 import { monacoToXtermTheme } from "../../services/monaco/xtermTheme";
+import { registerTerminal, unregisterTerminal, pendingScrollback } from "../../services/terminalBuffer";
 
 // --- Global terminal instance cache ---
 // Keeps xterm Terminal instances alive across component remounts (e.g. workspace switches)
@@ -70,6 +71,7 @@ export function disposeTerminalInstance(sessionId: string) {
   }
   exitCallbacks.delete(sessionId);
   terminalCwds.delete(sessionId);
+  unregisterTerminal(sessionId);
 }
 
 // ---
@@ -157,6 +159,16 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
 
       termRef.current = term;
       fitAddonRef.current = fitAddon;
+
+      registerTerminal(sessionId, term);
+
+      // Restore scrollback from a previous session (before PTY data starts flowing)
+      const savedScrollback = pendingScrollback.get(sessionId);
+      if (savedScrollback) {
+        pendingScrollback.delete(sessionId);
+        term.write(savedScrollback);
+        term.write("\r\n\x1b[2m[Session restored]\x1b[0m\r\n");
+      }
 
       // Send keystrokes to PTY
       term.onData((data) => {
