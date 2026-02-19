@@ -149,6 +149,14 @@ export const refreshExpandedAtom = atom(null, async (get, set) => {
   await Promise.all(expandedPaths.map((p) => set(fetchChildrenAtom, p)));
 });
 
+export const refreshNodeAtom = atom(null, async (get, set, dirPath: string) => {
+  const state = get(treeStateAtom);
+  const node = state[dirPath];
+  if (node?.expanded) {
+    await set(fetchChildrenAtom, dirPath);
+  }
+});
+
 export const resetTreeAtom = atom(null, (_get, set) => {
   set(treeStateAtom, {});
 });

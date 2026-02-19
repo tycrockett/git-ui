@@ -8,10 +8,17 @@ import {
   pendingRevealAtom,
 } from "../../stores/editorStore";
 import type { Tab } from "../../stores/editorStore";
-import { registerTheme, registerDefinitionProvider } from "../../services/monaco/monacoSetup";
+import { registerTheme, registerDefinitionProvider, registerEmmet } from "../../services/monaco/monacoSetup";
+import { registerSnippetProviders } from "../../services/snippets/snippetProvider";
+import { openDocument, closeDocument, changeDocument, getServerIdForLanguage } from "../../services/lsp/lspClient";
+import { registerLspProviders } from "../../services/lsp/lspProviders";
 import { themeAtom } from "../../stores/themeStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { useGitGutter } from "../../hooks/useGitGutter";
+import { useGitBlame } from "../../hooks/useGitBlame";
+import { useConflictDetection } from "../../hooks/useConflictDetection";
+import { getDefaultStore } from "jotai";
+import { toggleBreakpointAtom } from "../../stores/debugStore";
 import type { editor } from "monaco-editor";
 
 // Per-tab view state cache — survives tab switches within a session
@@ -30,6 +37,8 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
   const [settings] = useAtom(settingsAtom);
   const [pendingReveal, setPendingReveal] = useAtom(pendingRevealAtom);
   const gitGutter = useGitGutter(tab.filePath, settings.directory);
+  const gitBlame = useGitBlame(tab.filePath, settings.directory);
+  const conflictDetection = useConflictDetection();
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<any>(null);
   const lintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -45,6 +54,10 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
   tabRef.current = tab;
   const gitGutterRef = useRef(gitGutter);
   gitGutterRef.current = gitGutter;
+  const gitBlameRef = useRef(gitBlame);
+  gitBlameRef.current = gitBlame;
+  const conflictRef = useRef(conflictDetection);
+  conflictRef.current = conflictDetection;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
@@ -130,6 +143,11 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
         const vs = ed.saveViewState();
         if (vs) viewStateCache.set(tabKeyRef.current, vs);
       }
+      // Close LSP document
+      const t = tabRef.current;
+      if (t.filePath && t.language) {
+        closeDocument(t.filePath, t.language);
+      }
       if (lintTimerRef.current) clearTimeout(lintTimerRef.current);
       const m = monacoRef.current;
       if (m && ed) {
@@ -146,6 +164,8 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
     monacoRef.current = monaco;
     registerTheme(monaco);
     registerDefinitionProvider(monaco);
+    registerEmmet(monaco);
+    registerSnippetProviders(monaco);
 
     // Restore cached view state (scroll position, cursor, selection)
     const cachedKey = tabRef.current.filePath ?? tabRef.current.id;
@@ -156,6 +176,22 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
 
     // Git gutter decorations
     gitGutterRef.current.onMount(ed);
+
+    // Git blame
+    gitBlameRef.current.onMount(ed);
+
+    // Conflict detection
+    conflictRef.current.onMount(ed, monaco);
+
+    // LSP integration
+    const currentTab = tabRef.current;
+    if (currentTab.filePath && currentTab.language) {
+      const serverId = getServerIdForLanguage(currentTab.language);
+      if (serverId) {
+        registerLspProviders(monaco, currentTab.language);
+        openDocument(currentTab.filePath, currentTab.language, currentTab.content);
+      }
+    }
 
     // Lint on mount
     if (tabRef.current.filePath && settingsRef.current.directory) {
@@ -195,6 +231,21 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyW, () => {
       closeEditor();
     });
+    // Cmd+Shift+B: toggle git blame
+    ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyB, () => {
+      gitBlameRef.current.toggle();
+    });
+
+    // Breakpoint glyph margin clicks
+    ed.onMouseDown((e: any) => {
+      if (e.target?.type === 2 /* GUTTER_GLYPH_MARGIN */) {
+        const line = e.target.position?.lineNumber;
+        const fp = tabRef.current.filePath;
+        if (line && fp) {
+          getDefaultStore().set(toggleBreakpointAtom, { filePath: fp, line });
+        }
+      }
+    });
   }, [saveFile, closeEditor, lintFile]);
 
   const handleDiffMount = useCallback((_ed: editor.IStandaloneDiffEditor, monaco: any) => {
@@ -206,6 +257,10 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
     if (value !== undefined && !t.isVirtual) {
       updateContent({ tabId: t.id, content: value });
       gitGutterRef.current.onContentChange(value);
+      conflictRef.current.onContentChange();
+      if (t.filePath && t.language) {
+        changeDocument(t.filePath, t.language, value);
+      }
       if (t.filePath && settingsRef.current.directory) {
         if (lintTimerRef.current) clearTimeout(lintTimerRef.current);
         lintTimerRef.current = setTimeout(() => {
@@ -215,15 +270,24 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
     }
   }, [updateContent, lintFile]);
 
-  const editorOptions = useMemo(() => ({
-    minimap: { enabled: false },
-    fontSize: 12,
-    fontFamily: "'JetBrains Mono', monospace",
-    scrollBeyondLastLine: true,
-    automaticLayout: true,
-    padding: { top: 4, bottom: 4 },
-    readOnly: tab.isVirtual,
-  }), [tab.isVirtual]);
+  const editorOptions = useMemo(() => {
+    const langOverrides = settings.languages?.[tab.language] || {};
+    return {
+      minimap: { enabled: !!settings.minimap },
+      fontSize: langOverrides.fontSize || 12,
+      fontFamily: "'JetBrains Mono', monospace",
+      scrollBeyondLastLine: true,
+      automaticLayout: true,
+      padding: { top: 4, bottom: 4 },
+      readOnly: tab.isVirtual,
+      bracketPairColorization: { enabled: true },
+      guides: { bracketPairs: true, indentation: true },
+      stickyScroll: { enabled: true },
+      glyphMargin: true,
+      tabSize: langOverrides.tabSize,
+      insertSpaces: langOverrides.insertSpaces,
+    };
+  }, [tab.isVirtual, tab.language, settings.minimap, settings.languages]);
 
   const diffOptions = useMemo(() => ({
     readOnly: true,

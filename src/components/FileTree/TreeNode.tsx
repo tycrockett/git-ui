@@ -72,9 +72,10 @@ type TreeNodeProps = {
   isDirectory: boolean;
   isIgnored: boolean;
   depth: number;
+  onContextMenu?: (e: React.MouseEvent, path: string, isDirectory: boolean) => void;
 };
 
-export function TreeNode({ name, path, isDirectory, isIgnored, depth }: TreeNodeProps) {
+export function TreeNode({ name, path, isDirectory, isIgnored, depth, onContextMenu }: TreeNodeProps) {
   const [treeState] = useAtom(treeStateAtom);
   const [, toggle] = useAtom(toggleNodeAtom);
   const [, openFile] = useAtom(openFileAtom);
@@ -112,6 +113,11 @@ export function TreeNode({ name, path, isDirectory, isIgnored, depth }: TreeNode
         onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = ""; }}
         onClick={handleClick}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onContextMenu?.(e, path, isDirectory);
+        }}
       >
         {/* Chevron or spacer */}
         {isDirectory ? (
@@ -168,6 +174,7 @@ export function TreeNode({ name, path, isDirectory, isIgnored, depth }: TreeNode
           isDirectory={child.isDirectory}
           isIgnored={child.isIgnored}
           depth={depth + 1}
+          onContextMenu={onContextMenu}
         />
       ))}
     </>

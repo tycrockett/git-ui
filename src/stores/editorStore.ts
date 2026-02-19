@@ -2,7 +2,7 @@ import { atom, getDefaultStore } from "jotai";
 import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -88,6 +88,15 @@ const extensionToLanguage: Record<string, string> = {
   dockerfile: "dockerfile",
   makefile: "makefile",
 };
+
+const IMAGE_EXTENSIONS = new Set([
+  "png", "jpg", "jpeg", "gif", "bmp", "ico", "webp", "svg", "avif", "tiff", "tif",
+]);
+
+export function isImageFile(filePath: string): boolean {
+  const ext = filePath.split(".").pop()?.toLowerCase() || "";
+  return IMAGE_EXTENSIONS.has(ext);
+}
 
 export function detectLanguage(filePath: string): string {
   const name = filePath.split("/").pop() || "";
@@ -199,6 +208,29 @@ export const openFileAtom = atom(null, async (get, set, filePath: string) => {
       });
       return;
     }
+  }
+
+  // Image files get a special tab mode
+  if (isImageFile(filePath)) {
+    const newTab: Tab = {
+      id: filePath,
+      mode: "image",
+      filePath,
+      content: filePath,
+      language: "",
+      isDirty: false,
+      diff: null,
+    };
+    const { state: ensured, groupId } = ensureGroup(state);
+    set(
+      columnsStateAtom,
+      updateGroup(ensured, groupId, (g) => ({
+        ...g,
+        tabs: [...g.tabs, newTab],
+        activeIndex: g.tabs.length,
+      }))
+    );
+    return;
   }
 
   const content = await window.file.read(filePath);
@@ -518,7 +550,11 @@ export const saveFileAtom = atom(null, async (get, set, tabId?: string) => {
 
   let contentToSave = tab.content;
   const settings = get(settingsAtom);
-  if (settings.formatOnSave !== false) {
+  const langSettings = settings.languages?.[tab.language];
+  const shouldFormat = langSettings?.formatOnSave !== undefined
+    ? langSettings.formatOnSave
+    : settings.formatOnSave !== false;
+  if (shouldFormat) {
     const result = await window.format.prettier(tab.filePath, tab.content);
     if (result.success && result.formatted !== undefined) {
       contentToSave = result.formatted;
@@ -949,6 +985,67 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
     activeGroupId: groups[activeIdx].id,
   });
   sessionReady = true;
+});
+
+// --- Context menu helpers ---
+
+export const closeTabsByPathPrefixAtom = atom(null, (get, set, prefix: string) => {
+  const state = get(columnsStateAtom);
+  let newState = { ...state, groups: [...state.groups] };
+
+  for (let gi = 0; gi < newState.groups.length; gi++) {
+    const group = newState.groups[gi];
+    const matching = group.tabs.filter((t) => t.id === prefix || t.id.startsWith(prefix + "/"));
+    if (matching.length === 0) continue;
+
+    matching.forEach((tab) => {
+      if (tab.mode === "terminal" && tab.terminalSessionId) {
+        window.pty.kill(tab.terminalSessionId);
+      }
+    });
+
+    const newTabs = group.tabs.filter((t) => t.id !== prefix && !t.id.startsWith(prefix + "/"));
+    if (newTabs.length === 0) {
+      newState.groups = newState.groups.filter((_, i) => i !== gi);
+      gi--;
+    } else {
+      const newActive = Math.min(group.activeIndex, newTabs.length - 1);
+      newState.groups[gi] = { ...group, tabs: newTabs, activeIndex: newActive };
+    }
+  }
+
+  if (newState.groups.length === 0) {
+    set(columnsStateAtom, { groups: [], activeGroupId: "" });
+  } else {
+    if (!newState.groups.some((g) => g.id === newState.activeGroupId)) {
+      newState.activeGroupId = newState.groups[0].id;
+    }
+    set(columnsStateAtom, newState);
+  }
+});
+
+export const renameTabPathAtom = atom(null, (get, set, payload: { oldPath: string; newPath: string }) => {
+  const { oldPath, newPath } = payload;
+  const state = get(columnsStateAtom);
+  set(columnsStateAtom, {
+    ...state,
+    groups: state.groups.map((g) => ({
+      ...g,
+      tabs: g.tabs.map((tab) => {
+        if (tab.id === oldPath || tab.id.startsWith(oldPath + "/")) {
+          const newId = tab.id === oldPath ? newPath : newPath + tab.id.slice(oldPath.length);
+          const newFilePath = tab.filePath === oldPath ? newPath : (tab.filePath.startsWith(oldPath + "/") ? newPath + tab.filePath.slice(oldPath.length) : tab.filePath);
+          return {
+            ...tab,
+            id: newId,
+            filePath: newFilePath,
+            language: tab.mode === "file" ? detectLanguage(newFilePath) : tab.language,
+          };
+        }
+        return tab;
+      }),
+    })),
+  });
 });
 
 // --- Sidebar ---

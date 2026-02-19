@@ -7,11 +7,16 @@ const fsSync = require("fs");
 const pty = require("node-pty");
 const DATA_DIR = app.getPath("userData");
 
+const { LspManager } = require("./lspManager");
+const { DapManager } = require("./dapManager");
+
 // ---- Interactive command management --------------------------------
 
 const interactiveProcesses = new Map();
 const ptyProcesses = new Map();
 const searchProcesses = new Map();
+const lspManager = new LspManager();
+const dapManager = new DapManager();
 let mainWindow = null;
 
 if (started) {
@@ -597,6 +602,16 @@ ipcMain.handle("file:stat", async (_evt, filePath) => {
   }
 });
 
+ipcMain.handle("file:rename", async (_evt, { oldPath, newPath }) => {
+  await fs.rename(oldPath, newPath);
+  return true;
+});
+
+ipcMain.handle("file:delete", async (_evt, filePath) => {
+  await fs.rm(filePath, { recursive: true, force: true });
+  return true;
+});
+
 ipcMain.handle("file:readdir", async (_evt, dirPath) => {
   const names = await fs.readdir(dirPath);
   const results = await Promise.all(
@@ -610,6 +625,74 @@ ipcMain.handle("file:readdir", async (_evt, dirPath) => {
     })
   );
   return results;
+});
+
+// ---- LSP handlers -----------------------------------------------
+
+ipcMain.handle("lsp:start", async (_event, { serverId, command, args, cwd }) => {
+  lspManager.start(serverId, command, args, cwd);
+  return { success: true };
+});
+
+ipcMain.handle("lsp:stop", async (_event, { serverId }) => {
+  lspManager.stop(serverId);
+  return { success: true };
+});
+
+ipcMain.handle("lsp:request", async (_event, { serverId, method, params }) => {
+  return lspManager.sendRequest(serverId, method, params);
+});
+
+ipcMain.handle("lsp:notify", async (_event, { serverId, method, params }) => {
+  lspManager.sendNotification(serverId, method, params);
+  return { success: true };
+});
+
+ipcMain.handle("lsp:detect", async (_event, { command }) => {
+  // Check if a binary is available
+  return new Promise((resolve) => {
+    const { execFile } = require("child_process");
+    execFile("which", [command], (err, stdout) => {
+      resolve({ available: !err && stdout.trim().length > 0, path: stdout?.trim() || "" });
+    });
+  });
+});
+
+// ---- DAP handlers -----------------------------------------------
+
+ipcMain.handle("dap:start", async (_event, { sessionId, command, args, cwd }) => {
+  dapManager.start(sessionId, command, args, cwd);
+  return { success: true };
+});
+
+ipcMain.handle("dap:request", async (_event, { sessionId, command, args: reqArgs }) => {
+  return dapManager.sendRequest(sessionId, command, reqArgs);
+});
+
+ipcMain.handle("dap:stop", async (_event, { sessionId }) => {
+  dapManager.stop(sessionId);
+  return { success: true };
+});
+
+// ---- Git stage-patch handler ------------------------------------
+
+ipcMain.handle("git:stage-patch", async (_event, { patch, cwd }) => {
+  const resolvedCwd = cwd.startsWith("/") ? cwd : resolveDirectory(cwd);
+  return new Promise((resolve, reject) => {
+    const child = spawn("git", ["apply", "--cached", "--recount", "-"], {
+      cwd: resolvedCwd,
+      env: process.env,
+    });
+    let stderr = "";
+    child.stderr.on("data", (d) => { stderr += d.toString(); });
+    child.on("close", (code) => {
+      if (code === 0) resolve({ success: true });
+      else reject(new Error(stderr.trim() || `git apply failed with code ${code}`));
+    });
+    child.on("error", (err) => reject(err));
+    child.stdin.write(patch);
+    child.stdin.end();
+  });
 });
 
 // ---- Search handlers --------------------------------------------
@@ -730,7 +813,7 @@ async function nodeFallbackSearch(cwd, query, caseSensitive, useRegex, sessionId
   await walk(cwd);
 }
 
-ipcMain.handle("search:execute", async (_event, { query, cwd, caseSensitive, regex, sessionId }) => {
+ipcMain.handle("search:execute", async (_event, { query, cwd, caseSensitive, regex, sessionId, includeGlob, excludeGlob }) => {
   // Cancel existing search with this sessionId
   const existing = searchProcesses.get(sessionId);
   if (existing) {
@@ -747,6 +830,17 @@ ipcMain.handle("search:execute", async (_event, { query, cwd, caseSensitive, reg
     const args = ["--json", "-n", "--column"];
     if (!caseSensitive) args.push("-i");
     if (!regex) args.push("-F");
+    // Include/exclude glob filters
+    if (includeGlob) {
+      for (const g of includeGlob.split(",").map(s => s.trim()).filter(Boolean)) {
+        args.push("--glob", g);
+      }
+    }
+    if (excludeGlob) {
+      for (const g of excludeGlob.split(",").map(s => s.trim()).filter(Boolean)) {
+        args.push("--glob", `!${g}`);
+      }
+    }
     args.push("--", query, resolvedCwd);
 
     const child = spawn(getRgPath(), args, { shell: false, env: process.env });
@@ -934,6 +1028,8 @@ ipcMain.handle("watch:stop", async (_event, directory) => {
 // ---- Window creation --------------------------------------------
 
 function createWindow() {
+  lspManager.setMainWindow(null); // will set after creation
+  dapManager.setMainWindow(null);
   mainWindow = new BrowserWindow({
     width: 900,
     height: 700,
@@ -960,6 +1056,9 @@ function createWindow() {
     );
   }
 
+  lspManager.setMainWindow(mainWindow);
+  dapManager.setMainWindow(mainWindow);
+
   // mainWindow.webContents.openDevTools();
 
   // Clean up processes when window closes
@@ -978,6 +1077,8 @@ function createWindow() {
     searchProcesses.clear();
     fileWatchers.forEach((w) => w.close());
     fileWatchers.clear();
+    lspManager.stopAll();
+    dapManager.stopAll();
     mainWindow = null;
   });
 }
@@ -1027,5 +1128,7 @@ app.on("window-all-closed", () => {
   searchProcesses.clear();
   fileWatchers.forEach((w) => w.close());
   fileWatchers.clear();
+  lspManager.stopAll();
+  dapManager.stopAll();
   if (process.platform !== "darwin") app.quit();
 });

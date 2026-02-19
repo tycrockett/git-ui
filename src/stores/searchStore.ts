@@ -43,6 +43,10 @@ export const searchRegexAtom = atom(false);
 export const searchLoadingAtom = atom(false);
 export const searchResultsAtom = atom<SearchFileResult[]>([]);
 export const searchSessionIdAtom = atom("");
+export const searchIncludeGlobAtom = atom("");
+export const searchExcludeGlobAtom = atom("");
+export const searchReplaceQueryAtom = atom("");
+export const searchReplaceModeAtom = atom(false);
 
 // --- Search execution ---
 
@@ -50,6 +54,8 @@ export const executeSearchAtom = atom(null, async (get, set, cwd: string) => {
   const query = get(searchQueryAtom);
   const caseSensitive = get(searchCaseSensitiveAtom);
   const regex = get(searchRegexAtom);
+  const includeGlob = get(searchIncludeGlobAtom);
+  const excludeGlob = get(searchExcludeGlobAtom);
 
   // Cancel previous search
   const prevSession = get(searchSessionIdAtom);
@@ -69,7 +75,7 @@ export const executeSearchAtom = atom(null, async (get, set, cwd: string) => {
   set(searchResultsAtom, []);
   set(searchLoadingAtom, true);
 
-  window.search.execute({ query, cwd, caseSensitive, regex, sessionId });
+  window.search.execute({ query, cwd, caseSensitive, regex, sessionId, includeGlob, excludeGlob });
 });
 
 // --- Toggle collapse ---
