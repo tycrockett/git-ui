@@ -34,7 +34,8 @@ export const fetch = async (context: CommandContext): Promise<void> => {
 /**
  * Pushes current branch to remote, setting upstream if needed
  */
-export const push = async (context: CommandContext): Promise<void> => {
+export const push = async (context: CommandContext, force = false): Promise<void> => {
+  const pushCmd = force ? "git push --force" : "git push";
   const currentBranch = await getCurrentBranch(context.directory);
   const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
   if (!hasRemote) {
@@ -46,7 +47,7 @@ export const push = async (context: CommandContext): Promise<void> => {
         icon: "upstream",
       });
     }
-    await exec(context, `git push --set-upstream origin ${currentBranch}`, []);
+    await exec(context, `git push${force ? " --force" : ""} --set-upstream origin ${currentBranch}`, []);
     if (context.add) {
       context.add({
         type: "git-message",
@@ -64,7 +65,7 @@ export const push = async (context: CommandContext): Promise<void> => {
         icon: "pushing",
       });
     }
-    await exec(context, `git push`, []);
+    await exec(context, pushCmd, []);
     if (context.add) {
       context.add({
         type: "git-message",
@@ -82,7 +83,7 @@ export const push = async (context: CommandContext): Promise<void> => {
         icon: "pushing",
       });
     }
-    await exec(context, `git push`, []);
+    await exec(context, pushCmd, []);
     if (context.add) {
       context.add({
         type: "git-message",
