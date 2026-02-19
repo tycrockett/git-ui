@@ -34,11 +34,16 @@ export function FileTree() {
   }, [directory, fetchChildren]);
 
   // Clear stagger flag after the entrance animation window
+  const count = children?.length ?? 0;
+  const staggerDelay = count > 30 ? 12 : count > 15 ? 16 : 20;
+  const staggerCap = Math.min(count, count > 30 ? 30 : 20);
+  const staggerWindow = staggerCap * staggerDelay + 250;
+
   useEffect(() => {
     if (!stagger) return;
-    const timer = setTimeout(() => setStagger(false), 600);
+    const timer = setTimeout(() => setStagger(false), staggerWindow);
     return () => clearTimeout(timer);
-  }, [stagger]);
+  }, [stagger, staggerWindow]);
 
   useDirectoryWatch(directory, () => refreshExpanded(), 500);
 
@@ -80,7 +85,7 @@ export function FileTree() {
                 key={child.name}
                 style={stagger ? {
                   animation: `treeNodeIn 0.2s ease-out both`,
-                  animationDelay: `${Math.min(i, 15) * 20}ms`,
+                  animationDelay: `${Math.min(i, staggerCap) * staggerDelay}ms`,
                 } : undefined}
               >
                 <TreeNode
