@@ -144,7 +144,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
         throw new Error("commit --undo= requires a commit hash or file path");
       }
 
-      // --undo=commit-hash: reset to that commit (if value resolves to a commit)
+      // --undo=commit-hash: revert that specific commit
       try {
         const revParseResult = await exec(
           context,
@@ -152,16 +152,14 @@ export const commit = async (context: CommandContext): Promise<void> => {
           []
         );
         const targetHash = revParseResult.stdout.trim();
-        const currentHashResult = await exec(context, `git rev-parse HEAD`, []);
-        const currentHash = currentHashResult.stdout.trim();
 
-        await exec(context, `git reset ${targetHash}`, []);
+        await exec(context, `git revert --no-commit ${targetHash}`, []);
 
         if (context.add) {
           context.add({
             type: "git-message",
             key: "commitPop",
-            message: `Reset to ${targetHash.substring(0, 7)} (was ${currentHash.substring(0, 7)})`,
+            message: `Reverted commit ${targetHash.substring(0, 7)}`,
             icon: "undo",
           });
         }
