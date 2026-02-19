@@ -390,8 +390,10 @@ export const commit = async (context: CommandContext): Promise<void> => {
 
   const pushFlag =
     context.args.includes("--push") || context.args.includes("-p");
+  const forceFlag =
+    context.args.includes("--force") || context.args.includes("-f");
 
-  const flags = getFlags(context, ["--push", "-p", "--ai", "--amend", "--hash"]);
+  const flags = getFlags(context, ["--push", "-p", "--ai", "--amend", "--hash", "--force", "-f"]);
 
   if (flags.length > 0) {
     throw new Error("Invalid flags provided");
@@ -438,7 +440,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
   }
   const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
   if (pushFlag || hasRemote) {
-    await push(context);
+    await push(context, forceFlag);
   }
 
   if (context.add) {
