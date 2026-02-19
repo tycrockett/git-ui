@@ -1,4 +1,4 @@
-const { spawn } = require("child_process");
+import { spawn } from "child_process";
 
 /**
  * Manages Debug Adapter Protocol sessions in the main process.
@@ -177,4 +177,4 @@ class DapManager {
   }
 }
 
-module.exports = { DapManager };
+export { DapManager };

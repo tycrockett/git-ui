@@ -7,8 +7,8 @@ const fsSync = require("fs");
 const pty = require("node-pty");
 const DATA_DIR = app.getPath("userData");
 
-const { LspManager } = require("./lspManager");
-const { DapManager } = require("./dapManager");
+import { LspManager } from "./lspManager.js";
+import { DapManager } from "./dapManager.js";
 
 // ---- Interactive command management --------------------------------
 
