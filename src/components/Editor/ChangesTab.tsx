@@ -16,6 +16,55 @@ import {
   type FileChangeData,
 } from "../../stores/changesStore";
 import type { ChangeHunk } from "../../utils/changeHunks";
+import { ArrowDown } from "@phosphor-icons/react";
+
+function useResizeHandle(
+  defaultWidth: number,
+  min: number,
+  max: number,
+  side: "left" | "right"
+) {
+  const [width, setWidth] = useState(defaultWidth);
+  const dragging = useRef(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const onMouseDown = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      dragging.current = true;
+      const container = containerRef.current?.parentElement;
+      if (!container) return;
+
+      const onMouseMove = (ev: MouseEvent) => {
+        if (!dragging.current) return;
+        const rect = container.getBoundingClientRect();
+        let w: number;
+        if (side === "left") {
+          w = ev.clientX - rect.left;
+        } else {
+          w = rect.right - ev.clientX;
+        }
+        setWidth(Math.max(min, Math.min(w, max)));
+      };
+
+      const onMouseUp = () => {
+        dragging.current = false;
+        document.removeEventListener("mousemove", onMouseMove);
+        document.removeEventListener("mouseup", onMouseUp);
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+      };
+
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+      document.addEventListener("mousemove", onMouseMove);
+      document.addEventListener("mouseup", onMouseUp);
+    },
+    [min, max, side]
+  );
+
+  return { width, onMouseDown, containerRef };
+}
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   M: { label: "M", color: "var(--theme-warning, #e5c07b)" },
@@ -35,6 +84,8 @@ export function ChangesTab() {
   const [loading] = useAtom(changesLoadingAtom);
   const [, loadChangedFiles] = useAtom(loadChangedFilesAtom);
   const [, selectFile] = useAtom(selectFileAtom);
+  const fileList = useResizeHandle(200, 120, 400, "left");
+  const bubbles = useResizeHandle(280, 160, 500, "right");
 
   useEffect(() => {
     loadChangedFiles();
@@ -48,16 +99,23 @@ export function ChangesTab() {
         loading={loading}
         onSelect={selectFile}
         onRefresh={loadChangedFiles}
+        width={fileList.width}
+        containerRef={fileList.containerRef}
       />
+      {/* Resize handle: file list */}
       <div
-        className="w-px flex-shrink-0"
+        className="w-1 flex-shrink-0 cursor-col-resize hover:bg-[var(--theme-accent)] transition-colors"
         style={{ background: "var(--theme-border)" }}
+        onMouseDown={fileList.onMouseDown}
       />
       {fileData ? (
         <EditorWithBubbles
           fileData={fileData}
           theme={theme}
           settings={settings}
+          bubblesWidth={bubbles.width}
+          bubblesContainerRef={bubbles.containerRef}
+          onBubblesResize={bubbles.onMouseDown}
         />
       ) : (
         <div
@@ -79,17 +137,22 @@ function FileListPanel({
   loading,
   onSelect,
   onRefresh,
+  width,
+  containerRef,
 }: {
   files: ChangedFile[];
   selectedIndex: number;
   loading: boolean;
   onSelect: (i: number) => void;
   onRefresh: () => void;
+  width: number;
+  containerRef: React.RefObject<HTMLDivElement | null>;
 }) {
   return (
     <div
+      ref={containerRef}
       className="flex flex-col flex-shrink-0 overflow-hidden"
-      style={{ width: 200, background: "var(--theme-bg-lighter)" }}
+      style={{ width, background: "var(--theme-bg-lighter)" }}
     >
       <div
         className="flex items-center justify-between px-3 py-1.5 text-xs font-medium flex-shrink-0"
@@ -156,80 +219,55 @@ function EditorWithBubbles({
   fileData,
   theme,
   settings,
+  bubblesWidth,
+  bubblesContainerRef,
+  onBubblesResize,
 }: {
   fileData: FileChangeData;
   theme: string;
   settings: any;
+  bubblesWidth: number;
+  bubblesContainerRef: React.RefObject<HTMLDivElement | null>;
+  onBubblesResize: (e: React.MouseEvent) => void;
 }) {
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
-  const viewZoneIdsRef = useRef<string[]>([]);
   const [bubblePositions, setBubblePositions] = useState<BubblePos[]>([]);
   const [colorizedHunks, setColorizedHunks] = useState<Map<number, string>>(new Map());
-  const bubblesContainerRef = useRef<HTMLDivElement>(null);
 
-  const applyViewZonesAndDecorations = useCallback(() => {
+  const applyDecorations = useCallback(() => {
     const ed = editorRef.current;
     if (!ed) return;
 
-    // Remove old view zones
-    ed.changeViewZones((accessor) => {
-      for (const id of viewZoneIdsRef.current) {
-        accessor.removeZone(id);
-      }
-      viewZoneIdsRef.current = [];
-
-      // Add view zones for deleted hunks
-      for (const hunk of fileData.hunks) {
-        if (hunk.type === "deleted" || (hunk.type === "modified" && hunk.oldLines.length > 0)) {
-          const deletedLines = hunk.type === "deleted" ? hunk.oldLines : hunk.oldLines;
-          const domNode = document.createElement("div");
-          domNode.style.opacity = "0.5";
-          domNode.style.paddingLeft = "60px";
-          domNode.style.fontSize = "12px";
-          domNode.style.lineHeight = "18px";
-          domNode.style.fontFamily = "var(--font-mono, monospace)";
-          domNode.style.background = "rgba(220, 60, 60, 0.08)";
-
-          for (const line of deletedLines) {
-            const lineEl = document.createElement("div");
-            lineEl.style.textDecoration = "line-through";
-            lineEl.style.color = "var(--theme-error, #e06c75)";
-            lineEl.style.whiteSpace = "pre";
-            lineEl.textContent = `- ${line}`;
-            domNode.appendChild(lineEl);
-          }
-
-          const afterLine = hunk.startLineInNew - 1;
-          const id = accessor.addZone({
-            afterLineNumber: Math.max(0, afterLine),
-            heightInLines: deletedLines.length,
-            domNode,
-          });
-          viewZoneIdsRef.current.push(id);
-        }
-      }
-    });
-
-    // Apply gutter decorations for added/modified lines
+    // Highlight deleted & modified lines in the old (HEAD) content
     const decorations: editor.IModelDeltaDecoration[] = [];
     for (const hunk of fileData.hunks) {
-      if (hunk.type === "added" || hunk.type === "modified") {
+      if (hunk.type === "deleted") {
         decorations.push({
           range: {
-            startLineNumber: hunk.startLineInNew,
+            startLineNumber: hunk.startLineInOld,
             startColumn: 1,
-            endLineNumber: hunk.endLineInNew,
+            endLineNumber: hunk.endLineInOld,
             endColumn: 1,
           },
           options: {
             isWholeLine: true,
-            linesDecorationsClassName:
-              hunk.type === "added" ? "git-gutter-added" : "git-gutter-modified",
-            className:
-              hunk.type === "added"
-                ? "changes-line-added"
-                : "changes-line-modified",
+            linesDecorationsClassName: "git-gutter-deleted-line",
+            className: "changes-line-deleted",
+          },
+        });
+      } else if (hunk.type === "modified") {
+        decorations.push({
+          range: {
+            startLineNumber: hunk.startLineInOld,
+            startColumn: 1,
+            endLineNumber: hunk.endLineInOld,
+            endColumn: 1,
+          },
+          options: {
+            isWholeLine: true,
+            linesDecorationsClassName: "git-gutter-modified",
+            className: "changes-line-modified",
           },
         });
       }
@@ -248,9 +286,11 @@ function EditorWithBubbles({
     const positions: BubblePos[] = [];
     for (let i = 0; i < fileData.hunks.length; i++) {
       const hunk = fileData.hunks[i];
+      // Bubbles show new content — skip pure deletions (nothing new to show)
       if (hunk.type === "deleted" && hunk.newLines.length === 0) continue;
 
-      const topPx = ed.getTopForLineNumber(hunk.startLineInNew) - scrollTop;
+      // Position relative to the old-file line (editor shows HEAD)
+      const topPx = ed.getTopForLineNumber(hunk.startLineInOld) - scrollTop;
 
       // Cull off-screen bubbles (with generous margin)
       if (topPx < -200 || topPx > viewportHeight + 200) continue;
@@ -272,7 +312,7 @@ function EditorWithBubbles({
     setBubblePositions(positions);
   }, [fileData.hunks]);
 
-  // Colorize hunk content for syntax highlighting
+  // Colorize new-file content for bubble syntax highlighting
   useEffect(() => {
     const m = monacoRef.current;
     if (!m) return;
@@ -281,11 +321,10 @@ function EditorWithBubbles({
       const map = new Map<number, string>();
       for (let i = 0; i < fileData.hunks.length; i++) {
         const hunk = fileData.hunks[i];
-        const lines = hunk.newLines.length > 0 ? hunk.newLines : hunk.oldLines;
-        if (lines.length === 0) continue;
+        if (hunk.newLines.length === 0) continue;
         try {
           const html = await m.editor.colorize(
-            lines.join("\n"),
+            hunk.newLines.join("\n"),
             fileData.language,
             {}
           );
@@ -299,15 +338,33 @@ function EditorWithBubbles({
     doColorize();
   }, [fileData.hunks, fileData.language]);
 
+  const scrollToNextHunk = useCallback(() => {
+    const ed = editorRef.current;
+    if (!ed || fileData.hunks.length === 0) return;
+
+    const scrollTop = ed.getScrollTop();
+    // Find the first hunk whose top is below the current viewport top + a small offset
+    const threshold = scrollTop + 20;
+    for (const hunk of fileData.hunks) {
+      const line = hunk.startLineInOld;
+      const top = ed.getTopForLineNumber(line);
+      if (top > threshold) {
+        ed.revealLineInCenter(line);
+        return;
+      }
+    }
+    // Wrap around to the first hunk
+    ed.revealLineInCenter(fileData.hunks[0].startLineInOld);
+  }, [fileData.hunks]);
+
   const handleEditorMount = useCallback(
     (ed: editor.IStandaloneCodeEditor, monaco: Monaco) => {
       editorRef.current = ed;
       monacoRef.current = monaco;
       registerTheme(monaco);
 
-      // Apply view zones after a frame so the editor is fully laid out
       requestAnimationFrame(() => {
-        applyViewZonesAndDecorations();
+        applyDecorations();
         updateBubblePositions();
       });
 
@@ -315,26 +372,26 @@ function EditorWithBubbles({
         updateBubblePositions();
       });
     },
-    [applyViewZonesAndDecorations, updateBubblePositions]
+    [applyDecorations, updateBubblePositions]
   );
 
   // Re-apply when fileData changes
   useEffect(() => {
     if (editorRef.current) {
       requestAnimationFrame(() => {
-        applyViewZonesAndDecorations();
+        applyDecorations();
         updateBubblePositions();
       });
     }
-  }, [fileData, applyViewZonesAndDecorations, updateBubblePositions]);
+  }, [fileData, applyDecorations, updateBubblePositions]);
 
   return (
     <div className="flex flex-1 min-w-0 overflow-hidden">
       {/* Center: Monaco editor */}
-      <div className="flex-1 min-w-0 overflow-hidden">
+      <div className="flex-1 min-w-0 overflow-hidden relative">
         <Editor
-          key={fileData.language + ":" + fileData.currentContent.slice(0, 50)}
-          defaultValue={fileData.currentContent}
+          key={fileData.language + ":" + fileData.headContent.slice(0, 50)}
+          defaultValue={fileData.headContent}
           language={fileData.language}
           theme={theme}
           onMount={handleEditorMount}
@@ -353,17 +410,33 @@ function EditorWithBubbles({
             lineHeight: settings.lineHeight || 18,
           }}
         />
+        {fileData.hunks.length > 0 && (
+          <button
+            onClick={scrollToNextHunk}
+            className="absolute bottom-4 right-4 flex items-center justify-center w-8 h-8 rounded-full cursor-pointer shadow-lg transition-opacity hover:opacity-90"
+            style={{
+              background: "var(--theme-accent)",
+              color: "var(--theme-bg)",
+              zIndex: 10,
+            }}
+            title="Next change"
+          >
+            <ArrowDown size={16} weight="bold" />
+          </button>
+        )}
       </div>
 
-      {/* Right: Bubbles panel */}
+      {/* Resize handle: bubbles panel */}
       <div
-        className="w-px flex-shrink-0"
+        className="w-1 flex-shrink-0 cursor-col-resize hover:bg-[var(--theme-accent)] transition-colors"
         style={{ background: "var(--theme-border)" }}
+        onMouseDown={onBubblesResize}
       />
+      {/* Right: Bubbles panel */}
       <div
         ref={bubblesContainerRef}
         className="flex-shrink-0 relative overflow-hidden"
-        style={{ width: 280, background: "var(--theme-bg-lighter)" }}
+        style={{ width: bubblesWidth, background: "var(--theme-bg-lighter)" }}
       >
         {bubblePositions.map((bp) => {
           const colorizedHtml = colorizedHunks.get(bp.index);
@@ -375,7 +448,7 @@ function EditorWithBubbles({
               colorizedHtml={colorizedHtml}
               anchorTop={
                 editorRef.current
-                  ? editorRef.current.getTopForLineNumber(bp.hunk.startLineInNew) -
+                  ? editorRef.current.getTopForLineNumber(bp.hunk.startLineInOld) -
                     editorRef.current.getScrollTop()
                   : bp.top
               }

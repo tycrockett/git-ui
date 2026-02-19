@@ -110,11 +110,15 @@ body,
 }
 
 /* Changes tab line highlights */
-.changes-line-added {
-  background: rgba(22, 163, 106, 0.08) !important;
+.changes-line-deleted {
+  background: rgba(239, 68, 68, 0.10) !important;
 }
 .changes-line-modified {
   background: rgba(59, 130, 246, 0.08) !important;
+}
+.git-gutter-deleted-line {
+  border-left: 3px solid var(--theme-gutter-deleted, #ef4444) !important;
+  margin-left: 3px;
 }
 
 /* Git blame annotations */

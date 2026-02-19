@@ -6,6 +6,10 @@ export type ChangeHunk = {
   startLineInNew: number;
   /** 1-based end line in the new file (inclusive) */
   endLineInNew: number;
+  /** 1-based start line in the old (HEAD) file */
+  startLineInOld: number;
+  /** 1-based end line in the old file (inclusive) */
+  endLineInOld: number;
   /** Lines from the old (HEAD) version */
   oldLines: string[];
   /** Lines from the new (current) version */
@@ -63,20 +67,26 @@ export function computeChangeHunks(
     const newCount = sub.newCount;
 
     if (oldCount === 0 && newCount > 0) {
+      // Pure addition — anchor in old file at insertion point
+      const anchorOld = hunkOldStart + 1;
       hunks.push({
         type: "added",
         startLineInNew: hunkNewStart + 1,
         endLineInNew: hunkNewStart + newCount,
+        startLineInOld: anchorOld,
+        endLineInOld: anchorOld,
         oldLines: [],
         newLines: newLines.slice(hunkNewStart, hunkNewStart + newCount),
       });
     } else if (newCount === 0 && oldCount > 0) {
-      // Pure deletion — anchor at the line after deletion point
-      const anchorLine = hunkNewStart + 1;
+      // Pure deletion — anchor in new file at deletion point
+      const anchorNew = hunkNewStart + 1;
       hunks.push({
         type: "deleted",
-        startLineInNew: anchorLine,
-        endLineInNew: anchorLine,
+        startLineInNew: anchorNew,
+        endLineInNew: anchorNew,
+        startLineInOld: hunkOldStart + 1,
+        endLineInOld: hunkOldStart + oldCount,
         oldLines: oldLines.slice(hunkOldStart, hunkOldStart + oldCount),
         newLines: [],
       });
@@ -86,6 +96,8 @@ export function computeChangeHunks(
         type: "modified",
         startLineInNew: hunkNewStart + 1,
         endLineInNew: hunkNewStart + newCount,
+        startLineInOld: hunkOldStart + 1,
+        endLineInOld: hunkOldStart + oldCount,
         oldLines: oldLines.slice(hunkOldStart, hunkOldStart + oldCount),
         newLines: newLines.slice(hunkNewStart, hunkNewStart + newCount),
       });
