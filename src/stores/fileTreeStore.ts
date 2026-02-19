@@ -71,6 +71,8 @@ export const fetchChildrenAtom = atom(
       [dirPath]: { ...prev[dirPath], expanded: true, loading: true, children: prev[dirPath]?.children ?? null },
     });
 
+    const loadStart = Date.now();
+
     try {
       const entries = await window.file.readdir(dirPath);
       const filtered = entries
@@ -103,12 +105,19 @@ export const fetchChildrenAtom = atom(
         isIgnored: ignoredSet.has(e.name),
       }));
 
+      // Ensure loading spinner shows for at least 300ms to prevent flicker
+      const elapsed = Date.now() - loadStart;
+      if (elapsed < 300) await new Promise((r) => setTimeout(r, 300 - elapsed));
+
       const current = get(treeStateAtom);
       set(treeStateAtom, {
         ...current,
         [dirPath]: { expanded: true, children, loading: false },
       });
     } catch {
+      const elapsed = Date.now() - loadStart;
+      if (elapsed < 300) await new Promise((r) => setTimeout(r, 300 - elapsed));
+
       const current = get(treeStateAtom);
       set(treeStateAtom, {
         ...current,
