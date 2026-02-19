@@ -1,6 +1,7 @@
 import { atom, getDefaultStore } from "jotai";
 import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
+import { getTerminalBuffer, pendingScrollback } from "../services/terminalBuffer";
 
 type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "none";
 
@@ -832,7 +833,7 @@ export const refreshFileAtom = atom(null, async (get, set, filePath: string) => 
 
 type SerializedTab =
   | { mode: "file"; filePath: string }
-  | { mode: "terminal"; cwd: string };
+  | { mode: "terminal"; cwd: string; scrollback?: string };
 
 type SerializedGroup = {
   tabs: SerializedTab[];
@@ -854,7 +855,14 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
       if (tab.mode === "file" && tab.filePath) {
         tabs.push({ mode: "file", filePath: tab.filePath });
       } else if (tab.mode === "terminal" && tab.filePath) {
-        tabs.push({ mode: "terminal", cwd: tab.filePath });
+        const entry: SerializedTab & { mode: "terminal" } = { mode: "terminal", cwd: tab.filePath };
+        if (tab.terminalSessionId) {
+          const lines = getTerminalBuffer(tab.terminalSessionId, 100);
+          if (lines.length > 0) {
+            entry.scrollback = lines.join("\n");
+          }
+        }
+        tabs.push(entry);
       } else if (i < group.activeIndex) {
         activeOffset++;
       }
@@ -934,6 +942,10 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
       if (st.mode === "terminal") {
         try {
           const { sessionId } = await window.pty.spawn(st.cwd);
+          if (st.scrollback) {
+            // Convert \n to \r\n for xterm and stash for TerminalTab to consume on mount
+            pendingScrollback.set(sessionId, st.scrollback.replace(/\n/g, "\r\n"));
+          }
           tabs.push({
             id: `terminal:${sessionId}`,
             mode: "terminal",
