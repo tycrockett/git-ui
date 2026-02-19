@@ -109,6 +109,14 @@ body,
   margin-top: -2px;
 }
 
+/* Changes tab line highlights */
+.changes-line-added {
+  background: rgba(22, 163, 106, 0.08) !important;
+}
+.changes-line-modified {
+  background: rgba(59, 130, 246, 0.08) !important;
+}
+
 /* Git blame annotations */
 .git-blame-annotation {
   opacity: 0.4;

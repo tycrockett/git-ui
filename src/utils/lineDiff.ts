@@ -98,7 +98,7 @@ export function computeGutterChanges(
   return changes;
 }
 
-type SubHunk = {
+export type SubHunk = {
   oldOffset: number;
   oldCount: number;
   newOffset: number;
@@ -109,7 +109,7 @@ type SubHunk = {
  * Splits the differing middle sections into sub-hunks by finding
  * internal matching runs of lines.
  */
-function splitIntoSubHunks(oldMiddle: string[], newMiddle: string[]): SubHunk[] {
+export function splitIntoSubHunks(oldMiddle: string[], newMiddle: string[]): SubHunk[] {
   if (oldMiddle.length === 0 && newMiddle.length === 0) return [];
 
   // Find matching runs in the middle section to split into sub-hunks

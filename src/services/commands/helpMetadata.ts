@@ -18,6 +18,7 @@ import {
   BookmarkIcon,
   BrowsersIcon,
   NotepadIcon,
+  GitDiffIcon,
 } from "@phosphor-icons/react";
 
 export interface HelpFlag {
@@ -168,6 +169,12 @@ export const helpGroups: HelpGroup[] = [
         name: "settings",
         description: "View and edit settings",
         icon: GearIcon,
+        flags: [],
+      },
+      {
+        name: "changes",
+        description: "Review unstaged changes",
+        icon: GitDiffIcon,
         flags: [],
       },
       {

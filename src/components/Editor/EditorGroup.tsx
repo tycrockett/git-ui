@@ -14,8 +14,9 @@ import { TerminalTab } from "./TerminalTab";
 import { SettingsTab } from "./SettingsTab";
 import { DebugTab } from "./DebugTab";
 import { ImageTab } from "./ImageTab";
+import { ChangesTab } from "./ChangesTab";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon } from "@phosphor-icons/react";
 
 interface EditorGroupProps {
   group: EditorGroupData;
@@ -159,9 +160,11 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                     ? "Settings"
                     : tab.mode === "debug"
                       ? "Debug"
-                      : tab.mode === "image"
-                        ? fileName
-                        : fileName;
+                      : tab.mode === "changes"
+                        ? "Changes"
+                        : tab.mode === "image"
+                          ? fileName
+                          : fileName;
 
             return (
               <div key={tab.id} className="flex items-center relative flex-shrink-0">
@@ -199,6 +202,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                   )}
                   {tab.mode === "image" && (
                     <FileImage size={12} className="flex-shrink-0" />
+                  )}
+                  {tab.mode === "changes" && (
+                    <GitDiffIcon size={12} className="flex-shrink-0" />
                   )}
                   {tab.isDirty && (
                     <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
@@ -241,6 +247,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       <div className="flex-1 overflow-hidden relative">
         {activeTab?.mode === "settings" && <SettingsTab />}
         {activeTab?.mode === "debug" && <DebugTab />}
+        {activeTab?.mode === "changes" && <ChangesTab />}
         {activeTab?.mode === "image" && <ImageTab tab={activeTab} />}
         {group.tabs
           .filter((tab) => tab.mode === "file" || tab.mode === "diff")

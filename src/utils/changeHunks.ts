@@ -1,0 +1,96 @@
+import { splitIntoSubHunks } from "./lineDiff";
+
+export type ChangeHunk = {
+  type: "added" | "deleted" | "modified";
+  /** 1-based start line in the new (current) file */
+  startLineInNew: number;
+  /** 1-based end line in the new file (inclusive) */
+  endLineInNew: number;
+  /** Lines from the old (HEAD) version */
+  oldLines: string[];
+  /** Lines from the new (current) version */
+  newLines: string[];
+};
+
+/**
+ * Computes rich change hunks between HEAD content and current content.
+ * Each hunk includes both old and new lines for display.
+ */
+export function computeChangeHunks(
+  oldContent: string,
+  newContent: string
+): ChangeHunk[] {
+  if (oldContent === newContent) return [];
+
+  const oldLines = oldContent.split("\n");
+  const newLines = newContent.split("\n");
+
+  // Trim matching prefix
+  let prefixLen = 0;
+  const minLen = Math.min(oldLines.length, newLines.length);
+  while (prefixLen < minLen && oldLines[prefixLen] === newLines[prefixLen]) {
+    prefixLen++;
+  }
+
+  // Trim matching suffix
+  let suffixLen = 0;
+  const maxSuffix = minLen - prefixLen;
+  while (
+    suffixLen < maxSuffix &&
+    oldLines[oldLines.length - 1 - suffixLen] ===
+      newLines[newLines.length - 1 - suffixLen]
+  ) {
+    suffixLen++;
+  }
+
+  const oldStart = prefixLen;
+  const oldEnd = oldLines.length - suffixLen;
+  const newStart = prefixLen;
+  const newEnd = newLines.length - suffixLen;
+
+  const oldMiddle = oldLines.slice(oldStart, oldEnd);
+  const newMiddle = newLines.slice(newStart, newEnd);
+
+  if (oldMiddle.length === 0 && newMiddle.length === 0) return [];
+
+  const subHunks = splitIntoSubHunks(oldMiddle, newMiddle);
+  const hunks: ChangeHunk[] = [];
+
+  for (const sub of subHunks) {
+    const hunkNewStart = newStart + sub.newOffset;
+    const hunkOldStart = oldStart + sub.oldOffset;
+    const oldCount = sub.oldCount;
+    const newCount = sub.newCount;
+
+    if (oldCount === 0 && newCount > 0) {
+      hunks.push({
+        type: "added",
+        startLineInNew: hunkNewStart + 1,
+        endLineInNew: hunkNewStart + newCount,
+        oldLines: [],
+        newLines: newLines.slice(hunkNewStart, hunkNewStart + newCount),
+      });
+    } else if (newCount === 0 && oldCount > 0) {
+      // Pure deletion — anchor at the line after deletion point
+      const anchorLine = hunkNewStart + 1;
+      hunks.push({
+        type: "deleted",
+        startLineInNew: anchorLine,
+        endLineInNew: anchorLine,
+        oldLines: oldLines.slice(hunkOldStart, hunkOldStart + oldCount),
+        newLines: [],
+      });
+    } else {
+      // Mixed modification
+      hunks.push({
+        type: "modified",
+        startLineInNew: hunkNewStart + 1,
+        endLineInNew: hunkNewStart + newCount,
+        oldLines: oldLines.slice(hunkOldStart, hunkOldStart + oldCount),
+        newLines: newLines.slice(hunkNewStart, hunkNewStart + newCount),
+      });
+    }
+  }
+
+  return hunks;
+}

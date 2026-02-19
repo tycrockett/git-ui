@@ -3,7 +3,7 @@ import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
 import { getTerminalBuffer, pendingScrollback } from "../services/terminalBuffer";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -431,6 +431,43 @@ export const openDebugAtom = atom(null, (get, set) => {
   const newTab: Tab = {
     id: debugId,
     mode: "debug",
+    filePath: "",
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
+export const openChangesAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const changesId = "changes:panel";
+
+  // Check all groups for existing changes tab
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === changesId);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id: changesId,
+    mode: "changes",
     filePath: "",
     content: "",
     language: "",
