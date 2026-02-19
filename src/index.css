@@ -43,7 +43,7 @@ body,
 }
 
 .animate-in {
-  animation: slideInFromTop 0.15s ease-in;
+  animation: slideInFromTop 0.15s ease-in both;
 }
 
 @keyframes treeNodeIn {

@@ -297,7 +297,7 @@ function App() {
       />
       <div
         className={`flex-1 flex overflow-hidden${dirAnimating ? " animate-in" : ""}`}
-        onAnimationEnd={() => setTimeout(() => setDirAnimating(false), 150)}
+        onAnimationEnd={() => setDirAnimating(false)}
       >
         {/* Left pane */}
         {sidebarVisible && (
@@ -305,7 +305,7 @@ function App() {
             className="flex flex-col overflow-hidden"
             style={{ width: leftPaneWidth }}
           >
-            <div className={`flex-1 ${dirAnimating ? "hidden overflow-y-hidden" : "overflow-y-auto"}`}>
+            <div className="flex-1 overflow-y-auto">
               {sidebarMode === "files" ? <FileTree /> : <SearchPanel />}
             </div>
           </div>
