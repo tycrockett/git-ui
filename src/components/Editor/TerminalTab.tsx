@@ -26,23 +26,36 @@ const exitCallbacks = new Map<string, () => void>();
 const pendingRespawn = new Set<string>();
 const terminalCwds = new Map<string, string>();
 
-/** Proactively respawn all terminal PTYs after waking from sleep. */
+/** Refresh or respawn terminal PTYs after waking from sleep. */
 export function respawnAllTerminals() {
   for (const [sessionId, cached] of terminalInstances.entries()) {
-    // Mark as pending so any stale exit events from dead PTYs are suppressed
-    pendingRespawn.add(sessionId);
-    const cwd = terminalCwds.get(sessionId) || "";
-    const dims = cached.fitAddon.proposeDimensions();
-    window.pty
-      .respawn(sessionId, cwd, dims?.cols, dims?.rows)
-      .then(() => {
-        cached.term.write("\r\n\x1b[33m[Session restored]\x1b[0m\r\n");
-        // Delay clearing the flag to absorb any stale exit events still in the IPC queue
-        setTimeout(() => pendingRespawn.delete(sessionId), 3000);
-      })
-      .catch(() => {
-        pendingRespawn.delete(sessionId);
-      });
+    window.pty.ping(sessionId).then(({ alive }) => {
+      if (alive) {
+        // PTY survived sleep — just refresh the canvas (GPU context may have been lost)
+        requestAnimationFrame(() => {
+          cached.term.refresh(0, cached.term.rows - 1);
+          cached.fitAddon.fit();
+        });
+      } else {
+        // PTY died during sleep — respawn it
+        pendingRespawn.add(sessionId);
+        const cwd = terminalCwds.get(sessionId) || "";
+        const dims = cached.fitAddon.proposeDimensions();
+        window.pty
+          .respawn(sessionId, cwd, dims?.cols, dims?.rows)
+          .then(() => {
+            cached.term.write("\r\n\x1b[33m[Session restored]\x1b[0m\r\n");
+            requestAnimationFrame(() => {
+              cached.term.refresh(0, cached.term.rows - 1);
+              cached.fitAddon.fit();
+            });
+            setTimeout(() => pendingRespawn.delete(sessionId), 3000);
+          })
+          .catch(() => {
+            pendingRespawn.delete(sessionId);
+          });
+      }
+    });
   }
   // Safety net: clear all flags after 10s
   setTimeout(() => pendingRespawn.clear(), 10000);
@@ -112,10 +125,11 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
 
       term.options.theme = monacoToXtermTheme(theme);
 
-      // Re-fit after layout settles
+      // Re-fit and refresh canvas after layout settles
       requestAnimationFrame(() => {
         try {
           fitAddon.fit();
+          term.refresh(0, term.rows - 1);
           term.focus();
           const dims = fitAddon.proposeDimensions();
           if (dims) window.pty.resize(sessionId, dims.cols, dims.rows);
@@ -214,6 +228,7 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
       const timer = setTimeout(() => {
         try {
           fitAddonRef.current?.fit();
+          termRef.current?.refresh(0, termRef.current.rows - 1);
           termRef.current?.focus();
           const dims = fitAddonRef.current?.proposeDimensions();
           if (dims) {

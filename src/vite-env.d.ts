@@ -51,6 +51,7 @@ interface Window {
   file: {
     read: (filePath: string) => Promise<string>;
     write: (filePath: string, content: string) => Promise<boolean>;
+    mkdir: (dirPath: string) => Promise<boolean>;
     stat: (filePath: string) => Promise<{ exists: boolean; isFile: boolean; size: number }>;
     readdir: (dirPath: string) => Promise<{ name: string; isDirectory: boolean }[]>;
   };
@@ -62,6 +63,7 @@ interface Window {
     ) => Promise<{ sessionId: string }>;
     write: (sessionId: string, data: string) => Promise<void>;
     resize: (sessionId: string, cols: number, rows: number) => Promise<void>;
+    ping: (sessionId: string) => Promise<{ alive: boolean }>;
     kill: (sessionId: string) => Promise<void>;
     respawn: (
       sessionId: string,

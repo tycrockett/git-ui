@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld("file", {
   read: (filePath) => ipcRenderer.invoke("file:read", filePath),
   write: (filePath, content) =>
     ipcRenderer.invoke("file:write", { filePath, content }),
+  mkdir: (dirPath) => ipcRenderer.invoke("file:mkdir", dirPath),
   stat: (filePath) => ipcRenderer.invoke("file:stat", filePath),
   readdir: (dirPath) => ipcRenderer.invoke("file:readdir", dirPath),
 });
@@ -60,6 +61,7 @@ contextBridge.exposeInMainWorld("pty", {
     ipcRenderer.invoke("pty:write", { sessionId, data }),
   resize: (sessionId, cols, rows) =>
     ipcRenderer.invoke("pty:resize", { sessionId, cols, rows }),
+  ping: (sessionId) => ipcRenderer.invoke("pty:ping", { sessionId }),
   kill: (sessionId) => ipcRenderer.invoke("pty:kill", { sessionId }),
   respawn: (sessionId, cwd, cols, rows) =>
     ipcRenderer.invoke("pty:respawn", { sessionId, cwd, cols, rows }),

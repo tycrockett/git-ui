@@ -8,7 +8,7 @@ import {
   ArrowUpIcon,
   FolderIcon,
   MapPinIcon,
-  PencilSimpleIcon,
+  AtIcon,
   TerminalIcon,
   CheckSquareIcon,
   WifiHighIcon,
@@ -17,6 +17,7 @@ import {
   QuestionIcon,
   BookmarkIcon,
   BrowsersIcon,
+  NotepadIcon,
 } from "@phosphor-icons/react";
 
 export interface HelpFlag {
@@ -134,9 +135,9 @@ export const helpGroups: HelpGroup[] = [
     label: "Tools",
     entries: [
       {
-        name: "edit",
+        name: "@",
         description: "Open file in editor",
-        icon: PencilSimpleIcon,
+        icon: AtIcon,
         flags: [],
       },
       {
@@ -149,6 +150,12 @@ export const helpGroups: HelpGroup[] = [
         name: "todo",
         description: "Manage todo items",
         icon: CheckSquareIcon,
+        flags: [],
+      },
+      {
+        name: "notes",
+        description: "Open project notes",
+        icon: NotepadIcon,
         flags: [],
       },
       {
