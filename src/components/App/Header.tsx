@@ -167,7 +167,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="[-webkit-app-region:no-drag] flex items-center gap-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
               style={{ color: "var(--theme-accent)" }}
             >
-              {branch.hasRemote ? (
+              {currentBranchInfo?.hasRemote ? (
                 <CloudCheckIcon size={10} style={{ color: "var(--theme-accent)" }} />
               ) : (
                 <CloudSlashIcon size={10} className="text-pink-500" />
