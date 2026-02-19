@@ -297,7 +297,7 @@ function App() {
       />
       <div
         className={`flex-1 flex overflow-hidden${dirAnimating ? " animate-in" : ""}`}
-        onAnimationEnd={() => setDirAnimating(false)}
+        onAnimationEnd={() => setTimeout(() => setDirAnimating(false), 150)}
       >
         {/* Left pane */}
         {sidebarVisible && (
