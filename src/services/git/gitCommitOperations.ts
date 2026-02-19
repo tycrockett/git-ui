@@ -144,27 +144,47 @@ export const commit = async (context: CommandContext): Promise<void> => {
         throw new Error("commit --undo= requires a commit hash or file path");
       }
 
-      // --undo=commit-hash: revert that specific commit
+      // --undo=commit-hash: drop that specific commit from history
+      let isValidCommit = false;
       try {
         const revParseResult = await exec(
           context,
           `git rev-parse --verify ${value}^{commit}`,
           []
         );
+        isValidCommit = true;
         const targetHash = revParseResult.stdout.trim();
 
-        await exec(context, `git revert --no-commit ${targetHash}`, []);
+        try {
+          await exec(
+            context,
+            `git rebase --onto ${targetHash}~ ${targetHash}`,
+            []
+          );
+        } catch {
+          // Rebase paused on conflict
+          if (context.add) {
+            context.add({
+              type: "git-message",
+              key: "commitPop",
+              message: `Conflict while dropping ${targetHash.substring(0, 7)} — resolve conflicts then run 'git rebase --continue'`,
+              icon: "warning",
+            });
+          }
+          return;
+        }
 
         if (context.add) {
           context.add({
             type: "git-message",
             key: "commitPop",
-            message: `Reverted commit ${targetHash.substring(0, 7)}`,
+            message: `Dropped commit ${targetHash.substring(0, 7)} from history`,
             icon: "undo",
           });
         }
         return;
       } catch {
+        if (isValidCommit) throw new Error("Failed to drop commit");
         // Not a valid commit, fall through to file path handling
       }
 
