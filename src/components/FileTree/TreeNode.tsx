@@ -122,8 +122,8 @@ export function TreeNode({ name, path, isDirectory, isIgnored, depth, onContextM
         {/* Chevron or spacer */}
         {isDirectory ? (
           loading ? (
-            <span className="w-4 h-4 flex items-center justify-center flex-shrink-0">
-              <span className="w-3 h-3 rounded-full animate-spin" style={{ border: "1px solid var(--theme-fg-faint)", borderTopColor: "transparent" }} />
+            <span className="w-[14px] h-[14px] flex items-center justify-center flex-shrink-0">
+              <span className="w-2.5 h-2.5 rounded-full animate-spin" style={{ border: "1px solid var(--theme-fg-faint)", borderTopColor: "transparent" }} />
             </span>
           ) : (
             <CaretRightIcon
