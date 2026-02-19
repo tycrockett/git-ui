@@ -1,4 +1,4 @@
-const { spawn } = require("child_process");
+import { spawn } from "child_process";
 
 /**
  * Manages LSP server instances in the main process.
@@ -181,4 +181,4 @@ class LspManager {
   }
 }
 
-module.exports = { LspManager };
+export { LspManager };
