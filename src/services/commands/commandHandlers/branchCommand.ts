@@ -245,14 +245,13 @@ export const branchCommand = async (
       } else {
         worktreePath = await createWorktree(context, branchName);
       }
-      context.setDirectory(worktreePath);
-
-      // Auto-add worktree to tabs
+      // Auto-add worktree to tabs and cd in a single setSettings call
+      // (separate setDirectory + setSettings would race — the second overwrites the first)
       const tabs = [...(context.settings.tabs || [])].map((t: any) =>
         typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t
       );
       tabs.push({ name: worktreePath.split("/").pop() || branchName, path: worktreePath });
-      context.setSettings({ ...context.settings, tabs });
+      context.setSettings({ ...context.settings, directory: worktreePath, tabs });
 
       if (context.add) {
         context.add({

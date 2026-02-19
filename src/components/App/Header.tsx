@@ -224,17 +224,17 @@ export const Header: React.FC<HeaderProps> = ({
                       onMouseEnter={(e) => e.currentTarget.style.background = "var(--theme-bg-hover)"}
                       onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
                     >
-                      <div className="flex flex-col items-center flex-shrink-0 leading-none" style={{ width: 14 }}>
-                        {branch.isWorktree && (
-                          <TreeStructureIcon size={9} className="text-amber-400" />
-                        )}
+                      <div className="flex items-center leading-none" style={{ width: 12 }}>
                         {branch.hasRemote ? (
                           <CloudCheckIcon size={9} style={{ color: "var(--theme-accent)" }} />
                         ) : (
                           <CloudSlashIcon size={9} className="text-pink-500" />
                         )}
                       </div>
-                      <span className="truncate">{branch.name}</span>
+                      <span className="truncate grow">{branch.name}</span>
+                        {branch.isWorktree && (
+                          <TreeStructureIcon size={9} className="text-amber-400" />
+                        )}
                     </button>
                   ))
                 )}
