@@ -1,6 +1,11 @@
 import { useState, useMemo } from "react";
 import { useAtom } from "jotai";
+import { useSetAtom } from "jotai";
 import { settingsAtom } from "../../stores/directoryStore";
+import { themeAtom } from "../../stores/themeStore";
+import { openFileAtom } from "../../stores/editorStore";
+import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
+import { DEFAULT_KEYBINDINGS } from "../../services/keybindings/keybindings";
 
 type SettingDef = {
   id: string;
@@ -85,7 +90,10 @@ function SettingRow({ def, value, onChange }: { def: SettingDef; value: any; onC
 
 export function SettingsTab() {
   const [settings, setSettings] = useAtom(settingsAtom);
+  const [theme, setTheme] = useAtom(themeAtom);
+  const openFile = useSetAtom(openFileAtom);
   const [searchQuery, setSearchQuery] = useState("");
+  const themeEntries = Object.entries(THEME_REGISTRY);
 
   const filtered = useMemo(() => {
     if (!searchQuery.trim()) return SETTINGS_SCHEMA;
@@ -135,6 +143,58 @@ export function SettingsTab() {
           ))}
         </div>
       ))}
+
+      {/* Theme section */}
+      <div className="mb-6">
+        <h3 className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: "var(--theme-fg-faint)" }}>
+          Theme
+        </h3>
+        <div className="flex items-center justify-between max-w-md py-2">
+          <div>
+            <div className="text-xs font-medium" style={{ color: "var(--theme-fg)" }}>Theme</div>
+            <div className="text-xs mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>Select the color theme for the editor</div>
+          </div>
+          <select
+            value={theme}
+            onChange={(e) => setTheme(e.target.value)}
+            className="rounded px-2 py-1 text-xs outline-none cursor-pointer"
+            style={{ background: "var(--theme-bg-input)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" }}
+          >
+            {themeEntries.map(([key, { label }]) => (
+              <option key={key} value={key}>{label}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Keybindings section */}
+      <div className="mb-6">
+        <h3 className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: "var(--theme-fg-faint)" }}>
+          Keybindings
+        </h3>
+        <div className="flex items-center justify-between max-w-md py-2">
+          <div>
+            <div className="text-xs font-medium" style={{ color: "var(--theme-fg)" }}>Keybindings</div>
+            <div className="text-xs mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>Customize keyboard shortcuts</div>
+          </div>
+          <button
+            onClick={async () => {
+              const existing = await window.store.read("keybindings.json");
+              if (!Array.isArray(existing) || existing.length === 0) {
+                await window.store.write("keybindings.json", DEFAULT_KEYBINDINGS);
+              }
+              const keybindingsPath = await window.store.path("keybindings.json");
+              openFile(keybindingsPath);
+            }}
+            className="rounded px-3 py-1 text-xs cursor-pointer transition-colors"
+            style={{ background: "var(--theme-bg-input)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" }}
+            onMouseEnter={(e) => e.currentTarget.style.background = "var(--theme-bg-hover)"}
+            onMouseLeave={(e) => e.currentTarget.style.background = "var(--theme-bg-input)"}
+          >
+            Open keybindings.json
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

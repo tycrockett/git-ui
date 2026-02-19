@@ -1,28 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useAtom } from "jotai";
 import { TabBar } from "./TabBar";
 import { CommandInput } from "./CommandInput";
 import { ResultsDropdown } from "./ResultsDropdown";
 import type { Tab } from "../../types/app";
 import {
   CaretDownIcon,
-  CaretRightIcon,
   CloudCheckIcon,
   CloudSlashIcon,
   TreeStructureIcon,
   DotsThreeVerticalIcon,
-  PaintBrushIcon,
-  CheckIcon,
   GearIcon,
-  KeyboardIcon,
   SpinnerIcon,
-  CodeIcon,
 } from "@phosphor-icons/react";
 import { useSetAtom } from "jotai";
-import { themeAtom } from "../../stores/themeStore";
-import { openFileAtom, openSettingsAtom } from "../../stores/editorStore";
-import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
-import { DEFAULT_KEYBINDINGS } from "../../services/keybindings/keybindings";
+import { openSettingsAtom } from "../../stores/editorStore";
 
 interface BranchInfo {
   hasRemote: boolean;
@@ -90,12 +81,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   // --- Three-dots menu state ---
   const [menuOpen, setMenuOpen] = useState(false);
-  const [themeSubmenuOpen, setThemeSubmenuOpen] = useState(false);
-  const [themeFilter, setThemeFilter] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
-  const themeFilterRef = useRef<HTMLInputElement>(null);
-  const [theme, setTheme] = useAtom(themeAtom);
-  const openFile = useSetAtom(openFileAtom);
   const openSettings = useSetAtom(openSettingsAtom);
   const [inputVisible, setInputVisible] = useState(false);
   const inputWrapperRef = useRef<HTMLDivElement>(null);
@@ -140,28 +126,14 @@ export const Header: React.FC<HeaderProps> = ({
     const handler = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
-        setThemeSubmenuOpen(false);
-        setThemeFilter("");
       }
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [menuOpen]);
 
-  // Focus theme filter when submenu opens
-  useEffect(() => {
-    if (themeSubmenuOpen) {
-      themeFilterRef.current?.focus();
-    }
-  }, [themeSubmenuOpen]);
-
   const filteredBranches = branches.filter(
     (b) => b.name !== currentBranch && b.name.toLowerCase().includes(branchFilter.toLowerCase())
-  );
-
-  const themeEntries = Object.entries(THEME_REGISTRY);
-  const filteredThemes = themeEntries.filter(([, { label }]) =>
-    label.toLowerCase().includes(themeFilter.toLowerCase())
   );
 
   return (
@@ -294,47 +266,15 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Three-dots menu */}
         <div className="flex-shrink-0 relative" ref={menuRef}>
           <button
-            onClick={() => {
-              setMenuOpen(!menuOpen);
-              if (menuOpen) {
-                setThemeSubmenuOpen(false);
-                setThemeFilter("");
-              }
-            }}
+            onClick={() => setMenuOpen(!menuOpen)}
             className="[-webkit-app-region:no-drag] flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
             style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
           >
             <DotsThreeVerticalIcon size={16} weight="bold" />
           </button>
 
-          {menuOpen && !themeSubmenuOpen && (
+          {menuOpen && (
             <div className="[-webkit-app-region:no-drag] absolute top-full right-0 mt-1 w-44 rounded-md shadow-xl z-50 overflow-hidden" style={{ background: "var(--theme-bg-widget)", border: "1px solid var(--theme-border)" }}>
-              <button
-                onClick={() => {
-                  setThemeSubmenuOpen(true);
-                  setThemeFilter("");
-                }}
-                className="theme-menu-item w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer"
-              >
-                <PaintBrushIcon size={14} className="text-amber-400 flex-shrink-0" />
-                <span className="flex-1" style={{ color: "var(--theme-fg)" }}>Themes</span>
-                <CaretRightIcon size={10} style={{ color: "var(--theme-fg-faint)" }} />
-              </button>
-              <button
-                onClick={async () => {
-                  const existing = await window.store.read("keybindings.json");
-                  if (!Array.isArray(existing) || existing.length === 0) {
-                    await window.store.write("keybindings.json", DEFAULT_KEYBINDINGS);
-                  }
-                  const keybindingsPath = await window.store.path("keybindings.json");
-                  openFile(keybindingsPath);
-                  setMenuOpen(false);
-                }}
-                className="theme-menu-item w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer"
-              >
-                <KeyboardIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
-                <span className="flex-1" style={{ color: "var(--theme-fg)" }}>Keybindings</span>
-              </button>
               <button
                 onClick={() => {
                   openSettings();
@@ -342,72 +282,9 @@ export const Header: React.FC<HeaderProps> = ({
                 }}
                 className="theme-menu-item w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer"
               >
-                <CodeIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
-                <span className="flex-1" style={{ color: "var(--theme-fg)" }}>Code</span>
-              </button>
-              <button
-                onClick={async () => {
-                  const settingsPath = await window.store.path("settings.json");
-                  openFile(settingsPath);
-                  setMenuOpen(false);
-                }}
-                className="theme-menu-item w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer"
-              >
                 <GearIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
-                <span className="flex-1" style={{ color: "var(--theme-fg)" }}>View Settings</span>
+                <span className="flex-1" style={{ color: "var(--theme-fg)" }}>Settings</span>
               </button>
-            </div>
-          )}
-
-          {menuOpen && themeSubmenuOpen && (
-            <div className="[-webkit-app-region:no-drag] absolute top-full right-0 mt-1 w-56 rounded-md shadow-xl z-50 overflow-hidden" style={{ background: "var(--theme-bg-widget)", border: "1px solid var(--theme-border)" }}>
-              <div className="p-1.5" style={{ borderBottom: "1px solid var(--theme-border)" }}>
-                <input
-                  ref={themeFilterRef}
-                  type="text"
-                  value={themeFilter}
-                  onChange={(e) => setThemeFilter(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                      setThemeSubmenuOpen(false);
-                      setThemeFilter("");
-                    } else if (e.key === "Enter" && filteredThemes.length > 0) {
-                      setTheme(filteredThemes[0][0]);
-                      setMenuOpen(false);
-                      setThemeSubmenuOpen(false);
-                      setThemeFilter("");
-                    }
-                  }}
-                  placeholder="Filter themes..."
-                  className="w-full text-xs px-2 py-1 rounded outline-none"
-                  style={{ background: "var(--theme-bg-input)", color: "var(--theme-fg)" }}
-                />
-              </div>
-              <div className="max-h-64 overflow-y-auto">
-                {filteredThemes.length === 0 ? (
-                  <div className="px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>No themes found</div>
-                ) : (
-                  filteredThemes.map(([key, { label }]) => (
-                    <button
-                      key={key}
-                      onClick={() => {
-                        setTheme(key);
-                        setMenuOpen(false);
-                        setThemeSubmenuOpen(false);
-                        setThemeFilter("");
-                      }}
-                      className="theme-menu-item w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer"
-                    >
-                      {key === theme ? (
-                        <CheckIcon size={12} style={{ color: "var(--theme-accent)" }} className="flex-shrink-0" />
-                      ) : (
-                        <span className="w-3 flex-shrink-0" />
-                      )}
-                      <span className="truncate" style={{ color: "var(--theme-fg)" }}>{label}</span>
-                    </button>
-                  ))
-                )}
-              </div>
             </div>
           )}
         </div>

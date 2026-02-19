@@ -22,8 +22,9 @@ import {
   CopySimpleIcon,
   QuestionIcon,
   ArchiveIcon,
+  XIcon,
 } from "@phosphor-icons/react";
-import { useMemo, useCallback } from "react";
+import { useMemo, useCallback, useState } from "react";
 import { getDefaultStore } from "jotai";
 import { openFileAtom, openDiffAtom } from "../stores/editorStore";
 
@@ -305,15 +306,23 @@ const BookmarkList = ({ data }: { data: any }) => {
 };
 
 const NotesList = ({ data }: { data: any }) => {
+  const [items, setItems] = useState<any[]>(data.result || []);
+
   const handleClick = useCallback((path: string) => {
     const store = getDefaultStore();
     store.set(openFileAtom, path);
   }, []);
 
+  const handleDelete = useCallback((e: React.MouseEvent, path: string) => {
+    e.stopPropagation();
+    window.file.delete(path);
+    setItems((prev) => prev.filter((item) => item.path !== path));
+  }, []);
+
   return (
     <div>
-      {data.result && data.result.length > 0 ? (
-        data.result.map((item: any) => (
+      {items.length > 0 ? (
+        items.map((item: any) => (
           <div
             key={item.path}
             data-selectable
@@ -323,6 +332,14 @@ const NotesList = ({ data }: { data: any }) => {
             onClick={() => handleClick(item.path)}
           >
             <p className="text-sm truncate" style={{ color: "var(--theme-fg)" }}>{item.name}</p>
+            <XIcon
+              size={14}
+              className="flex-shrink-0 cursor-pointer"
+              style={{ color: "var(--theme-fg-faint)" }}
+              onMouseEnter={(e) => (e.currentTarget.style.color = "var(--theme-gutter-deleted)")}
+              onMouseLeave={(e) => (e.currentTarget.style.color = "var(--theme-fg-faint)")}
+              onClick={(e) => handleDelete(e, item.path)}
+            />
           </div>
         ))
       ) : (
