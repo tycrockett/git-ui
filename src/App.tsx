@@ -306,7 +306,7 @@ function App() {
             style={{ width: leftPaneWidth }}
           >
             <div className="flex-1 overflow-y-auto">
-              {sidebarMode === "files" ? <FileTree /> : <SearchPanel />}
+              {dirAnimating ? null : sidebarMode === "files" ? <FileTree /> : <SearchPanel />}
             </div>
           </div>
         )}

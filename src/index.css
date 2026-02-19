@@ -46,6 +46,17 @@ body,
   animation: slideInFromTop 0.15s ease-in;
 }
 
+@keyframes treeNodeIn {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 @keyframes dropdownSlideIn {
   from {
     opacity: 0;

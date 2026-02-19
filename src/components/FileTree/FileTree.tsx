@@ -19,6 +19,7 @@ export function FileTree() {
   const [, refreshExpanded] = useAtom(refreshExpandedAtom);
   const [menuState, setMenuState] = useState<MenuState>(null);
   const prevDir = useRef<string>("");
+  const [stagger, setStagger] = useState(true);
 
   const directory = settings.directory;
 
@@ -26,10 +27,18 @@ export function FileTree() {
     if (!directory) return;
     if (directory === prevDir.current) return;
     prevDir.current = directory;
+    setStagger(true);
     // Don't reset tree state — cached entries from previous directories are
     // preserved so expanded folders persist when switching back.
     fetchChildren(directory);
   }, [directory, fetchChildren]);
+
+  // Clear stagger flag after the entrance animation window
+  useEffect(() => {
+    if (!stagger) return;
+    const timer = setTimeout(() => setStagger(false), 600);
+    return () => clearTimeout(timer);
+  }, [stagger]);
 
   useDirectoryWatch(directory, () => refreshExpanded(), 500);
 
@@ -66,16 +75,23 @@ export function FileTree() {
           <div className="px-3 py-1 text-xs" style={{ color: "var(--theme-fg-faint)" }}>Loading...</div>
         ) : children ? (
           <>
-            {children.map((child) => (
-              <TreeNode
+            {children.map((child, i) => (
+              <div
                 key={child.name}
-                name={child.name}
-                path={`${directory}/${child.name}`}
-                isDirectory={child.isDirectory}
-                isIgnored={child.isIgnored}
-                depth={0}
-                onContextMenu={handleContextMenu}
-              />
+                style={stagger ? {
+                  animation: `treeNodeIn 0.2s ease-out both`,
+                  animationDelay: `${Math.min(i, 15) * 20}ms`,
+                } : undefined}
+              >
+                <TreeNode
+                  name={child.name}
+                  path={`${directory}/${child.name}`}
+                  isDirectory={child.isDirectory}
+                  isIgnored={child.isIgnored}
+                  depth={0}
+                  onContextMenu={handleContextMenu}
+                />
+              </div>
             ))}
             <div className="h-24" />
           </>
