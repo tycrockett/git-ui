@@ -532,7 +532,8 @@ function FileRow({
 
 // --- Editor with context panel ---
 // Editor shows CURRENT content with change decorations.
-// Right panel shows HEAD context (±10 lines) around the clicked line.
+// Right panel shows full HEAD content, scroll-synced so the mapped old line aligns
+// vertically with the clicked line in the editor.
 // Exception: deleted files (displayMode "head") show HEAD with all-red decorations, no panel.
 
 /** Map a new-file line number to the approximate old-file line number using hunk offsets. */
@@ -577,8 +578,10 @@ function EditorWithBubbles({
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
   const decorationIdsRef = useRef<string[]>([]);
+  const contextScrollRef = useRef<HTMLDivElement>(null);
   const [hunkIndex, setHunkIndex] = useState(0);
   const [selectedLine, setSelectedLine] = useState<number | null>(null);
+  const [selectedLineTopPx, setSelectedLineTopPx] = useState(0);
   const [contextLineHtmls, setContextLineHtmls] = useState<string[]>([]);
 
   const isCurrentMode = fileData.displayMode === "current";
@@ -602,25 +605,11 @@ function EditorWithBubbles({
     return set;
   }, [fileData.hunks]);
 
-  // Compute context data for the right panel when a line is selected
-  const contextData = useMemo(() => {
+  // Compute the mapped old-file line for the selected line
+  const mappedLine = useMemo(() => {
     if (selectedLine === null || !hasHeadContent) return null;
-    const mappedLine = mapNewLineToOld(selectedLine, fileData.hunks, oldFileLines.length);
-    const startIdx = Math.max(0, mappedLine - 11); // 0-indexed
-    const endIdx = Math.min(oldFileLines.length, mappedLine + 10);
-    return {
-      mappedLine,
-      lines: Array.from({ length: endIdx - startIdx }, (_, i) => {
-        const lineNum = startIdx + i + 1; // 1-based
-        return {
-          lineNum,
-          text: oldFileLines[startIdx + i],
-          isChanged: changedOldLineSet.has(lineNum),
-          isMapped: lineNum === mappedLine,
-        };
-      }),
-    };
-  }, [selectedLine, hasHeadContent, fileData.hunks, oldFileLines, changedOldLineSet]);
+    return mapNewLineToOld(selectedLine, fileData.hunks, oldFileLines.length);
+  }, [selectedLine, hasHeadContent, fileData.hunks, oldFileLines.length]);
 
   // Reset state on file change
   useEffect(() => {
@@ -716,24 +705,30 @@ function EditorWithBubbles({
     decorationIdsRef.current = ed.deltaDecorations(decorationIdsRef.current, decorations);
   }, [fileData, isCurrentMode]);
 
-  // Colorize the context chunk for syntax highlighting in the right panel
+  // Colorize the entire old file for syntax highlighting in the right panel
   useEffect(() => {
     const m = monacoRef.current;
-    if (!m || !contextData) {
+    if (!m || !hasHeadContent) {
       setContextLineHtmls([]);
       return;
     }
 
-    const text = contextData.lines.map((l) => l.text).join("\n");
     m.editor
-      .colorize(text, fileData.language, {})
+      .colorize(fileData.headContent, fileData.language, {})
       .then((html: string) => {
-        // Monaco wraps in a <div>, lines separated by <br>
         const inner = html.replace(/^<div[^>]*>/, "").replace(/<\/div>$/, "");
         setContextLineHtmls(inner.split(/<br\s*\/?>/));
       })
       .catch(() => setContextLineHtmls([]));
-  }, [contextData, fileData.language]);
+  }, [fileData.headContent, fileData.language, hasHeadContent]);
+
+  // Scroll the right panel so the mapped old line aligns with the editor cursor
+  useEffect(() => {
+    if (mappedLine === null || !contextScrollRef.current) return;
+    const lineHeight = settings.lineHeight || 18;
+    const mappedLinePx = (mappedLine - 1) * lineHeight;
+    contextScrollRef.current.scrollTop = mappedLinePx - selectedLineTopPx;
+  }, [mappedLine, selectedLineTopPx, settings.lineHeight]);
 
   // Hunk navigation
   const hunkCount = fileData.hunks.length;
@@ -795,6 +790,17 @@ function EditorWithBubbles({
       // Update context panel on cursor movement / click
       ed.onDidChangeCursorPosition((e) => {
         setSelectedLine(e.position.lineNumber);
+        const top = ed.getTopForLineNumber(e.position.lineNumber) - ed.getScrollTop();
+        setSelectedLineTopPx(top);
+      });
+
+      // Keep alignment in sync when editor scrolls
+      ed.onDidScrollChange(() => {
+        const pos = ed.getPosition();
+        if (pos) {
+          const top = ed.getTopForLineNumber(pos.lineNumber) - ed.getScrollTop();
+          setSelectedLineTopPx(top);
+        }
       });
     },
     [applyDecorations]
@@ -863,7 +869,7 @@ function EditorWithBubbles({
         )}
       </div>
 
-      {/* Context panel — shows HEAD ±10 lines around clicked line */}
+      {/* Context panel — shows HEAD content aligned with editor cursor */}
       {hasHeadContent && (
         <>
           <div
@@ -885,31 +891,36 @@ function EditorWithBubbles({
               }}
             >
               <span>HEAD</span>
-              {contextData && (
+              {mappedLine !== null && (
                 <span className="font-mono normal-case" style={{ color: "var(--theme-fg-faint)" }}>
-                  L{contextData.mappedLine}
+                  L{mappedLine}
                 </span>
               )}
             </div>
 
-            {contextData ? (
+            {selectedLine !== null ? (
               <div
-                className="flex-1 overflow-auto font-mono"
-                style={{ fontSize: 11, lineHeight: "18px" }}
+                ref={contextScrollRef}
+                className="flex-1 overflow-hidden font-mono"
+                style={{ fontSize: settings.fontSize || 13, lineHeight: `${settings.lineHeight || 18}px` }}
               >
-                {contextData.lines.map((line, i) => {
+                {oldFileLines.map((text, i) => {
+                  const lineNum = i + 1;
+                  const isChanged = changedOldLineSet.has(lineNum);
+                  const isMapped = lineNum === mappedLine;
                   const lineHtml = contextLineHtmls[i];
                   return (
                     <div
-                      key={line.lineNum}
+                      key={lineNum}
                       className="flex"
                       style={{
-                        background: line.isChanged
+                        height: settings.lineHeight || 18,
+                        background: isChanged
                           ? "rgba(239, 68, 68, 0.10)"
-                          : line.isMapped
+                          : isMapped
                             ? "rgba(255, 255, 255, 0.03)"
                             : undefined,
-                        borderLeft: line.isMapped
+                        borderLeft: isMapped
                           ? "2px solid var(--theme-accent)"
                           : "2px solid transparent",
                       }}
@@ -918,19 +929,19 @@ function EditorWithBubbles({
                         className="inline-block text-right select-none flex-shrink-0 pr-2"
                         style={{
                           width: 36,
-                          color: line.isChanged
+                          color: isChanged
                             ? "var(--theme-error, #e06c75)"
                             : "var(--theme-fg-faint)",
                           fontSize: 10,
                         }}
                       >
-                        {line.lineNum}
+                        {lineNum}
                       </span>
                       <span className="whitespace-pre min-w-0" style={{ color: "var(--theme-fg-muted)" }}>
                         {lineHtml ? (
                           <span dangerouslySetInnerHTML={{ __html: lineHtml }} />
                         ) : (
-                          line.text
+                          text
                         )}
                       </span>
                     </div>
