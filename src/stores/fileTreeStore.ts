@@ -1,6 +1,6 @@
 import { atom, getDefaultStore } from "jotai";
 
-type TreeChild = { name: string; isDirectory: boolean; isIgnored: boolean };
+type TreeChild = { name: string; isDirectory: boolean; isIgnored: boolean; isSymlink: boolean };
 
 type TreeNodeState = {
   expanded: boolean;
@@ -103,6 +103,7 @@ export const fetchChildrenAtom = atom(
         name: e.name,
         isDirectory: e.isDirectory,
         isIgnored: ignoredSet.has(e.name),
+        isSymlink: e.isSymlink,
       }));
 
       // Ensure loading spinner shows for at least 300ms to prevent flicker

@@ -815,13 +815,13 @@ export const switchWorkspaceAtom = atom(
 
 // --- Line reveal ---
 
-export const pendingRevealAtom = atom<{ line: number; column: number } | null>(null);
+export const pendingRevealAtom = atom<{ filePath: string; line: number; column: number } | null>(null);
 
 export const openFileAtLineAtom = atom(
   null,
   async (get, set, payload: { filePath: string; line: number; column: number }) => {
     await set(openFileAtom, payload.filePath);
-    set(pendingRevealAtom, { line: payload.line, column: payload.column });
+    set(pendingRevealAtom, { filePath: payload.filePath, line: payload.line, column: payload.column });
   }
 );
 

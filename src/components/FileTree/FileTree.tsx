@@ -93,6 +93,7 @@ export function FileTree() {
                   path={`${directory}/${child.name}`}
                   isDirectory={child.isDirectory}
                   isIgnored={child.isIgnored}
+                  isSymlink={child.isSymlink}
                   depth={0}
                   onContextMenu={handleContextMenu}
                 />

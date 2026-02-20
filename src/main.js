@@ -591,10 +591,14 @@ ipcMain.handle("file:readdir", async (_evt, dirPath) => {
   const results = await Promise.all(
     names.map(async (name) => {
       try {
-        const s = await fs.stat(path.join(dirPath, name));
-        return { name, isDirectory: s.isDirectory() };
+        const full = path.join(dirPath, name);
+        const lst = await fs.lstat(full);
+        const isSymlink = lst.isSymbolicLink();
+        // Follow symlink to determine if target is a directory
+        const isDirectory = isSymlink ? (await fs.stat(full).catch(() => lst)).isDirectory() : lst.isDirectory();
+        return { name, isDirectory, isSymlink };
       } catch {
-        return { name, isDirectory: false };
+        return { name, isDirectory: false, isSymlink: false };
       }
     })
   );

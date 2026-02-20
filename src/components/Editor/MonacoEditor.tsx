@@ -97,12 +97,13 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
 
   useEffect(() => {
     if (!pendingReveal || !editorRef.current) return;
+    if (pendingReveal.filePath !== tab.filePath) return;
     const ed = editorRef.current;
     ed.revealLineInCenter(pendingReveal.line);
     ed.setPosition({ lineNumber: pendingReveal.line, column: pendingReveal.column });
     ed.focus();
     setPendingReveal(null);
-  }, [pendingReveal, setPendingReveal]);
+  }, [pendingReveal, setPendingReveal, tab.filePath]);
 
   // Apply external content changes (file watcher) to the model, preserving cursor.
   // During save, the Cmd+S handler already syncs the model via applyEdits,
@@ -196,6 +197,15 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
     // Lint on mount
     if (tabRef.current.filePath && settingsRef.current.directory) {
       lintFile(tabRef.current.filePath, tabRef.current.content, settingsRef.current.directory);
+    }
+
+    // Apply any pending reveal that was set before this editor mounted
+    const reveal = getDefaultStore().get(pendingRevealAtom);
+    if (reveal && reveal.filePath === tabRef.current.filePath) {
+      ed.revealLineInCenter(reveal.line);
+      ed.setPosition({ lineNumber: reveal.line, column: reveal.column });
+      ed.focus();
+      getDefaultStore().set(pendingRevealAtom, null);
     }
 
     // F12 = Go to Definition (fallback for Cmd+Click)

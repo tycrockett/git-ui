@@ -38,6 +38,9 @@ export const push = async (context: CommandContext, force = false): Promise<void
   const pushCmd = force ? "git push --force" : "git push";
   const currentBranch = await getCurrentBranch(context.directory);
   const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
+  const verb = force ? "Force pushing" : "Pushing";
+  const pastVerb = force ? "Force pushed" : "Pushed";
+
   if (!hasRemote) {
     if (context.add) {
       context.add({
@@ -61,7 +64,7 @@ export const push = async (context: CommandContext, force = false): Promise<void
       context.add({
         type: "git-message",
         key: "gitPushing",
-        message: `Pushing ${currentBranch}`,
+        message: `${verb} ${currentBranch}`,
         icon: "pushing",
       });
     }
@@ -70,7 +73,7 @@ export const push = async (context: CommandContext, force = false): Promise<void
       context.add({
         type: "git-message",
         key: "gitPush",
-        message: `Pushed ${currentBranch}`,
+        message: `${pastVerb} ${currentBranch}`,
         icon: "push",
       });
     }
@@ -79,7 +82,7 @@ export const push = async (context: CommandContext, force = false): Promise<void
       context.add({
         type: "git-message",
         key: "gitPushing",
-        message: `Pushing ${currentBranch}`,
+        message: `${verb} ${currentBranch}`,
         icon: "pushing",
       });
     }
@@ -88,7 +91,7 @@ export const push = async (context: CommandContext, force = false): Promise<void
       context.add({
         type: "git-message",
         key: "gitPush",
-        message: `Pushed "${currentBranch}"`,
+        message: `${pastVerb} ${currentBranch}`,
         icon: "push",
       });
     }

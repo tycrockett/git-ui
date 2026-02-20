@@ -14,6 +14,7 @@ import {
   FileImageIcon,
   GearSixIcon,
   BracketsSquareIcon,
+  ArrowBendUpRightIcon,
 } from "@phosphor-icons/react";
 import clsx from "clsx";
 
@@ -71,11 +72,12 @@ type TreeNodeProps = {
   path: string;
   isDirectory: boolean;
   isIgnored: boolean;
+  isSymlink: boolean;
   depth: number;
   onContextMenu?: (e: React.MouseEvent, path: string, isDirectory: boolean) => void;
 };
 
-export function TreeNode({ name, path, isDirectory, isIgnored, depth, onContextMenu }: TreeNodeProps) {
+export function TreeNode({ name, path, isDirectory, isIgnored, isSymlink, depth, onContextMenu }: TreeNodeProps) {
   const [treeState] = useAtom(treeStateAtom);
   const [, toggle] = useAtom(toggleNodeAtom);
   const [, openFile] = useAtom(openFileAtom);
@@ -163,6 +165,15 @@ export function TreeNode({ name, path, isDirectory, isIgnored, depth, onContextM
         >
           {name}
         </span>
+
+        {/* Symlink indicator */}
+        {isSymlink && (
+          <ArrowBendUpRightIcon
+            size={12}
+            className="flex-shrink-0 ml-auto"
+            style={{ color: "var(--theme-fg-faint)" }}
+          />
+        )}
       </div>
 
       {/* Render children */}
@@ -173,6 +184,7 @@ export function TreeNode({ name, path, isDirectory, isIgnored, depth, onContextM
           path={`${path}/${child.name}`}
           isDirectory={child.isDirectory}
           isIgnored={child.isIgnored}
+          isSymlink={child.isSymlink}
           depth={depth + 1}
           onContextMenu={onContextMenu}
         />
