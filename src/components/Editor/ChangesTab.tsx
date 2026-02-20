@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useState } from "react";
+import { useEffect, useRef, useCallback, useState, useMemo } from "react";
 import { useAtom } from "jotai";
 import Editor, { type Monaco } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
@@ -530,10 +530,34 @@ function FileRow({
   );
 }
 
-// --- Editor with bubbles ---
-// Layout: editor shows CURRENT content (additions/modifications highlighted in place),
-// bubbles on the right show OLD/DELETED content that was removed or replaced.
-// Exception: deleted files (displayMode "head") show HEAD with all-red decorations, no bubbles.
+// --- Editor with context panel ---
+// Editor shows CURRENT content with change decorations.
+// Right panel shows HEAD context (±10 lines) around the clicked line.
+// Exception: deleted files (displayMode "head") show HEAD with all-red decorations, no panel.
+
+/** Map a new-file line number to the approximate old-file line number using hunk offsets. */
+function mapNewLineToOld(targetNewLine: number, hunks: ChangeHunk[], oldLineCount: number): number {
+  let offset = 0; // cumulative: newLine - oldLine
+  for (const hunk of hunks) {
+    if (targetNewLine < hunk.startLineInNew) break;
+
+    if (hunk.type === "added") {
+      if (targetNewLine <= hunk.endLineInNew) return hunk.startLineInOld;
+      offset += hunk.newLines.length;
+    } else if (hunk.type === "deleted") {
+      offset -= hunk.oldLines.length;
+    } else {
+      // modified
+      if (targetNewLine <= hunk.endLineInNew) {
+        const posInHunk = targetNewLine - hunk.startLineInNew;
+        const mapped = hunk.startLineInOld + Math.min(posInHunk, hunk.oldLines.length - 1);
+        return Math.max(1, Math.min(mapped, oldLineCount));
+      }
+      offset += hunk.newLines.length - hunk.oldLines.length;
+    }
+  }
+  return Math.max(1, Math.min(targetNewLine - offset, oldLineCount));
+}
 
 function EditorWithBubbles({
   fileData,
@@ -553,22 +577,62 @@ function EditorWithBubbles({
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
   const decorationIdsRef = useRef<string[]>([]);
-  const [bubblePositions, setBubblePositions] = useState<BubblePos[]>([]);
-  const [colorizedHunks, setColorizedHunks] = useState<Map<number, string>>(new Map());
   const [hunkIndex, setHunkIndex] = useState(0);
+  const [selectedLine, setSelectedLine] = useState<number | null>(null);
+  const [contextLineHtmls, setContextLineHtmls] = useState<string[]>([]);
 
   const isCurrentMode = fileData.displayMode === "current";
+  const hasHeadContent = isCurrentMode && fileData.headContent.length > 0;
 
-  // Reset hunk index when fileData changes
+  const oldFileLines = useMemo(
+    () => fileData.headContent.split("\n"),
+    [fileData.headContent]
+  );
+
+  // Set of old-file line numbers that belong to a hunk (deleted or modified)
+  const changedOldLineSet = useMemo(() => {
+    const set = new Set<number>();
+    for (const hunk of fileData.hunks) {
+      if (hunk.oldLines.length > 0) {
+        for (let l = hunk.startLineInOld; l <= hunk.endLineInOld; l++) {
+          set.add(l);
+        }
+      }
+    }
+    return set;
+  }, [fileData.hunks]);
+
+  // Compute context data for the right panel when a line is selected
+  const contextData = useMemo(() => {
+    if (selectedLine === null || !hasHeadContent) return null;
+    const mappedLine = mapNewLineToOld(selectedLine, fileData.hunks, oldFileLines.length);
+    const startIdx = Math.max(0, mappedLine - 11); // 0-indexed
+    const endIdx = Math.min(oldFileLines.length, mappedLine + 10);
+    return {
+      mappedLine,
+      lines: Array.from({ length: endIdx - startIdx }, (_, i) => {
+        const lineNum = startIdx + i + 1; // 1-based
+        return {
+          lineNum,
+          text: oldFileLines[startIdx + i],
+          isChanged: changedOldLineSet.has(lineNum),
+          isMapped: lineNum === mappedLine,
+        };
+      }),
+    };
+  }, [selectedLine, hasHeadContent, fileData.hunks, oldFileLines, changedOldLineSet]);
+
+  // Reset state on file change
   useEffect(() => {
     setHunkIndex(0);
+    setSelectedLine(null);
+    setContextLineHtmls([]);
   }, [fileData]);
 
   const editorDefaultValue = isCurrentMode
     ? fileData.currentContent
     : fileData.headContent;
 
-  // Helper: which line in the editor does a hunk anchor to?
   const hunkAnchorLine = useCallback(
     (hunk: ChangeHunk) => isCurrentMode ? hunk.startLineInNew : hunk.startLineInOld,
     [isCurrentMode]
@@ -581,11 +645,9 @@ function EditorWithBubbles({
     const decorations: editor.IModelDeltaDecoration[] = [];
 
     if (isCurrentMode) {
-      // Editor shows current working copy
       const hasHead = fileData.headContent.length > 0;
 
       if (!hasHead) {
-        // New/untracked file — entire file is added
         const lineCount = ed.getModel()?.getLineCount() || 0;
         if (lineCount > 0) {
           decorations.push({
@@ -598,16 +660,12 @@ function EditorWithBubbles({
           });
         }
       } else {
-        // Modified file — highlight per-hunk in the new (current) file
         for (const hunk of fileData.hunks) {
           if (hunk.type === "added") {
-            // New lines added — green highlight
             decorations.push({
               range: {
-                startLineNumber: hunk.startLineInNew,
-                startColumn: 1,
-                endLineNumber: hunk.endLineInNew,
-                endColumn: 1,
+                startLineNumber: hunk.startLineInNew, startColumn: 1,
+                endLineNumber: hunk.endLineInNew, endColumn: 1,
               },
               options: {
                 isWholeLine: true,
@@ -616,13 +674,10 @@ function EditorWithBubbles({
               },
             });
           } else if (hunk.type === "modified") {
-            // Changed lines — modified highlight on new lines
             decorations.push({
               range: {
-                startLineNumber: hunk.startLineInNew,
-                startColumn: 1,
-                endLineNumber: hunk.endLineInNew,
-                endColumn: 1,
+                startLineNumber: hunk.startLineInNew, startColumn: 1,
+                endLineNumber: hunk.endLineInNew, endColumn: 1,
               },
               options: {
                 isWholeLine: true,
@@ -631,13 +686,10 @@ function EditorWithBubbles({
               },
             });
           } else if (hunk.type === "deleted") {
-            // Deleted lines — small red gutter mark at deletion point
             decorations.push({
               range: {
-                startLineNumber: hunk.startLineInNew,
-                startColumn: 1,
-                endLineNumber: hunk.startLineInNew,
-                endColumn: 1,
+                startLineNumber: hunk.startLineInNew, startColumn: 1,
+                endLineNumber: hunk.startLineInNew, endColumn: 1,
               },
               options: {
                 isWholeLine: false,
@@ -648,7 +700,6 @@ function EditorWithBubbles({
         }
       }
     } else {
-      // Deleted file — editor shows HEAD, mark all lines red
       const lineCount = ed.getModel()?.getLineCount() || 0;
       if (lineCount > 0) {
         decorations.push({
@@ -662,95 +713,29 @@ function EditorWithBubbles({
       }
     }
 
-    decorationIdsRef.current = ed.deltaDecorations(
-      decorationIdsRef.current,
-      decorations
-    );
+    decorationIdsRef.current = ed.deltaDecorations(decorationIdsRef.current, decorations);
   }, [fileData, isCurrentMode]);
 
-  const updateBubblePositions = useCallback(() => {
-    const ed = editorRef.current;
-    if (!ed) return;
-
-    // No bubbles for deleted files (HEAD mode) — nothing new to show
-    if (!isCurrentMode) {
-      setBubblePositions([]);
+  // Colorize the context chunk for syntax highlighting in the right panel
+  useEffect(() => {
+    const m = monacoRef.current;
+    if (!m || !contextData) {
+      setContextLineHtmls([]);
       return;
     }
 
-    const scrollTop = ed.getScrollTop();
-    const layoutInfo = ed.getLayoutInfo();
-    const viewportHeight = layoutInfo.height;
+    const text = contextData.lines.map((l) => l.text).join("\n");
+    m.editor
+      .colorize(text, fileData.language, {})
+      .then((html: string) => {
+        // Monaco wraps in a <div>, lines separated by <br>
+        const inner = html.replace(/^<div[^>]*>/, "").replace(/<\/div>$/, "");
+        setContextLineHtmls(inner.split(/<br\s*\/?>/));
+      })
+      .catch(() => setContextLineHtmls([]));
+  }, [contextData, fileData.language]);
 
-    const positions: BubblePos[] = [];
-    for (let i = 0; i < fileData.hunks.length; i++) {
-      const hunk = fileData.hunks[i];
-      // Bubbles show old/deleted content — skip pure additions (nothing old to show)
-      if (hunk.oldLines.length === 0) continue;
-
-      // Position relative to the new-file line (editor shows current content)
-      const anchorLine = hunkAnchorLine(hunk);
-      const topPx = ed.getTopForLineNumber(anchorLine) - scrollTop;
-
-      // Cull off-screen bubbles (with generous margin)
-      if (topPx < -200 || topPx > viewportHeight + 200) continue;
-
-      positions.push({ index: i, top: topPx, hunk, maxHeight: 0 });
-    }
-
-    // Overlap resolution
-    for (let i = 1; i < positions.length; i++) {
-      const prev = positions[i - 1];
-      const prevNatural = naturalBubbleHeight(prev.hunk, isCurrentMode);
-      const prevHeight = prev.maxHeight > 0 ? Math.min(prevNatural, prev.maxHeight) : prevNatural;
-      const minTop = prev.top + prevHeight + MIN_GAP;
-      if (positions[i].top < minTop) {
-        positions[i].top = minTop;
-      }
-    }
-
-    // Compute maxHeight
-    for (let i = 0; i < positions.length; i++) {
-      const natural = naturalBubbleHeight(positions[i].hunk, isCurrentMode);
-      if (i < positions.length - 1) {
-        const available = positions[i + 1].top - positions[i].top - MIN_GAP;
-        positions[i].maxHeight = Math.max(BUBBLE_HEADER + BUBBLE_LINE_H, Math.min(natural, available));
-      } else {
-        positions[i].maxHeight = natural;
-      }
-    }
-
-    setBubblePositions(positions);
-  }, [fileData.hunks, isCurrentMode, hunkAnchorLine]);
-
-  // Colorize old-file content for deleted-hunk bubbles (modified hunks use diff view instead)
-  useEffect(() => {
-    const m = monacoRef.current;
-    if (!m || !isCurrentMode) return;
-
-    const doColorize = async () => {
-      const map = new Map<number, string>();
-      for (let i = 0; i < fileData.hunks.length; i++) {
-        const hunk = fileData.hunks[i];
-        // Only colorize pure deletions — modified hunks render their own diff
-        if (hunk.type !== "deleted" || hunk.oldLines.length === 0) continue;
-        try {
-          const html = await m.editor.colorize(
-            hunk.oldLines.join("\n"),
-            fileData.language,
-            {}
-          );
-          map.set(i, html);
-        } catch {
-          // fallback: no colorization
-        }
-      }
-      setColorizedHunks(map);
-    };
-    doColorize();
-  }, [fileData.hunks, fileData.language, isCurrentMode]);
-
-  // Hunk navigation helpers
+  // Hunk navigation
   const hunkCount = fileData.hunks.length;
 
   const scrollToNextHunk = useCallback(() => {
@@ -764,13 +749,15 @@ function EditorWithBubbles({
       const top = ed.getTopForLineNumber(line);
       if (top > threshold) {
         setHunkIndex(i);
+        ed.setPosition({ lineNumber: line, column: 1 });
         ed.revealLineInCenter(line);
         return;
       }
     }
-    // Wrap to first
+    const line = hunkAnchorLine(fileData.hunks[0]);
     setHunkIndex(0);
-    ed.revealLineInCenter(hunkAnchorLine(fileData.hunks[0]));
+    ed.setPosition({ lineNumber: line, column: 1 });
+    ed.revealLineInCenter(line);
   }, [fileData.hunks, hunkCount, hunkAnchorLine]);
 
   const scrollToPrevHunk = useCallback(() => {
@@ -784,14 +771,16 @@ function EditorWithBubbles({
       const top = ed.getTopForLineNumber(line);
       if (top < threshold) {
         setHunkIndex(i);
+        ed.setPosition({ lineNumber: line, column: 1 });
         ed.revealLineInCenter(line);
         return;
       }
     }
-    // Wrap to last
     const lastIdx = fileData.hunks.length - 1;
+    const line = hunkAnchorLine(fileData.hunks[lastIdx]);
     setHunkIndex(lastIdx);
-    ed.revealLineInCenter(hunkAnchorLine(fileData.hunks[lastIdx]));
+    ed.setPosition({ lineNumber: line, column: 1 });
+    ed.revealLineInCenter(line);
   }, [fileData.hunks, hunkCount, hunkAnchorLine]);
 
   const handleEditorMount = useCallback(
@@ -801,35 +790,27 @@ function EditorWithBubbles({
       decorationIdsRef.current = [];
       registerTheme(monaco);
 
-      requestAnimationFrame(() => {
-        applyDecorations();
-        updateBubblePositions();
-      });
+      requestAnimationFrame(() => applyDecorations());
 
-      ed.onDidScrollChange(() => {
-        updateBubblePositions();
+      // Update context panel on cursor movement / click
+      ed.onDidChangeCursorPosition((e) => {
+        setSelectedLine(e.position.lineNumber);
       });
     },
-    [applyDecorations, updateBubblePositions]
+    [applyDecorations]
   );
 
-  // Re-apply when fileData changes
+  // Re-apply decorations when fileData changes
   useEffect(() => {
     if (editorRef.current) {
       decorationIdsRef.current = [];
-      requestAnimationFrame(() => {
-        applyDecorations();
-        updateBubblePositions();
-      });
+      requestAnimationFrame(() => applyDecorations());
     }
-  }, [fileData, applyDecorations, updateBubblePositions]);
-
-  // Panel stays open as long as the file has any deletions/modifications, regardless of scroll
-  const hasBubbleContent = isCurrentMode && fileData.hunks.some(h => h.oldLines.length > 0);
+  }, [fileData, applyDecorations]);
 
   return (
     <div className="flex flex-1 min-w-0 overflow-hidden">
-      {/* Center: Monaco editor showing current content */}
+      {/* Editor showing current content */}
       <div className="flex-1 min-w-0 overflow-hidden relative">
         <Editor
           key={fileData.language + ":" + fileData.displayMode + ":" + editorDefaultValue.slice(0, 50)}
@@ -882,8 +863,8 @@ function EditorWithBubbles({
         )}
       </div>
 
-      {/* Resize handle + bubbles panel — stays open while file has removals/modifications */}
-      {hasBubbleContent && (
+      {/* Context panel — shows HEAD ±10 lines around clicked line */}
+      {hasHeadContent && (
         <>
           <div
             className="w-1 flex-shrink-0 cursor-col-resize hover:bg-[var(--theme-accent)] transition-colors"
@@ -892,215 +873,81 @@ function EditorWithBubbles({
           />
           <div
             ref={bubblesContainerRef}
-            className="flex-shrink-0 relative overflow-hidden"
+            className="flex-shrink-0 flex flex-col overflow-hidden"
             style={{ width: bubblesWidth, background: "var(--theme-bg-lighter)" }}
           >
             {/* Panel header */}
             <div
-              className="sticky top-0 z-10 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider"
+              className="flex items-center justify-between px-3 py-1 text-[10px] font-semibold uppercase tracking-wider flex-shrink-0"
               style={{
                 color: "var(--theme-fg-faint)",
-                background: "var(--theme-bg-lighter)",
                 borderBottom: "1px solid var(--theme-border)",
               }}
             >
-              Removed
+              <span>HEAD</span>
+              {contextData && (
+                <span className="font-mono normal-case" style={{ color: "var(--theme-fg-faint)" }}>
+                  L{contextData.mappedLine}
+                </span>
+              )}
             </div>
-            {bubblePositions.map((bp) => {
-              const colorizedHtml = colorizedHunks.get(bp.index);
-              const anchorLine = hunkAnchorLine(bp.hunk);
-              return (
-                <Bubble
-                  key={bp.index}
-                  hunk={bp.hunk}
-                  top={bp.top}
-                  maxHeight={bp.maxHeight}
-                  colorizedHtml={colorizedHtml}
-                  lineLabel={`L${bp.hunk.startLineInOld}${bp.hunk.endLineInOld > bp.hunk.startLineInOld ? `-${bp.hunk.endLineInOld}` : ""}`}
-                  anchorTop={
-                    editorRef.current
-                      ? editorRef.current.getTopForLineNumber(anchorLine) -
-                        editorRef.current.getScrollTop()
-                      : bp.top
-                  }
-                />
-              );
-            })}
+
+            {contextData ? (
+              <div
+                className="flex-1 overflow-auto font-mono"
+                style={{ fontSize: 11, lineHeight: "18px" }}
+              >
+                {contextData.lines.map((line, i) => {
+                  const lineHtml = contextLineHtmls[i];
+                  return (
+                    <div
+                      key={line.lineNum}
+                      className="flex"
+                      style={{
+                        background: line.isChanged
+                          ? "rgba(239, 68, 68, 0.10)"
+                          : line.isMapped
+                            ? "rgba(255, 255, 255, 0.03)"
+                            : undefined,
+                        borderLeft: line.isMapped
+                          ? "2px solid var(--theme-accent)"
+                          : "2px solid transparent",
+                      }}
+                    >
+                      <span
+                        className="inline-block text-right select-none flex-shrink-0 pr-2"
+                        style={{
+                          width: 36,
+                          color: line.isChanged
+                            ? "var(--theme-error, #e06c75)"
+                            : "var(--theme-fg-faint)",
+                          fontSize: 10,
+                        }}
+                      >
+                        {line.lineNum}
+                      </span>
+                      <span className="whitespace-pre min-w-0" style={{ color: "var(--theme-fg-muted)" }}>
+                        {lineHtml ? (
+                          <span dangerouslySetInnerHTML={{ __html: lineHtml }} />
+                        ) : (
+                          line.text
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div
+                className="flex-1 flex items-center justify-center"
+                style={{ color: "var(--theme-fg-faint)" }}
+              >
+                <span className="text-xs">Click a line to see HEAD</span>
+              </div>
+            )}
           </div>
         </>
       )}
     </div>
-  );
-}
-
-// --- Bubble types and helpers ---
-
-type BubblePos = {
-  index: number;
-  top: number;
-  hunk: ChangeHunk;
-  maxHeight: number;
-};
-
-const BUBBLE_HEADER = 28;
-const BUBBLE_LINE_H = 18;
-const MIN_GAP = 8;
-
-function naturalBubbleHeight(hunk: ChangeHunk, isCurrentMode: boolean): number {
-  if (!isCurrentMode) {
-    return Math.max(hunk.newLines.length, 1) * BUBBLE_LINE_H + BUBBLE_HEADER;
-  }
-  // Modified hunks show both old (-) and new (+) lines in diff view
-  const lines = hunk.type === "modified"
-    ? hunk.oldLines.length + hunk.newLines.length
-    : Math.max(hunk.oldLines.length, 1);
-  return lines * BUBBLE_LINE_H + BUBBLE_HEADER;
-}
-
-type DiffEntry = { type: "old" | "new"; text: string };
-
-/** Interleave old/new lines 1:1 (- then + for each pair), then append any remainder. */
-function buildInterleavedDiff(oldLines: string[], newLines: string[]): DiffEntry[] {
-  const result: DiffEntry[] = [];
-  const paired = Math.min(oldLines.length, newLines.length);
-  for (let i = 0; i < paired; i++) {
-    result.push({ type: "old", text: oldLines[i] });
-    result.push({ type: "new", text: newLines[i] });
-  }
-  for (let i = paired; i < oldLines.length; i++) {
-    result.push({ type: "old", text: oldLines[i] });
-  }
-  for (let i = paired; i < newLines.length; i++) {
-    result.push({ type: "new", text: newLines[i] });
-  }
-  return result;
-}
-
-function Bubble({
-  hunk,
-  top,
-  maxHeight,
-  colorizedHtml,
-  lineLabel,
-  anchorTop,
-}: {
-  hunk: ChangeHunk;
-  top: number;
-  maxHeight: number;
-  colorizedHtml?: string;
-  lineLabel: string;
-  anchorTop: number;
-}) {
-  const isModified = hunk.type === "modified";
-
-  const borderColor =
-    hunk.type === "deleted"
-      ? "var(--theme-error, #e06c75)"
-      : "var(--theme-warning, #e5c07b)";
-
-  const bgColor =
-    hunk.type === "deleted"
-      ? "rgba(224, 108, 117, 0.06)"
-      : "rgba(229, 192, 123, 0.06)";
-
-  const label = hunk.type === "deleted" ? "-" : "~";
-
-  const showConnector = Math.abs(top - anchorTop) > 4;
-
-  return (
-    <>
-      {showConnector && (
-        <svg
-          className="absolute left-0 pointer-events-none"
-          style={{
-            top: Math.min(anchorTop, top),
-            width: 12,
-            height: Math.abs(top - anchorTop) + 10,
-          }}
-        >
-          <line
-            x1="1"
-            y1={anchorTop < top ? 8 : Math.abs(top - anchorTop) + 2}
-            x2="1"
-            y2={anchorTop < top ? Math.abs(top - anchorTop) + 2 : 8}
-            stroke={borderColor}
-            strokeWidth="1"
-            opacity="0.4"
-          />
-        </svg>
-      )}
-      <div
-        className="absolute right-2 left-3 overflow-hidden flex flex-col"
-        style={{
-          top,
-          maxHeight,
-          border: `1px solid ${borderColor}`,
-          borderRadius: 6,
-          background: bgColor,
-        }}
-      >
-        {/* Header */}
-        <div
-          className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-mono flex-shrink-0"
-          style={{
-            color: borderColor,
-            borderBottom: `1px solid ${borderColor}`,
-            opacity: 0.8,
-          }}
-        >
-          <span className="font-bold">{label}</span>
-          <span>{lineLabel}</span>
-        </div>
-        {/* Content */}
-        <div
-          className="overflow-auto text-xs font-mono flex-1 min-h-0"
-          style={{ lineHeight: "18px", fontSize: 11 }}
-        >
-          {isModified ? (
-            /* Interleaved diff: pair old/new lines 1:1, then append any remainder */
-            <div style={{ whiteSpace: "pre" }}>
-              {buildInterleavedDiff(hunk.oldLines, hunk.newLines).map((entry, i) => (
-                <div
-                  key={i}
-                  className="px-2"
-                  style={{
-                    background: entry.type === "old"
-                      ? "rgba(239, 68, 68, 0.10)"
-                      : "rgba(22, 163, 74, 0.10)",
-                  }}
-                >
-                  <span
-                    className="inline-block w-3 text-center select-none"
-                    style={{
-                      color: entry.type === "old"
-                        ? "var(--theme-error, #e06c75)"
-                        : "var(--theme-success, #98c379)",
-                      opacity: 0.7,
-                    }}
-                  >
-                    {entry.type === "old" ? "-" : "+"}
-                  </span>
-                  <span style={{ color: "var(--theme-fg-muted)" }}>{entry.text}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            /* Pure deletion: show colorized old lines */
-            <div className="px-2 py-1">
-              {colorizedHtml ? (
-                <div
-                  dangerouslySetInnerHTML={{ __html: colorizedHtml }}
-                  style={{ whiteSpace: "pre" }}
-                />
-              ) : (
-                <pre className="whitespace-pre m-0" style={{ color: "var(--theme-fg-muted)" }}>
-                  {hunk.oldLines.join("\n")}
-                </pre>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </>
   );
 }
