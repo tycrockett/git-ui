@@ -1,5 +1,5 @@
 import { useEffect, useRef, useMemo } from "react";
-import { useAtomValue } from "jotai";
+import { useAtomValue, getDefaultStore } from "jotai";
 import { ls } from "../utils/directoryUtils";
 import {
   keybindingsAtom,
@@ -7,6 +7,7 @@ import {
   evaluateWhen,
   createCommandHandlers,
 } from "../services/keybindings/keybindings";
+import { hintModeActiveAtom } from "../stores/hintStore";
 
 interface UseKeyboardShortcutsProps {
   cmd: string;
@@ -52,13 +53,15 @@ export const useKeyboardShortcuts = ({
 
   useEffect(() => {
     const handleKeyDown = async (e: KeyboardEvent) => {
+      if (getDefaultStore().get(hintModeActiveAtom)) return;
+
       const isMonacoFocused = document.activeElement?.closest('.monaco-editor');
       const isTerminalFocused = document.activeElement?.closest('.xterm');
       if (isMonacoFocused && !e.metaKey && !e.ctrlKey) return;
       if (isTerminalFocused && !e.metaKey && !e.ctrlKey) return;
 
       // --- Autocomplete logic (Tab/Space/Enter) — kept as-is ---
-      if (e.key === " " || e.key === "Tab" || e.key === "Enter") {
+      if ((e.key === " " || e.key === "Tab" || e.key === "Enter") && !e.metaKey && !e.ctrlKey) {
         // If Enter is pressed with empty command, submit and skip autocorrection
         if (e.key === "Enter" && cmdRef.current.trim() === "") {
           e.preventDefault();

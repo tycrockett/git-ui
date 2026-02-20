@@ -173,9 +173,9 @@ export const helpGroups: HelpGroup[] = [
       },
       {
         name: "changes",
-        description: "Review unstaged changes",
+        description: "Review file changes",
         icon: GitDiffIcon,
-        flags: [],
+        flags: [{ flag: "--commit" }],
       },
       {
         name: "clear",

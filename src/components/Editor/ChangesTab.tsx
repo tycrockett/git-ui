@@ -18,6 +18,7 @@ import {
   changesPanelWidthsAtom,
   loadChangesPanelWidthsAtom,
   saveChangesPanelWidthsAtom,
+  changesCommitAtom,
   type ChangedFile,
   type FileChangeData,
 } from "../../stores/changesStore";
@@ -174,6 +175,8 @@ export function ChangesTab() {
   const [panelWidths, setPanelWidths] = useAtom(changesPanelWidthsAtom);
   const [, loadPanelWidths] = useAtom(loadChangesPanelWidthsAtom);
   const [, savePanelWidths] = useAtom(saveChangesPanelWidthsAtom);
+  const [commitHash] = useAtom(changesCommitAtom);
+  const isCommitMode = commitHash !== null;
 
   const fileList = useResizeHandle(panelWidths.fileList, 120, 400, "left", (w) => {
     setPanelWidths((prev) => ({ ...prev, fileList: w }));
@@ -202,8 +205,8 @@ export function ChangesTab() {
     loadChangedFiles();
   }, [settings.directory]);
 
-  // Auto-refresh on file system changes
-  useDirectoryWatch(settings.directory, loadChangedFiles, 500);
+  // Auto-refresh on file system changes (only in working tree mode)
+  useDirectoryWatch(isCommitMode ? null : settings.directory, loadChangedFiles, 500);
 
   return (
     <div className="flex h-full" style={{ background: "var(--theme-bg)" }}>
@@ -218,6 +221,7 @@ export function ChangesTab() {
         onDiscard={discardFile}
         width={fileList.width}
         containerRef={fileList.containerRef}
+        commitHash={commitHash}
       />
       {/* Resize handle: file list */}
       <div
@@ -233,6 +237,7 @@ export function ChangesTab() {
           bubblesWidth={bubbles.width}
           bubblesContainerRef={bubbles.containerRef}
           onBubblesResize={bubbles.onMouseDown}
+          commitHash={commitHash}
         />
       ) : (
         <div
@@ -261,6 +266,7 @@ function FileListPanel({
   onDiscard,
   width,
   containerRef,
+  commitHash,
 }: {
   files: ChangedFile[];
   selectedIndex: number;
@@ -272,7 +278,9 @@ function FileListPanel({
   onDiscard: (i: number) => void;
   width: number;
   containerRef: React.RefObject<HTMLDivElement | null>;
+  commitHash: string | null;
 }) {
+  const isCommitMode = commitHash !== null;
   const listRef = useRef<HTMLDivElement>(null);
   const [confirmDiscardIndex, setConfirmDiscardIndex] = useState<number | null>(null);
 
@@ -356,7 +364,7 @@ function FileListPanel({
           borderBottom: "1px solid var(--theme-border)",
         }}
       >
-        <span>Changes ({files.length})</span>
+        <span>{isCommitMode ? `Commit ${commitHash!.slice(0, 7)}` : "Changes"} ({files.length})</span>
         <button
           onClick={onRefresh}
           className="cursor-pointer hover:opacity-80 text-xs px-1"
@@ -372,80 +380,96 @@ function FileListPanel({
         tabIndex={0}
         onKeyDown={handleKeyDown}
       >
-        {/* Staged section */}
-        {stagedEntries.length > 0 && (
+        {isCommitMode ? (
+          /* Commit mode: flat file list, no staging actions */
+          files.map((file, i) => (
+            <FileRow
+              key={file.relativePath}
+              file={file}
+              globalIndex={i}
+              isSelected={i === selectedIndex}
+              onSelect={onSelect}
+              actions={null}
+            />
+          ))
+        ) : (
           <>
-            <div
-              className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--theme-fg-faint)", background: "var(--theme-bg-lighter)" }}
-            >
-              Staged Changes ({stagedEntries.length})
-            </div>
-            {stagedEntries.map(({ file, globalIndex }) => (
-              <FileRow
-                key={`staged-${file.relativePath}`}
-                file={file}
-                globalIndex={globalIndex}
-                isSelected={globalIndex === selectedIndex}
-                onSelect={onSelect}
-                actions={
-                  <button
-                    onClick={(e) => { e.stopPropagation(); onUnstage(globalIndex); }}
-                    className="flex items-center justify-center w-4 h-4 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-                    style={{ color: "var(--theme-error, #e06c75)" }}
-                    title="Unstage"
-                  >
-                    <Minus size={12} weight="bold" />
-                  </button>
-                }
-              />
-            ))}
-          </>
-        )}
+            {/* Staged section */}
+            {stagedEntries.length > 0 && (
+              <>
+                <div
+                  className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider"
+                  style={{ color: "var(--theme-fg-faint)", background: "var(--theme-bg-lighter)" }}
+                >
+                  Staged Changes ({stagedEntries.length})
+                </div>
+                {stagedEntries.map(({ file, globalIndex }) => (
+                  <FileRow
+                    key={`staged-${file.relativePath}`}
+                    file={file}
+                    globalIndex={globalIndex}
+                    isSelected={globalIndex === selectedIndex}
+                    onSelect={onSelect}
+                    actions={
+                      <button
+                        onClick={(e) => { e.stopPropagation(); onUnstage(globalIndex); }}
+                        className="flex items-center justify-center w-4 h-4 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                        style={{ color: "var(--theme-error, #e06c75)" }}
+                        title="Unstage"
+                      >
+                        <Minus size={12} weight="bold" />
+                      </button>
+                    }
+                  />
+                ))}
+              </>
+            )}
 
-        {/* Unstaged section */}
-        {unstagedEntries.length > 0 && (
-          <>
-            <div
-              className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider"
-              style={{ color: "var(--theme-fg-faint)", background: "var(--theme-bg-lighter)" }}
-            >
-              Changes ({unstagedEntries.length})
-            </div>
-            {unstagedEntries.map(({ file, globalIndex }) => (
-              <FileRow
-                key={`unstaged-${file.relativePath}`}
-                file={file}
-                globalIndex={globalIndex}
-                isSelected={globalIndex === selectedIndex}
-                onSelect={onSelect}
-                actions={
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      onClick={(e) => { e.stopPropagation(); onStage(globalIndex); }}
-                      className="flex items-center justify-center w-4 h-4 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-                      style={{ color: "var(--theme-success, #98c379)" }}
-                      title="Stage"
-                    >
-                      <Plus size={12} weight="bold" />
-                    </button>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); handleDiscard(globalIndex); }}
-                      className="flex items-center justify-center w-4 h-4 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-                      style={{
-                        color: confirmDiscardIndex === globalIndex
-                          ? "var(--theme-error, #e06c75)"
-                          : "var(--theme-fg-faint)",
-                      }}
-                      title={confirmDiscardIndex === globalIndex ? "Click again to confirm discard" : "Discard changes"}
-                    >
-                      <XIcon size={12} weight="bold" />
-                    </button>
-                  </div>
-                }
-                confirmDiscard={confirmDiscardIndex === globalIndex}
-              />
-            ))}
+            {/* Unstaged section */}
+            {unstagedEntries.length > 0 && (
+              <>
+                <div
+                  className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider"
+                  style={{ color: "var(--theme-fg-faint)", background: "var(--theme-bg-lighter)" }}
+                >
+                  Changes ({unstagedEntries.length})
+                </div>
+                {unstagedEntries.map(({ file, globalIndex }) => (
+                  <FileRow
+                    key={`unstaged-${file.relativePath}`}
+                    file={file}
+                    globalIndex={globalIndex}
+                    isSelected={globalIndex === selectedIndex}
+                    onSelect={onSelect}
+                    actions={
+                      <div className="flex items-center gap-0.5">
+                        <button
+                          onClick={(e) => { e.stopPropagation(); onStage(globalIndex); }}
+                          className="flex items-center justify-center w-4 h-4 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                          style={{ color: "var(--theme-success, #98c379)" }}
+                          title="Stage"
+                        >
+                          <Plus size={12} weight="bold" />
+                        </button>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handleDiscard(globalIndex); }}
+                          className="flex items-center justify-center w-4 h-4 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                          style={{
+                            color: confirmDiscardIndex === globalIndex
+                              ? "var(--theme-error, #e06c75)"
+                              : "var(--theme-fg-faint)",
+                          }}
+                          title={confirmDiscardIndex === globalIndex ? "Click again to confirm discard" : "Discard changes"}
+                        >
+                          <XIcon size={12} weight="bold" />
+                        </button>
+                      </div>
+                    }
+                    confirmDiscard={confirmDiscardIndex === globalIndex}
+                  />
+                ))}
+              </>
+            )}
           </>
         )}
       </div>
@@ -467,7 +491,7 @@ function FileRow({
   globalIndex: number;
   isSelected: boolean;
   onSelect: (i: number) => void;
-  actions: React.ReactNode;
+  actions: React.ReactNode | null;
   confirmDiscard?: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
@@ -513,7 +537,7 @@ function FileRow({
         </span>
       )}
       {/* Action buttons on hover */}
-      {(hovered || confirmDiscard) && (
+      {actions && (hovered || confirmDiscard) && (
         <div
           className="absolute right-1 top-0 bottom-0 flex items-center"
           style={{ background: isSelected ? "var(--theme-bg)" : "var(--theme-bg-lighter)" }}
@@ -567,6 +591,7 @@ function EditorWithBubbles({
   bubblesWidth,
   bubblesContainerRef,
   onBubblesResize,
+  commitHash,
 }: {
   fileData: FileChangeData;
   theme: string;
@@ -574,6 +599,7 @@ function EditorWithBubbles({
   bubblesWidth: number;
   bubblesContainerRef: React.RefObject<HTMLDivElement | null>;
   onBubblesResize: (e: React.MouseEvent) => void;
+  commitHash: string | null;
 }) {
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
@@ -890,7 +916,7 @@ function EditorWithBubbles({
                 borderBottom: "1px solid var(--theme-border)",
               }}
             >
-              <span>HEAD</span>
+              <span>{commitHash ? `${commitHash.slice(0, 7)}^` : "HEAD"}</span>
               {mappedLine !== null && (
                 <span className="font-mono normal-case" style={{ color: "var(--theme-fg-faint)" }}>
                   L{mappedLine}

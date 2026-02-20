@@ -1,0 +1,118 @@
+import { useEffect, useState, useRef } from "react";
+import { useAtomValue } from "jotai";
+import { getDefaultStore } from "jotai";
+import { hintModeActiveAtom, hintFilterAtom, deactivateHintsAtom } from "../../stores/hintStore";
+import { scanInteractiveElements } from "../../services/hints/hintScanner";
+import { generateLabels } from "../../services/hints/hintLabels";
+
+type HintEntry = {
+  label: string;
+  element: HTMLElement;
+  rect: DOMRect;
+};
+
+export function HintOverlay() {
+  const active = useAtomValue(hintModeActiveAtom);
+  const filter = useAtomValue(hintFilterAtom);
+  const [hints, setHints] = useState<HintEntry[]>([]);
+  const store = useRef(getDefaultStore()).current;
+
+  // Scan DOM when activated
+  useEffect(() => {
+    if (!active) {
+      setHints([]);
+      return;
+    }
+
+    const elements = scanInteractiveElements();
+    const labels = generateLabels(elements.length);
+    const entries = elements.map((el, i) => ({
+      label: labels[i],
+      element: el,
+      rect: el.getBoundingClientRect(),
+    }));
+    setHints(entries);
+  }, [active]);
+
+  // Keyboard capture
+  useEffect(() => {
+    if (!active) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (e.key === "Escape") {
+        store.set(deactivateHintsAtom);
+        return;
+      }
+
+      if (e.key === "Backspace") {
+        const current = store.get(hintFilterAtom);
+        if (current.length > 0) {
+          store.set(hintFilterAtom, current.slice(0, -1));
+        }
+        return;
+      }
+
+      const char = e.key.toUpperCase();
+      if (char.length !== 1 || char < "A" || char > "Z") return;
+
+      const next = store.get(hintFilterAtom) + char;
+      store.set(hintFilterAtom, next);
+
+      // Check if exactly one hint matches
+      const matches = hints.filter((h) => h.label.startsWith(next));
+      if (matches.length === 1 && matches[0].label === next) {
+        matches[0].element.click();
+        matches[0].element.focus();
+        store.set(deactivateHintsAtom);
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => document.removeEventListener("keydown", handleKeyDown, true);
+  }, [active, hints, store]);
+
+  if (!active || hints.length === 0) return null;
+
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 9999, pointerEvents: "none" }}>
+      {hints.map((hint) => {
+        const matches = hint.label.startsWith(filter);
+        return (
+          <div
+            key={hint.label}
+            style={{
+              position: "fixed",
+              left: hint.rect.left,
+              top: hint.rect.top,
+              opacity: matches ? 1 : 0.15,
+              background: "var(--theme-accent)",
+              color: "var(--theme-bg)",
+              fontSize: 11,
+              fontWeight: 700,
+              fontFamily: "monospace",
+              lineHeight: 1,
+              padding: "2px 4px",
+              borderRadius: 3,
+              pointerEvents: "none",
+              transition: "opacity 0.1s",
+            }}
+          >
+            {hint.label.split("").map((char, i) => (
+              <span
+                key={i}
+                style={{
+                  opacity: i < filter.length && matches ? 0.5 : 1,
+                }}
+              >
+                {char}
+              </span>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

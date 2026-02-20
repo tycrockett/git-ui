@@ -42,6 +42,7 @@ import {
 } from "./stores/fileTreeStore";
 import { useSplitPane } from "./hooks/useSplitPane";
 import { getDefaultStore } from "jotai";
+import { HintOverlay } from "./components/HintOverlay/HintOverlay";
 
 function App() {
   const [settings, setSettings] = useAtom(settingsAtom);
@@ -327,6 +328,7 @@ function App() {
           </>
         )}
       </div>
+      <HintOverlay />
     </div>
   );
 }

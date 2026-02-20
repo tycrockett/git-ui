@@ -8,6 +8,7 @@ import {
   splitLeftAtom,
 } from "../../stores/editorStore";
 import { toggleSearchPanelAtom } from "../../stores/searchStore";
+import { activateHintsAtom } from "../../stores/hintStore";
 
 // --- Types ---
 
@@ -107,6 +108,7 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "cmd+shift+\\", command: "editor.splitLeft" },
   { key: "cmd+`",  command: "editor.openTerminal" },
   { key: "cmd+shift+r", command: "app.restart" },
+  { key: "cmd+enter", command: "hints.activate" },
   { key: "ctrl+c", command: "input.clear", when: "!terminalFocus" },
   ...Array.from({ length: 9 }, (_, i) => ({
     key: `cmd+${i + 1}`,
@@ -190,6 +192,9 @@ export function createCommandHandlers(deps: {
     },
     "input.clear": () => {
       setCmd("");
+    },
+    "hints.activate": () => {
+      store.set(activateHintsAtom);
     },
     "workspace.switchTab": (args?: { index: number }) => {
       if (args === undefined) return;

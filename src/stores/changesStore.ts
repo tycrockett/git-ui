@@ -26,6 +26,9 @@ export const selectedFileIndexAtom = atom(0);
 export const changesLoadingAtom = atom(false);
 export const fileChangeDataAtom = atom<FileChangeData | null>(null);
 
+// null = working tree mode, string = specific commit hash
+export const changesCommitAtom = atom<string | null>(null);
+
 // Panel width persistence
 export const changesPanelWidthsAtom = atom<{ fileList: number; bubbles: number }>({
   fileList: 200,
@@ -56,28 +59,56 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
   const dir = settings.directory;
   if (!dir) return;
 
+  const commitHash = get(changesCommitAtom);
+
   set(changesLoadingAtom, true);
   try {
-    const result: GitResult = await window.cli.git(["status", "--porcelain"], dir);
-    const stdout = result.stdout || "";
-    const files: ChangedFile[] = [];
+    let files: ChangedFile[];
 
-    for (const line of stdout.split("\n")) {
-      if (!line || line.length < 4) continue;
-      const x = line[0]; // staged status
-      const y = line[1]; // unstaged status
-      let path = line.slice(3);
-      // Handle renames: "R  old -> new"
-      if (path.includes(" -> ")) {
-        path = path.split(" -> ")[1];
+    if (commitHash) {
+      // Commit mode: show files changed in the specific commit
+      const result: GitResult = await window.cli.git(
+        ["diff-tree", "--no-commit-id", "--name-status", "-r", commitHash],
+        dir
+      );
+      const stdout = result.stdout || "";
+      files = [];
+      for (const line of stdout.split("\n")) {
+        if (!line.trim()) continue;
+        const parts = line.split("\t");
+        if (parts.length < 2) continue;
+        const status = parts[0][0]; // M, A, D, R, etc.
+        let path = parts[parts.length - 1]; // last part is the new path (handles renames)
+        files.push({
+          relativePath: path,
+          stagedStatus: status,
+          unstagedStatus: " ",
+          isStaged: true,
+          isUnstaged: false,
+        });
       }
-      files.push({
-        relativePath: path,
-        stagedStatus: x,
-        unstagedStatus: y,
-        isStaged: x !== " " && x !== "?",
-        isUnstaged: y !== " ",
-      });
+    } else {
+      // Working tree mode
+      const result: GitResult = await window.cli.git(["status", "--porcelain"], dir);
+      const stdout = result.stdout || "";
+      files = [];
+      for (const line of stdout.split("\n")) {
+        if (!line || line.length < 4) continue;
+        const x = line[0]; // staged status
+        const y = line[1]; // unstaged status
+        let path = line.slice(3);
+        // Handle renames: "R  old -> new"
+        if (path.includes(" -> ")) {
+          path = path.split(" -> ")[1];
+        }
+        files.push({
+          relativePath: path,
+          stagedStatus: x,
+          unstagedStatus: y,
+          isStaged: x !== " " && x !== "?",
+          isUnstaged: y !== " ",
+        });
+      }
     }
 
     set(changedFilesAtom, files);
@@ -109,46 +140,83 @@ export const loadFileChangeDataAtom = atom(null, async (get, set, index: number)
   const file = files[index];
   const fullPath = dir.endsWith("/") ? dir + file.relativePath : dir + "/" + file.relativePath;
   const language = detectLanguage(fullPath);
+  const commitHash = get(changesCommitAtom);
 
-  // Determine if file is new/untracked (not in HEAD)
-  const isNewFile =
-    (file.stagedStatus === "?" && file.unstagedStatus === "?") || // untracked
-    (file.stagedStatus === "A"); // staged as new
+  if (commitHash) {
+    // Commit mode: compare parent commit vs this commit
+    const isAdded = file.stagedStatus === "A";
+    const isDeleted = file.stagedStatus === "D";
 
-  let headContent = "";
-  if (!isNewFile) {
-    try {
-      const result: GitResult = await window.cli.git(
-        ["show", `HEAD:${file.relativePath}`],
-        dir
-      );
-      if (!result.code || result.code === 0) {
-        headContent = result.stdout;
+    let headContent = "";
+    if (!isAdded) {
+      try {
+        const result: GitResult = await window.cli.git(
+          ["show", `${commitHash}^:${file.relativePath}`],
+          dir
+        );
+        if (!result.code || result.code === 0) {
+          headContent = result.stdout;
+        }
+      } catch {
+        // File didn't exist in parent
       }
-    } catch {
-      // New file or not in HEAD
     }
-  }
 
-  const isDeleted =
-    file.stagedStatus === "D" || file.unstagedStatus === "D";
-
-  let currentContent = "";
-  if (!isDeleted) {
-    try {
-      currentContent = await window.file.read(fullPath);
-    } catch {
-      // File may have been deleted
+    let currentContent = "";
+    if (!isDeleted) {
+      try {
+        const result: GitResult = await window.cli.git(
+          ["show", `${commitHash}:${file.relativePath}`],
+          dir
+        );
+        if (!result.code || result.code === 0) {
+          currentContent = result.stdout;
+        }
+      } catch {
+        // File doesn't exist in this commit
+      }
     }
+
+    const displayMode: "current" | "head" = isDeleted ? "head" : "current";
+    const hunks = computeChangeHunks(headContent, currentContent);
+    set(fileChangeDataAtom, { headContent, currentContent, hunks, language, displayMode });
+  } else {
+    // Working tree mode
+    const isNewFile =
+      (file.stagedStatus === "?" && file.unstagedStatus === "?") ||
+      (file.stagedStatus === "A");
+
+    let headContent = "";
+    if (!isNewFile) {
+      try {
+        const result: GitResult = await window.cli.git(
+          ["show", `HEAD:${file.relativePath}`],
+          dir
+        );
+        if (!result.code || result.code === 0) {
+          headContent = result.stdout;
+        }
+      } catch {
+        // New file or not in HEAD
+      }
+    }
+
+    const isDeleted =
+      file.stagedStatus === "D" || file.unstagedStatus === "D";
+
+    let currentContent = "";
+    if (!isDeleted) {
+      try {
+        currentContent = await window.file.read(fullPath);
+      } catch {
+        // File may have been deleted
+      }
+    }
+
+    const displayMode: "current" | "head" = isDeleted ? "head" : "current";
+    const hunks = computeChangeHunks(headContent, currentContent);
+    set(fileChangeDataAtom, { headContent, currentContent, hunks, language, displayMode });
   }
-
-  // displayMode: "current" shows working copy in editor (additions/modifications visible),
-  // "head" only for deleted files (show HEAD content with all-red decorations)
-  const displayMode: "current" | "head" = isDeleted ? "head" : "current";
-
-  const hunks = computeChangeHunks(headContent, currentContent);
-
-  set(fileChangeDataAtom, { headContent, currentContent, hunks, language, displayMode });
 });
 
 export const selectFileAtom = atom(null, async (_get, set, index: number) => {
