@@ -165,7 +165,7 @@ export const Header: React.FC<HeaderProps> = ({
                 setBranchFilter("");
               }}
               className="[-webkit-app-region:no-drag] flex items-center gap-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
-              style={{ color: "var(--theme-accent)" }}
+              style={{ color: "var(--theme-accent)", border: "1px solid var(--theme-border)" }}
             >
               {currentBranchInfo?.hasRemote ? (
                 <CloudCheckIcon size={10} style={{ color: "var(--theme-accent)" }} />
