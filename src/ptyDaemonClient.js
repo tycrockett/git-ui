@@ -5,12 +5,12 @@
  * IPC calls from the renderer into daemon RPCs over a Unix domain socket.
  */
 
-const net = require("net");
-const fs = require("fs");
-const path = require("path");
-const { spawn } = require("child_process");
-const { EventEmitter } = require("events");
-const { encode, createParser } = require("./ptyd/protocol");
+import net from "net";
+import fs from "fs";
+import path from "path";
+import { spawn } from "child_process";
+import { EventEmitter } from "events";
+import { encode, createParser } from "./ptyd/protocol.js";
 
 class PtyDaemonClient extends EventEmitter {
   constructor({ socketPath, pidFile, daemonScript, nodePtyPath }) {
@@ -286,4 +286,4 @@ class PtyDaemonClient extends EventEmitter {
   }
 }
 
-module.exports = { PtyDaemonClient };
+export { PtyDaemonClient };

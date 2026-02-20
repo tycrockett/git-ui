@@ -9,7 +9,7 @@ const os = require("os");
 
 import { LspManager } from "./lspManager.js";
 import { DapManager } from "./dapManager.js";
-const { PtyDaemonClient } = require("./ptyDaemonClient.js");
+import { PtyDaemonClient } from "./ptyDaemonClient.js";
 
 // ---- PTY daemon client ---------------------------------------------
 
