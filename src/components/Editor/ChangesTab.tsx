@@ -957,6 +957,25 @@ function naturalBubbleHeight(hunk: ChangeHunk, isCurrentMode: boolean): number {
   return lines * BUBBLE_LINE_H + BUBBLE_HEADER;
 }
 
+type DiffEntry = { type: "old" | "new"; text: string };
+
+/** Interleave old/new lines 1:1 (- then + for each pair), then append any remainder. */
+function buildInterleavedDiff(oldLines: string[], newLines: string[]): DiffEntry[] {
+  const result: DiffEntry[] = [];
+  const paired = Math.min(oldLines.length, newLines.length);
+  for (let i = 0; i < paired; i++) {
+    result.push({ type: "old", text: oldLines[i] });
+    result.push({ type: "new", text: newLines[i] });
+  }
+  for (let i = paired; i < oldLines.length; i++) {
+    result.push({ type: "old", text: oldLines[i] });
+  }
+  for (let i = paired; i < newLines.length; i++) {
+    result.push({ type: "new", text: newLines[i] });
+  }
+  return result;
+}
+
 function Bubble({
   hunk,
   top,
@@ -1038,36 +1057,30 @@ function Bubble({
           style={{ lineHeight: "18px", fontSize: 11 }}
         >
           {isModified ? (
-            /* Unified diff view for modifications: - old lines, + new lines */
+            /* Interleaved diff: pair old/new lines 1:1, then append any remainder */
             <div style={{ whiteSpace: "pre" }}>
-              {hunk.oldLines.map((line, i) => (
+              {buildInterleavedDiff(hunk.oldLines, hunk.newLines).map((entry, i) => (
                 <div
-                  key={`old-${i}`}
+                  key={i}
                   className="px-2"
-                  style={{ background: "rgba(239, 68, 68, 0.10)" }}
+                  style={{
+                    background: entry.type === "old"
+                      ? "rgba(239, 68, 68, 0.10)"
+                      : "rgba(22, 163, 74, 0.10)",
+                  }}
                 >
                   <span
                     className="inline-block w-3 text-center select-none"
-                    style={{ color: "var(--theme-error, #e06c75)", opacity: 0.7 }}
+                    style={{
+                      color: entry.type === "old"
+                        ? "var(--theme-error, #e06c75)"
+                        : "var(--theme-success, #98c379)",
+                      opacity: 0.7,
+                    }}
                   >
-                    -
+                    {entry.type === "old" ? "-" : "+"}
                   </span>
-                  <span style={{ color: "var(--theme-fg-muted)" }}>{line}</span>
-                </div>
-              ))}
-              {hunk.newLines.map((line, i) => (
-                <div
-                  key={`new-${i}`}
-                  className="px-2"
-                  style={{ background: "rgba(22, 163, 74, 0.10)" }}
-                >
-                  <span
-                    className="inline-block w-3 text-center select-none"
-                    style={{ color: "var(--theme-success, #98c379)", opacity: 0.7 }}
-                  >
-                    +
-                  </span>
-                  <span style={{ color: "var(--theme-fg-muted)" }}>{line}</span>
+                  <span style={{ color: "var(--theme-fg-muted)" }}>{entry.text}</span>
                 </div>
               ))}
             </div>
