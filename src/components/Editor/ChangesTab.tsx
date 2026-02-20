@@ -295,17 +295,28 @@ function EditorWithBubbles({
       // Cull off-screen bubbles (with generous margin)
       if (topPx < -200 || topPx > viewportHeight + 200) continue;
 
-      positions.push({ index: i, top: topPx, hunk });
+      positions.push({ index: i, top: topPx, hunk, maxHeight: 0 });
     }
 
-    // Overlap resolution: push bubbles down if they overlap
-    const MIN_GAP = 8;
+    // Overlap resolution: push bubbles down, then cap heights to available space
     for (let i = 1; i < positions.length; i++) {
       const prev = positions[i - 1];
-      const prevHeight = estimateBubbleHeight(prev.hunk);
+      const prevNatural = naturalBubbleHeight(prev.hunk);
+      const prevHeight = prev.maxHeight > 0 ? Math.min(prevNatural, prev.maxHeight) : prevNatural;
       const minTop = prev.top + prevHeight + MIN_GAP;
       if (positions[i].top < minTop) {
         positions[i].top = minTop;
+      }
+    }
+
+    // Compute maxHeight: space until next bubble (or unlimited for last)
+    for (let i = 0; i < positions.length; i++) {
+      const natural = naturalBubbleHeight(positions[i].hunk);
+      if (i < positions.length - 1) {
+        const available = positions[i + 1].top - positions[i].top - MIN_GAP;
+        positions[i].maxHeight = Math.max(BUBBLE_HEADER + BUBBLE_LINE_H, Math.min(natural, available));
+      } else {
+        positions[i].maxHeight = natural;
       }
     }
 
@@ -445,6 +456,7 @@ function EditorWithBubbles({
               key={bp.index}
               hunk={bp.hunk}
               top={bp.top}
+              maxHeight={bp.maxHeight}
               colorizedHtml={colorizedHtml}
               anchorTop={
                 editorRef.current
@@ -464,21 +476,28 @@ type BubblePos = {
   index: number;
   top: number;
   hunk: ChangeHunk;
+  maxHeight: number;
 };
 
-function estimateBubbleHeight(hunk: ChangeHunk): number {
+const BUBBLE_HEADER = 28;
+const BUBBLE_LINE_H = 18;
+const MIN_GAP = 8;
+
+function naturalBubbleHeight(hunk: ChangeHunk): number {
   const lines = Math.max(hunk.newLines.length, hunk.oldLines.length, 1);
-  return Math.min(lines * 18 + 28, 200);
+  return lines * BUBBLE_LINE_H + BUBBLE_HEADER;
 }
 
 function Bubble({
   hunk,
   top,
+  maxHeight,
   colorizedHtml,
   anchorTop,
 }: {
   hunk: ChangeHunk;
   top: number;
+  maxHeight: number;
   colorizedHtml?: string;
   anchorTop: number;
 }) {
@@ -525,18 +544,18 @@ function Bubble({
         </svg>
       )}
       <div
-        className="absolute right-2 left-3 overflow-hidden"
+        className="absolute right-2 left-3 overflow-hidden flex flex-col"
         style={{
           top,
+          maxHeight,
           border: `1px solid ${borderColor}`,
           borderRadius: 6,
           background: bgColor,
-          maxHeight: 200,
         }}
       >
         {/* Header */}
         <div
-          className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-mono"
+          className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-mono flex-shrink-0"
           style={{
             color: borderColor,
             borderBottom: `1px solid ${borderColor}`,
@@ -551,9 +570,8 @@ function Bubble({
         </div>
         {/* Content */}
         <div
-          className="overflow-auto text-xs font-mono px-2 py-1"
+          className="overflow-auto text-xs font-mono px-2 py-1 flex-1 min-h-0"
           style={{
-            maxHeight: 164,
             lineHeight: "18px",
             fontSize: 11,
           }}
