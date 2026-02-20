@@ -76,7 +76,7 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
         stagedStatus: x,
         unstagedStatus: y,
         isStaged: x !== " " && x !== "?",
-        isUnstaged: y !== " " || (x === "?" && y === "?"),
+        isUnstaged: y !== " ",
       });
     }
 
@@ -142,9 +142,9 @@ export const loadFileChangeDataAtom = atom(null, async (get, set, index: number)
     }
   }
 
-  // displayMode: "current" for new/untracked files (show working copy),
-  // "head" for everything else (show HEAD in editor)
-  const displayMode: "current" | "head" = (isNewFile && !isDeleted) ? "current" : "head";
+  // displayMode: "current" shows working copy in editor (additions/modifications visible),
+  // "head" only for deleted files (show HEAD content with all-red decorations)
+  const displayMode: "current" | "head" = isDeleted ? "head" : "current";
 
   const hunks = computeChangeHunks(headContent, currentContent);
 

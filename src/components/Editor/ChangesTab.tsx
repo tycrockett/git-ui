@@ -531,6 +531,9 @@ function FileRow({
 }
 
 // --- Editor with bubbles ---
+// Layout: editor shows CURRENT content (additions/modifications highlighted in place),
+// bubbles on the right show OLD/DELETED content that was removed or replaced.
+// Exception: deleted files (displayMode "head") show HEAD with all-red decorations, no bubbles.
 
 function EditorWithBubbles({
   fileData,
@@ -554,14 +557,22 @@ function EditorWithBubbles({
   const [colorizedHunks, setColorizedHunks] = useState<Map<number, string>>(new Map());
   const [hunkIndex, setHunkIndex] = useState(0);
 
+  const isCurrentMode = fileData.displayMode === "current";
+
   // Reset hunk index when fileData changes
   useEffect(() => {
     setHunkIndex(0);
   }, [fileData]);
 
-  const editorDefaultValue = fileData.displayMode === "current"
+  const editorDefaultValue = isCurrentMode
     ? fileData.currentContent
     : fileData.headContent;
+
+  // Helper: which line in the editor does a hunk anchor to?
+  const hunkAnchorLine = useCallback(
+    (hunk: ChangeHunk) => isCurrentMode ? hunk.startLineInNew : hunk.startLineInOld,
+    [isCurrentMode]
+  );
 
   const applyDecorations = useCallback(() => {
     const ed = editorRef.current;
@@ -569,69 +580,103 @@ function EditorWithBubbles({
 
     const decorations: editor.IModelDeltaDecoration[] = [];
 
-    if (fileData.displayMode === "current") {
-      // New/untracked file: mark all lines as added (green)
-      const lineCount = ed.getModel()?.getLineCount() || 0;
-      if (lineCount > 0) {
-        decorations.push({
-          range: {
-            startLineNumber: 1,
-            startColumn: 1,
-            endLineNumber: lineCount,
-            endColumn: 1,
-          },
-          options: {
-            isWholeLine: true,
-            linesDecorationsClassName: "git-gutter-added",
-            className: "changes-line-added",
-          },
-        });
-      }
-    } else {
-      // Normal HEAD mode: highlight deleted & modified lines
-      for (const hunk of fileData.hunks) {
-        if (hunk.type === "deleted") {
+    if (isCurrentMode) {
+      // Editor shows current working copy
+      const hasHead = fileData.headContent.length > 0;
+
+      if (!hasHead) {
+        // New/untracked file — entire file is added
+        const lineCount = ed.getModel()?.getLineCount() || 0;
+        if (lineCount > 0) {
           decorations.push({
-            range: {
-              startLineNumber: hunk.startLineInOld,
-              startColumn: 1,
-              endLineNumber: hunk.endLineInOld,
-              endColumn: 1,
-            },
+            range: { startLineNumber: 1, startColumn: 1, endLineNumber: lineCount, endColumn: 1 },
             options: {
               isWholeLine: true,
-              linesDecorationsClassName: "git-gutter-deleted-line",
-              className: "changes-line-deleted",
-            },
-          });
-        } else if (hunk.type === "modified") {
-          decorations.push({
-            range: {
-              startLineNumber: hunk.startLineInOld,
-              startColumn: 1,
-              endLineNumber: hunk.endLineInOld,
-              endColumn: 1,
-            },
-            options: {
-              isWholeLine: true,
-              linesDecorationsClassName: "git-gutter-modified",
-              className: "changes-line-modified",
+              linesDecorationsClassName: "git-gutter-added",
+              className: "changes-line-added",
             },
           });
         }
+      } else {
+        // Modified file — highlight per-hunk in the new (current) file
+        for (const hunk of fileData.hunks) {
+          if (hunk.type === "added") {
+            // New lines added — green highlight
+            decorations.push({
+              range: {
+                startLineNumber: hunk.startLineInNew,
+                startColumn: 1,
+                endLineNumber: hunk.endLineInNew,
+                endColumn: 1,
+              },
+              options: {
+                isWholeLine: true,
+                linesDecorationsClassName: "git-gutter-added",
+                className: "changes-line-added",
+              },
+            });
+          } else if (hunk.type === "modified") {
+            // Changed lines — modified highlight on new lines
+            decorations.push({
+              range: {
+                startLineNumber: hunk.startLineInNew,
+                startColumn: 1,
+                endLineNumber: hunk.endLineInNew,
+                endColumn: 1,
+              },
+              options: {
+                isWholeLine: true,
+                linesDecorationsClassName: "git-gutter-modified",
+                className: "changes-line-modified",
+              },
+            });
+          } else if (hunk.type === "deleted") {
+            // Deleted lines — small red gutter mark at deletion point
+            decorations.push({
+              range: {
+                startLineNumber: hunk.startLineInNew,
+                startColumn: 1,
+                endLineNumber: hunk.startLineInNew,
+                endColumn: 1,
+              },
+              options: {
+                isWholeLine: false,
+                linesDecorationsClassName: "git-gutter-deleted",
+              },
+            });
+          }
+        }
+      }
+    } else {
+      // Deleted file — editor shows HEAD, mark all lines red
+      const lineCount = ed.getModel()?.getLineCount() || 0;
+      if (lineCount > 0) {
+        decorations.push({
+          range: { startLineNumber: 1, startColumn: 1, endLineNumber: lineCount, endColumn: 1 },
+          options: {
+            isWholeLine: true,
+            linesDecorationsClassName: "git-gutter-deleted-line",
+            className: "changes-line-deleted",
+          },
+        });
       }
     }
 
-    // Use deltaDecorations for proper cleanup
     decorationIdsRef.current = ed.deltaDecorations(
       decorationIdsRef.current,
       decorations
     );
-  }, [fileData]);
+  }, [fileData, isCurrentMode]);
 
   const updateBubblePositions = useCallback(() => {
     const ed = editorRef.current;
     if (!ed) return;
+
+    // No bubbles for deleted files (HEAD mode) — nothing new to show
+    if (!isCurrentMode) {
+      setBubblePositions([]);
+      return;
+    }
 
     const scrollTop = ed.getScrollTop();
     const layoutInfo = ed.getLayoutInfo();
@@ -640,11 +685,12 @@ function EditorWithBubbles({
     const positions: BubblePos[] = [];
     for (let i = 0; i < fileData.hunks.length; i++) {
       const hunk = fileData.hunks[i];
-      // Bubbles show new content — skip pure deletions (nothing new to show)
-      if (hunk.type === "deleted" && hunk.newLines.length === 0) continue;
+      // Bubbles show old/deleted content — skip pure additions (nothing old to show)
+      if (hunk.oldLines.length === 0) continue;
 
-      // Position relative to the old-file line (editor shows HEAD)
-      const topPx = ed.getTopForLineNumber(hunk.startLineInOld) - scrollTop;
+      // Position relative to the new-file line (editor shows current content)
+      const anchorLine = hunkAnchorLine(hunk);
+      const topPx = ed.getTopForLineNumber(anchorLine) - scrollTop;
 
       // Cull off-screen bubbles (with generous margin)
       if (topPx < -200 || topPx > viewportHeight + 200) continue;
@@ -652,10 +698,10 @@ function EditorWithBubbles({
       positions.push({ index: i, top: topPx, hunk, maxHeight: 0 });
     }
 
-    // Overlap resolution: push bubbles down, then cap heights to available space
+    // Overlap resolution
     for (let i = 1; i < positions.length; i++) {
       const prev = positions[i - 1];
-      const prevNatural = naturalBubbleHeight(prev.hunk);
+      const prevNatural = naturalBubbleHeight(prev.hunk, isCurrentMode);
       const prevHeight = prev.maxHeight > 0 ? Math.min(prevNatural, prev.maxHeight) : prevNatural;
       const minTop = prev.top + prevHeight + MIN_GAP;
       if (positions[i].top < minTop) {
@@ -663,9 +709,9 @@ function EditorWithBubbles({
       }
     }
 
-    // Compute maxHeight: space until next bubble (or unlimited for last)
+    // Compute maxHeight
     for (let i = 0; i < positions.length; i++) {
-      const natural = naturalBubbleHeight(positions[i].hunk);
+      const natural = naturalBubbleHeight(positions[i].hunk, isCurrentMode);
       if (i < positions.length - 1) {
         const available = positions[i + 1].top - positions[i].top - MIN_GAP;
         positions[i].maxHeight = Math.max(BUBBLE_HEADER + BUBBLE_LINE_H, Math.min(natural, available));
@@ -675,21 +721,21 @@ function EditorWithBubbles({
     }
 
     setBubblePositions(positions);
-  }, [fileData.hunks]);
+  }, [fileData.hunks, isCurrentMode, hunkAnchorLine]);
 
-  // Colorize new-file content for bubble syntax highlighting
+  // Colorize old-file content for bubble syntax highlighting
   useEffect(() => {
     const m = monacoRef.current;
-    if (!m) return;
+    if (!m || !isCurrentMode) return;
 
     const doColorize = async () => {
       const map = new Map<number, string>();
       for (let i = 0; i < fileData.hunks.length; i++) {
         const hunk = fileData.hunks[i];
-        if (hunk.newLines.length === 0) continue;
+        if (hunk.oldLines.length === 0) continue;
         try {
           const html = await m.editor.colorize(
-            hunk.newLines.join("\n"),
+            hunk.oldLines.join("\n"),
             fileData.language,
             {}
           );
@@ -701,7 +747,7 @@ function EditorWithBubbles({
       setColorizedHunks(map);
     };
     doColorize();
-  }, [fileData.hunks, fileData.language]);
+  }, [fileData.hunks, fileData.language, isCurrentMode]);
 
   // Hunk navigation helpers
   const hunkCount = fileData.hunks.length;
@@ -713,7 +759,7 @@ function EditorWithBubbles({
     const scrollTop = ed.getScrollTop();
     const threshold = scrollTop + 20;
     for (let i = 0; i < fileData.hunks.length; i++) {
-      const line = fileData.hunks[i].startLineInOld;
+      const line = hunkAnchorLine(fileData.hunks[i]);
       const top = ed.getTopForLineNumber(line);
       if (top > threshold) {
         setHunkIndex(i);
@@ -723,8 +769,8 @@ function EditorWithBubbles({
     }
     // Wrap to first
     setHunkIndex(0);
-    ed.revealLineInCenter(fileData.hunks[0].startLineInOld);
-  }, [fileData.hunks, hunkCount]);
+    ed.revealLineInCenter(hunkAnchorLine(fileData.hunks[0]));
+  }, [fileData.hunks, hunkCount, hunkAnchorLine]);
 
   const scrollToPrevHunk = useCallback(() => {
     const ed = editorRef.current;
@@ -733,7 +779,7 @@ function EditorWithBubbles({
     const scrollTop = ed.getScrollTop();
     const threshold = scrollTop - 20;
     for (let i = fileData.hunks.length - 1; i >= 0; i--) {
-      const line = fileData.hunks[i].startLineInOld;
+      const line = hunkAnchorLine(fileData.hunks[i]);
       const top = ed.getTopForLineNumber(line);
       if (top < threshold) {
         setHunkIndex(i);
@@ -744,8 +790,8 @@ function EditorWithBubbles({
     // Wrap to last
     const lastIdx = fileData.hunks.length - 1;
     setHunkIndex(lastIdx);
-    ed.revealLineInCenter(fileData.hunks[lastIdx].startLineInOld);
-  }, [fileData.hunks, hunkCount]);
+    ed.revealLineInCenter(hunkAnchorLine(fileData.hunks[lastIdx]));
+  }, [fileData.hunks, hunkCount, hunkAnchorLine]);
 
   const handleEditorMount = useCallback(
     (ed: editor.IStandaloneCodeEditor, monaco: Monaco) => {
@@ -777,9 +823,12 @@ function EditorWithBubbles({
     }
   }, [fileData, applyDecorations, updateBubblePositions]);
 
+  // Does this file have any old content to show in bubbles?
+  const hasBubbles = isCurrentMode && bubblePositions.length > 0;
+
   return (
     <div className="flex flex-1 min-w-0 overflow-hidden">
-      {/* Center: Monaco editor */}
+      {/* Center: Monaco editor showing current content */}
       <div className="flex-1 min-w-0 overflow-hidden relative">
         <Editor
           key={fileData.language + ":" + fileData.displayMode + ":" + editorDefaultValue.slice(0, 50)}
@@ -832,37 +881,54 @@ function EditorWithBubbles({
         )}
       </div>
 
-      {/* Resize handle: bubbles panel */}
-      <div
-        className="w-1 flex-shrink-0 cursor-col-resize hover:bg-[var(--theme-accent)] transition-colors"
-        style={{ background: "var(--theme-border)" }}
-        onMouseDown={onBubblesResize}
-      />
-      {/* Right: Bubbles panel */}
-      <div
-        ref={bubblesContainerRef}
-        className="flex-shrink-0 relative overflow-hidden"
-        style={{ width: bubblesWidth, background: "var(--theme-bg-lighter)" }}
-      >
-        {bubblePositions.map((bp) => {
-          const colorizedHtml = colorizedHunks.get(bp.index);
-          return (
-            <Bubble
-              key={bp.index}
-              hunk={bp.hunk}
-              top={bp.top}
-              maxHeight={bp.maxHeight}
-              colorizedHtml={colorizedHtml}
-              anchorTop={
-                editorRef.current
-                  ? editorRef.current.getTopForLineNumber(bp.hunk.startLineInOld) -
-                    editorRef.current.getScrollTop()
-                  : bp.top
-              }
-            />
-          );
-        })}
-      </div>
+      {/* Resize handle + bubbles panel — only when there's old content to show */}
+      {hasBubbles && (
+        <>
+          <div
+            className="w-1 flex-shrink-0 cursor-col-resize hover:bg-[var(--theme-accent)] transition-colors"
+            style={{ background: "var(--theme-border)" }}
+            onMouseDown={onBubblesResize}
+          />
+          <div
+            ref={bubblesContainerRef}
+            className="flex-shrink-0 relative overflow-hidden"
+            style={{ width: bubblesWidth, background: "var(--theme-bg-lighter)" }}
+          >
+            {/* Panel header */}
+            <div
+              className="sticky top-0 z-10 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider"
+              style={{
+                color: "var(--theme-fg-faint)",
+                background: "var(--theme-bg-lighter)",
+                borderBottom: "1px solid var(--theme-border)",
+              }}
+            >
+              Removed
+            </div>
+            {bubblePositions.map((bp) => {
+              const colorizedHtml = colorizedHunks.get(bp.index);
+              const anchorLine = hunkAnchorLine(bp.hunk);
+              return (
+                <Bubble
+                  key={bp.index}
+                  hunk={bp.hunk}
+                  top={bp.top}
+                  maxHeight={bp.maxHeight}
+                  colorizedHtml={colorizedHtml}
+                  displayLines={bp.hunk.oldLines}
+                  lineLabel={`L${bp.hunk.startLineInOld}${bp.hunk.endLineInOld > bp.hunk.startLineInOld ? `-${bp.hunk.endLineInOld}` : ""}`}
+                  anchorTop={
+                    editorRef.current
+                      ? editorRef.current.getTopForLineNumber(anchorLine) -
+                        editorRef.current.getScrollTop()
+                      : bp.top
+                  }
+                />
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -880,8 +946,11 @@ const BUBBLE_HEADER = 28;
 const BUBBLE_LINE_H = 18;
 const MIN_GAP = 8;
 
-function naturalBubbleHeight(hunk: ChangeHunk): number {
-  const lines = Math.max(hunk.newLines.length, hunk.oldLines.length, 1);
+// In current mode, bubbles show old lines; height based on displayed content
+function naturalBubbleHeight(hunk: ChangeHunk, isCurrentMode: boolean): number {
+  const lines = isCurrentMode
+    ? Math.max(hunk.oldLines.length, 1)
+    : Math.max(hunk.newLines.length, 1);
   return lines * BUBBLE_LINE_H + BUBBLE_HEADER;
 }
 
@@ -890,36 +959,35 @@ function Bubble({
   top,
   maxHeight,
   colorizedHtml,
+  displayLines,
+  lineLabel,
   anchorTop,
 }: {
   hunk: ChangeHunk;
   top: number;
   maxHeight: number;
   colorizedHtml?: string;
+  displayLines: string[];
+  lineLabel: string;
   anchorTop: number;
 }) {
+  // Bubbles showing old content: red for deleted, yellow for modified
   const borderColor =
-    hunk.type === "added"
-      ? "var(--theme-success, #98c379)"
-      : hunk.type === "deleted"
-        ? "var(--theme-error, #e06c75)"
-        : "var(--theme-warning, #e5c07b)";
+    hunk.type === "deleted"
+      ? "var(--theme-error, #e06c75)"
+      : "var(--theme-warning, #e5c07b)";
 
   const bgColor =
-    hunk.type === "added"
-      ? "rgba(152, 195, 121, 0.06)"
-      : hunk.type === "deleted"
-        ? "rgba(224, 108, 117, 0.06)"
-        : "rgba(229, 192, 123, 0.06)";
+    hunk.type === "deleted"
+      ? "rgba(224, 108, 117, 0.06)"
+      : "rgba(229, 192, 123, 0.06)";
 
-  const label =
-    hunk.type === "added" ? "+" : hunk.type === "deleted" ? "-" : "~";
+  const label = hunk.type === "deleted" ? "-" : "~";
 
   const showConnector = Math.abs(top - anchorTop) > 4;
 
   return (
     <>
-      {/* Connector line from anchor to displaced bubble */}
       {showConnector && (
         <svg
           className="absolute left-0 pointer-events-none"
@@ -960,12 +1028,9 @@ function Bubble({
           }}
         >
           <span className="font-bold">{label}</span>
-          <span>
-            L{hunk.startLineInNew}
-            {hunk.endLineInNew > hunk.startLineInNew && `-${hunk.endLineInNew}`}
-          </span>
+          <span>{lineLabel}</span>
         </div>
-        {/* Content */}
+        {/* Content — old lines that were removed/replaced */}
         <div
           className="overflow-auto text-xs font-mono px-2 py-1 flex-1 min-h-0"
           style={{
@@ -980,7 +1045,7 @@ function Bubble({
             />
           ) : (
             <pre className="whitespace-pre m-0" style={{ color: "var(--theme-fg-muted)" }}>
-              {(hunk.newLines.length > 0 ? hunk.newLines : hunk.oldLines).join("\n")}
+              {displayLines.join("\n")}
             </pre>
           )}
         </div>
