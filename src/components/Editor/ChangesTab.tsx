@@ -179,7 +179,7 @@ export function ChangesTab() {
     setPanelWidths((prev) => ({ ...prev, fileList: w }));
     savePanelWidths();
   });
-  const bubbles = useResizeHandle(panelWidths.bubbles, 160, 500, "right", (w) => {
+  const bubbles = useResizeHandle(panelWidths.bubbles, 160, Infinity, "right", (w) => {
     setPanelWidths((prev) => ({ ...prev, bubbles: w }));
     savePanelWidths();
   });
