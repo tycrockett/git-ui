@@ -723,7 +723,7 @@ function EditorWithBubbles({
     setBubblePositions(positions);
   }, [fileData.hunks, isCurrentMode, hunkAnchorLine]);
 
-  // Colorize old-file content for bubble syntax highlighting
+  // Colorize old-file content for deleted-hunk bubbles (modified hunks use diff view instead)
   useEffect(() => {
     const m = monacoRef.current;
     if (!m || !isCurrentMode) return;
@@ -732,7 +732,8 @@ function EditorWithBubbles({
       const map = new Map<number, string>();
       for (let i = 0; i < fileData.hunks.length; i++) {
         const hunk = fileData.hunks[i];
-        if (hunk.oldLines.length === 0) continue;
+        // Only colorize pure deletions — modified hunks render their own diff
+        if (hunk.type !== "deleted" || hunk.oldLines.length === 0) continue;
         try {
           const html = await m.editor.colorize(
             hunk.oldLines.join("\n"),
@@ -823,8 +824,8 @@ function EditorWithBubbles({
     }
   }, [fileData, applyDecorations, updateBubblePositions]);
 
-  // Does this file have any old content to show in bubbles?
-  const hasBubbles = isCurrentMode && bubblePositions.length > 0;
+  // Panel stays open as long as the file has any deletions/modifications, regardless of scroll
+  const hasBubbleContent = isCurrentMode && fileData.hunks.some(h => h.oldLines.length > 0);
 
   return (
     <div className="flex flex-1 min-w-0 overflow-hidden">
@@ -881,8 +882,8 @@ function EditorWithBubbles({
         )}
       </div>
 
-      {/* Resize handle + bubbles panel — only when there's old content to show */}
-      {hasBubbles && (
+      {/* Resize handle + bubbles panel — stays open while file has removals/modifications */}
+      {hasBubbleContent && (
         <>
           <div
             className="w-1 flex-shrink-0 cursor-col-resize hover:bg-[var(--theme-accent)] transition-colors"
@@ -915,7 +916,6 @@ function EditorWithBubbles({
                   top={bp.top}
                   maxHeight={bp.maxHeight}
                   colorizedHtml={colorizedHtml}
-                  displayLines={bp.hunk.oldLines}
                   lineLabel={`L${bp.hunk.startLineInOld}${bp.hunk.endLineInOld > bp.hunk.startLineInOld ? `-${bp.hunk.endLineInOld}` : ""}`}
                   anchorTop={
                     editorRef.current
@@ -946,11 +946,14 @@ const BUBBLE_HEADER = 28;
 const BUBBLE_LINE_H = 18;
 const MIN_GAP = 8;
 
-// In current mode, bubbles show old lines; height based on displayed content
 function naturalBubbleHeight(hunk: ChangeHunk, isCurrentMode: boolean): number {
-  const lines = isCurrentMode
-    ? Math.max(hunk.oldLines.length, 1)
-    : Math.max(hunk.newLines.length, 1);
+  if (!isCurrentMode) {
+    return Math.max(hunk.newLines.length, 1) * BUBBLE_LINE_H + BUBBLE_HEADER;
+  }
+  // Modified hunks show both old (-) and new (+) lines in diff view
+  const lines = hunk.type === "modified"
+    ? hunk.oldLines.length + hunk.newLines.length
+    : Math.max(hunk.oldLines.length, 1);
   return lines * BUBBLE_LINE_H + BUBBLE_HEADER;
 }
 
@@ -959,7 +962,6 @@ function Bubble({
   top,
   maxHeight,
   colorizedHtml,
-  displayLines,
   lineLabel,
   anchorTop,
 }: {
@@ -967,11 +969,11 @@ function Bubble({
   top: number;
   maxHeight: number;
   colorizedHtml?: string;
-  displayLines: string[];
   lineLabel: string;
   anchorTop: number;
 }) {
-  // Bubbles showing old content: red for deleted, yellow for modified
+  const isModified = hunk.type === "modified";
+
   const borderColor =
     hunk.type === "deleted"
       ? "var(--theme-error, #e06c75)"
@@ -1030,23 +1032,59 @@ function Bubble({
           <span className="font-bold">{label}</span>
           <span>{lineLabel}</span>
         </div>
-        {/* Content — old lines that were removed/replaced */}
+        {/* Content */}
         <div
-          className="overflow-auto text-xs font-mono px-2 py-1 flex-1 min-h-0"
-          style={{
-            lineHeight: "18px",
-            fontSize: 11,
-          }}
+          className="overflow-auto text-xs font-mono flex-1 min-h-0"
+          style={{ lineHeight: "18px", fontSize: 11 }}
         >
-          {colorizedHtml ? (
-            <div
-              dangerouslySetInnerHTML={{ __html: colorizedHtml }}
-              style={{ whiteSpace: "pre" }}
-            />
+          {isModified ? (
+            /* Unified diff view for modifications: - old lines, + new lines */
+            <div style={{ whiteSpace: "pre" }}>
+              {hunk.oldLines.map((line, i) => (
+                <div
+                  key={`old-${i}`}
+                  className="px-2"
+                  style={{ background: "rgba(239, 68, 68, 0.10)" }}
+                >
+                  <span
+                    className="inline-block w-3 text-center select-none"
+                    style={{ color: "var(--theme-error, #e06c75)", opacity: 0.7 }}
+                  >
+                    -
+                  </span>
+                  <span style={{ color: "var(--theme-fg-muted)" }}>{line}</span>
+                </div>
+              ))}
+              {hunk.newLines.map((line, i) => (
+                <div
+                  key={`new-${i}`}
+                  className="px-2"
+                  style={{ background: "rgba(22, 163, 74, 0.10)" }}
+                >
+                  <span
+                    className="inline-block w-3 text-center select-none"
+                    style={{ color: "var(--theme-success, #98c379)", opacity: 0.7 }}
+                  >
+                    +
+                  </span>
+                  <span style={{ color: "var(--theme-fg-muted)" }}>{line}</span>
+                </div>
+              ))}
+            </div>
           ) : (
-            <pre className="whitespace-pre m-0" style={{ color: "var(--theme-fg-muted)" }}>
-              {displayLines.join("\n")}
-            </pre>
+            /* Pure deletion: show colorized old lines */
+            <div className="px-2 py-1">
+              {colorizedHtml ? (
+                <div
+                  dangerouslySetInnerHTML={{ __html: colorizedHtml }}
+                  style={{ whiteSpace: "pre" }}
+                />
+              ) : (
+                <pre className="whitespace-pre m-0" style={{ color: "var(--theme-fg-muted)" }}>
+                  {hunk.oldLines.join("\n")}
+                </pre>
+              )}
+            </div>
           )}
         </div>
       </div>
