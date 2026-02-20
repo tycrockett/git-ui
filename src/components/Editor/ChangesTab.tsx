@@ -12,17 +12,89 @@ import {
   changesLoadingAtom,
   loadChangedFilesAtom,
   selectFileAtom,
+  stageFileAtom,
+  unstageFileAtom,
+  discardFileAtom,
+  changesPanelWidthsAtom,
+  loadChangesPanelWidthsAtom,
+  saveChangesPanelWidthsAtom,
   type ChangedFile,
   type FileChangeData,
 } from "../../stores/changesStore";
 import type { ChangeHunk } from "../../utils/changeHunks";
-import { ArrowDown } from "@phosphor-icons/react";
+import { useDirectoryWatch } from "../../common/useDirectoryWatch";
+import { ArrowDown, ArrowUp, Plus, Minus, X as XIcon } from "@phosphor-icons/react";
+import {
+  FileIcon,
+  FileTsIcon,
+  FileJsIcon,
+  FileCssIcon,
+  FileHtmlIcon,
+  FileDocIcon,
+  FileImageIcon,
+  GearSixIcon,
+  BracketsSquareIcon,
+} from "@phosphor-icons/react";
+
+// --- File icon maps (mirroring TreeNode.tsx) ---
+
+const EXT_ICON_MAP: Record<string, React.ElementType> = {
+  ts: FileTsIcon,
+  tsx: FileTsIcon,
+  js: FileJsIcon,
+  jsx: FileJsIcon,
+  css: FileCssIcon,
+  scss: FileCssIcon,
+  less: FileCssIcon,
+  html: FileHtmlIcon,
+  htm: FileHtmlIcon,
+  json: BracketsSquareIcon,
+  md: FileDocIcon,
+  mdx: FileDocIcon,
+  txt: FileDocIcon,
+  png: FileImageIcon,
+  jpg: FileImageIcon,
+  jpeg: FileImageIcon,
+  gif: FileImageIcon,
+  svg: FileImageIcon,
+  ico: FileImageIcon,
+  webp: FileImageIcon,
+};
+
+const CONFIG_FILES = new Set([
+  "package.json",
+  "tsconfig.json",
+  "vite.config.ts",
+  "vite.config.js",
+  "vite.config.mjs",
+  "tailwind.config.js",
+  "tailwind.config.ts",
+  "postcss.config.js",
+  "postcss.config.mjs",
+  "eslint.config.js",
+  ".eslintrc",
+  ".prettierrc",
+  "webpack.config.js",
+  "rollup.config.js",
+  "babel.config.js",
+  "jest.config.js",
+  "forge.config.js",
+]);
+
+function getFileIcon(name: string): React.ElementType {
+  if (CONFIG_FILES.has(name)) return GearSixIcon;
+  const ext = name.split(".").pop()?.toLowerCase() || "";
+  return EXT_ICON_MAP[ext] || FileIcon;
+}
+
+// --- Resize handle hook ---
 
 function useResizeHandle(
   defaultWidth: number,
   min: number,
   max: number,
-  side: "left" | "right"
+  side: "left" | "right",
+  onWidthChange?: (w: number) => void
 ) {
   const [width, setWidth] = useState(defaultWidth);
   const dragging = useRef(false);
@@ -53,6 +125,8 @@ function useResizeHandle(
         document.removeEventListener("mouseup", onMouseUp);
         document.body.style.cursor = "";
         document.body.style.userSelect = "";
+        // Fire persistence callback on resize end
+        onWidthChange?.(Math.max(min, Math.min(containerRef.current?.getBoundingClientRect().width || defaultWidth, max)));
       };
 
       document.body.style.cursor = "col-resize";
@@ -60,11 +134,13 @@ function useResizeHandle(
       document.addEventListener("mousemove", onMouseMove);
       document.addEventListener("mouseup", onMouseUp);
     },
-    [min, max, side]
+    [min, max, side, onWidthChange, defaultWidth]
   );
 
-  return { width, onMouseDown, containerRef };
+  return { width, setWidth, onMouseDown, containerRef };
 }
+
+// --- Status labels ---
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   M: { label: "M", color: "var(--theme-warning, #e5c07b)" },
@@ -75,6 +151,14 @@ const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   U: { label: "C", color: "var(--theme-error, #e06c75)" },
 };
 
+function getStatusInfo(file: ChangedFile): { label: string; color: string } {
+  // Prefer staged status for display if staged, otherwise unstaged
+  const code = file.isStaged ? file.stagedStatus : file.unstagedStatus;
+  return STATUS_LABELS[code] || { label: code, color: "var(--theme-fg-faint)" };
+}
+
+// --- Main component ---
+
 export function ChangesTab() {
   const [settings] = useAtom(settingsAtom);
   const [theme] = useAtom(themeAtom);
@@ -84,12 +168,42 @@ export function ChangesTab() {
   const [loading] = useAtom(changesLoadingAtom);
   const [, loadChangedFiles] = useAtom(loadChangedFilesAtom);
   const [, selectFile] = useAtom(selectFileAtom);
-  const fileList = useResizeHandle(200, 120, 400, "left");
-  const bubbles = useResizeHandle(280, 160, 500, "right");
+  const [, stageFile] = useAtom(stageFileAtom);
+  const [, unstageFile] = useAtom(unstageFileAtom);
+  const [, discardFile] = useAtom(discardFileAtom);
+  const [panelWidths, setPanelWidths] = useAtom(changesPanelWidthsAtom);
+  const [, loadPanelWidths] = useAtom(loadChangesPanelWidthsAtom);
+  const [, savePanelWidths] = useAtom(saveChangesPanelWidthsAtom);
 
+  const fileList = useResizeHandle(panelWidths.fileList, 120, 400, "left", (w) => {
+    setPanelWidths((prev) => ({ ...prev, fileList: w }));
+    savePanelWidths();
+  });
+  const bubbles = useResizeHandle(panelWidths.bubbles, 160, 500, "right", (w) => {
+    setPanelWidths((prev) => ({ ...prev, bubbles: w }));
+    savePanelWidths();
+  });
+
+  // Load persisted widths on mount
+  useEffect(() => {
+    loadPanelWidths().then(() => {
+      // Sync local state after loading
+    });
+  }, []);
+
+  // Sync resize handle widths when panelWidths atom changes
+  useEffect(() => {
+    fileList.setWidth(panelWidths.fileList);
+    bubbles.setWidth(panelWidths.bubbles);
+  }, [panelWidths.fileList, panelWidths.bubbles]);
+
+  // Initial load
   useEffect(() => {
     loadChangedFiles();
   }, [settings.directory]);
+
+  // Auto-refresh on file system changes
+  useDirectoryWatch(settings.directory, loadChangedFiles, 500);
 
   return (
     <div className="flex h-full" style={{ background: "var(--theme-bg)" }}>
@@ -99,6 +213,9 @@ export function ChangesTab() {
         loading={loading}
         onSelect={selectFile}
         onRefresh={loadChangedFiles}
+        onStage={stageFile}
+        onUnstage={unstageFile}
+        onDiscard={discardFile}
         width={fileList.width}
         containerRef={fileList.containerRef}
       />
@@ -131,12 +248,17 @@ export function ChangesTab() {
   );
 }
 
+// --- File list panel with staged/unstaged sections ---
+
 function FileListPanel({
   files,
   selectedIndex,
   loading,
   onSelect,
   onRefresh,
+  onStage,
+  onUnstage,
+  onDiscard,
   width,
   containerRef,
 }: {
@@ -145,9 +267,82 @@ function FileListPanel({
   loading: boolean;
   onSelect: (i: number) => void;
   onRefresh: () => void;
+  onStage: (i: number) => void;
+  onUnstage: (i: number) => void;
+  onDiscard: (i: number) => void;
   width: number;
   containerRef: React.RefObject<HTMLDivElement | null>;
 }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [confirmDiscardIndex, setConfirmDiscardIndex] = useState<number | null>(null);
+
+  // Derive staged/unstaged entries preserving global indices
+  const stagedEntries: { file: ChangedFile; globalIndex: number }[] = [];
+  const unstagedEntries: { file: ChangedFile; globalIndex: number }[] = [];
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    if (file.isStaged) stagedEntries.push({ file, globalIndex: i });
+    if (file.isUnstaged) unstagedEntries.push({ file, globalIndex: i });
+  }
+
+  // Build flat ordered list for keyboard navigation
+  const flatOrder: number[] = [];
+  for (const e of stagedEntries) flatOrder.push(e.globalIndex);
+  for (const e of unstagedEntries) flatOrder.push(e.globalIndex);
+
+  // Keyboard navigation
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (files.length === 0) return;
+      const currentFlatIdx = flatOrder.indexOf(selectedIndex);
+
+      if (e.key === "ArrowDown" || e.key === "j") {
+        e.preventDefault();
+        const nextFlatIdx = currentFlatIdx < flatOrder.length - 1 ? currentFlatIdx + 1 : 0;
+        onSelect(flatOrder[nextFlatIdx]);
+      } else if (e.key === "ArrowUp" || e.key === "k") {
+        e.preventDefault();
+        const prevFlatIdx = currentFlatIdx > 0 ? currentFlatIdx - 1 : flatOrder.length - 1;
+        onSelect(flatOrder[prevFlatIdx]);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        onSelect(selectedIndex);
+      }
+    },
+    [files.length, selectedIndex, onSelect, flatOrder]
+  );
+
+  // Auto scroll selected into view
+  useEffect(() => {
+    const el = listRef.current?.querySelector(`[data-file-index="${selectedIndex}"]`);
+    if (el) {
+      el.scrollIntoView({ block: "nearest" });
+    }
+  }, [selectedIndex]);
+
+  const handleDiscard = useCallback(
+    (globalIndex: number) => {
+      if (confirmDiscardIndex === globalIndex) {
+        onDiscard(globalIndex);
+        setConfirmDiscardIndex(null);
+      } else {
+        setConfirmDiscardIndex(globalIndex);
+      }
+    },
+    [confirmDiscardIndex, onDiscard]
+  );
+
+  // Dismiss confirm on click outside
+  useEffect(() => {
+    if (confirmDiscardIndex === null) return;
+    const handler = () => setConfirmDiscardIndex(null);
+    const t = setTimeout(() => document.addEventListener("click", handler, { once: true }), 0);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("click", handler);
+    };
+  }, [confirmDiscardIndex]);
+
   return (
     <div
       ref={containerRef}
@@ -161,7 +356,7 @@ function FileListPanel({
           borderBottom: "1px solid var(--theme-border)",
         }}
       >
-        <span>Changed Files ({files.length})</span>
+        <span>Changes ({files.length})</span>
         <button
           onClick={onRefresh}
           className="cursor-pointer hover:opacity-80 text-xs px-1"
@@ -171,49 +366,171 @@ function FileListPanel({
           {loading ? "..." : "\u21BB"}
         </button>
       </div>
-      <div className="flex-1 overflow-y-auto">
-        {files.map((file, i) => {
-          const name = file.relativePath.split("/").pop() || file.relativePath;
-          const dir = file.relativePath.includes("/")
-            ? file.relativePath.slice(0, file.relativePath.lastIndexOf("/"))
-            : "";
-          const statusInfo = STATUS_LABELS[file.status] || { label: file.status, color: "var(--theme-fg-faint)" };
-          const isSelected = i === selectedIndex;
-
-          return (
+      <div
+        ref={listRef}
+        className="flex-1 overflow-y-auto outline-none"
+        tabIndex={0}
+        onKeyDown={handleKeyDown}
+      >
+        {/* Staged section */}
+        {stagedEntries.length > 0 && (
+          <>
             <div
-              key={file.relativePath}
-              onClick={() => onSelect(i)}
-              className="flex items-center gap-1.5 px-3 py-1 cursor-pointer text-xs"
-              style={{
-                background: isSelected ? "var(--theme-bg)" : "transparent",
-                color: isSelected ? "var(--theme-fg)" : "var(--theme-fg-muted)",
-                borderLeft: isSelected ? "2px solid var(--theme-accent)" : "2px solid transparent",
-              }}
-              title={file.relativePath}
+              className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider"
+              style={{ color: "var(--theme-fg-faint)", background: "var(--theme-bg-lighter)" }}
             >
-              <span
-                className="flex-shrink-0 font-mono font-bold text-[10px] w-3 text-center"
-                style={{ color: statusInfo.color }}
-              >
-                {statusInfo.label}
-              </span>
-              <span className="truncate">{name}</span>
-              {dir && (
-                <span
-                  className="truncate text-[10px] ml-auto flex-shrink-0"
-                  style={{ color: "var(--theme-fg-faint)" }}
-                >
-                  {dir}
-                </span>
-              )}
+              Staged Changes ({stagedEntries.length})
             </div>
-          );
-        })}
+            {stagedEntries.map(({ file, globalIndex }) => (
+              <FileRow
+                key={`staged-${file.relativePath}`}
+                file={file}
+                globalIndex={globalIndex}
+                isSelected={globalIndex === selectedIndex}
+                onSelect={onSelect}
+                actions={
+                  <button
+                    onClick={(e) => { e.stopPropagation(); onUnstage(globalIndex); }}
+                    className="flex items-center justify-center w-4 h-4 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                    style={{ color: "var(--theme-error, #e06c75)" }}
+                    title="Unstage"
+                  >
+                    <Minus size={12} weight="bold" />
+                  </button>
+                }
+              />
+            ))}
+          </>
+        )}
+
+        {/* Unstaged section */}
+        {unstagedEntries.length > 0 && (
+          <>
+            <div
+              className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider"
+              style={{ color: "var(--theme-fg-faint)", background: "var(--theme-bg-lighter)" }}
+            >
+              Changes ({unstagedEntries.length})
+            </div>
+            {unstagedEntries.map(({ file, globalIndex }) => (
+              <FileRow
+                key={`unstaged-${file.relativePath}`}
+                file={file}
+                globalIndex={globalIndex}
+                isSelected={globalIndex === selectedIndex}
+                onSelect={onSelect}
+                actions={
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      onClick={(e) => { e.stopPropagation(); onStage(globalIndex); }}
+                      className="flex items-center justify-center w-4 h-4 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                      style={{ color: "var(--theme-success, #98c379)" }}
+                      title="Stage"
+                    >
+                      <Plus size={12} weight="bold" />
+                    </button>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleDiscard(globalIndex); }}
+                      className="flex items-center justify-center w-4 h-4 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                      style={{
+                        color: confirmDiscardIndex === globalIndex
+                          ? "var(--theme-error, #e06c75)"
+                          : "var(--theme-fg-faint)",
+                      }}
+                      title={confirmDiscardIndex === globalIndex ? "Click again to confirm discard" : "Discard changes"}
+                    >
+                      <XIcon size={12} weight="bold" />
+                    </button>
+                  </div>
+                }
+                confirmDiscard={confirmDiscardIndex === globalIndex}
+              />
+            ))}
+          </>
+        )}
       </div>
     </div>
   );
 }
+
+// --- Individual file row ---
+
+function FileRow({
+  file,
+  globalIndex,
+  isSelected,
+  onSelect,
+  actions,
+  confirmDiscard,
+}: {
+  file: ChangedFile;
+  globalIndex: number;
+  isSelected: boolean;
+  onSelect: (i: number) => void;
+  actions: React.ReactNode;
+  confirmDiscard?: boolean;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const name = file.relativePath.split("/").pop() || file.relativePath;
+  const dir = file.relativePath.includes("/")
+    ? file.relativePath.slice(0, file.relativePath.lastIndexOf("/"))
+    : "";
+  const statusInfo = getStatusInfo(file);
+  const IconComponent = getFileIcon(name);
+
+  return (
+    <div
+      data-file-index={globalIndex}
+      onClick={() => onSelect(globalIndex)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="flex items-center gap-1.5 px-3 py-1 cursor-pointer text-xs relative"
+      style={{
+        background: isSelected ? "var(--theme-bg)" : "transparent",
+        color: isSelected ? "var(--theme-fg)" : "var(--theme-fg-muted)",
+        borderLeft: isSelected ? "2px solid var(--theme-accent)" : "2px solid transparent",
+      }}
+      title={file.relativePath}
+    >
+      <span
+        className="flex-shrink-0 font-mono font-bold text-[10px] w-3 text-center"
+        style={{ color: statusInfo.color }}
+      >
+        {statusInfo.label}
+      </span>
+      <IconComponent
+        size={14}
+        style={{ color: "var(--theme-fg-faint)" }}
+        className="flex-shrink-0"
+      />
+      <span className="truncate">{name}</span>
+      {dir && (
+        <span
+          className="truncate text-[10px] ml-auto flex-shrink-0"
+          style={{ color: "var(--theme-fg-faint)" }}
+        >
+          {dir}
+        </span>
+      )}
+      {/* Action buttons on hover */}
+      {(hovered || confirmDiscard) && (
+        <div
+          className="absolute right-1 top-0 bottom-0 flex items-center"
+          style={{ background: isSelected ? "var(--theme-bg)" : "var(--theme-bg-lighter)" }}
+        >
+          {confirmDiscard && (
+            <span className="text-[9px] mr-1" style={{ color: "var(--theme-error, #e06c75)" }}>
+              confirm?
+            </span>
+          )}
+          {actions}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// --- Editor with bubbles ---
 
 function EditorWithBubbles({
   fileData,
@@ -232,48 +549,85 @@ function EditorWithBubbles({
 }) {
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
+  const decorationIdsRef = useRef<string[]>([]);
   const [bubblePositions, setBubblePositions] = useState<BubblePos[]>([]);
   const [colorizedHunks, setColorizedHunks] = useState<Map<number, string>>(new Map());
+  const [hunkIndex, setHunkIndex] = useState(0);
+
+  // Reset hunk index when fileData changes
+  useEffect(() => {
+    setHunkIndex(0);
+  }, [fileData]);
+
+  const editorDefaultValue = fileData.displayMode === "current"
+    ? fileData.currentContent
+    : fileData.headContent;
 
   const applyDecorations = useCallback(() => {
     const ed = editorRef.current;
     if (!ed) return;
 
-    // Highlight deleted & modified lines in the old (HEAD) content
     const decorations: editor.IModelDeltaDecoration[] = [];
-    for (const hunk of fileData.hunks) {
-      if (hunk.type === "deleted") {
+
+    if (fileData.displayMode === "current") {
+      // New/untracked file: mark all lines as added (green)
+      const lineCount = ed.getModel()?.getLineCount() || 0;
+      if (lineCount > 0) {
         decorations.push({
           range: {
-            startLineNumber: hunk.startLineInOld,
+            startLineNumber: 1,
             startColumn: 1,
-            endLineNumber: hunk.endLineInOld,
+            endLineNumber: lineCount,
             endColumn: 1,
           },
           options: {
             isWholeLine: true,
-            linesDecorationsClassName: "git-gutter-deleted-line",
-            className: "changes-line-deleted",
-          },
-        });
-      } else if (hunk.type === "modified") {
-        decorations.push({
-          range: {
-            startLineNumber: hunk.startLineInOld,
-            startColumn: 1,
-            endLineNumber: hunk.endLineInOld,
-            endColumn: 1,
-          },
-          options: {
-            isWholeLine: true,
-            linesDecorationsClassName: "git-gutter-modified",
-            className: "changes-line-modified",
+            linesDecorationsClassName: "git-gutter-added",
+            className: "changes-line-added",
           },
         });
       }
+    } else {
+      // Normal HEAD mode: highlight deleted & modified lines
+      for (const hunk of fileData.hunks) {
+        if (hunk.type === "deleted") {
+          decorations.push({
+            range: {
+              startLineNumber: hunk.startLineInOld,
+              startColumn: 1,
+              endLineNumber: hunk.endLineInOld,
+              endColumn: 1,
+            },
+            options: {
+              isWholeLine: true,
+              linesDecorationsClassName: "git-gutter-deleted-line",
+              className: "changes-line-deleted",
+            },
+          });
+        } else if (hunk.type === "modified") {
+          decorations.push({
+            range: {
+              startLineNumber: hunk.startLineInOld,
+              startColumn: 1,
+              endLineNumber: hunk.endLineInOld,
+              endColumn: 1,
+            },
+            options: {
+              isWholeLine: true,
+              linesDecorationsClassName: "git-gutter-modified",
+              className: "changes-line-modified",
+            },
+          });
+        }
+      }
     }
-    ed.createDecorationsCollection(decorations);
-  }, [fileData.hunks]);
+
+    // Use deltaDecorations for proper cleanup
+    decorationIdsRef.current = ed.deltaDecorations(
+      decorationIdsRef.current,
+      decorations
+    );
+  }, [fileData]);
 
   const updateBubblePositions = useCallback(() => {
     const ed = editorRef.current;
@@ -349,29 +703,55 @@ function EditorWithBubbles({
     doColorize();
   }, [fileData.hunks, fileData.language]);
 
+  // Hunk navigation helpers
+  const hunkCount = fileData.hunks.length;
+
   const scrollToNextHunk = useCallback(() => {
     const ed = editorRef.current;
-    if (!ed || fileData.hunks.length === 0) return;
+    if (!ed || hunkCount === 0) return;
 
     const scrollTop = ed.getScrollTop();
-    // Find the first hunk whose top is below the current viewport top + a small offset
     const threshold = scrollTop + 20;
-    for (const hunk of fileData.hunks) {
-      const line = hunk.startLineInOld;
+    for (let i = 0; i < fileData.hunks.length; i++) {
+      const line = fileData.hunks[i].startLineInOld;
       const top = ed.getTopForLineNumber(line);
       if (top > threshold) {
+        setHunkIndex(i);
         ed.revealLineInCenter(line);
         return;
       }
     }
-    // Wrap around to the first hunk
+    // Wrap to first
+    setHunkIndex(0);
     ed.revealLineInCenter(fileData.hunks[0].startLineInOld);
-  }, [fileData.hunks]);
+  }, [fileData.hunks, hunkCount]);
+
+  const scrollToPrevHunk = useCallback(() => {
+    const ed = editorRef.current;
+    if (!ed || hunkCount === 0) return;
+
+    const scrollTop = ed.getScrollTop();
+    const threshold = scrollTop - 20;
+    for (let i = fileData.hunks.length - 1; i >= 0; i--) {
+      const line = fileData.hunks[i].startLineInOld;
+      const top = ed.getTopForLineNumber(line);
+      if (top < threshold) {
+        setHunkIndex(i);
+        ed.revealLineInCenter(line);
+        return;
+      }
+    }
+    // Wrap to last
+    const lastIdx = fileData.hunks.length - 1;
+    setHunkIndex(lastIdx);
+    ed.revealLineInCenter(fileData.hunks[lastIdx].startLineInOld);
+  }, [fileData.hunks, hunkCount]);
 
   const handleEditorMount = useCallback(
     (ed: editor.IStandaloneCodeEditor, monaco: Monaco) => {
       editorRef.current = ed;
       monacoRef.current = monaco;
+      decorationIdsRef.current = [];
       registerTheme(monaco);
 
       requestAnimationFrame(() => {
@@ -389,6 +769,7 @@ function EditorWithBubbles({
   // Re-apply when fileData changes
   useEffect(() => {
     if (editorRef.current) {
+      decorationIdsRef.current = [];
       requestAnimationFrame(() => {
         applyDecorations();
         updateBubblePositions();
@@ -401,8 +782,8 @@ function EditorWithBubbles({
       {/* Center: Monaco editor */}
       <div className="flex-1 min-w-0 overflow-hidden relative">
         <Editor
-          key={fileData.language + ":" + fileData.headContent.slice(0, 50)}
-          defaultValue={fileData.headContent}
+          key={fileData.language + ":" + fileData.displayMode + ":" + editorDefaultValue.slice(0, 50)}
+          defaultValue={editorDefaultValue}
           language={fileData.language}
           theme={theme}
           onMount={handleEditorMount}
@@ -421,19 +802,33 @@ function EditorWithBubbles({
             lineHeight: settings.lineHeight || 18,
           }}
         />
-        {fileData.hunks.length > 0 && (
-          <button
-            onClick={scrollToNextHunk}
-            className="absolute bottom-4 right-4 flex items-center justify-center w-8 h-8 rounded-full cursor-pointer shadow-lg transition-opacity hover:opacity-90"
+        {hunkCount > 0 && (
+          <div
+            className="absolute bottom-4 right-4 flex items-center gap-1 rounded-full shadow-lg overflow-hidden"
             style={{
               background: "var(--theme-accent)",
               color: "var(--theme-bg)",
               zIndex: 10,
             }}
-            title="Next change"
           >
-            <ArrowDown size={16} weight="bold" />
-          </button>
+            <button
+              onClick={scrollToPrevHunk}
+              className="flex items-center justify-center w-8 h-8 cursor-pointer transition-opacity hover:opacity-80"
+              title="Previous change"
+            >
+              <ArrowUp size={14} weight="bold" />
+            </button>
+            <span className="text-[10px] font-mono font-bold px-1 select-none">
+              {hunkIndex + 1}/{hunkCount}
+            </span>
+            <button
+              onClick={scrollToNextHunk}
+              className="flex items-center justify-center w-8 h-8 cursor-pointer transition-opacity hover:opacity-80"
+              title="Next change"
+            >
+              <ArrowDown size={14} weight="bold" />
+            </button>
+          </div>
         )}
       </div>
 
@@ -471,6 +866,8 @@ function EditorWithBubbles({
     </div>
   );
 }
+
+// --- Bubble types and helpers ---
 
 type BubblePos = {
   index: number;

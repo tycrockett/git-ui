@@ -3,11 +3,12 @@ import { settingsAtom } from "./directoryStore";
 import { computeChangeHunks, type ChangeHunk } from "../utils/changeHunks";
 import { detectLanguage } from "./editorStore";
 
-export type FileStatus = "M" | "A" | "D" | "R" | "?" | "U";
-
 export type ChangedFile = {
   relativePath: string;
-  status: FileStatus;
+  stagedStatus: string;   // X column from porcelain
+  unstagedStatus: string; // Y column from porcelain
+  isStaged: boolean;      // X not " " and not "?"
+  isUnstaged: boolean;    // Y not " ", or untracked "??"
 };
 
 export type FileChangeData = {
@@ -15,6 +16,7 @@ export type FileChangeData = {
   currentContent: string;
   hunks: ChangeHunk[];
   language: string;
+  displayMode: "current" | "head";
 };
 
 type GitResult = { stdout: string; stderr?: string; code?: number };
@@ -24,17 +26,30 @@ export const selectedFileIndexAtom = atom(0);
 export const changesLoadingAtom = atom(false);
 export const fileChangeDataAtom = atom<FileChangeData | null>(null);
 
-function parseStatus(xy: string): FileStatus {
-  // Index (X) and work-tree (Y) status chars
-  const x = xy[0];
-  const y = xy[1];
-  if (x === "?" || y === "?") return "?";
-  if (x === "U" || y === "U") return "U";
-  if (x === "A" || y === "A") return "A";
-  if (x === "D" || y === "D") return "D";
-  if (x === "R") return "R";
-  return "M";
-}
+// Panel width persistence
+export const changesPanelWidthsAtom = atom<{ fileList: number; bubbles: number }>({
+  fileList: 200,
+  bubbles: 280,
+});
+
+export const loadChangesPanelWidthsAtom = atom(null, async (_get, set) => {
+  try {
+    const stored = await window.store.read("changes-widths.json");
+    if (stored && typeof stored.fileList === "number" && typeof stored.bubbles === "number") {
+      set(changesPanelWidthsAtom, { fileList: stored.fileList, bubbles: stored.bubbles });
+    }
+  } catch {
+    // Use defaults
+  }
+});
+
+export const saveChangesPanelWidthsAtom = atom(
+  null,
+  async (get, _set) => {
+    const widths = get(changesPanelWidthsAtom);
+    await window.store.write("changes-widths.json", widths);
+  }
+);
 
 export const loadChangedFilesAtom = atom(null, async (get, set) => {
   const settings = get(settingsAtom);
@@ -43,19 +58,26 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
 
   set(changesLoadingAtom, true);
   try {
-    const result: GitResult = await window.cli.run("git status --porcelain", [], dir);
+    const result: GitResult = await window.cli.git(["status", "--porcelain"], dir);
     const stdout = result.stdout || "";
     const files: ChangedFile[] = [];
 
     for (const line of stdout.split("\n")) {
       if (!line || line.length < 4) continue;
-      const xy = line.slice(0, 2);
+      const x = line[0]; // staged status
+      const y = line[1]; // unstaged status
       let path = line.slice(3);
       // Handle renames: "R  old -> new"
       if (path.includes(" -> ")) {
         path = path.split(" -> ")[1];
       }
-      files.push({ relativePath: path, status: parseStatus(xy) });
+      files.push({
+        relativePath: path,
+        stagedStatus: x,
+        unstagedStatus: y,
+        isStaged: x !== " " && x !== "?",
+        isUnstaged: y !== " " || (x === "?" && y === "?"),
+      });
     }
 
     set(changedFilesAtom, files);
@@ -88,8 +110,13 @@ export const loadFileChangeDataAtom = atom(null, async (get, set, index: number)
   const fullPath = dir.endsWith("/") ? dir + file.relativePath : dir + "/" + file.relativePath;
   const language = detectLanguage(fullPath);
 
+  // Determine if file is new/untracked (not in HEAD)
+  const isNewFile =
+    (file.stagedStatus === "?" && file.unstagedStatus === "?") || // untracked
+    (file.stagedStatus === "A"); // staged as new
+
   let headContent = "";
-  if (file.status !== "?" && file.status !== "A") {
+  if (!isNewFile) {
     try {
       const result: GitResult = await window.cli.git(
         ["show", `HEAD:${file.relativePath}`],
@@ -103,8 +130,11 @@ export const loadFileChangeDataAtom = atom(null, async (get, set, index: number)
     }
   }
 
+  const isDeleted =
+    file.stagedStatus === "D" || file.unstagedStatus === "D";
+
   let currentContent = "";
-  if (file.status !== "D") {
+  if (!isDeleted) {
     try {
       currentContent = await window.file.read(fullPath);
     } catch {
@@ -112,12 +142,55 @@ export const loadFileChangeDataAtom = atom(null, async (get, set, index: number)
     }
   }
 
+  // displayMode: "current" for new/untracked files (show working copy),
+  // "head" for everything else (show HEAD in editor)
+  const displayMode: "current" | "head" = (isNewFile && !isDeleted) ? "current" : "head";
+
   const hunks = computeChangeHunks(headContent, currentContent);
 
-  set(fileChangeDataAtom, { headContent, currentContent, hunks, language });
+  set(fileChangeDataAtom, { headContent, currentContent, hunks, language, displayMode });
 });
 
 export const selectFileAtom = atom(null, async (_get, set, index: number) => {
   set(selectedFileIndexAtom, index);
   await set(loadFileChangeDataAtom, index);
+});
+
+// Staging action atoms
+export const stageFileAtom = atom(null, async (get, set, index: number) => {
+  const settings = get(settingsAtom);
+  const dir = settings.directory;
+  const files = get(changedFilesAtom);
+  if (!dir || index < 0 || index >= files.length) return;
+
+  const file = files[index];
+  await window.cli.git(["add", "--", file.relativePath], dir);
+  await set(loadChangedFilesAtom);
+});
+
+export const unstageFileAtom = atom(null, async (get, set, index: number) => {
+  const settings = get(settingsAtom);
+  const dir = settings.directory;
+  const files = get(changedFilesAtom);
+  if (!dir || index < 0 || index >= files.length) return;
+
+  const file = files[index];
+  await window.cli.git(["reset", "HEAD", "--", file.relativePath], dir);
+  await set(loadChangedFilesAtom);
+});
+
+export const discardFileAtom = atom(null, async (get, set, index: number) => {
+  const settings = get(settingsAtom);
+  const dir = settings.directory;
+  const files = get(changedFilesAtom);
+  if (!dir || index < 0 || index >= files.length) return;
+
+  const file = files[index];
+  if (file.stagedStatus === "?" && file.unstagedStatus === "?") {
+    // Untracked file — remove it
+    await window.cli.git(["clean", "-f", "--", file.relativePath], dir);
+  } else {
+    await window.cli.git(["checkout", "--", file.relativePath], dir);
+  }
+  await set(loadChangedFilesAtom);
 });

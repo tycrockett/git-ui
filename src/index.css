@@ -113,6 +113,9 @@ body,
 .changes-line-deleted {
   background: rgba(239, 68, 68, 0.10) !important;
 }
+.changes-line-added {
+  background: rgba(22, 163, 74, 0.10) !important;
+}
 .changes-line-modified {
   background: rgba(59, 130, 246, 0.08) !important;
 }
