@@ -27,18 +27,23 @@ const exitCallbacks = new Map<string, () => void>();
 const pendingRespawn = new Set<string>();
 const terminalCwds = new Map<string, string>();
 
-/** Refresh or respawn terminal PTYs after waking from sleep. */
+/**
+ * Refresh or respawn terminal PTYs after waking from sleep.
+ * With the daemon, PTYs should almost always survive. We ping to confirm,
+ * refresh the canvas (GPU context may be lost after sleep), and only
+ * fall back to respawn if the daemon itself crashed.
+ */
 export function respawnAllTerminals() {
   for (const [sessionId, cached] of terminalInstances.entries()) {
     window.pty.ping(sessionId).then(({ alive }) => {
       if (alive) {
-        // PTY survived sleep — just refresh the canvas (GPU context may have been lost)
+        // PTY survived in daemon — refresh canvas
         requestAnimationFrame(() => {
           cached.term.refresh(0, cached.term.rows - 1);
           cached.fitAddon.fit();
         });
       } else {
-        // PTY died during sleep — respawn it
+        // PTY not found (daemon crashed or session died) — respawn fresh
         pendingRespawn.add(sessionId);
         const cwd = terminalCwds.get(sessionId) || "";
         const dims = cached.fitAddon.proposeDimensions();
@@ -162,12 +167,12 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
 
       registerTerminal(sessionId, term);
 
-      // Restore scrollback from a previous session (before PTY data starts flowing)
+      // Restore scrollback from a previous session or daemon replay
       const savedScrollback = pendingScrollback.get(sessionId);
       if (savedScrollback) {
         pendingScrollback.delete(sessionId);
         term.write(savedScrollback);
-        term.write("\r\n\x1b[2m[Session restored]\x1b[0m\r\n");
+        term.write("\r\n\x1b[2m[Reconnected]\x1b[0m\r\n");
       }
 
       // Send keystrokes to PTY

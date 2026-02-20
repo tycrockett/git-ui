@@ -870,7 +870,7 @@ export const refreshFileAtom = atom(null, async (get, set, filePath: string) => 
 
 type SerializedTab =
   | { mode: "file"; filePath: string }
-  | { mode: "terminal"; cwd: string; scrollback?: string };
+  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string };
 
 type SerializedGroup = {
   tabs: SerializedTab[];
@@ -894,6 +894,7 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
       } else if (tab.mode === "terminal" && tab.filePath) {
         const entry: SerializedTab & { mode: "terminal" } = { mode: "terminal", cwd: tab.filePath };
         if (tab.terminalSessionId) {
+          entry.daemonSessionId = tab.terminalSessionId;
           const lines = getTerminalBuffer(tab.terminalSessionId, 100);
           if (lines.length > 0) {
             entry.scrollback = lines.join("\n");
@@ -972,17 +973,42 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
     return;
   }
 
+  // Discover surviving daemon sessions for reattachment
+  let daemonSessions: Array<{ sessionId: string; pid: number; cwd: string; alive: boolean }> = [];
+  try {
+    const result = await window.pty.list();
+    daemonSessions = (result.sessions || []).filter((s: any) => s.alive);
+  } catch {
+    // Daemon not running — all terminals will be freshly spawned
+  }
+  const daemonSessionMap = new Map(daemonSessions.map((s) => [s.sessionId, s]));
+
   const groups: EditorGroup[] = [];
   for (const sg of session.groups) {
     const tabs: Tab[] = [];
     for (const st of sg.tabs) {
       if (st.mode === "terminal") {
         try {
-          const { sessionId } = await window.pty.spawn(st.cwd);
-          if (st.scrollback) {
-            // Convert \n to \r\n for xterm and stash for TerminalTab to consume on mount
-            pendingScrollback.set(sessionId, st.scrollback.replace(/\n/g, "\r\n"));
+          let sessionId: string;
+
+          // Try to reattach to surviving daemon session
+          if (st.daemonSessionId && daemonSessionMap.has(st.daemonSessionId)) {
+            const result = await window.pty.attach(st.daemonSessionId);
+            sessionId = result.sessionId;
+            // Replay daemon buffer as scrollback
+            if (result.replay) {
+              pendingScrollback.set(sessionId, result.replay);
+            }
+            daemonSessionMap.delete(st.daemonSessionId); // consumed
+          } else {
+            // Spawn fresh terminal
+            const result = await window.pty.spawn(st.cwd);
+            sessionId = result.sessionId;
+            if (st.scrollback) {
+              pendingScrollback.set(sessionId, st.scrollback.replace(/\n/g, "\r\n"));
+            }
           }
+
           tabs.push({
             id: `terminal:${sessionId}`,
             mode: "terminal",
@@ -994,7 +1020,7 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
             terminalSessionId: sessionId,
           });
         } catch {
-          // PTY spawn failed — skip
+          // PTY spawn/attach failed — skip
         }
       } else {
         try {

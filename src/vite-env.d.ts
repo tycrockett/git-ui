@@ -85,6 +85,21 @@ interface Window {
     resize: (sessionId: string, cols: number, rows: number) => Promise<void>;
     ping: (sessionId: string) => Promise<{ alive: boolean }>;
     kill: (sessionId: string) => Promise<void>;
+    list: () => Promise<{
+      sessions: Array<{
+        sessionId: string;
+        pid: number;
+        cwd: string;
+        cols: number;
+        rows: number;
+        alive: boolean;
+      }>;
+    }>;
+    attach: (sessionId: string) => Promise<{
+      sessionId: string;
+      replay: string;
+      pid: number;
+    }>;
     respawn: (
       sessionId: string,
       cwd: string,

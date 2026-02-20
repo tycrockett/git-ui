@@ -1,6 +1,7 @@
-import React, { useState } from "react";
-import { XIcon } from "@phosphor-icons/react";
+import React, { useEffect, useState } from "react";
+import { XIcon, TreeStructureIcon } from "@phosphor-icons/react";
 import type { Tab } from "../../types/app";
+import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 
 interface TabBarProps {
   tabs: Tab[];
@@ -19,6 +20,25 @@ export const TabBar: React.FC<TabBarProps> = ({
 }) => {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let cancelled = false;
+    const check = async () => {
+      const results = new Set<string>();
+      await Promise.all(
+        tabs.map(async (tab) => {
+          try {
+            const ctx = await getWorktreeContext(tab.path);
+            if (ctx.isWorktree) results.add(tab.path);
+          } catch {}
+        })
+      );
+      if (!cancelled) setWorktreePaths(results);
+    };
+    check();
+    return () => { cancelled = true; };
+  }, [tabs]);
 
   const handleDragStart = (e: React.DragEvent, index: number) => {
     setDragIndex(index);
@@ -74,6 +94,9 @@ export const TabBar: React.FC<TabBarProps> = ({
           onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
           onClick={() => onTabClick(tab)}
         >
+          {worktreePaths.has(tab.path) && (
+            <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
+          )}
           <p>{tab.name}</p>
           {index < 9 && (
             <span

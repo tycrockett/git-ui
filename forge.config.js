@@ -5,6 +5,7 @@ const { AutoUnpackNativesPlugin } = require('@electron-forge/plugin-auto-unpack-
 module.exports = {
   packagerConfig: {
     asar: true,
+    extraResource: ['resources/grove-ptyd.js'],
   },
   rebuildConfig: {},
   makers: [

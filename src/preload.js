@@ -66,6 +66,8 @@ contextBridge.exposeInMainWorld("pty", {
     ipcRenderer.invoke("pty:resize", { sessionId, cols, rows }),
   ping: (sessionId) => ipcRenderer.invoke("pty:ping", { sessionId }),
   kill: (sessionId) => ipcRenderer.invoke("pty:kill", { sessionId }),
+  list: () => ipcRenderer.invoke("pty:list"),
+  attach: (sessionId) => ipcRenderer.invoke("pty:attach", { sessionId }),
   respawn: (sessionId, cwd, cols, rows) =>
     ipcRenderer.invoke("pty:respawn", { sessionId, cwd, cols, rows }),
   onData: (callback) => {

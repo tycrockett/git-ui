@@ -4,16 +4,48 @@ const { spawn } = require("child_process");
 const started = require("electron-squirrel-startup");
 const fs = require("fs/promises");
 const fsSync = require("fs");
-const pty = require("node-pty");
 const DATA_DIR = app.getPath("userData");
+const os = require("os");
 
 import { LspManager } from "./lspManager.js";
 import { DapManager } from "./dapManager.js";
+const { PtyDaemonClient } = require("./ptyDaemonClient.js");
+
+// ---- PTY daemon client ---------------------------------------------
+
+const SOCKET_PATH = path.join(os.tmpdir(), "grove-ptyd.sock");
+const PID_FILE = path.join(DATA_DIR, "grove-ptyd.pid");
+const DAEMON_SCRIPT = app.isPackaged
+  ? path.join(process.resourcesPath, "grove-ptyd.js")
+  : path.join(app.getAppPath(), "src", "ptyd", "daemon.js");
+// In packaged builds, node-pty lives next to the daemon bundle
+const NODE_PTY_PATH = app.isPackaged
+  ? path.join(process.resourcesPath, "node_modules", "node-pty")
+  : null;
+
+const daemonClient = new PtyDaemonClient({
+  socketPath: SOCKET_PATH,
+  pidFile: PID_FILE,
+  daemonScript: DAEMON_SCRIPT,
+  nodePtyPath: NODE_PTY_PATH,
+});
+
+// Forward daemon events to renderer
+daemonClient.on("data", ({ sessionId, data }) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("pty:data", { sessionId, data });
+  }
+});
+
+daemonClient.on("exit", ({ sessionId, exitCode, signal }) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("pty:exit", { sessionId, exitCode, signal });
+  }
+});
 
 // ---- Interactive command management --------------------------------
 
 const interactiveProcesses = new Map();
-const ptyProcesses = new Map();
 const searchProcesses = new Map();
 const lspManager = new LspManager();
 const dapManager = new DapManager();
@@ -374,106 +406,48 @@ ipcMain.handle("cli:interactive:kill", async (event, { sessionId }) => {
   }
 });
 
-// ---- PTY handlers ------------------------------------------------
+// ---- PTY handlers (delegated to daemon) ---------------------------
 
 ipcMain.handle("pty:spawn", async (_event, { cwd, cols, rows }) => {
-  const sessionId = `pty-${Date.now()}`;
-  const shell = process.env.SHELL || "/bin/zsh";
   const resolvedCwd = cwd && cwd.startsWith("/") ? cwd : cwd ? resolveDirectory(cwd) : home;
-
-  const ptyProcess = pty.spawn(shell, [], {
-    name: "xterm-256color",
-    cols: cols || 80,
-    rows: rows || 24,
-    cwd: resolvedCwd,
-    env: process.env,
-  });
-
-  ptyProcess.onData((data) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send("pty:data", { sessionId, data });
-    }
-  });
-
-  ptyProcess.onExit(({ exitCode, signal }) => {
-    // Guard: only fire if this process is still the registered one for this session.
-    // Prevents stale exit events after pty:respawn replaces the process.
-    if (ptyProcesses.get(sessionId) !== ptyProcess) return;
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send("pty:exit", { sessionId, exitCode, signal });
-    }
-    ptyProcesses.delete(sessionId);
-  });
-
-  ptyProcesses.set(sessionId, ptyProcess);
-  return { sessionId };
+  return daemonClient.spawn({ cwd: resolvedCwd, cols, rows });
 });
 
 ipcMain.handle("pty:write", async (_event, { sessionId, data }) => {
-  const proc = ptyProcesses.get(sessionId);
-  if (proc) proc.write(data);
+  await daemonClient.write(sessionId, data);
 });
 
 ipcMain.handle("pty:resize", async (_event, { sessionId, cols, rows }) => {
-  const proc = ptyProcesses.get(sessionId);
-  if (proc) proc.resize(cols, rows);
+  await daemonClient.resize(sessionId, cols, rows);
 });
 
 ipcMain.handle("pty:ping", async (_event, { sessionId }) => {
-  const proc = ptyProcesses.get(sessionId);
-  if (!proc) return { alive: false };
   try {
-    process.kill(proc.pid, 0); // signal 0 = check existence without killing
-    return { alive: true };
+    return await daemonClient.ping(sessionId);
   } catch {
     return { alive: false };
   }
 });
 
 ipcMain.handle("pty:kill", async (_event, { sessionId }) => {
-  const proc = ptyProcesses.get(sessionId);
-  if (proc) {
-    proc.kill();
-    ptyProcesses.delete(sessionId);
+  await daemonClient.kill(sessionId);
+});
+
+ipcMain.handle("pty:list", async () => {
+  try {
+    return await daemonClient.list();
+  } catch {
+    return { sessions: [] };
   }
 });
 
+ipcMain.handle("pty:attach", async (_event, { sessionId }) => {
+  return daemonClient.attach(sessionId);
+});
+
 ipcMain.handle("pty:respawn", async (_event, { sessionId, cwd, cols, rows }) => {
-  // Kill any lingering process for this sessionId
-  const existing = ptyProcesses.get(sessionId);
-  if (existing) {
-    try { existing.kill(); } catch {}
-    ptyProcesses.delete(sessionId);
-  }
-
-  const shell = process.env.SHELL || "/bin/zsh";
   const resolvedCwd = cwd && cwd.startsWith("/") ? cwd : cwd ? resolveDirectory(cwd) : home;
-
-  const ptyProcess = pty.spawn(shell, [], {
-    name: "xterm-256color",
-    cols: cols || 80,
-    rows: rows || 24,
-    cwd: resolvedCwd,
-    env: process.env,
-  });
-
-  ptyProcess.onData((data) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send("pty:data", { sessionId, data });
-    }
-  });
-
-  ptyProcess.onExit(({ exitCode, signal }) => {
-    // Guard: only fire if this process is still the registered one for this session.
-    if (ptyProcesses.get(sessionId) !== ptyProcess) return;
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send("pty:exit", { sessionId, exitCode, signal });
-    }
-    ptyProcesses.delete(sessionId);
-  });
-
-  ptyProcesses.set(sessionId, ptyProcess);
-  return { sessionId };
+  return daemonClient.respawn(sessionId, { cwd: resolvedCwd, cols, rows });
 });
 
 // ---- Format handler ------------------------------------
@@ -1061,16 +1035,13 @@ function createWindow() {
 
   // mainWindow.webContents.openDevTools();
 
-  // Clean up processes when window closes
+  // Clean up processes when window closes (PTYs live in daemon — just disconnect)
   mainWindow.on("closed", () => {
     interactiveProcesses.forEach((child) => {
       child.kill();
     });
     interactiveProcesses.clear();
-    ptyProcesses.forEach((proc) => {
-      proc.kill();
-    });
-    ptyProcesses.clear();
+    daemonClient.disconnect();
     searchProcesses.forEach((proc) => {
       proc.kill();
     });
@@ -1113,15 +1084,12 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => {
-  // Clean up all interactive processes
+  // Clean up all interactive processes (PTYs live in daemon — just disconnect)
   interactiveProcesses.forEach((child) => {
     child.kill();
   });
   interactiveProcesses.clear();
-  ptyProcesses.forEach((proc) => {
-    proc.kill();
-  });
-  ptyProcesses.clear();
+  daemonClient.disconnect();
   searchProcesses.forEach((proc) => {
     proc.kill();
   });
