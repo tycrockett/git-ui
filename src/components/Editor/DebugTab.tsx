@@ -238,6 +238,7 @@ export function DebugTab() {
     debugCache.exitUnsub?.();
     debugCache.exitUnsub = null;
     debugCache.running = false;
+    debugCache.term.write("\r\n\x1b[2m[Process killed]\x1b[0m\r\n");
     setIsRunning(false);
   }, []);
 
