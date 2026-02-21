@@ -100,11 +100,12 @@ export function DebugTab() {
       const fullPath = `${cwd}/${launchJsonPath}`;
       try {
         const raw = await window.file.read(fullPath);
-        // Strip JSONC comments (// and /* */) since launch.json often contains them
+        // Strip JSONC: comments, trailing commas, control chars in strings
         const stripped = raw
           .replace(/\/\/.*$/gm, "")
           .replace(/\/\*[\s\S]*?\*\//g, "")
-          .replace(/,\s*([}\]])/g, "$1"); // trailing commas
+          .replace(/,\s*([}\]])/g, "$1")
+          .replace(/"(?:[^"\\]|\\.)*"/g, (m) => m.replace(/[\x00-\x1f\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`));
         const parsed = JSON.parse(stripped);
         const cfgs: LaunchConfig[] = parsed.configurations || [];
         if (cfgs.length === 0) {
