@@ -100,10 +100,9 @@ export function DebugTab() {
       const fullPath = `${cwd}/${launchJsonPath}`;
       try {
         const raw = await window.file.read(fullPath);
-        // Strip JSONC: comments, trailing commas, control chars in strings
+        // Strip JSONC: comments (preserving strings), trailing commas, control chars
         const stripped = raw
-          .replace(/\/\/.*$/gm, "")
-          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .replace(/"(?:[^"\\]|\\.)*"|\/\/.*$|\/\*[\s\S]*?\*\//gm, (m) => m[0] === '"' ? m : "")
           .replace(/,\s*([}\]])/g, "$1")
           .replace(/"(?:[^"\\]|\\.)*"/g, (m) => m.replace(/[\x00-\x1f\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`));
         const parsed = JSON.parse(stripped);
