@@ -150,3 +150,13 @@ body,
   font-size: 12px;
   font-weight: bold;
 }
+
+/* Breakpoint glyph */
+.breakpoint-glyph {
+  border-radius: 50%;
+  background: #e51400;
+  width: 8px !important;
+  height: 8px !important;
+  margin-left: 4px;
+  margin-top: 5px;
+}

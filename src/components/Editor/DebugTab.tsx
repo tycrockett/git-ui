@@ -34,6 +34,20 @@ interface LaunchConfig {
   [key: string]: any;
 }
 
+// --- Module-level cache so the terminal + PTY survive tab switches ---
+type DebugCache = {
+  term: Terminal;
+  fitAddon: FitAddon;
+  sessionId: string | null;
+  dataUnsub: (() => void) | null;
+  exitUnsub: (() => void) | null;
+  running: boolean;
+  // callback into React state — updated on each mount
+  setIsRunning: ((v: boolean) => void) | null;
+};
+
+let debugCache: DebugCache | null = null;
+
 function buildShellCommand(config: LaunchConfig, cwd: string): string {
   const sub = (s: string) => s.replace(/\$\{workspaceFolder\}/g, cwd);
 
@@ -83,9 +97,6 @@ export function DebugTab() {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
-  const sessionIdRef = useRef<string | null>(null);
-  const dataUnsubRef = useRef<(() => void) | null>(null);
-  const exitUnsubRef = useRef<(() => void) | null>(null);
 
   const cwd = settings.directory;
 
@@ -125,39 +136,76 @@ export function DebugTab() {
     return () => clearTimeout(timer);
   }, [launchJsonPath, cwd]);
 
-  // --- Create xterm on mount ---
+  // --- Create or re-attach cached xterm ---
   useEffect(() => {
     if (!containerRef.current) return;
 
-    const term = new Terminal({
-      cursorBlink: true,
-      cursorStyle: "block",
-      fontSize: 12,
-      fontFamily: "'JetBrains Mono', monospace",
-      theme: monacoToXtermTheme(theme),
-    });
-
-    const fitAddon = new FitAddon();
-    term.loadAddon(fitAddon);
-    term.open(containerRef.current);
-    fitAddon.fit();
-
-    termRef.current = term;
-    fitAddonRef.current = fitAddon;
-
-    term.onData((data) => {
-      if (sessionIdRef.current) {
-        window.pty.write(sessionIdRef.current, data);
+    if (debugCache) {
+      // Re-attach existing terminal to the new container
+      const { term, fitAddon } = debugCache;
+      if (term.element) {
+        containerRef.current.appendChild(term.element);
       }
-    });
+      termRef.current = term;
+      fitAddonRef.current = fitAddon;
+      debugCache.setIsRunning = setIsRunning;
+
+      // Sync React state with cache
+      setIsRunning(debugCache.running);
+
+      term.options.theme = monacoToXtermTheme(theme);
+      requestAnimationFrame(() => {
+        try {
+          fitAddon.fit();
+          term.refresh(0, term.rows - 1);
+          const dims = fitAddon.proposeDimensions();
+          if (dims && debugCache?.sessionId) {
+            window.pty.resize(debugCache.sessionId, dims.cols, dims.rows);
+          }
+        } catch {}
+      });
+    } else {
+      // First mount — create a brand new terminal
+      const term = new Terminal({
+        cursorBlink: true,
+        cursorStyle: "block",
+        fontSize: 12,
+        fontFamily: "'JetBrains Mono', monospace",
+        theme: monacoToXtermTheme(theme),
+      });
+
+      const fitAddon = new FitAddon();
+      term.loadAddon(fitAddon);
+      term.open(containerRef.current);
+      fitAddon.fit();
+
+      termRef.current = term;
+      fitAddonRef.current = fitAddon;
+
+      debugCache = {
+        term,
+        fitAddon,
+        sessionId: null,
+        dataUnsub: null,
+        exitUnsub: null,
+        running: false,
+        setIsRunning,
+      };
+
+      term.onData((data) => {
+        if (debugCache?.sessionId) {
+          window.pty.write(debugCache.sessionId, data);
+        }
+      });
+    }
 
     const resizeObserver = new ResizeObserver(() => {
       if (fitAddonRef.current && containerRef.current) {
         try {
           fitAddonRef.current.fit();
           const dims = fitAddonRef.current.proposeDimensions();
-          if (dims && sessionIdRef.current) {
-            window.pty.resize(sessionIdRef.current, dims.cols, dims.rows);
+          if (dims && debugCache?.sessionId) {
+            window.pty.resize(debugCache.sessionId, dims.cols, dims.rows);
           }
         } catch {}
       }
@@ -166,15 +214,10 @@ export function DebugTab() {
 
     return () => {
       resizeObserver.disconnect();
-      if (sessionIdRef.current) {
-        window.pty.kill(sessionIdRef.current);
-        sessionIdRef.current = null;
-      }
-      dataUnsubRef.current?.();
-      exitUnsubRef.current?.();
-      term.dispose();
+      // Don't dispose — leave terminal and PTY alive in cache
       termRef.current = null;
       fitAddonRef.current = null;
+      if (debugCache) debugCache.setIsRunning = null;
     };
   }, []);
 
@@ -185,14 +228,16 @@ export function DebugTab() {
   }, [theme]);
 
   const killSession = useCallback(() => {
-    if (sessionIdRef.current) {
-      window.pty.kill(sessionIdRef.current);
-      sessionIdRef.current = null;
+    if (!debugCache) return;
+    if (debugCache.sessionId) {
+      window.pty.kill(debugCache.sessionId);
+      debugCache.sessionId = null;
     }
-    dataUnsubRef.current?.();
-    dataUnsubRef.current = null;
-    exitUnsubRef.current?.();
-    exitUnsubRef.current = null;
+    debugCache.dataUnsub?.();
+    debugCache.dataUnsub = null;
+    debugCache.exitUnsub?.();
+    debugCache.exitUnsub = null;
+    debugCache.running = false;
     setIsRunning(false);
   }, []);
 
@@ -228,27 +273,31 @@ export function DebugTab() {
 
     try {
       const { sessionId } = await window.pty.spawn(configCwd, undefined, undefined, env);
-      sessionIdRef.current = sessionId;
+      if (debugCache) {
+        debugCache.sessionId = sessionId;
+        debugCache.running = true;
+      }
       setIsRunning(true);
 
       const unsubData = window.pty.onData(({ sessionId: sid, data }) => {
         if (sid === sessionId) {
-          termRef.current?.write(data);
+          debugCache?.term.write(data);
         }
       });
-      dataUnsubRef.current = unsubData;
+      if (debugCache) debugCache.dataUnsub = unsubData;
 
       const unsubExit = window.pty.onExit(({ sessionId: sid }) => {
-        if (sid === sessionId) {
-          sessionIdRef.current = null;
-          dataUnsubRef.current?.();
-          dataUnsubRef.current = null;
-          exitUnsubRef.current?.();
-          exitUnsubRef.current = null;
-          setIsRunning(false);
+        if (sid === sessionId && debugCache) {
+          debugCache.sessionId = null;
+          debugCache.dataUnsub?.();
+          debugCache.dataUnsub = null;
+          debugCache.exitUnsub?.();
+          debugCache.exitUnsub = null;
+          debugCache.running = false;
+          debugCache.setIsRunning?.(false);
         }
       });
-      exitUnsubRef.current = unsubExit;
+      if (debugCache) debugCache.exitUnsub = unsubExit;
 
       if (fitAddonRef.current) {
         fitAddonRef.current.fit();
@@ -260,7 +309,7 @@ export function DebugTab() {
 
       window.pty.write(sessionId, command + "\r");
     } catch (err: any) {
-      termRef.current?.write(`\r\n\x1b[31mFailed to spawn: ${err?.message || err}\x1b[0m\r\n`);
+      debugCache?.term.write(`\r\n\x1b[31mFailed to spawn: ${err?.message || err}\x1b[0m\r\n`);
       setIsRunning(false);
     }
   }, [configs, selectedIndex, cwd, killSession, mode, startDebug]);

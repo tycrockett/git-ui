@@ -39,13 +39,28 @@ const ADAPTER_CONFIGS: Record<string, { command: string; args: string[] }> = {
   go: { command: "dlv", args: ["dap"] },
 };
 
-export const toggleBreakpointAtom = atom(null, (get, set, payload: { filePath: string; line: number }) => {
+export const toggleBreakpointAtom = atom(null, async (get, set, payload: { filePath: string; line: number }) => {
   const bps = get(breakpointsAtom);
   const existing = bps.findIndex((bp) => bp.filePath === payload.filePath && bp.line === payload.line);
+  let newBps: Breakpoint[];
   if (existing >= 0) {
-    set(breakpointsAtom, bps.filter((_, i) => i !== existing));
+    newBps = bps.filter((_, i) => i !== existing);
   } else {
-    set(breakpointsAtom, [...bps, { filePath: payload.filePath, line: payload.line, verified: false }]);
+    newBps = [...bps, { filePath: payload.filePath, line: payload.line, verified: false }];
+  }
+  set(breakpointsAtom, newBps);
+
+  // Sync with active DAP session
+  const sessionId = get(debugSessionIdAtom);
+  const status = get(debugStatusAtom);
+  if (sessionId && (status === "running" || status === "paused")) {
+    const lines = newBps.filter((bp) => bp.filePath === payload.filePath).map((bp) => bp.line);
+    try {
+      await window.dap.request(sessionId, "setBreakpoints", {
+        source: { path: payload.filePath },
+        breakpoints: lines.map((line) => ({ line })),
+      });
+    } catch {}
   }
 });
 
