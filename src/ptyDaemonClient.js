@@ -27,6 +27,7 @@ class PtyDaemonClient extends EventEmitter {
     this._daemonProc = null;
     this._reconnectAttempts = 0;
     this._maxReconnectAttempts = 5;
+    this._freshStart = true; // kill stale daemon on first connect
   }
 
   // --- Public API ---
@@ -47,6 +48,12 @@ class PtyDaemonClient extends EventEmitter {
 
     this._connecting = true;
     try {
+      // On first connect, kill any stale daemon so we always run the latest code
+      if (this._freshStart) {
+        this._freshStart = false;
+        this._killStaleDaemon();
+      }
+
       // Check if a daemon is already running
       const running = this._isDaemonRunning();
       if (running) {
@@ -123,6 +130,18 @@ class PtyDaemonClient extends EventEmitter {
   }
 
   // --- Private ---
+
+  _killStaleDaemon() {
+    try {
+      const pid = parseInt(fs.readFileSync(this._pidFile, "utf8").trim(), 10);
+      if (!isNaN(pid)) {
+        process.kill(pid, "SIGTERM");
+        // Clean up socket/pid so _spawnDaemon starts fresh
+        try { fs.unlinkSync(this._socketPath); } catch {}
+        try { fs.unlinkSync(this._pidFile); } catch {}
+      }
+    } catch {}
+  }
 
   _isDaemonRunning() {
     try {
