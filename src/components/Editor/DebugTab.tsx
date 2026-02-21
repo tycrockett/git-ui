@@ -6,7 +6,7 @@ import { themeAtom } from "../../stores/themeStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
 import { monacoToXtermTheme } from "../../services/monaco/xtermTheme";
-import { Play, Stop, ArrowRight, ArrowDown, ArrowUp } from "@phosphor-icons/react";
+import { Play, Pause, Stop, ArrowClockwise, ArrowRight, ArrowDown, ArrowUp } from "@phosphor-icons/react";
 import {
   debugStatusAtom,
   callStackAtom,
@@ -322,6 +322,19 @@ export function DebugTab() {
     }
   }, [mode, killSession, stopDebug]);
 
+  const handlePause = useCallback(() => {
+    if (debugCache?.sessionId) {
+      // Send Ctrl+Z (SIGTSTP) to suspend the process
+      window.pty.write(debugCache.sessionId, "\x1a");
+    }
+  }, []);
+
+  const handleRestart = useCallback(() => {
+    handleStop();
+    // Small delay to let the process die before respawning
+    setTimeout(() => handleRun(), 300);
+  }, [handleStop, handleRun]);
+
   const bgColor = THEME_REGISTRY[theme]?.data?.colors?.["editor.background"] || "#1a1b2e";
   const running = mode === "dap" ? debugStatus === "running" || debugStatus === "paused" || debugStatus === "launching" : isRunning;
 
@@ -405,20 +418,47 @@ export function DebugTab() {
         )}
 
         {running ? (
-          <button
-            onClick={handleStop}
-            className="flex items-center gap-1 px-2 py-1 text-xs cursor-pointer"
-            style={{
-              background: "var(--theme-bg-lighter)",
-              color: "#f7768e",
-              border: "1px solid var(--theme-border)",
-              borderRadius: 4,
-            }}
-            title="Stop"
-          >
-            <Stop size={12} weight="fill" />
-            Stop
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={handlePause}
+              className="flex items-center gap-1 px-2 py-1 text-xs cursor-pointer"
+              style={{
+                background: "var(--theme-bg-lighter)",
+                color: "var(--theme-fg-muted)",
+                border: "1px solid var(--theme-border)",
+                borderRadius: 4,
+              }}
+              title="Pause (Ctrl+Z)"
+            >
+              <Pause size={12} weight="fill" />
+            </button>
+            <button
+              onClick={handleRestart}
+              className="flex items-center gap-1 px-2 py-1 text-xs cursor-pointer"
+              style={{
+                background: "var(--theme-bg-lighter)",
+                color: "var(--theme-accent)",
+                border: "1px solid var(--theme-border)",
+                borderRadius: 4,
+              }}
+              title="Restart"
+            >
+              <ArrowClockwise size={12} weight="bold" />
+            </button>
+            <button
+              onClick={handleStop}
+              className="flex items-center gap-1 px-2 py-1 text-xs cursor-pointer"
+              style={{
+                background: "var(--theme-bg-lighter)",
+                color: "#f7768e",
+                border: "1px solid var(--theme-border)",
+                borderRadius: 4,
+              }}
+              title="Stop"
+            >
+              <Stop size={12} weight="fill" />
+            </button>
+          </div>
         ) : (
           <button
             onClick={handleRun}
