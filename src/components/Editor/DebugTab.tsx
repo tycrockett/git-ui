@@ -100,7 +100,12 @@ export function DebugTab() {
       const fullPath = `${cwd}/${launchJsonPath}`;
       try {
         const raw = await window.file.read(fullPath);
-        const parsed = JSON.parse(raw);
+        // Strip JSONC comments (// and /* */) since launch.json often contains them
+        const stripped = raw
+          .replace(/\/\/.*$/gm, "")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .replace(/,\s*([}\]])/g, "$1"); // trailing commas
+        const parsed = JSON.parse(stripped);
         const cfgs: LaunchConfig[] = parsed.configurations || [];
         if (cfgs.length === 0) {
           setLoadError("No configurations found in launch.json");
