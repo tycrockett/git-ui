@@ -408,9 +408,9 @@ ipcMain.handle("cli:interactive:kill", async (event, { sessionId }) => {
 
 // ---- PTY handlers (delegated to daemon) ---------------------------
 
-ipcMain.handle("pty:spawn", async (_event, { cwd, cols, rows }) => {
+ipcMain.handle("pty:spawn", async (_event, { cwd, cols, rows, env }) => {
   const resolvedCwd = cwd && cwd.startsWith("/") ? cwd : cwd ? resolveDirectory(cwd) : home;
-  return daemonClient.spawn({ cwd: resolvedCwd, cols, rows });
+  return daemonClient.spawn({ cwd: resolvedCwd, cols, rows, env });
 });
 
 ipcMain.handle("pty:write", async (_event, { sessionId, data }) => {

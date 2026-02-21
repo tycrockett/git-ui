@@ -48,6 +48,8 @@ function buildShellCommand(config: LaunchConfig, cwd: string): string {
     case "python":
     case "debugpy":
       return ["python3", program, args].filter(Boolean).join(" ");
+    case "dart":
+      return ["dart", "run", program, args].filter(Boolean).join(" ");
     case "go":
       return ["go", "run", program, args].filter(Boolean).join(" ");
     default: {
@@ -209,12 +211,23 @@ export function DebugTab() {
     termRef.current?.reset();
 
     const command = buildShellCommand(config, cwd);
-    const configCwd = config.cwd
+    let configCwd = config.cwd
       ? config.cwd.replace(/\$\{workspaceFolder\}/g, cwd)
       : cwd;
+    // Resolve relative cwd against workspace root
+    if (configCwd && !configCwd.startsWith("/")) {
+      configCwd = `${cwd}/${configCwd}`;
+    }
+
+    // Substitute ${workspaceFolder} in env values
+    const env = config.env
+      ? Object.fromEntries(
+          Object.entries(config.env).map(([k, v]) => [k, v.replace(/\$\{workspaceFolder\}/g, cwd)])
+        )
+      : undefined;
 
     try {
-      const { sessionId } = await window.pty.spawn(configCwd);
+      const { sessionId } = await window.pty.spawn(configCwd, undefined, undefined, env);
       sessionIdRef.current = sessionId;
       setIsRunning(true);
 

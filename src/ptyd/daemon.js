@@ -88,13 +88,15 @@ function handleSpawn(client, id, params) {
   const cols = params.cols || 80;
   const rows = params.rows || 24;
 
+  const env = params.env ? { ...process.env, ...params.env } : process.env;
+
   const sessionId = newSessionId();
   const ptyProc = pty.spawn(shell, [], {
     name: "xterm-256color",
     cols,
     rows,
     cwd,
-    env: process.env,
+    env,
   });
 
   const ring = new RingBuffer();

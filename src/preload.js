@@ -58,8 +58,8 @@ contextBridge.exposeInMainWorld("file", {
 });
 
 contextBridge.exposeInMainWorld("pty", {
-  spawn: (cwd, cols, rows) =>
-    ipcRenderer.invoke("pty:spawn", { cwd, cols, rows }),
+  spawn: (cwd, cols, rows, env) =>
+    ipcRenderer.invoke("pty:spawn", { cwd, cols, rows, env }),
   write: (sessionId, data) =>
     ipcRenderer.invoke("pty:write", { sessionId, data }),
   resize: (sessionId, cols, rows) =>
