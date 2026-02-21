@@ -452,6 +452,115 @@ ipcMain.handle("pty:respawn", async (_event, { sessionId, cwd, cols, rows }) => 
 
 // ---- Format handler ------------------------------------
 
+/**
+ * Strip // and /* */ comments plus trailing commas from JSONC (VS Code settings format).
+ */
+function parseJsonc(text) {
+  let result = "";
+  let i = 0;
+  while (i < text.length) {
+    // String literal — copy verbatim
+    if (text[i] === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') {
+        if (text[j] === "\\") j++; // skip escaped char
+        j++;
+      }
+      result += text.slice(i, j + 1);
+      i = j + 1;
+    } else if (text[i] === "/" && text[i + 1] === "/") {
+      // Line comment — skip to end of line
+      i = text.indexOf("\n", i);
+      if (i === -1) break;
+    } else if (text[i] === "/" && text[i + 1] === "*") {
+      // Block comment — skip to closing */
+      i = text.indexOf("*/", i + 2);
+      if (i === -1) break;
+      i += 2;
+    } else {
+      result += text[i];
+      i++;
+    }
+  }
+  // Remove trailing commas before } or ]
+  result = result.replace(/,(\s*[}\]])/g, "$1");
+  return JSON.parse(result);
+}
+
+const VSCODE_PRETTIER_KEYS = {
+  "prettier.tabWidth": "tabWidth",
+  "prettier.singleQuote": "singleQuote",
+  "prettier.printWidth": "printWidth",
+  "prettier.semi": "semi",
+  "prettier.trailingComma": "trailingComma",
+  "prettier.bracketSpacing": "bracketSpacing",
+  "prettier.arrowParens": "arrowParens",
+  "prettier.endOfLine": "endOfLine",
+  "prettier.jsxSingleQuote": "jsxSingleQuote",
+  "prettier.bracketSameLine": "bracketSameLine",
+  "prettier.proseWrap": "proseWrap",
+  "prettier.htmlWhitespaceSensitivity": "htmlWhitespaceSensitivity",
+  "prettier.quoteProps": "quoteProps",
+  "prettier.singleAttributePerLine": "singleAttributePerLine",
+  "prettier.useTabs": "useTabs",
+};
+
+const vscodeSettingsCache = new Map();
+
+function getVscodeSettings(projectRoot) {
+  const fs = require("fs");
+  const path = require("path");
+  const settingsPath = path.join(projectRoot, ".vscode", "settings.json");
+
+  try {
+    const stat = fs.statSync(settingsPath);
+    const mtimeMs = stat.mtimeMs;
+    const cached = vscodeSettingsCache.get(projectRoot);
+    if (cached && cached.mtimeMs === mtimeMs) return cached;
+
+    const raw = fs.readFileSync(settingsPath, "utf-8");
+    const parsed = parseJsonc(raw);
+
+    // Extract global prettier options
+    const prettierOpts = {};
+    for (const [vscKey, prettierKey] of Object.entries(VSCODE_PRETTIER_KEYS)) {
+      if (vscKey in parsed) prettierOpts[prettierKey] = parsed[vscKey];
+    }
+    // editor.tabSize → tabWidth fallback (only if prettier.tabWidth not set)
+    if (!("tabWidth" in prettierOpts) && "editor.tabSize" in parsed) {
+      prettierOpts.tabWidth = parsed["editor.tabSize"];
+    }
+    // editor.insertSpaces → useTabs fallback (only if prettier.useTabs not set)
+    if (!("useTabs" in prettierOpts) && "editor.insertSpaces" in parsed) {
+      prettierOpts.useTabs = !parsed["editor.insertSpaces"];
+    }
+
+    const entry = { mtimeMs, parsed, prettierOpts };
+    vscodeSettingsCache.set(projectRoot, entry);
+    return entry;
+  } catch (_) {
+    return null;
+  }
+}
+
+function extractVscodeLanguageOverrides(parsed, language) {
+  if (!language || !parsed) return {};
+  const section = parsed[`[${language}]`];
+  if (!section || typeof section !== "object") return {};
+
+  const overrides = {};
+  for (const [vscKey, prettierKey] of Object.entries(VSCODE_PRETTIER_KEYS)) {
+    if (vscKey in section) overrides[prettierKey] = section[vscKey];
+  }
+  if (!("tabWidth" in overrides) && "editor.tabSize" in section) {
+    overrides.tabWidth = section["editor.tabSize"];
+  }
+  if (!("useTabs" in overrides) && "editor.insertSpaces" in section) {
+    overrides.useTabs = !section["editor.insertSpaces"];
+  }
+  return overrides;
+}
+
 const nativeFormatters = {
   ".dart": { cmd: "dart", args: ["format", "--output=show"] },
   ".go": { cmd: "gofmt" },
@@ -493,13 +602,33 @@ async function formatWithNative(formatter, content) {
   });
 }
 
-ipcMain.handle("format:prettier", async (_evt, { filePath, content }) => {
+ipcMain.handle("format:prettier", async (_evt, { filePath, content, cwd, language, groveConfig }) => {
   // Try prettier first
   try {
     const prettier = require("prettier");
     const info = await prettier.getFileInfo(filePath);
     if (info.inferredParser) {
-      const formatted = await prettier.format(content, { filepath: filePath });
+      // Build config layers (lowest → highest priority)
+      const groveDefaults = {};
+      if (groveConfig) {
+        if (groveConfig.tabSize != null) groveDefaults.tabWidth = groveConfig.tabSize;
+        if (groveConfig.insertSpaces != null) groveDefaults.useTabs = !groveConfig.insertSpaces;
+      }
+
+      let vscodeConfig = {};
+      let vscodeLanguageOverrides = {};
+      if (cwd) {
+        const vscSettings = getVscodeSettings(cwd);
+        if (vscSettings) {
+          vscodeConfig = vscSettings.prettierOpts;
+          vscodeLanguageOverrides = extractVscodeLanguageOverrides(vscSettings.parsed, language);
+        }
+      }
+
+      const prettierConfig = (await prettier.resolveConfig(filePath, { editorconfig: true })) || {};
+
+      const merged = { ...groveDefaults, ...vscodeConfig, ...vscodeLanguageOverrides, ...prettierConfig, filepath: filePath };
+      const formatted = await prettier.format(content, merged);
       return { success: true, formatted };
     }
   } catch (_) {

@@ -593,7 +593,11 @@ export const saveFileAtom = atom(null, async (get, set, tabId?: string) => {
     ? langSettings.formatOnSave
     : settings.formatOnSave !== false;
   if (shouldFormat) {
-    const result = await window.format.prettier(tab.filePath, tab.content);
+    const result = await window.format.prettier(
+      tab.filePath, tab.content,
+      settings.directory, tab.language,
+      langSettings ? { tabSize: langSettings.tabSize, insertSpaces: langSettings.insertSpaces } : undefined
+    );
     if (result.success && result.formatted !== undefined) {
       contentToSave = result.formatted;
     }

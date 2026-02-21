@@ -122,8 +122,8 @@ contextBridge.exposeInMainWorld("git", {
 });
 
 contextBridge.exposeInMainWorld("format", {
-  prettier: (filePath, content) =>
-    ipcRenderer.invoke("format:prettier", { filePath, content }),
+  prettier: (filePath, content, cwd, language, groveConfig) =>
+    ipcRenderer.invoke("format:prettier", { filePath, content, cwd, language, groveConfig }),
 });
 
 contextBridge.exposeInMainWorld("lint", {
