@@ -453,7 +453,7 @@ ipcMain.handle("pty:respawn", async (_event, { sessionId, cwd, cols, rows }) => 
 // ---- Format handler ------------------------------------
 
 /**
- * Strip // and /* */ comments plus trailing commas from JSONC (VS Code settings format).
+ * Strip line comments (//), block comments (/* ... *\/), and trailing commas from JSONC (VS Code settings format).
  */
 function parseJsonc(text) {
   let result = "";
