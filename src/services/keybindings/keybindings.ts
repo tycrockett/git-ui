@@ -138,9 +138,9 @@ export const loadKeybindingsAtom = atom(null, async (_get, set) => {
   const stored = await window.store.read("keybindings.json");
   let bindings: KeyBinding[];
   if (Array.isArray(stored) && stored.length > 0) {
-    // Merge in any new default bindings whose commands aren't already present
-    const storedCommands = new Set(stored.map((kb: KeyBinding) => kb.command));
-    const missing = DEFAULT_KEYBINDINGS.filter((kb) => !storedCommands.has(kb.command));
+    // Merge in any new default bindings whose keys aren't already present
+    const storedKeys = new Set(stored.map((kb: KeyBinding) => kb.key));
+    const missing = DEFAULT_KEYBINDINGS.filter((kb) => !storedKeys.has(kb.key));
     bindings = [...stored, ...missing];
   } else {
     bindings = DEFAULT_KEYBINDINGS;
