@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld("store", {
 
 contextBridge.exposeInMainWorld("env", {
   homeDir: () => ipcRenderer.invoke("env:home"),
+  platform: process.platform,
 });
 
 contextBridge.exposeInMainWorld("file", {
