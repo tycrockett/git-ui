@@ -110,6 +110,7 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "cmd+b",  command: "sidebar.toggle" },
   { key: "cmd+shift+f", command: "search.toggle" },
   { key: "cmd+t",  command: "input.focus" },
+  { key: "ctrl+t", command: "input.focus" },
   { key: "cmd+\\", command: "editor.splitRight" },
   { key: "cmd+shift+\\", command: "editor.splitLeft" },
   { key: "cmd+`",  command: "editor.openTerminal" },
