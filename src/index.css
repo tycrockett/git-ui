@@ -72,6 +72,17 @@ body,
   animation: dropdownSlideIn 0.15s ease-out;
 }
 
+@keyframes branchSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 /* Theme-aware menu items */
 .theme-menu-item:hover {
   background: var(--theme-bg-hover);
