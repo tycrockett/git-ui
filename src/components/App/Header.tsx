@@ -182,7 +182,7 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Branch dropdown */}
           {branchDropdownOpen && (
-            <div className="[-webkit-app-region:no-drag] absolute top-full right-0 mt-1 w-64 rounded-md shadow-xl z-50 overflow-hidden" style={{ background: "var(--theme-bg-widget)", border: "1px solid var(--theme-border)" }}>
+            <div className="[-webkit-app-region:no-drag] absolute top-full right-0 mt-1 w-64 rounded-md shadow-xl z-50 overflow-hidden" style={{ background: "var(--theme-bg-widget)", border: "1px solid var(--theme-border)", animation: "branchSlideIn 0.15s ease-out" }}>
               <div className="p-1.5" style={{ borderBottom: "1px solid var(--theme-border)" }}>
                 <input
                   ref={branchFilterRef}
@@ -204,7 +204,7 @@ export const Header: React.FC<HeaderProps> = ({
                   style={{ background: "var(--theme-bg-input)", color: "var(--theme-fg)" }}
                 />
               </div>
-              <div className="max-h-64 overflow-y-auto">
+              <div className="max-h-64 overflow-y-auto overflow-x-hidden">
                 {branchesLoading ? (
                   <div className="flex items-center gap-2 px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>
                     <SpinnerIcon size={12} className="animate-spin" />
@@ -213,7 +213,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ) : filteredBranches.length === 0 ? (
                   <div className="px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>No branches found</div>
                 ) : (
-                  filteredBranches.map((branch) => (
+                  filteredBranches.map((branch, i) => (
                     <button
                       key={branch.name}
                       onClick={() => {
@@ -222,7 +222,7 @@ export const Header: React.FC<HeaderProps> = ({
                         setBranchFilter("");
                       }}
                       className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer"
-                      style={{ color: "var(--theme-fg)" }}
+                      style={{ color: "var(--theme-fg)", animation: `branchSlideIn 0.18s ease-out both`, animationDelay: `${Math.min(i, 15) * 20}ms` }}
                       onMouseEnter={(e) => e.currentTarget.style.background = "var(--theme-bg-hover)"}
                       onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
                     >

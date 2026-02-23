@@ -29,6 +29,8 @@ export type KeyCombo = {
 
 // --- Key combo parsing ---
 
+const isMac = (window as any).env?.platform === "darwin";
+
 const SPECIAL_KEYS: Record<string, string> = {
   "\\": "\\",
   "`": "`",
@@ -44,7 +46,11 @@ export function parseKeyCombo(str: string): KeyCombo {
     switch (part) {
       case "cmd":
       case "meta":
-        combo.meta = true;
+        if (isMac) {
+          combo.meta = true;
+        } else {
+          combo.ctrl = true;
+        }
         break;
       case "ctrl":
       case "control":
