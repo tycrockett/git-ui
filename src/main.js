@@ -452,7 +452,13 @@ ipcMain.handle("pty:respawn", async (_event, { sessionId, cwd, cols, rows }) => 
 
 // ---- Format handler ------------------------------------
 
+<<<<<<< HEAD
 // Strip line and block comments plus trailing commas from JSONC.
+=======
+/**
+ * Strip line comments (//), block comments, and trailing commas from JSONC.
+ */
+>>>>>>> builder
 function parseJsonc(text) {
   let result = "";
   let i = 0;

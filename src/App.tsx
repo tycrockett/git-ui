@@ -129,11 +129,14 @@ function App() {
       if (isNonResultCommand) {
         setResultsOpen(false);
       }
-      await submit(cmd, setCmd);
-      if (!isNonResultCommand) {
-        setResultsOpen(true);
+      try {
+        await submit(cmd, setCmd);
+      } finally {
+        if (!isNonResultCommand) {
+          setResultsOpen(true);
+        }
+        inputRef.current?.focus();
       }
-      inputRef.current?.focus();
     },
     [submit, inputRef],
   );
