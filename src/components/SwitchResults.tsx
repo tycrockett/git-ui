@@ -199,9 +199,9 @@ const Branches = ({ data, query }: any) => (
         key={item.name}
         data-selectable
         className="flex items-center justify-between gap-2 cursor-pointer rounded-md px-1"
-        style={{ color: "var(--theme-fg)", background: item.name === data?.current ? "rgba(0,0,0,0.3)" : undefined }}
-        onMouseEnter={(e) => e.currentTarget.style.background = item.name === data?.current ? "rgba(0,0,0,0.4)" : "var(--theme-bg-hover)"}
-        onMouseLeave={(e) => e.currentTarget.style.background = item.name === data?.current ? "rgba(0,0,0,0.3)" : "transparent"}
+        style={{ color: "var(--theme-fg)", background: item.name === data?.current ? "rgba(0,0,0,0.1)" : undefined }}
+        onMouseEnter={(e) => { if (item.name !== data?.current) e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
+        onMouseLeave={(e) => { if (item.name !== data?.current) e.currentTarget.style.background = "transparent"; }}
       >
         <p style={item.name === data?.current ? { color: "var(--theme-accent)" } : undefined}>
           {highlightMatches(item.name, query)}
