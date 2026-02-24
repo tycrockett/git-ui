@@ -300,9 +300,10 @@ export const branchCommand = async (
               ? `Switched to main repo at ${result.path}`
               : `Switched to branch ${branchName}`;
         context.add({
-          type: "message",
+          type: "git-message",
           key: "checkout",
           message: actionMessage,
+          icon: "checkout",
         });
       }
     }
