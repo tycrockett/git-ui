@@ -294,6 +294,59 @@ export const traceBranches = async (
 };
 
 /**
+ * Merges a branch into the current branch, reporting conflicts if any.
+ */
+export const merge = async (
+  context: CommandContext,
+  branch: string
+): Promise<void> => {
+  const currentBranch = await getCurrentBranch(context.directory);
+  if (context.add) {
+    context.add({
+      type: "git-message",
+      key: "gitMerging",
+      message: `Merging ${branch} into ${currentBranch}`,
+      icon: "merging",
+    });
+  }
+  try {
+    await exec(context, `git merge ${branch}`, []);
+    if (context.add) {
+      context.add({
+        type: "git-message",
+        key: "gitMerge",
+        message: `Merged ${branch} into ${currentBranch}`,
+        icon: "merge",
+      });
+    }
+  } catch {
+    // Merge failed — check for conflicted files
+    const conflictOutput = await gitCommand(
+      ["diff", "--name-only", "--diff-filter=U"],
+      context.directory
+    );
+    const files = conflictOutput
+      .split("\n")
+      .map((f) => f.trim())
+      .filter(Boolean);
+    if (files.length > 0 && context.add) {
+      context.add({
+        type: "conflict",
+        key: "mergeConflict",
+        message: `Merge conflict: ${files.length} file${files.length > 1 ? "s" : ""} need resolution`,
+        data: { files, directory: context.directory },
+      });
+    } else if (context.add) {
+      context.add({
+        type: "error",
+        key: "mergeFailed",
+        message: `Failed to merge ${branch} into ${currentBranch}`,
+      });
+    }
+  }
+};
+
+/**
  * Stashes current changes
  */
 export const stash = async (context: CommandContext): Promise<void> => {

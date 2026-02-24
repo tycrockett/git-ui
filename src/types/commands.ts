@@ -11,7 +11,8 @@ export type CommandResult = {
     | "git-message"
     | "direct"
     | "interactive"
-    | "diff";
+    | "diff"
+    | "conflict";
   key: string;
   message?: string;
   result?: any;
