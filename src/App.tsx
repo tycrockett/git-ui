@@ -128,13 +128,12 @@ function App() {
       const isNonResultCommand = nonResultCommands.has(command);
       if (isNonResultCommand) {
         setResultsOpen(false);
+      } else {
+        setResultsOpen(true);
       }
       try {
         await submit(cmd, setCmd);
       } finally {
-        if (!isNonResultCommand) {
-          setResultsOpen(true);
-        }
         inputRef.current?.focus();
       }
     },
