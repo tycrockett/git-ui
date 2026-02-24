@@ -6,6 +6,7 @@ import {
   newBranch,
   renameBranch,
   prune,
+  traceBranches,
 } from "../../git/gitBranchOperations";
 import { getBranches, getCurrentBranch } from "../../git/gitOperations";
 import { hasRemoteBranch } from "../../git/gitRemoteOperations";
@@ -226,6 +227,30 @@ export const branchCommand = async (
       }
     }
     return;
+  } else if (flags.includes("--trace")) {
+    const currentBranch = await getCurrentBranch(context.directory);
+    const trace = await traceBranches(context.directory);
+    if (context.add) {
+      if (trace.length === 0) {
+        context.add({
+          type: "message",
+          key: "trace",
+          message: `No ancestor branches found for ${currentBranch}`,
+        });
+      } else {
+        const maxNameLen = Math.max(...trace.map((t) => t.name.length));
+        const lines = trace.map((t) => {
+          const pad = " ".repeat(maxNameLen - t.name.length);
+          const label = t.distance === 1 ? "commit" : "commits";
+          return `  ${t.name}${pad}  ${t.distance} ${label} behind`;
+        });
+        context.add({
+          type: "direct",
+          key: "trace",
+          message: `${currentBranch}\n${lines.join("\n")}`,
+        });
+      }
+    }
   } else if (context.args.includes("-p") || context.args.includes("--prune")) {
     await prune(context);
   } else if (flags.includes("-d") || flags.includes("--delete")) {

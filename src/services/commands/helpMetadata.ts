@@ -63,6 +63,7 @@ export const helpGroups: HelpGroup[] = [
           { flag: "-o" },
           { flag: "--prune" },
           { flag: "--rename" },
+          { flag: "--trace" },
         ],
       },
       {

@@ -232,6 +232,29 @@ Help.branch = () => {
           Opens GitHub compare page for current branch.
         </p>
       </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">Trace ancestry</p>
+        <div className="flex items-start justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            branch --trace
+          </code>
+          <div className="text-right space-y-1">
+            <code className="block font-mono text-sm text-neutral-400">
+              git merge-base --is-ancestor &lt;branch&gt; HEAD
+            </code>
+            <code className="block font-mono text-sm text-neutral-400">
+              git rev-list --count &lt;branch&gt;..HEAD
+            </code>
+          </div>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Shows all branches whose tips are in the ancestry of the current
+          branch, sorted by commit distance (closest first).
+        </p>
+      </div>
     </div>
   );
 };
