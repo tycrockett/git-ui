@@ -129,8 +129,14 @@ function App() {
       if (isNonResultCommand) {
         setResultsOpen(false);
       }
-      await submit(cmd, setCmd);
+      try {
+        await submit(cmd, setCmd);
+      } catch (e) {
+        console.error("[wrappedSubmit] submit threw:", e);
+      }
+      console.log("[wrappedSubmit] command:", command, "isNonResult:", isNonResultCommand);
       if (!isNonResultCommand) {
+        console.log("[wrappedSubmit] setting resultsOpen = true");
         setResultsOpen(true);
       }
       inputRef.current?.focus();
