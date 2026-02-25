@@ -1,5 +1,6 @@
 import { useAtom } from "jotai";
 import { settingsAtom } from "../../stores/directoryStore";
+import { definitionLoadingAtom } from "../../stores/editorStore";
 import type { Tab } from "../../stores/editorStore";
 
 interface BreadcrumbsProps {
@@ -8,6 +9,7 @@ interface BreadcrumbsProps {
 
 export function Breadcrumbs({ tab }: BreadcrumbsProps) {
   const [settings] = useAtom(settingsAtom);
+  const [defLoading] = useAtom(definitionLoadingAtom);
   const cwd = settings.directory || "";
 
   let displayPath = tab.filePath;
@@ -36,6 +38,15 @@ export function Breadcrumbs({ tab }: BreadcrumbsProps) {
           </span>
         );
       })}
+      {defLoading && (
+        <span className="ml-auto flex items-center gap-1 flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
+          <span
+            className="w-2.5 h-2.5 rounded-full animate-spin"
+            style={{ border: "1.5px solid var(--theme-fg-faint)", borderTopColor: "transparent" }}
+          />
+          <span>Searching…</span>
+        </span>
+      )}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import {
   saveFileAtom,
   closeEditorAtom,
   pendingRevealAtom,
+  definitionLoadingAtom,
 } from "../../stores/editorStore";
 import type { Tab } from "../../stores/editorStore";
 import { registerTheme, registerDefinitionProvider, registerEmmet } from "../../services/monaco/monacoSetup";
@@ -156,6 +157,56 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
     // Apply immediately in case breakpoints were set before mount
     applyBpDecorations();
     return unsub;
+  }, []);
+
+  // Inline spinner at the clicked word while go-to-definition is searching
+  const defWidgetRef = useRef<any>(null);
+  useEffect(() => {
+    const store = getDefaultStore();
+    const update = () => {
+      const ed = editorRef.current;
+      if (!ed) return;
+      const loading = store.get(definitionLoadingAtom);
+
+      // Remove previous widget if present
+      if (defWidgetRef.current) {
+        ed.removeContentWidget(defWidgetRef.current);
+        defWidgetRef.current = null;
+      }
+
+      if (!loading || loading.filePath !== tabRef.current.filePath) return;
+
+      const node = document.createElement("div");
+      node.style.cssText =
+        "display:flex;align-items:center;justify-content:center;" +
+        "width:20px;height:20px;border-radius:5px;" +
+        "background:var(--theme-bg-lighter);transform:translateX(-24px);pointer-events:none;";
+      const spinner = document.createElement("div");
+      spinner.style.cssText =
+        "width:12px;height:12px;border-radius:50%;" +
+        "border:1.5px solid var(--theme-fg-faint);border-top-color:transparent;" +
+        "animation:spin .6s linear infinite;";
+      node.appendChild(spinner);
+
+      const widget = {
+        getId: () => "definition-loading-spinner",
+        getDomNode: () => node,
+        getPosition: () => ({
+          position: { lineNumber: loading.line, column: loading.column },
+          preference: [1], // EXACT
+        }),
+      };
+      defWidgetRef.current = widget;
+      ed.addContentWidget(widget);
+    };
+    const unsub = store.sub(definitionLoadingAtom, update);
+    return () => {
+      unsub();
+      if (defWidgetRef.current && editorRef.current) {
+        editorRef.current.removeContentWidget(defWidgetRef.current);
+        defWidgetRef.current = null;
+      }
+    };
   }, []);
 
   useEffect(() => {

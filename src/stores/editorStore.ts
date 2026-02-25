@@ -152,6 +152,14 @@ function ensureGroup(state: EditorColumns): { state: EditorColumns; groupId: str
   };
 }
 
+// Non-null while a go-to-definition search is in flight.
+// Carries position info so the editor can show an inline spinner.
+export const definitionLoadingAtom = atom<{
+  filePath: string;
+  line: number;
+  column: number;
+} | null>(null);
+
 // --- Main state atom ---
 
 export const columnsStateAtom = atom<EditorColumns>({

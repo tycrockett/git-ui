@@ -4,7 +4,7 @@ import type { editor } from "monaco-editor";
 import { getDefaultStore } from "jotai";
 import { groveDarkTheme } from "./monacoTheme";
 import { buildDefinitionMatchers, type DefinitionMatcher } from "./definitionPatterns";
-import { openFileAtLineAtom, activeGroupAtom } from "../../stores/editorStore";
+import { openFileAtLineAtom, activeGroupAtom, definitionLoadingAtom } from "../../stores/editorStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { emmetHTML, emmetCSS } from "emmet-monaco-es";
 
@@ -114,12 +114,21 @@ export function registerDefinitionProvider(m: typeof monaco) {
       if (!cwd) return null;
 
       // 1. Literal word search via rg (returns all lines containing the symbol)
+      const group = store.get(activeGroupAtom);
+      const currentFilePath = group?.tabs[group.activeIndex]?.filePath || "";
+      store.set(definitionLoadingAtom, {
+        filePath: currentFilePath,
+        line: position.lineNumber,
+        column: word.startColumn,
+      });
       let response: any;
       try {
         response = await window.search.definition({ symbol, cwd });
       } catch {
+        store.set(definitionLoadingAtom, null);
         return null;
       }
+      store.set(definitionLoadingAtom, null);
 
       const hits = Array.isArray(response) ? response : response?.results ?? [];
       if (hits.length === 0) return null;
@@ -140,8 +149,6 @@ export function registerDefinitionProvider(m: typeof monaco) {
       if (scored.length === 0) return null;
 
       // 3. Route same-file vs cross-file
-      const group = store.get(activeGroupAtom);
-      const currentFilePath = group?.tabs[group.activeIndex]?.filePath || "";
       const currentLine = position.lineNumber;
 
       // Exclude the exact line the cursor is on (clicking a definition
