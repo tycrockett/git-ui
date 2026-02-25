@@ -529,6 +529,49 @@ const DiffOpenButton = ({ data, message }: { data: any; message?: string }) => {
 };
 
 
+const FileSearchResults = ({ data }: { data: any }) => {
+  const handleClick = useCallback(
+    (file: string) => {
+      const absolutePath = `${data.directory}/${file}`;
+      const store = getDefaultStore();
+      store.set(openFileAtom, absolutePath);
+    },
+    [data.directory]
+  );
+
+  if (!data.result || data.result.length === 0) {
+    return <p className="text-sm" style={{ color: "var(--theme-fg-faint)" }}>No matching files found</p>;
+  }
+
+  return (
+    <div>
+      <p className="text-xs mb-1" style={{ color: "var(--theme-fg-faint)" }}>{data.message}</p>
+      <div className="grid gap-0.5">
+        {data.result.map((file: string) => (
+          <p
+            key={file}
+            data-selectable
+            className="text-sm cursor-pointer rounded px-1 py-0.5 transition-colors truncate"
+            style={{ color: "var(--theme-fg)" }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.color = "var(--theme-accent)";
+              e.currentTarget.style.background = "var(--theme-bg-hover)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.color = "var(--theme-fg)";
+              e.currentTarget.style.background = "transparent";
+            }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => handleClick(file)}
+          >
+            {file}
+          </p>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 export const Results = ({
   status,
   results,
@@ -537,8 +580,8 @@ export const Results = ({
   metadata,
   onRunCommand,
 }: any) => {
-  const StatusSwitch = ({ value }: { value: string }) => {
-    switch (value) {
+  const renderStatus = (key: string) => {
+    switch (key) {
       case "branches":
         return <Branches data={status.branches} query={query} onRunCommand={onRunCommand} />;
       case "directoryList":
@@ -547,53 +590,12 @@ export const Results = ({
         return <GitStatus data={status.gitStatus} directory={settings?.directory} />;
       case "commitLogs":
         return <CommitLogs data={status.commitLogs} query={query} />;
+      default:
+        return null;
     }
   };
 
-  const FileSearchResults = ({ data }: { data: any }) => {
-    const handleClick = useCallback(
-      (file: string) => {
-        const absolutePath = `${data.directory}/${file}`;
-        const store = getDefaultStore();
-        store.set(openFileAtom, absolutePath);
-      },
-      [data.directory]
-    );
-
-    if (!data.result || data.result.length === 0) {
-      return <p className="text-sm" style={{ color: "var(--theme-fg-faint)" }}>No matching files found</p>;
-    }
-
-    return (
-      <div>
-        <p className="text-xs mb-1" style={{ color: "var(--theme-fg-faint)" }}>{data.message}</p>
-        <div className="grid gap-0.5">
-          {data.result.map((file: string) => (
-            <p
-              key={file}
-              data-selectable
-              className="text-sm cursor-pointer rounded px-1 py-0.5 transition-colors truncate"
-              style={{ color: "var(--theme-fg)" }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = "var(--theme-accent)";
-                e.currentTarget.style.background = "var(--theme-bg-hover)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = "var(--theme-fg)";
-                e.currentTarget.style.background = "transparent";
-              }}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => handleClick(file)}
-            >
-              {file}
-            </p>
-          ))}
-        </div>
-      </div>
-    );
-  };
-
-  const OutputSwitch = ({ value }: { value: any }) => {
+  const renderOutput = (value: any) => {
     switch (value.key) {
       case "cmds":
         return <OutputCommands data={value} onRunCommand={onRunCommand} />;
@@ -607,10 +609,12 @@ export const Results = ({
         return <TodoList data={value} />;
       case "fileSearch":
         return <FileSearchResults data={value} />;
+      default:
+        return null;
     }
   };
 
-  const HelpSwitch = ({ value }: { value: any }) => {
+  const renderHelp = (value: any) => {
     const Component: any = Help[value.key as keyof typeof Help];
     if (!Component) {
       return (
@@ -631,9 +635,9 @@ export const Results = ({
       {result.type === "metadata" ? (
         <Metadata value={result} settings={settings} metadata={metadata} />
       ) : null}
-      {result.type === "help" ? <HelpSwitch value={result} /> : null}
-      {result.type === "output" ? <OutputSwitch value={result} /> : null}
-      {result.type === "status" ? <StatusSwitch value={result.key} /> : null}
+      {result.type === "help" ? renderHelp(result) : null}
+      {result.type === "output" ? renderOutput(result) : null}
+      {result.type === "status" ? renderStatus(result.key) : null}
       {result.type === "error" ? (
         <pre
           className="text-sm whitespace-pre-wrap font-mono flex-1"
