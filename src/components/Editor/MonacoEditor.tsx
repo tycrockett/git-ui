@@ -161,17 +161,15 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
 
   // Inline spinner at the clicked word while go-to-definition is searching.
   // Only show after an actual Cmd+click or F12, not on Cmd+hover previews.
-  // Uses an overlay widget with absolute pixel positioning for reliable placement.
-  const defWidgetRef = useRef<any>(null);
+  // Appended directly to the editor's overflow-guard container for reliable positioning.
   const defNodeRef = useRef<HTMLDivElement | null>(null);
   const defClickedRef = useRef(false);
   useEffect(() => {
     const store = getDefaultStore();
 
-    // Create the DOM node once and reuse it
     const node = document.createElement("div");
     node.style.cssText =
-      "display:none;position:absolute;align-items:center;justify-content:center;" +
+      "display:none;position:absolute;z-index:100;align-items:center;justify-content:center;" +
       "width:20px;height:20px;border-radius:5px;pointer-events:none;" +
       "background:var(--theme-bg-lighter);";
     node.innerHTML =
@@ -179,13 +177,6 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
       `<path fill="currentColor" d="M140,32V64a12,12,0,0,1-24,0V32a12,12,0,0,1,24,0Zm33.25,62.75a12,12,0,0,0,8.49-3.52L204.37,68.6a12,12,0,0,0-17-17L164.77,74.26a12,12,0,0,0,8.48,20.49ZM224,116H192a12,12,0,0,0,0,24h32a12,12,0,0,0,0-24Zm-42.26,48.77a12,12,0,1,0-17,17l22.63,22.63a12,12,0,0,0,17-17ZM128,180a12,12,0,0,0-12,12v32a12,12,0,0,0,24,0V192A12,12,0,0,0,128,180ZM74.26,164.77,51.63,187.4a12,12,0,0,0,17,17l22.63-22.63a12,12,0,1,0-17-17ZM76,128a12,12,0,0,0-12-12H32a12,12,0,0,0,0,24H64A12,12,0,0,0,76,128ZM91.37,91.23a12,12,0,0,0,17-17L85.74,51.63a12,12,0,0,0-17,17Z"/>` +
       `</svg>`;
     defNodeRef.current = node;
-
-    const widget = {
-      getId: () => "definition-loading-spinner",
-      getDomNode: () => node,
-      getPosition: () => null, // position managed manually
-    };
-    defWidgetRef.current = widget;
 
     const update = () => {
       const ed = editorRef.current;
@@ -201,7 +192,12 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
       if (!defClickedRef.current) return;
       if (loading.filePath !== tabRef.current.filePath) return;
 
-      // Get pixel coords for the position
+      // Ensure node is in the editor DOM
+      const container = ed.getDomNode()?.querySelector(".overflow-guard");
+      if (container && !container.contains(node)) {
+        container.appendChild(node);
+      }
+
       const top = ed.getTopForLineNumber(loading.line);
       const scrollTop = ed.getScrollTop();
       const left = ed.getOffsetForColumn(loading.line, loading.column);
@@ -209,30 +205,17 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
       const layoutInfo = ed.getLayoutInfo();
       const lineHeight = ed.getOption(/* lineHeight */ 66);
 
-      const pixelTop = top - scrollTop + (lineHeight - 20) / 2;
-      const pixelLeft = left - scrollLeft + layoutInfo.contentLeft - 24;
-
-      node.style.top = `${pixelTop}px`;
-      node.style.left = `${pixelLeft}px`;
+      node.style.top = `${top - scrollTop + (lineHeight - 20) / 2}px`;
+      node.style.left = `${left - scrollLeft + layoutInfo.contentLeft - 24}px`;
       node.style.display = "flex";
     };
 
     const unsub = store.sub(definitionLoadingAtom, update);
-
-    // Add the overlay widget to the editor once it mounts
-    const tryAdd = () => {
-      const ed = editorRef.current;
-      if (ed) ed.addOverlayWidget(widget);
-    };
-    tryAdd();
-
     return () => {
       unsub();
-      const ed = editorRef.current;
-      if (ed && defWidgetRef.current) {
-        ed.removeOverlayWidget(defWidgetRef.current);
+      if (defNodeRef.current?.parentNode) {
+        defNodeRef.current.parentNode.removeChild(defNodeRef.current);
       }
-      defWidgetRef.current = null;
       defNodeRef.current = null;
     };
   }, []);
