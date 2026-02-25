@@ -7,6 +7,7 @@ import { themeAtom } from "../../stores/themeStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
 import { monacoToXtermTheme } from "../../services/monaco/xtermTheme";
 import { registerTerminal, unregisterTerminal, pendingScrollback } from "../../services/terminalBuffer";
+import { createTerminalLinkProvider } from "../../services/terminalLinkProvider";
 
 // --- Global terminal instance cache ---
 // Keeps xterm Terminal instances alive across component remounts (e.g. workspace switches)
@@ -157,6 +158,7 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
       const fitAddon = new FitAddon();
       term.loadAddon(fitAddon);
       term.loadAddon(new WebLinksAddon());
+      term.registerLinkProvider(createTerminalLinkProvider(term, cwd || ""));
 
       term.open(containerRef.current);
       fitAddon.fit();
