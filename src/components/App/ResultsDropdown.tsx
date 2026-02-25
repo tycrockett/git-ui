@@ -123,7 +123,6 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
           settings={settings}
           status={status}
           results={results}
-          key={results[0]?.id}
           metadata={metadata}
           onRunCommand={onRunCommand}
         />
