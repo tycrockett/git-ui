@@ -195,10 +195,7 @@ const GitStatus = ({ data, directory }: { data: any; directory?: string }) => {
 
 const Branches = ({ data, query }: any) => (
   <div>
-    <div className="flex items-center gap-2 mb-2">
-      <GitBranchIcon size={16} style={{ color: "var(--theme-fg-muted)" }} />
-      <p className="text-sm font-bold" style={{ color: "var(--theme-fg)" }}>Branches</p>
-    </div>
+    <p className="text-sm font-bold mb-2" style={{ color: "var(--theme-fg)" }}>Branches</p>
     <div className="grid gap-0.5">
       {data?.list?.map((item: { hasRemote: boolean; name: string; isWorktree: boolean; lastCommit: string }) => {
         const isCurrent = item.name === data?.current;
@@ -210,10 +207,9 @@ const Branches = ({ data, query }: any) => (
             className="flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-colors"
             style={{
               border: isCurrent ? "1px solid var(--theme-accent)" : "1px solid transparent",
-              background: isCurrent ? "color-mix(in srgb, var(--theme-accent) 8%, transparent)" : undefined,
             }}
             onMouseEnter={(e) => { if (!isCurrent) e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
-            onMouseLeave={(e) => { if (!isCurrent) e.currentTarget.style.background = "transparent"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
           >
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
@@ -532,10 +528,7 @@ const WorktreeList = ({ data, onRunCommand }: { data: any; onRunCommand?: (cmd: 
 
   return (
     <div>
-      <div className="flex items-center gap-2 mb-2">
-        <TreeStructureIcon size={16} style={{ color: "var(--theme-fg-muted)" }} />
-        <p className="text-sm font-bold" style={{ color: "var(--theme-fg)" }}>Worktrees</p>
-      </div>
+      <p className="text-sm font-bold mb-2" style={{ color: "var(--theme-fg)" }}>Worktrees</p>
       <div className="grid gap-0.5">
         {worktrees.map((wt) => {
           const isCurrent = wt.isCurrent;
@@ -546,10 +539,9 @@ const WorktreeList = ({ data, onRunCommand }: { data: any; onRunCommand?: (cmd: 
               className="flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-colors"
               style={{
                 border: isCurrent ? "1px solid var(--theme-accent)" : "1px solid transparent",
-                background: isCurrent ? "color-mix(in srgb, var(--theme-accent) 8%, transparent)" : undefined,
               }}
               onMouseEnter={(e) => { if (!isCurrent) e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
-              onMouseLeave={(e) => { if (!isCurrent) e.currentTarget.style.background = "transparent"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
               onClick={() => onRunCommand?.(`cd ${wt.path} --absolute`)}
             >
               <div className="flex-1 min-w-0">
