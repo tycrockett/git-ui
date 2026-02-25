@@ -23,11 +23,11 @@ export const changesCommand = async (
 ): Promise<void> => {
   const store = getDefaultStore();
   const commitFlag = getFlag(context, "--commit", "-c");
-  const fromFlag = getFlag(context, "--from", "-f");
+  const sinceFlag = getFlag(context, "--since", "-s");
 
-  if (fromFlag.present && fromFlag.value) {
+  if (sinceFlag.present && sinceFlag.value) {
     // Explicit range: from <hash> to HEAD
-    store.set(changesCommitAtom, `${fromFlag.value}..HEAD`);
+    store.set(changesCommitAtom, `${sinceFlag.value}..HEAD`);
   } else if (commitFlag.present) {
     if (commitFlag.value) {
       // Explicit commit hash
