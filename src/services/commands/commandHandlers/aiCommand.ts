@@ -1,9 +1,6 @@
 import type { FullCommandContext } from "../../../types/commands";
 import { getDefaultStore } from "jotai";
-import {
-  openClaudeTerminalAtom,
-  openChangesAtom,
-} from "../../../stores/editorStore";
+import { openClaudeTerminalAtom } from "../../../stores/editorStore";
 import { loadChangedFilesAtom } from "../../../stores/changesStore";
 import { refreshExpandedAtom } from "../../../stores/fileTreeStore";
 import { gitStatusRefreshTriggerAtom } from "../../../stores/gitStatusTriggerStore";
@@ -37,8 +34,7 @@ export const aiCommand = async (
     unsub();
     aiSessionIds.delete(sessionId);
 
-    // Open changes panel and refresh state
-    store.set(openChangesAtom);
+    // Refresh state
     store.set(loadChangedFilesAtom);
     store.set(refreshExpandedAtom);
     store.set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
