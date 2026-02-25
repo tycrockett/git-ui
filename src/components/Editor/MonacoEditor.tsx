@@ -205,7 +205,7 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
       const layoutInfo = ed.getLayoutInfo();
       const lineHeight = ed.getOption(/* lineHeight */ 66);
 
-      node.style.top = `${top - scrollTop + (lineHeight - 20) / 2}px`;
+      node.style.top = `${top - scrollTop}px`;
       node.style.left = `${left - scrollLeft + layoutInfo.contentLeft - 24}px`;
       node.style.display = "flex";
     };
