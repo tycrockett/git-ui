@@ -24,7 +24,7 @@ import {
   XIcon,
   WarningIcon,
 } from "@phosphor-icons/react";
-import { useMemo, useCallback, useState } from "react";
+import { useMemo, useCallback, useState, useEffect } from "react";
 import { getDefaultStore } from "jotai";
 import { openFileAtom, openDiffAtom } from "../stores/editorStore";
 
@@ -192,69 +192,87 @@ const GitStatus = ({ data, directory }: { data: any; directory?: string }) => {
   );
 };
 
-const Branches = ({ data, query, onRunCommand }: { data: any; query: string; onRunCommand?: (cmd: string) => void }) => (
-  <div>
-    <div className="flex items-center gap-2 mb-2">
-      <GitBranchIcon size={16} style={{ color: "var(--theme-fg-muted)" }} />
-      <p className="text-sm font-bold" style={{ color: "var(--theme-fg)" }}>Branches</p>
-    </div>
-    <div className="grid gap-0.5">
-      {data?.list?.map((item: { hasRemote: boolean; name: string; isWorktree: boolean; lastCommit: string }) => {
-        const isCurrent = item.name === data?.current;
-        const isDefault = item.name === data?.defaultBranch;
-        return (
-          <div
-            key={item.name}
-            data-selectable
-            className="flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-colors"
-            style={{
-              border: isCurrent ? "1px solid var(--theme-accent)" : "1px solid transparent",
-            }}
-            onMouseEnter={(e) => { if (!isCurrent) e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
-            onClick={() => { if (!isCurrent) onRunCommand?.(`branch ${item.name}`); }}
-          >
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium truncate" style={{ color: isCurrent ? "var(--theme-accent)" : "var(--theme-fg)" }}>
-                  {highlightMatches(item.name, query)}
-                </span>
-                {isDefault && (
-                  <span
-                    className="text-xs px-1.5 py-0.5 rounded"
-                    style={{ background: "color-mix(in srgb, var(--theme-fg) 20%, var(--theme-bg))", color: "var(--theme-fg-muted)" }}
-                  >
-                    default
+const Branches = ({ data, query, onRunCommand }: { data: any; query: string; onRunCommand?: (cmd: string) => void }) => {
+  const [optimistic, setOptimistic] = useState<string | null>(null);
+
+  // Reset optimistic state when the real current branch catches up
+  useEffect(() => {
+    if (optimistic && data?.current === optimistic) {
+      setOptimistic(null);
+    }
+  }, [data?.current, optimistic]);
+
+  const current = optimistic ?? data?.current;
+
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-2">
+        <GitBranchIcon size={16} style={{ color: "var(--theme-fg-muted)" }} />
+        <p className="text-sm font-bold" style={{ color: "var(--theme-fg)" }}>Branches</p>
+      </div>
+      <div className="grid gap-0.5">
+        {data?.list?.map((item: { hasRemote: boolean; name: string; isWorktree: boolean; lastCommit: string }) => {
+          const isCurrent = item.name === current;
+          const isDefault = item.name === data?.defaultBranch;
+          return (
+            <div
+              key={item.name}
+              data-selectable
+              className="flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-colors"
+              style={{
+                border: isCurrent ? "1px solid var(--theme-accent)" : "1px solid transparent",
+              }}
+              onMouseEnter={(e) => { if (!isCurrent) e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+              onClick={() => {
+                if (!isCurrent) {
+                  setOptimistic(item.name);
+                  onRunCommand?.(`branch ${item.name}`);
+                }
+              }}
+            >
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium truncate" style={{ color: isCurrent ? "var(--theme-accent)" : "var(--theme-fg)" }}>
+                    {highlightMatches(item.name, query)}
                   </span>
-                )}
-                {item.isWorktree && (
-                  <span
-                    className="text-xs px-1.5 py-0.5 rounded"
-                    style={{ background: "color-mix(in srgb, var(--theme-accent) 25%, var(--theme-bg))", color: "var(--theme-accent)" }}
-                  >
-                    worktree
-                  </span>
+                  {isDefault && (
+                    <span
+                      className="text-xs px-1.5 py-0.5 rounded"
+                      style={{ background: "color-mix(in srgb, var(--theme-fg) 20%, var(--theme-bg))", color: "var(--theme-fg-muted)" }}
+                    >
+                      default
+                    </span>
+                  )}
+                  {item.isWorktree && (
+                    <span
+                      className="text-xs px-1.5 py-0.5 rounded"
+                      style={{ background: "color-mix(in srgb, var(--theme-accent) 25%, var(--theme-bg))", color: "var(--theme-accent)" }}
+                    >
+                      worktree
+                    </span>
+                  )}
+                </div>
+                {item.lastCommit && (
+                  <p className="text-xs truncate mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>
+                    {item.lastCommit}
+                  </p>
                 )}
               </div>
-              {item.lastCommit && (
-                <p className="text-xs truncate mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>
-                  {item.lastCommit}
-                </p>
-              )}
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                {item.hasRemote ? (
+                  <CloudCheckIcon size={14} style={{ color: "var(--theme-fg-faint)" }} />
+                ) : (
+                  <CloudSlashIcon size={14} style={{ color: "var(--theme-fg-faint)" }} />
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 flex-shrink-0">
-              {item.hasRemote ? (
-                <CloudCheckIcon size={14} style={{ color: "var(--theme-fg-faint)" }} />
-              ) : (
-                <CloudSlashIcon size={14} style={{ color: "var(--theme-fg-faint)" }} />
-              )}
-            </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 const OutputCommands = ({ data, onRunCommand }: { data: any; onRunCommand?: (cmd: string) => void }) => {
   const groups = data.result.groups;
