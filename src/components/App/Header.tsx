@@ -159,12 +159,14 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex-shrink-0 flex items-center relative" ref={branchDropdownRef}>
           {hasChanges && currentBranch && (
             <button
-              onClick={() => {
+              onClick={(e) => {
+                e.stopPropagation();
                 setChangesCommit(null);
                 openChanges();
                 loadChangedFiles();
               }}
-              className="[-webkit-app-region:no-drag] mr-1.5 flex-shrink-0 cursor-pointer"
+              className="[-webkit-app-region:no-drag] mr-1 flex-shrink-0 p-1 rounded-full"
+              style={{ cursor: "pointer" }}
               title="Uncommitted changes"
             >
               <div
