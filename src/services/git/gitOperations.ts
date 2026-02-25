@@ -49,7 +49,7 @@ export const getBranches = async (
       let lastCommit = "";
       const [hasRemote] = await Promise.all([
         hasRemoteBranch(name, directory),
-        window.cli.git(["log", name, "-1", "--format=%h %s"], directory).then(
+        window.cli.git(["log", "-1", "--format=%h %s", name], directory).then(
           (r: any) => { lastCommit = (r.stdout || "").trim(); },
           () => {},
         ),
