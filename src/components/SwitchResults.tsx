@@ -195,30 +195,66 @@ const GitStatus = ({ data, directory }: { data: any; directory?: string }) => {
 
 const Branches = ({ data, query }: any) => (
   <div>
-    {data?.list?.map((item: { hasRemote: boolean; name: string; isWorktree: boolean }) => (
-      <div
-        key={item.name}
-        data-selectable
-        className="flex items-center justify-between gap-2 cursor-pointer rounded-md px-1"
-        style={{ color: "var(--theme-fg)", background: item.name === data?.current ? "rgba(0,0,0,0.1)" : undefined }}
-        onMouseEnter={(e) => { if (item.name !== data?.current) e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
-        onMouseLeave={(e) => { if (item.name !== data?.current) e.currentTarget.style.background = "transparent"; }}
-      >
-        <p style={item.name === data?.current ? { color: "var(--theme-accent)" } : undefined}>
-          {highlightMatches(item.name, query)}
-        </p>
-        <div className="flex items-center gap-1.5">
-          {item.isWorktree && (
-            <TreeStructureIcon size={10} className="text-amber-400" />
-          )}
-          {item.hasRemote ? (
-            <CloudCheckIcon size={16} style={{ color: "var(--theme-accent)" }} />
-          ) : (
-            <CloudSlashIcon size={16} className="text-pink-500" />
-          )}
-        </div>
-      </div>
-    ))}
+    <div className="flex items-center gap-2 mb-2">
+      <GitBranchIcon size={16} style={{ color: "var(--theme-fg-muted)" }} />
+      <p className="text-sm font-bold" style={{ color: "var(--theme-fg)" }}>Branches</p>
+    </div>
+    <div className="grid gap-0.5">
+      {data?.list?.map((item: { hasRemote: boolean; name: string; isWorktree: boolean; lastCommit: string }) => {
+        const isCurrent = item.name === data?.current;
+        const isDefault = item.name === data?.defaultBranch;
+        return (
+          <div
+            key={item.name}
+            data-selectable
+            className="flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-colors"
+            style={{
+              border: isCurrent ? "1px solid var(--theme-accent)" : "1px solid transparent",
+              background: isCurrent ? "color-mix(in srgb, var(--theme-accent) 8%, transparent)" : undefined,
+            }}
+            onMouseEnter={(e) => { if (!isCurrent) e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
+            onMouseLeave={(e) => { if (!isCurrent) e.currentTarget.style.background = "transparent"; }}
+          >
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <GitBranchIcon size={14} style={{ color: isCurrent ? "var(--theme-accent)" : "var(--theme-fg-muted)" }} />
+                <span className="text-sm font-medium truncate" style={{ color: isCurrent ? "var(--theme-accent)" : "var(--theme-fg)" }}>
+                  {highlightMatches(item.name, query)}
+                </span>
+                {isDefault && (
+                  <span
+                    className="text-xs px-1.5 py-0.5 rounded"
+                    style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)" }}
+                  >
+                    default
+                  </span>
+                )}
+                {item.isWorktree && (
+                  <span
+                    className="text-xs px-1.5 py-0.5 rounded"
+                    style={{ background: "color-mix(in srgb, var(--theme-accent) 15%, var(--theme-bg))", color: "var(--theme-accent)" }}
+                  >
+                    worktree
+                  </span>
+                )}
+              </div>
+              {item.lastCommit && (
+                <p className="text-xs truncate ml-5 mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>
+                  {item.lastCommit}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              {item.hasRemote ? (
+                <CloudCheckIcon size={14} style={{ color: "var(--theme-fg-faint)" }} />
+              ) : (
+                <CloudSlashIcon size={14} style={{ color: "var(--theme-fg-faint)" }} />
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
   </div>
 );
 
