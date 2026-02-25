@@ -130,16 +130,25 @@ export function registerDefinitionProvider(m: typeof monaco) {
         matchers.some((re) => re.test(h.text))
       );
 
-      const results = definitions.length > 0 ? definitions : hits;
-      if (results.length === 0) return null;
+      // Only navigate when a definition pattern actually matched —
+      // falling back to all hits would jump to random usages.
+      if (definitions.length === 0) return null;
 
       // 3. Route same-file vs cross-file
       const group = store.get(activeGroupAtom);
       const currentFilePath = group?.tabs[group.activeIndex]?.filePath || "";
+      const currentLine = position.lineNumber;
+
+      // Exclude the exact line the cursor is on (clicking a definition
+      // shouldn't "navigate" to itself, which looks like nothing happened).
+      const candidates = definitions.filter(
+        (r) => !(r.filePath === currentFilePath && r.line === currentLine)
+      );
+      if (candidates.length === 0) return null;
 
       // Prefer same-file definitions, then cross-file
-      const sameFile = results.filter((r) => r.filePath === currentFilePath);
-      const best = sameFile.length > 0 ? sameFile[0] : results[0];
+      const sameFile = candidates.filter((r) => r.filePath === currentFilePath);
+      const best = sameFile.length > 0 ? sameFile[0] : candidates[0];
 
       // Return a Location — Monaco shows an underline on Cmd+hover and
       // navigates only on Cmd+click.  Cross-file navigation is handled

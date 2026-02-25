@@ -275,20 +275,20 @@ Help.clear = () => {
   );
 };
 
-Help.update = () => {
+Help.sync = () => {
   return (
     <div className="text-white space-y-4">
       <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Update
+        Sync
       </div>
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">
-          Update current branch
+          Sync current branch
         </p>
         <div className="flex items-start justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">
-            update [--from=&lt;branch&gt;]
+            sync [--from=&lt;branch&gt;]
           </code>
           <div className="text-right space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
@@ -309,7 +309,7 @@ Help.update = () => {
           </div>
         </div>
         <p className="text-sm text-neutral-400">
-          Updates the current branch from the default branch (or specified
+          Syncs the current branch from the default branch (or specified
           branch with --from=). Updates from-branch, merges into current branch,
           then pushes.
         </p>
@@ -323,7 +323,7 @@ Help.update = () => {
         </p>
         <div className="flex items-center justify-between gap-6">
           <code className="font-mono text-sm text-indigo-400">
-            update --fetch | -f
+            sync --fetch | -f
           </code>
           <code className="font-mono text-sm text-neutral-400 text-right">
             git fetch -p
@@ -697,8 +697,16 @@ Help.bm = () => {
         </div>
         <p className="text-sm text-neutral-400">Deletes a bookmark.</p>
       </div>
+    </div>
+  );
+};
 
-      <div className="h-px bg-neutral-700" />
+Help.tab = () => {
+  return (
+    <div className="text-white space-y-4">
+      <div className="text-xs uppercase tracking-wide text-neutral-400">
+        Tab
+      </div>
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Add to tabs</p>
@@ -986,6 +994,183 @@ Help.ls = () => {
         </div>
         <p className="text-sm text-neutral-400">
           Lists files and directories in the current directory.
+        </p>
+      </div>
+    </div>
+  );
+};
+
+Help.terminal = () => {
+  return (
+    <div className="text-white space-y-4">
+      <div className="text-xs uppercase tracking-wide text-neutral-400">
+        Terminal
+      </div>
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Open interactive terminal
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">terminal</code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Opens an interactive terminal tab in the current directory.
+        </p>
+      </div>
+    </div>
+  );
+};
+
+Help.todo = () => {
+  return (
+    <div className="text-white space-y-4">
+      <div className="text-xs uppercase tracking-wide text-neutral-400">
+        Todo
+      </div>
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Manage todo items
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">todo</code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Displays a list of todo items. Items can be added, toggled, and
+          removed from the list.
+        </p>
+      </div>
+    </div>
+  );
+};
+
+Help.changes = () => {
+  return (
+    <div className="text-white space-y-4">
+      <div className="text-xs uppercase tracking-wide text-neutral-400">
+        Changes
+      </div>
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Review working tree changes
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">changes</code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Opens a diff view of uncommitted changes. Falls back to the last
+          commit if the working tree is clean.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Review commit changes
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            changes --commit | -c [&lt;ref&gt;]
+          </code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Opens a diff view for a specific commit. Defaults to HEAD if no ref
+          is given.
+        </p>
+      </div>
+    </div>
+  );
+};
+
+Help.edit = () => {
+  return (
+    <div className="text-white space-y-4">
+      <div className="text-xs uppercase tracking-wide text-neutral-400">
+        Edit
+      </div>
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Open file in editor
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">
+            edit &lt;file&gt;
+          </code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Opens a file in the editor. Accepts a path or partial filename to
+          search for. If multiple matches are found, displays a list to choose
+          from.
+        </p>
+      </div>
+    </div>
+  );
+};
+
+Help.debug = () => {
+  return (
+    <div className="text-white space-y-4">
+      <div className="text-xs uppercase tracking-wide text-neutral-400">
+        Debug
+      </div>
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Open debug panel
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">debug</code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Opens the debug panel for inspecting application state.
+        </p>
+      </div>
+    </div>
+  );
+};
+
+Help.snippets = () => {
+  return (
+    <div className="text-white space-y-4">
+      <div className="text-xs uppercase tracking-wide text-neutral-400">
+        Snippets
+      </div>
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Edit code snippets
+        </p>
+        <div className="flex items-center justify-between gap-6">
+          <code className="font-mono text-sm text-indigo-400">snippets</code>
+          <code className="font-mono text-sm text-neutral-500 text-right">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Opens snippets.json in the editor. Define custom snippets with
+          prefix triggers, tab stops, and language scopes.
         </p>
       </div>
     </div>

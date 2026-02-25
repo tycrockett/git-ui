@@ -558,6 +558,13 @@ export const Results = ({
 
   const HelpSwitch = ({ value }: { value: any }) => {
     const Component: any = Help[value.key as keyof typeof Help];
+    if (!Component) {
+      return (
+        <div className="text-sm" style={{ color: "var(--theme-fg-muted)" }}>
+          No help available for "{value.key}"
+        </div>
+      );
+    }
     return <Component />;
   };
 
