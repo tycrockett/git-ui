@@ -26,8 +26,15 @@ export const selectedFileIndexAtom = atom(0);
 export const changesLoadingAtom = atom(false);
 export const fileChangeDataAtom = atom<FileChangeData | null>(null);
 
-// null = working tree mode, string = specific commit hash
+// null = working tree mode, "hash" = single commit, "base..target" = range diff
 export const changesCommitAtom = atom<string | null>(null);
+
+/** Parse commit ref: returns range {base, target} if ".." present, otherwise null. */
+function parseRange(ref: string): { base: string; target: string } | null {
+  const idx = ref.indexOf("..");
+  if (idx === -1) return null;
+  return { base: ref.slice(0, idx), target: ref.slice(idx + 2) };
+}
 
 // Panel width persistence
 export const changesPanelWidthsAtom = atom<{ fileList: number }>({
@@ -65,12 +72,24 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
     let files: ChangedFile[];
 
     if (commitHash) {
-      // Commit mode: show files changed in the specific commit
-      // Use diff against parent; --root handles the initial commit (no parent)
-      const result: GitResult = await window.cli.git(
-        ["diff-tree", "--root", "--no-commit-id", "--name-status", "-r", commitHash],
-        dir
-      );
+      const range = parseRange(commitHash);
+      let result: GitResult;
+
+      if (range) {
+        // Range mode: show all files changed between base and target
+        result = await window.cli.git(
+          ["diff", "--name-status", range.base, range.target],
+          dir
+        );
+      } else {
+        // Single commit mode: show files changed in the specific commit
+        // Use diff against parent; --root handles the initial commit (no parent)
+        result = await window.cli.git(
+          ["diff-tree", "--root", "--no-commit-id", "--name-status", "-r", commitHash],
+          dir
+        );
+      }
+
       const stdout = result.stdout || "";
       files = [];
       for (const line of stdout.split("\n")) {
@@ -143,7 +162,10 @@ export const loadFileChangeDataAtom = atom(null, async (get, set, index: number)
   const commitHash = get(changesCommitAtom);
 
   if (commitHash) {
-    // Commit mode: compare parent commit vs this commit
+    const range = parseRange(commitHash);
+    const baseRef = range ? range.base : `${commitHash}^`;
+    const targetRef = range ? range.target : commitHash;
+
     const isAdded = file.stagedStatus === "A";
     const isDeleted = file.stagedStatus === "D";
 
@@ -151,14 +173,14 @@ export const loadFileChangeDataAtom = atom(null, async (get, set, index: number)
     if (!isAdded) {
       try {
         const result: GitResult = await window.cli.git(
-          ["show", `${commitHash}^:${file.relativePath}`],
+          ["show", `${baseRef}:${file.relativePath}`],
           dir
         );
         if (!result.code || result.code === 0) {
           headContent = result.stdout;
         }
       } catch {
-        // File didn't exist in parent
+        // File didn't exist in base
       }
     }
 
@@ -166,14 +188,14 @@ export const loadFileChangeDataAtom = atom(null, async (get, set, index: number)
     if (!isDeleted) {
       try {
         const result: GitResult = await window.cli.git(
-          ["show", `${commitHash}:${file.relativePath}`],
+          ["show", `${targetRef}:${file.relativePath}`],
           dir
         );
         if (!result.code || result.code === 0) {
           currentContent = result.stdout;
         }
       } catch {
-        // File doesn't exist in this commit
+        // File doesn't exist in target
       }
     }
 
