@@ -1043,7 +1043,13 @@ ipcMain.handle("search:definition", async (_event, { symbol, cwd }) => {
   }
 
   const rg = getRgPath();
-  const args = ["--json", "-n", "--column", "--max-count", "50", "-w", "-F", "--", symbol, resolvedCwd];
+  const args = [
+    "--json", "-n", "--column", "--max-count", "5", "-w", "-F",
+    "--glob", "!node_modules", "--glob", "!.git",
+    "--glob", "!dist", "--glob", "!build", "--glob", "!.next",
+    "--glob", "!.cache", "--glob", "!coverage", "--glob", "!vendor",
+    "--", symbol, resolvedCwd,
+  ];
 
   return new Promise((resolve) => {
     const results = [];
