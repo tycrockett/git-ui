@@ -516,10 +516,10 @@ function FileRow({
         style={{ color: "var(--theme-fg-faint)" }}
         className="flex-shrink-0"
       />
-      <span className="truncate">{name}</span>
+      <span className="flex-shrink-0">{name}</span>
       {dir && (
         <span
-          className="truncate text-[10px] ml-auto flex-shrink-0"
+          className="truncate text-[10px] ml-auto"
           style={{ color: "var(--theme-fg-faint)" }}
         >
           {dir}
