@@ -10,8 +10,15 @@ export const changesCommand = async (
   const store = getDefaultStore();
   const commitFlag = getFlag(context, "--commit", "-c");
 
-  // Set commit mode: null for working tree, hash for specific commit
-  // --commit with no value defaults to HEAD
-  store.set(changesCommitAtom, commitFlag.present ? (commitFlag.value ?? "HEAD") : null);
+  if (commitFlag.present) {
+    // Explicit commit mode
+    store.set(changesCommitAtom, commitFlag.value ?? "HEAD");
+  } else {
+    // Working tree mode, but fall back to HEAD if no working tree changes
+    const result = await window.cli.git(["status", "--porcelain"], context.directory);
+    const hasChanges = (result.stdout || "").trim().length > 0;
+    store.set(changesCommitAtom, hasChanges ? null : "HEAD");
+  }
+
   store.set(openChangesAtom);
 };
