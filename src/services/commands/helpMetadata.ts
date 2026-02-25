@@ -19,7 +19,6 @@ import {
   BrowsersIcon,
   NotepadIcon,
   GitDiffIcon,
-  TreeStructureIcon,
   RobotIcon,
 } from "@phosphor-icons/react";
 
@@ -179,12 +178,6 @@ export const helpGroups: HelpGroup[] = [
         description: "Review file changes",
         icon: GitDiffIcon,
         flags: [{ flag: "--commit <hash>" }, { flag: "--since <hash>" }],
-      },
-      {
-        name: "worktrees",
-        description: "View all worktrees",
-        icon: TreeStructureIcon,
-        flags: [],
       },
       {
         name: "ai",
