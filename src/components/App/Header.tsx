@@ -13,7 +13,8 @@ import {
   SpinnerIcon,
 } from "@phosphor-icons/react";
 import { useSetAtom } from "jotai";
-import { openSettingsAtom } from "../../stores/editorStore";
+import { openSettingsAtom, openChangesAtom } from "../../stores/editorStore";
+import { changesCommitAtom, loadChangedFilesAtom } from "../../stores/changesStore";
 
 interface BranchInfo {
   hasRemote: boolean;
@@ -85,6 +86,9 @@ export const Header: React.FC<HeaderProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const openSettings = useSetAtom(openSettingsAtom);
+  const openChanges = useSetAtom(openChangesAtom);
+  const setChangesCommit = useSetAtom(changesCommitAtom);
+  const loadChangedFiles = useSetAtom(loadChangedFilesAtom);
   const [inputVisible, setInputVisible] = useState(false);
   const inputWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -154,11 +158,20 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex-1 min-w-0" />
         <div className="flex-shrink-0 flex items-center relative" ref={branchDropdownRef}>
           {hasChanges && currentBranch && (
-            <div
-              className="w-2 h-2 rounded-full flex-shrink-0"
-              style={{ background: "var(--theme-accent)" }}
+            <button
+              onClick={() => {
+                setChangesCommit(null);
+                openChanges();
+                loadChangedFiles();
+              }}
+              className="[-webkit-app-region:no-drag] mr-1.5 flex-shrink-0 cursor-pointer"
               title="Uncommitted changes"
-            />
+            >
+              <div
+                className="w-2 h-2 rounded-full"
+                style={{ background: "var(--theme-accent)" }}
+              />
+            </button>
           )}
           {branchesLoading && !currentBranch ? (
             <div
