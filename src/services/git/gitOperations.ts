@@ -58,6 +58,11 @@ export const getBranches = async (
     getCurrentBranch(directory),
     getDefaultBranch(directory),
   ]);
+  branches.sort((a, b) => {
+    if (a.name === defaultBranch) return -1;
+    if (b.name === defaultBranch) return 1;
+    return 0;
+  });
   return { list: branches, current, defaultBranch };
 };
 
