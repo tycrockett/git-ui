@@ -178,7 +178,7 @@ export const helpGroups: HelpGroup[] = [
         name: "changes",
         description: "Review file changes",
         icon: GitDiffIcon,
-        flags: [{ flag: "--commit" }],
+        flags: [{ flag: "--commit <hash>" }, { flag: "--since <hash>" }],
       },
       {
         name: "worktrees",
