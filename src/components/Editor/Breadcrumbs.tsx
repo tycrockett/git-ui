@@ -41,8 +41,8 @@ export function Breadcrumbs({ tab }: BreadcrumbsProps) {
       {defLoading && (
         <span className="ml-auto flex items-center gap-1 flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
           <span
-            className="w-2.5 h-2.5 rounded-full animate-spin"
-            style={{ border: "1.5px solid var(--theme-fg-faint)", borderTopColor: "transparent" }}
+            className="w-2.5 h-2.5 rounded-full"
+            style={{ border: "1.5px solid var(--theme-fg-faint)", borderTopColor: "transparent", animation: "spin 1.2s linear infinite" }}
           />
           <span>Searching…</span>
         </span>
