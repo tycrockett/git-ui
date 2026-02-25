@@ -293,18 +293,8 @@ export const branchCommand = async (
         context.setDirectory(result.path);
       }
       if (context.add) {
-        const actionMessage =
-          result.action === "cd-to-worktree"
-            ? `Switched to worktree at ${result.path}`
-            : result.action === "cd-to-main"
-              ? `Switched to main repo at ${result.path}`
-              : `Switched to branch ${branchName}`;
-        context.add({
-          type: "git-message",
-          key: "checkout",
-          message: actionMessage,
-          icon: "checkout",
-        });
+        const branches = await getBranches(result.path || context.directory);
+        context.add({ type: "status", key: "branches", result: branches });
       }
     }
   } else {
