@@ -28,6 +28,7 @@ import {
 import { useMemo, useCallback, useState } from "react";
 import { getDefaultStore } from "jotai";
 import { openFileAtom, openDiffAtom } from "../stores/editorStore";
+import type { WorktreeEntry } from "../services/commands/commandHandlers/worktreesCommand";
 
 const gitMessageIconMap: Record<string, { icon: React.ElementType; color: string; weight?: "fill" }> = {
   fetch: { icon: CloudArrowDownIcon, color: "text-blue-400", weight: "fill" },
@@ -475,6 +476,96 @@ const DiffOpenButton = ({ data, message }: { data: any; message?: string }) => {
   );
 };
 
+const WorktreeList = ({ data, onRunCommand }: { data: any; onRunCommand?: (cmd: string) => void }) => {
+  const { worktrees, currentDir } = data.result as { worktrees: WorktreeEntry[]; currentDir: string };
+  const [removingPath, setRemovingPath] = useState<string | null>(null);
+
+  const handleRemove = useCallback(async (e: React.MouseEvent, path: string) => {
+    e.stopPropagation();
+    setRemovingPath(path);
+    try {
+      await window.cli.run("git", ["worktree", "remove", path], currentDir);
+      // Re-run the command to refresh the list
+      onRunCommand?.("worktrees");
+    } catch {
+      // ignore removal errors
+    } finally {
+      setRemovingPath(null);
+    }
+  }, [currentDir, onRunCommand]);
+
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-2">
+        <TreeStructureIcon size={16} style={{ color: "var(--theme-fg-muted)" }} />
+        <p className="text-sm font-bold" style={{ color: "var(--theme-fg)" }}>Worktrees</p>
+      </div>
+      <div className="grid gap-0.5">
+        {worktrees.map((wt) => {
+          const isCurrent = wt.isCurrent;
+          return (
+            <div
+              key={wt.path}
+              data-selectable
+              className="flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-colors"
+              style={{
+                border: isCurrent ? "1px solid var(--theme-accent)" : "1px solid transparent",
+                background: isCurrent ? "color-mix(in srgb, var(--theme-accent) 8%, transparent)" : undefined,
+              }}
+              onMouseEnter={(e) => { if (!isCurrent) e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
+              onMouseLeave={(e) => { if (!isCurrent) e.currentTarget.style.background = "transparent"; }}
+              onClick={() => onRunCommand?.(`cd ${wt.path} --absolute`)}
+            >
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <GitBranchIcon size={14} style={{ color: isCurrent ? "var(--theme-accent)" : "var(--theme-fg-muted)" }} />
+                  <span className="text-sm font-medium truncate" style={{ color: isCurrent ? "var(--theme-accent)" : "var(--theme-fg)" }}>
+                    {wt.branch || "(detached)"}
+                  </span>
+                  {wt.isMain && (
+                    <span
+                      className="text-xs px-1.5 py-0.5 rounded"
+                      style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)" }}
+                    >
+                      main
+                    </span>
+                  )}
+                  {!wt.isMain && (
+                    <span
+                      className="text-xs px-1.5 py-0.5 rounded"
+                      style={{ background: "color-mix(in srgb, var(--theme-accent) 15%, var(--theme-bg))", color: "var(--theme-accent)" }}
+                    >
+                      worktree
+                    </span>
+                  )}
+                  {wt.dirtyCount > 0 && (
+                    <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "#f59e0b" }} title={`${wt.dirtyCount} changed file${wt.dirtyCount > 1 ? "s" : ""}`} />
+                  )}
+                </div>
+                {wt.lastCommit && (
+                  <p className="text-xs truncate ml-5 mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>
+                    {wt.lastCommit}
+                  </p>
+                )}
+              </div>
+              {!wt.isMain && !wt.isCurrent && (
+                <TrashIcon
+                  size={14}
+                  className="flex-shrink-0 cursor-pointer"
+                  style={{ color: removingPath === wt.path ? "var(--theme-fg-faint)" : "var(--theme-fg-faint)" }}
+                  onMouseEnter={(e) => (e.currentTarget.style.color = "var(--theme-gutter-deleted)")}
+                  onMouseLeave={(e) => (e.currentTarget.style.color = "var(--theme-fg-faint)")}
+                  onClick={(e) => handleRemove(e, wt.path)}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 export const Results = ({
   status,
   results,
@@ -553,6 +644,8 @@ export const Results = ({
         return <TodoList data={value} />;
       case "fileSearch":
         return <FileSearchResults data={value} />;
+      case "worktreeList":
+        return <WorktreeList data={value} onRunCommand={onRunCommand} />;
     }
   };
 

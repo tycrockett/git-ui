@@ -22,6 +22,7 @@ const SETTINGS_SCHEMA: SettingDef[] = [
   { id: "formatOnSave", label: "Format on Save", description: "Automatically format files with Prettier when saving", category: "Editor", type: "boolean", default: true },
   { id: "minimap", label: "Minimap", description: "Show the minimap overview in the editor", category: "Editor", type: "boolean", default: false },
   { id: "verbose", label: "Verbose Mode", description: "Show detailed git command output in results", category: "Git", type: "boolean", default: false },
+  { id: "aiCommand", label: "AI Command", description: "Command to run when using the ai command (e.g. claude, claude --dangerously-skip-permissions)", category: "Tools", type: "string", default: "claude" },
 ];
 
 function SettingRow({ def, value, onChange }: { def: SettingDef; value: any; onChange: (v: any) => void }) {
@@ -79,6 +80,25 @@ function SettingRow({ def, value, onChange }: { def: SettingDef; value: any; onC
           max={def.max}
           onChange={(e) => onChange(Number(e.target.value))}
           className="w-16 rounded px-2 py-1 text-xs outline-none text-right"
+          style={{ background: "var(--theme-bg-input)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" }}
+        />
+      </div>
+    );
+  }
+
+  if (def.type === "string") {
+    const strVal = value !== undefined ? String(value) : def.default;
+    return (
+      <div className="flex items-center justify-between max-w-md py-2">
+        <div>
+          <div className="text-xs font-medium" style={{ color: "var(--theme-fg)" }}>{def.label}</div>
+          <div className="text-xs mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>{def.description}</div>
+        </div>
+        <input
+          type="text"
+          value={strVal}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-48 rounded px-2 py-1 text-xs outline-none"
           style={{ background: "var(--theme-bg-input)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" }}
         />
       </div>

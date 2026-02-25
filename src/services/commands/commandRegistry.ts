@@ -22,6 +22,8 @@ import { debugCommand } from "./commandHandlers/debugCommand";
 import { notesCommand } from "./commandHandlers/notesCommand";
 import { snippetsCommand } from "./commandHandlers/snippetsCommand";
 import { changesCommand } from "./commandHandlers/changesCommand";
+import { worktreesCommand } from "./commandHandlers/worktreesCommand";
+import { aiCommand } from "./commandHandlers/aiCommand";
 
 export const createCommandRegistry = (): Record<string, CommandHandler> => {
   const main: Record<string, CommandHandler> = {
@@ -131,6 +133,18 @@ edit: {
       type: "built-in",
       execute: async (context) => {
         await changesCommand(context);
+      },
+    },
+    worktrees: {
+      type: "built-in",
+      execute: async (context) => {
+        await worktreesCommand(context);
+      },
+    },
+    ai: {
+      type: "built-in",
+      execute: async (context) => {
+        await aiCommand(context);
       },
     },
     pwd: {

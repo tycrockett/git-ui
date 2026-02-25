@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useAtom } from "jotai";
 import { isInGit, getBranches } from "../services/git";
+import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
 
 interface GitStatusState {
   message: string;
@@ -12,6 +14,7 @@ interface GitStatusState {
 export const useGitStatus = (directory: string) => {
   const [status, setStatus] = useState<GitStatusState>({ message: "" });
   const [branchesLoading, setBranchesLoading] = useState(false);
+  const [refreshTrigger] = useAtom(gitStatusRefreshTriggerAtom);
   const currentDirRef = useRef(directory);
   currentDirRef.current = directory;
 
@@ -71,7 +74,7 @@ export const useGitStatus = (directory: string) => {
 
   useEffect(() => {
     void getStatus();
-  }, [directory]);
+  }, [directory, refreshTrigger]);
 
   return { status, setStatus, getStatus, branchesLoading };
 };

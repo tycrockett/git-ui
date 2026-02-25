@@ -8,8 +8,12 @@ import {
   moveTabToGroupAtom,
   reorderTabAtom,
   splitWithTabAtom,
+  reloadExternalChangeAtom,
+  dismissExternalChangeAtom,
+  diffExternalChangeAtom,
 } from "../../stores/editorStore";
 import type { EditorGroup as EditorGroupData } from "../../stores/editorStore";
+import { isAiSession } from "../../services/commands/commandHandlers/aiCommand";
 import { MonacoEditor } from "./MonacoEditor";
 import { TerminalTab } from "./TerminalTab";
 import { SettingsTab } from "./SettingsTab";
@@ -17,7 +21,7 @@ import { DebugTab } from "./DebugTab";
 import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise } from "@phosphor-icons/react";
 
 interface EditorGroupProps {
   group: EditorGroupData;
@@ -32,6 +36,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
   const [, moveTab] = useAtom(moveTabToGroupAtom);
   const [, reorderTab] = useAtom(reorderTabAtom);
   const [, splitWithTab] = useAtom(splitWithTabAtom);
+  const [, reloadExternalChange] = useAtom(reloadExternalChangeAtom);
+  const [, dismissExternalChange] = useAtom(dismissExternalChangeAtom);
+  const [, diffExternalChange] = useAtom(diffExternalChangeAtom);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [contentDragOver, setContentDragOver] = useState(false);
   const tabRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -158,7 +165,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
               tab.mode === "diff"
                 ? `Diff: ${fileName}`
                 : tab.mode === "terminal"
-                  ? `Terminal: ${fileName}`
+                  ? (tab.terminalSessionId && isAiSession(tab.terminalSessionId) ? "AI" : `Terminal: ${fileName}`)
                   : tab.mode === "settings"
                     ? "Settings"
                     : tab.mode === "debug"
@@ -212,6 +219,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                   {tab.isDirty && (
                     <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
                   )}
+                  {tab.externallyChanged && (
+                    <ArrowClockwise size={12} className="flex-shrink-0" style={{ color: "#f59e0b" }} />
+                  )}
                   <span className="text-sm truncate max-w-[120px]" title={tab.filePath}>
                     {label}
                   </span>
@@ -246,6 +256,39 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       </div>
       {/* Breadcrumbs */}
       {activeTab?.mode === "file" && activeTab.filePath && <Breadcrumbs tab={activeTab} />}
+      {/* External change banner */}
+      {activeTab?.externallyChanged && (
+        <div
+          className="flex items-center gap-2 px-3 py-1.5 text-sm flex-shrink-0"
+          style={{ background: "color-mix(in srgb, #f59e0b 12%, var(--theme-bg))", borderBottom: "1px solid color-mix(in srgb, #f59e0b 30%, var(--theme-border))" }}
+        >
+          <ArrowClockwise size={14} style={{ color: "#f59e0b" }} />
+          <span style={{ color: "var(--theme-fg)" }}>This file has been changed on disk</span>
+          <div className="ml-auto flex items-center gap-1">
+            <button
+              className="px-2 py-0.5 text-xs rounded cursor-pointer transition-colors"
+              style={{ background: "#f59e0b", color: "#000" }}
+              onClick={() => reloadExternalChange(activeTab.id)}
+            >
+              Reload
+            </button>
+            <button
+              className="px-2 py-0.5 text-xs rounded cursor-pointer transition-colors"
+              style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
+              onClick={() => diffExternalChange(activeTab.id)}
+            >
+              Diff
+            </button>
+            <button
+              className="px-2 py-0.5 text-xs rounded cursor-pointer transition-colors"
+              style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)" }}
+              onClick={() => dismissExternalChange(activeTab.id)}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       {/* Content area */}
       <div
         className="flex-1 overflow-hidden relative"

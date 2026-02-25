@@ -30,6 +30,8 @@ export type Tab = {
   diff: { original: string; modified: string; filePath: string; language: string } | null;
   terminalSessionId?: string;
   isVirtual?: boolean;
+  externallyChanged?: boolean;
+  externalContent?: string;
 };
 
 export type EditorGroup = {
@@ -383,6 +385,32 @@ export const openTerminalAtom = atom(null, async (get, set, cwd: string) => {
   );
 });
 
+export const openClaudeTerminalAtom = atom(null, async (get, set, cwd: string): Promise<string> => {
+  const { sessionId } = await window.pty.spawn(cwd);
+  const state = get(columnsStateAtom);
+  const newTab: Tab = {
+    id: `terminal:${sessionId}`,
+    mode: "terminal",
+    filePath: cwd,
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
+    terminalSessionId: sessionId,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+  return sessionId;
+});
+
 export const openSettingsAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
   const settingsId = "settings:code";
@@ -621,7 +649,7 @@ export const saveFileAtom = atom(null, async (get, set, tabId?: string) => {
     columnsStateAtom,
     updateGroup(freshState, freshFound.groupId, (g) => ({
       ...g,
-      tabs: g.tabs.map((t, i) => (i === freshFound.tabIndex ? { ...t, content: contentToSave, isDirty: false } : t)),
+      tabs: g.tabs.map((t, i) => (i === freshFound.tabIndex ? { ...t, content: contentToSave, isDirty: false, externallyChanged: false, externalContent: undefined } : t)),
     }))
   );
 
@@ -833,12 +861,14 @@ export const openFileAtLineAtom = atom(
 
 export const refreshFileAtom = atom(null, async (get, set, filePath: string) => {
   const state = get(columnsStateAtom);
-  let updated = false;
 
   let newContent: string | null = null;
+  let needsUpdate = false;
+  let dirtyExternalChange = false;
+
   for (const group of state.groups) {
     for (const tab of group.tabs) {
-      if (tab.id === filePath && tab.mode === "file" && !tab.isDirty) {
+      if (tab.id === filePath && tab.mode === "file") {
         if (newContent === null) {
           try {
             newContent = await window.file.read(filePath);
@@ -847,26 +877,75 @@ export const refreshFileAtom = atom(null, async (get, set, filePath: string) => 
           }
         }
         if (newContent !== tab.content) {
-          updated = true;
+          if (tab.isDirty) {
+            dirtyExternalChange = true;
+          } else {
+            needsUpdate = true;
+          }
         }
         break;
       }
     }
   }
 
-  if (!updated || newContent === null) return;
+  if (newContent === null || (!needsUpdate && !dirtyExternalChange)) return;
 
   const freshState = get(columnsStateAtom);
   set(columnsStateAtom, {
     ...freshState,
     groups: freshState.groups.map((g) => ({
       ...g,
-      tabs: g.tabs.map((tab) =>
-        tab.id === filePath && tab.mode === "file" && !tab.isDirty
-          ? { ...tab, content: newContent! }
-          : tab
-      ),
+      tabs: g.tabs.map((tab) => {
+        if (tab.id !== filePath || tab.mode !== "file") return tab;
+        if (tab.isDirty) {
+          return { ...tab, externallyChanged: true, externalContent: newContent! };
+        }
+        return { ...tab, content: newContent! };
+      }),
     })),
+  });
+});
+
+export const reloadExternalChangeAtom = atom(null, (get, set, tabId: string) => {
+  const state = get(columnsStateAtom);
+  const found = findTabById(state, tabId);
+  if (!found) return;
+  const tab = state.groups.find((g) => g.id === found.groupId)!.tabs[found.tabIndex];
+  if (!tab.externallyChanged || !tab.externalContent) return;
+  set(columnsStateAtom, updateGroup(state, found.groupId, (g) => ({
+    ...g,
+    tabs: g.tabs.map((t, i) =>
+      i === found.tabIndex
+        ? { ...t, content: t.externalContent!, isDirty: false, externallyChanged: false, externalContent: undefined }
+        : t
+    ),
+  })));
+});
+
+export const dismissExternalChangeAtom = atom(null, (get, set, tabId: string) => {
+  const state = get(columnsStateAtom);
+  const found = findTabById(state, tabId);
+  if (!found) return;
+  set(columnsStateAtom, updateGroup(state, found.groupId, (g) => ({
+    ...g,
+    tabs: g.tabs.map((t, i) =>
+      i === found.tabIndex
+        ? { ...t, externallyChanged: false, externalContent: undefined }
+        : t
+    ),
+  })));
+});
+
+export const diffExternalChangeAtom = atom(null, (get, set, tabId: string) => {
+  const state = get(columnsStateAtom);
+  const found = findTabById(state, tabId);
+  if (!found) return;
+  const tab = state.groups.find((g) => g.id === found.groupId)!.tabs[found.tabIndex];
+  if (!tab.externallyChanged || !tab.externalContent) return;
+  set(openDiffAtom, {
+    original: tab.content,
+    modified: tab.externalContent,
+    filePath: tab.filePath,
   });
 });
 
