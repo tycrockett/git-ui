@@ -189,7 +189,7 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
       const node = document.createElement("div");
       node.style.cssText =
         `display:flex;align-items:center;justify-content:center;` +
-        `width:20px;height:${lineHeight}px;transform:translate(-24px,${lineHeight}px);pointer-events:none;`;
+        `width:20px;height:${lineHeight}px;transform:translateX(-24px);pointer-events:none;`;
       const bg = document.createElement("div");
       bg.style.cssText =
         "display:flex;align-items:center;justify-content:center;" +
@@ -206,8 +206,8 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
         getId: () => "definition-loading-spinner",
         getDomNode: () => node,
         getPosition: () => ({
-          position: { lineNumber: loading.line, column: loading.column },
-          preference: [1], // EXACT — bottom at line top, then shifted down via transform
+          position: { lineNumber: loading.line + 1, column: loading.column },
+          preference: [1], // EXACT — bottom at next line top = current line bottom
         }),
       };
       defWidgetRef.current = widget;
