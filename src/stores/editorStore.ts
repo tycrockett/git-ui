@@ -659,24 +659,16 @@ export const splitRightAtom = atom(null, (get, set) => {
   set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
 });
 
-export const splitLeftAtom = atom(null, (get, set) => {
+export const rotateSplitsAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
-  const group = getActiveGroup(state);
-  if (!group || group.tabs.length <= 1) return;
-  if (group.activeIndex < 0 || group.activeIndex >= group.tabs.length) return;
+  if (state.groups.length <= 1) return;
 
-  const tab = group.tabs[group.activeIndex];
-  const remainingTabs = group.tabs.filter((_, i) => i !== group.activeIndex);
-  const newActiveIndex = group.activeIndex > 0 ? group.activeIndex - 1 : 0;
+  // Rotate groups: each group shifts one position to the right,
+  // the last group wraps to the first position
+  const last = state.groups[state.groups.length - 1];
+  const rotated = [last, ...state.groups.slice(0, -1)];
 
-  const newId = createGroupId();
-  const groupIdx = state.groups.findIndex((g) => g.id === group.id);
-  const newGroups = [...state.groups];
-  newGroups[groupIdx] = { ...group, tabs: remainingTabs, activeIndex: newActiveIndex };
-  // Insert new group to the left
-  newGroups.splice(groupIdx, 0, { id: newId, tabs: [tab], activeIndex: 0 });
-
-  set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
+  set(columnsStateAtom, { groups: rotated, activeGroupId: state.activeGroupId });
 });
 
 export const reorderTabAtom = atom(
