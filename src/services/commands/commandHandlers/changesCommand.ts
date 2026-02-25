@@ -1,7 +1,7 @@
 import type { FullCommandContext } from "../../../types/commands";
 import { getDefaultStore } from "jotai";
 import { openChangesAtom } from "../../../stores/editorStore";
-import { changesCommitAtom } from "../../../stores/changesStore";
+import { changesCommitAtom, loadChangedFilesAtom } from "../../../stores/changesStore";
 import { getFlag } from "../../git/gitUtils";
 
 export const changesCommand = async (
@@ -21,4 +21,6 @@ export const changesCommand = async (
   }
 
   store.set(openChangesAtom);
+  // Force reload files (tab may already be open with stale data)
+  store.set(loadChangedFilesAtom);
 };
