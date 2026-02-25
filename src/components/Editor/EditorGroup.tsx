@@ -7,6 +7,7 @@ import {
   saveFileAtom,
   moveTabToGroupAtom,
   reorderTabAtom,
+  splitWithTabAtom,
 } from "../../stores/editorStore";
 import type { EditorGroup as EditorGroupData } from "../../stores/editorStore";
 import { MonacoEditor } from "./MonacoEditor";
@@ -30,7 +31,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
   const [, saveFile] = useAtom(saveFileAtom);
   const [, moveTab] = useAtom(moveTabToGroupAtom);
   const [, reorderTab] = useAtom(reorderTabAtom);
+  const [, splitWithTab] = useAtom(splitWithTabAtom);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [contentDragOver, setContentDragOver] = useState(false);
   const tabRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const activeTab =
@@ -244,7 +247,31 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       {/* Breadcrumbs */}
       {activeTab?.mode === "file" && activeTab.filePath && <Breadcrumbs tab={activeTab} />}
       {/* Content area */}
-      <div className="flex-1 overflow-hidden relative">
+      <div
+        className="flex-1 overflow-hidden relative"
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("application/editor-tab")) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          setContentDragOver(true);
+        }}
+        onDragLeave={(e) => {
+          const related = e.relatedTarget as Node | null;
+          if (related && e.currentTarget.contains(related)) return;
+          setContentDragOver(false);
+        }}
+        onDrop={(e) => {
+          setContentDragOver(false);
+          const raw = e.dataTransfer.getData("application/editor-tab");
+          if (!raw) return;
+          e.preventDefault();
+          const { fromGroupId, tabIndex } = JSON.parse(raw) as {
+            fromGroupId: string;
+            tabIndex: number;
+          };
+          splitWithTab({ fromGroupId, tabIndex });
+        }}
+      >
         {activeTab?.mode === "settings" && <SettingsTab />}
         {activeTab?.mode === "debug" && <DebugTab />}
         {activeTab?.mode === "changes" && <ChangesTab />}
@@ -275,6 +302,26 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
               />
             );
           })}
+        {/* Split-right overlay when dragging a tab over content */}
+        {contentDragOver && (
+          <div
+            className="absolute inset-0 z-50 pointer-events-none flex items-center justify-center"
+            style={{
+              background: "color-mix(in srgb, var(--theme-accent) 8%, transparent)",
+              borderRight: "2px solid var(--theme-accent)",
+            }}
+          >
+            <span
+              className="text-xs font-medium px-2 py-1 rounded"
+              style={{
+                color: "var(--theme-accent)",
+                background: "color-mix(in srgb, var(--theme-accent) 15%, var(--theme-bg))",
+              }}
+            >
+              Split Right
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );
