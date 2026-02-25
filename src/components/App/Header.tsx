@@ -28,6 +28,7 @@ interface HeaderProps {
   defaultBranch?: string;
   branches: BranchInfo[];
   branchesLoading?: boolean;
+  hasChanges?: boolean;
   onBranchSelect: (branch: string) => void;
   statusMessage?: string;
   onTabClick: (tab: Tab) => void;
@@ -55,6 +56,7 @@ export const Header: React.FC<HeaderProps> = ({
   defaultBranch,
   branches,
   branchesLoading,
+  hasChanges,
   onBranchSelect,
   statusMessage: _statusMessage,
   onTabClick,
@@ -151,6 +153,13 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
         <div className="flex-1 min-w-0" />
         <div className="flex-shrink-0 flex items-center relative" ref={branchDropdownRef}>
+          {hasChanges && currentBranch && (
+            <div
+              className="w-2 h-2 rounded-full flex-shrink-0"
+              style={{ background: "var(--theme-accent)" }}
+              title="Uncommitted changes"
+            />
+          )}
           {branchesLoading && !currentBranch ? (
             <div
               className="[-webkit-app-region:no-drag] flex items-center gap-1 px-2 py-0.5"

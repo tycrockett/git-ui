@@ -6,6 +6,7 @@ interface GitStatusState {
   inGit?: boolean;
   branches?: any;
   gitStatus?: any;
+  hasChanges?: boolean;
 }
 
 export const useGitStatus = (directory: string) => {
@@ -46,9 +47,15 @@ export const useGitStatus = (directory: string) => {
       dir
     );
     if (currentDirRef.current !== dir) return;
+
+    const porcelain = await window.cli.run("git status --porcelain", [], dir);
+    if (currentDirRef.current !== dir) return;
+    const hasChanges = porcelain.stdout.trim().length > 0;
+
     setStatus((prev) => ({
       ...prev,
       inGit: true,
+      hasChanges,
       message:
         statusResult.stdout.trim() || "Nothing to commit, working tree clean",
     }));
