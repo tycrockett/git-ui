@@ -66,8 +66,9 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
 
     if (commitHash) {
       // Commit mode: show files changed in the specific commit
+      // Use diff against parent; --root handles the initial commit (no parent)
       const result: GitResult = await window.cli.git(
-        ["diff-tree", "--no-commit-id", "--name-status", "-r", commitHash],
+        ["diff-tree", "--root", "--no-commit-id", "--name-status", "-r", commitHash],
         dir
       );
       const stdout = result.stdout || "";

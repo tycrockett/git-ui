@@ -193,10 +193,10 @@ export function ChangesTab() {
     fileList.setWidth(panelWidths.fileList);
   }, [panelWidths.fileList]);
 
-  // Initial load
+  // Load/reload when directory or commit mode changes
   useEffect(() => {
     loadChangedFiles();
-  }, [settings.directory]);
+  }, [settings.directory, commitHash]);
 
   // Auto-refresh on file system changes (only in working tree mode)
   useDirectoryWatch(isCommitMode ? null : settings.directory, loadChangedFiles, 500);
