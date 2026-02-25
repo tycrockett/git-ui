@@ -159,8 +159,10 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
     return unsub;
   }, []);
 
-  // Inline spinner at the clicked word while go-to-definition is searching
+  // Inline spinner at the clicked word while go-to-definition is searching.
+  // Only show after an actual Cmd+click or F12, not on Cmd+hover previews.
   const defWidgetRef = useRef<any>(null);
+  const defClickedRef = useRef(false);
   useEffect(() => {
     const store = getDefaultStore();
     const update = () => {
@@ -174,26 +176,38 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
         defWidgetRef.current = null;
       }
 
-      if (!loading || loading.filePath !== tabRef.current.filePath) return;
+      // Clear the click flag when the search finishes
+      if (!loading) {
+        defClickedRef.current = false;
+        return;
+      }
 
+      if (!defClickedRef.current) return;
+      if (loading.filePath !== tabRef.current.filePath) return;
+
+      const lineHeight = ed.getOption(/* lineHeight */ 66);
       const node = document.createElement("div");
       node.style.cssText =
+        `display:flex;align-items:center;justify-content:center;` +
+        `width:20px;height:${lineHeight}px;transform:translateX(-24px);pointer-events:none;`;
+      const bg = document.createElement("div");
+      bg.style.cssText =
         "display:flex;align-items:center;justify-content:center;" +
         "width:20px;height:20px;border-radius:5px;" +
-        "background:var(--theme-bg-lighter);transform:translateX(-24px);pointer-events:none;";
-      const spinner = document.createElement("div");
-      spinner.style.cssText =
-        "width:12px;height:12px;border-radius:50%;" +
-        "border:1.5px solid var(--theme-fg-faint);border-top-color:transparent;" +
-        "animation:spin .6s linear infinite;";
-      node.appendChild(spinner);
+        "background:var(--theme-bg-lighter);";
+      // Phosphor Spinner SVG (same icon as SpinnerIcon from @phosphor-icons/react)
+      bg.innerHTML =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 256 256" style="animation:spin .6s linear infinite;color:var(--theme-fg-faint)">` +
+        `<path fill="currentColor" d="M140,32V64a12,12,0,0,1-24,0V32a12,12,0,0,1,24,0Zm33.25,62.75a12,12,0,0,0,8.49-3.52L204.37,68.6a12,12,0,0,0-17-17L164.77,74.26a12,12,0,0,0,8.48,20.49ZM224,116H192a12,12,0,0,0,0,24h32a12,12,0,0,0,0-24Zm-42.26,48.77a12,12,0,1,0-17,17l22.63,22.63a12,12,0,0,0,17-17ZM128,180a12,12,0,0,0-12,12v32a12,12,0,0,0,24,0V192A12,12,0,0,0,128,180ZM74.26,164.77,51.63,187.4a12,12,0,0,0,17,17l22.63-22.63a12,12,0,1,0-17-17ZM76,128a12,12,0,0,0-12-12H32a12,12,0,0,0,0,24H64A12,12,0,0,0,76,128ZM91.37,91.23a12,12,0,0,0,17-17L85.74,51.63a12,12,0,0,0-17,17Z"/>` +
+        `</svg>`;
+      node.appendChild(bg);
 
       const widget = {
         getId: () => "definition-loading-spinner",
         getDomNode: () => node,
         getPosition: () => ({
           position: { lineNumber: loading.line, column: loading.column },
-          preference: [1], // EXACT
+          preference: [2], // BELOW — anchors widget top to line top
         }),
       };
       defWidgetRef.current = widget;
@@ -283,6 +297,7 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
 
     // F12 = Go to Definition (fallback for Cmd+Click)
     ed.addCommand(monaco.KeyCode.F12, () => {
+      defClickedRef.current = true;
       ed.trigger("keyboard", "editor.action.revealDefinition", null);
     });
 
@@ -319,8 +334,12 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
       gitBlameRef.current.toggle();
     });
 
-    // Breakpoint glyph margin clicks
+    // Track Cmd+click so the definition spinner only shows on click, not hover
     ed.onMouseDown((e: any) => {
+      if (e.event?.metaKey || e.event?.ctrlKey) {
+        defClickedRef.current = true;
+      }
+      // Breakpoint glyph margin clicks
       if (e.target?.type === 2 /* GUTTER_GLYPH_MARGIN */) {
         const line = e.target.position?.lineNumber;
         const fp = tabRef.current.filePath;
