@@ -89,16 +89,14 @@ function SettingRow({ def, value, onChange }: { def: SettingDef; value: any; onC
   if (def.type === "string") {
     const strVal = value !== undefined ? String(value) : def.default;
     return (
-      <div className="flex items-center justify-between max-w-md py-2">
-        <div>
-          <div className="text-xs font-medium" style={{ color: "var(--theme-fg)" }}>{def.label}</div>
-          <div className="text-xs mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>{def.description}</div>
-        </div>
+      <div className="max-w-md py-2">
+        <div className="text-xs font-medium" style={{ color: "var(--theme-fg)" }}>{def.label}</div>
+        <div className="text-xs mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>{def.description}</div>
         <input
           type="text"
           value={strVal}
           onChange={(e) => onChange(e.target.value)}
-          className="w-48 rounded px-2 py-1 text-xs outline-none"
+          className="w-full rounded px-2 py-1 text-xs outline-none mt-2"
           style={{ background: "var(--theme-bg-input)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" }}
         />
       </div>
