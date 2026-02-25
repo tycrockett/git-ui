@@ -23,6 +23,7 @@ export type BranchInfo = {
   hasRemote: boolean;
   name: string;
   isWorktree: boolean;
+  lastCommit: string;
 };
 
 export type BranchesResult = {

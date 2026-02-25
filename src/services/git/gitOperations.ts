@@ -46,8 +46,12 @@ export const getBranches = async (
       // Remove * (current branch) and + (checked out in worktree) prefixes
       const name = item.replace(/^[*+]\s*/, "").trim();
       const isWorktree = worktreeBranches.has(name);
-      const hasRemote = await hasRemoteBranch(name, directory);
-      return { hasRemote, name, isWorktree };
+      const [hasRemote, logResult] = await Promise.all([
+        hasRemoteBranch(name, directory),
+        exec({ directory } as any, `git log ${name} -1 --format=%h\\ %s`, []),
+      ]);
+      const lastCommit = (logResult.stdout || "").trim();
+      return { hasRemote, name, isWorktree, lastCommit };
     })
   );
   const [current, defaultBranch] = await Promise.all([
