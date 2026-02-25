@@ -67,10 +67,10 @@ export const helpGroups: HelpGroup[] = [
         ],
       },
       {
-        name: "update",
+        name: "sync",
         description: "Pull, merge, and fetch",
         icon: ArrowsClockwiseIcon,
-        flags: [{ flag: "--from" }, { flag: "--fetch" }],
+        flags: [{ flag: "--merge" }, { flag: "--fetch" }],
       },
       {
         name: "status",
