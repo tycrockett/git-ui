@@ -30,16 +30,15 @@ export const fileChangeDataAtom = atom<FileChangeData | null>(null);
 export const changesCommitAtom = atom<string | null>(null);
 
 // Panel width persistence
-export const changesPanelWidthsAtom = atom<{ fileList: number; bubbles: number }>({
+export const changesPanelWidthsAtom = atom<{ fileList: number }>({
   fileList: 200,
-  bubbles: 280,
 });
 
 export const loadChangesPanelWidthsAtom = atom(null, async (_get, set) => {
   try {
     const stored = await window.store.read("changes-widths.json");
-    if (stored && typeof stored.fileList === "number" && typeof stored.bubbles === "number") {
-      set(changesPanelWidthsAtom, { fileList: stored.fileList, bubbles: stored.bubbles });
+    if (stored && typeof stored.fileList === "number") {
+      set(changesPanelWidthsAtom, { fileList: stored.fileList });
     }
   } catch {
     // Use defaults

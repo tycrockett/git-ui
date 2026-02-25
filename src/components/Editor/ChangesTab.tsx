@@ -1,7 +1,6 @@
-import { useEffect, useRef, useCallback, useState, useMemo } from "react";
+import { useEffect, useRef, useCallback, useState } from "react";
 import { useAtom } from "jotai";
-import Editor, { type Monaco } from "@monaco-editor/react";
-import type { editor } from "monaco-editor";
+import { DiffEditor } from "@monaco-editor/react";
 import { settingsAtom } from "../../stores/directoryStore";
 import { themeAtom } from "../../stores/themeStore";
 import { registerTheme } from "../../services/monaco/monacoSetup";
@@ -22,9 +21,8 @@ import {
   type ChangedFile,
   type FileChangeData,
 } from "../../stores/changesStore";
-import type { ChangeHunk } from "../../utils/changeHunks";
 import { useDirectoryWatch } from "../../common/useDirectoryWatch";
-import { ArrowDown, ArrowUp, Plus, Minus, X as XIcon } from "@phosphor-icons/react";
+import { Plus, Minus, X as XIcon } from "@phosphor-icons/react";
 import {
   FileIcon,
   FileTsIcon,
@@ -182,10 +180,6 @@ export function ChangesTab() {
     setPanelWidths((prev) => ({ ...prev, fileList: w }));
     savePanelWidths();
   });
-  const bubbles = useResizeHandle(panelWidths.bubbles, 160, Infinity, "right", (w) => {
-    setPanelWidths((prev) => ({ ...prev, bubbles: w }));
-    savePanelWidths();
-  });
 
   // Load persisted widths on mount
   useEffect(() => {
@@ -197,8 +191,7 @@ export function ChangesTab() {
   // Sync resize handle widths when panelWidths atom changes
   useEffect(() => {
     fileList.setWidth(panelWidths.fileList);
-    bubbles.setWidth(panelWidths.bubbles);
-  }, [panelWidths.fileList, panelWidths.bubbles]);
+  }, [panelWidths.fileList]);
 
   // Initial load
   useEffect(() => {
@@ -230,14 +223,10 @@ export function ChangesTab() {
         onMouseDown={fileList.onMouseDown}
       />
       {fileData ? (
-        <EditorWithBubbles
+        <DiffEditorPanel
           fileData={fileData}
           theme={theme}
           settings={settings}
-          bubblesWidth={bubbles.width}
-          bubblesContainerRef={bubbles.containerRef}
-          onBubblesResize={bubbles.onMouseDown}
-          commitHash={commitHash}
         />
       ) : (
         <div
@@ -554,437 +543,47 @@ function FileRow({
   );
 }
 
-// --- Editor with context panel ---
-// Editor shows CURRENT content with change decorations.
-// Right panel shows full HEAD content, scroll-synced so the mapped old line aligns
-// vertically with the clicked line in the editor.
-// Exception: deleted files (displayMode "head") show HEAD with all-red decorations, no panel.
+// --- Diff editor panel using Monaco's built-in DiffEditor ---
 
-/** Map a new-file line number to the approximate old-file line number using hunk offsets. */
-function mapNewLineToOld(targetNewLine: number, hunks: ChangeHunk[], oldLineCount: number): number {
-  let offset = 0; // cumulative: newLine - oldLine
-  for (const hunk of hunks) {
-    if (targetNewLine < hunk.startLineInNew) break;
-
-    if (hunk.type === "added") {
-      if (targetNewLine <= hunk.endLineInNew) return hunk.startLineInOld;
-      offset += hunk.newLines.length;
-    } else if (hunk.type === "deleted") {
-      offset -= hunk.oldLines.length;
-    } else {
-      // modified
-      if (targetNewLine <= hunk.endLineInNew) {
-        const posInHunk = targetNewLine - hunk.startLineInNew;
-        const mapped = hunk.startLineInOld + Math.min(posInHunk, hunk.oldLines.length - 1);
-        return Math.max(1, Math.min(mapped, oldLineCount));
-      }
-      offset += hunk.newLines.length - hunk.oldLines.length;
-    }
-  }
-  return Math.max(1, Math.min(targetNewLine - offset, oldLineCount));
-}
-
-function EditorWithBubbles({
+function DiffEditorPanel({
   fileData,
   theme,
   settings,
-  bubblesWidth,
-  bubblesContainerRef,
-  onBubblesResize,
-  commitHash,
 }: {
   fileData: FileChangeData;
   theme: string;
   settings: any;
-  bubblesWidth: number;
-  bubblesContainerRef: React.RefObject<HTMLDivElement | null>;
-  onBubblesResize: (e: React.MouseEvent) => void;
-  commitHash: string | null;
 }) {
-  const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
-  const monacoRef = useRef<Monaco | null>(null);
-  const decorationIdsRef = useRef<string[]>([]);
-  const contextScrollRef = useRef<HTMLDivElement>(null);
-  const [hunkIndex, setHunkIndex] = useState(0);
-  const [selectedLine, setSelectedLine] = useState<number | null>(null);
-  const [selectedLineTopPx, setSelectedLineTopPx] = useState(0);
-  const [contextLineHtmls, setContextLineHtmls] = useState<string[]>([]);
-
-  const isCurrentMode = fileData.displayMode === "current";
-  const hasHeadContent = isCurrentMode && fileData.headContent.length > 0;
-
-  const oldFileLines = useMemo(
-    () => fileData.headContent.split("\n"),
-    [fileData.headContent]
-  );
-
-  // Set of old-file line numbers that belong to a hunk (deleted or modified)
-  const changedOldLineSet = useMemo(() => {
-    const set = new Set<number>();
-    for (const hunk of fileData.hunks) {
-      if (hunk.oldLines.length > 0) {
-        for (let l = hunk.startLineInOld; l <= hunk.endLineInOld; l++) {
-          set.add(l);
-        }
-      }
-    }
-    return set;
-  }, [fileData.hunks]);
-
-  // Compute the mapped old-file line for the selected line
-  const mappedLine = useMemo(() => {
-    if (selectedLine === null || !hasHeadContent) return null;
-    return mapNewLineToOld(selectedLine, fileData.hunks, oldFileLines.length);
-  }, [selectedLine, hasHeadContent, fileData.hunks, oldFileLines.length]);
-
-  // Reset state on file change
-  useEffect(() => {
-    setHunkIndex(0);
-    setSelectedLine(null);
-    setContextLineHtmls([]);
-  }, [fileData]);
-
-  const editorDefaultValue = isCurrentMode
-    ? fileData.currentContent
+  const original = fileData.displayMode === "head"
+    ? fileData.headContent
     : fileData.headContent;
-
-  const hunkAnchorLine = useCallback(
-    (hunk: ChangeHunk) => isCurrentMode ? hunk.startLineInNew : hunk.startLineInOld,
-    [isCurrentMode]
-  );
-
-  const applyDecorations = useCallback(() => {
-    const ed = editorRef.current;
-    if (!ed) return;
-
-    const decorations: editor.IModelDeltaDecoration[] = [];
-
-    if (isCurrentMode) {
-      const hasHead = fileData.headContent.length > 0;
-
-      if (!hasHead) {
-        const lineCount = ed.getModel()?.getLineCount() || 0;
-        if (lineCount > 0) {
-          decorations.push({
-            range: { startLineNumber: 1, startColumn: 1, endLineNumber: lineCount, endColumn: 1 },
-            options: {
-              isWholeLine: true,
-              linesDecorationsClassName: "git-gutter-added",
-              className: "changes-line-added",
-            },
-          });
-        }
-      } else {
-        for (const hunk of fileData.hunks) {
-          if (hunk.type === "added") {
-            decorations.push({
-              range: {
-                startLineNumber: hunk.startLineInNew, startColumn: 1,
-                endLineNumber: hunk.endLineInNew, endColumn: 1,
-              },
-              options: {
-                isWholeLine: true,
-                linesDecorationsClassName: "git-gutter-added",
-                className: "changes-line-added",
-              },
-            });
-          } else if (hunk.type === "modified") {
-            decorations.push({
-              range: {
-                startLineNumber: hunk.startLineInNew, startColumn: 1,
-                endLineNumber: hunk.endLineInNew, endColumn: 1,
-              },
-              options: {
-                isWholeLine: true,
-                linesDecorationsClassName: "git-gutter-modified",
-                className: "changes-line-modified",
-              },
-            });
-          } else if (hunk.type === "deleted") {
-            decorations.push({
-              range: {
-                startLineNumber: hunk.startLineInNew, startColumn: 1,
-                endLineNumber: hunk.startLineInNew, endColumn: 1,
-              },
-              options: {
-                isWholeLine: false,
-                linesDecorationsClassName: "git-gutter-deleted",
-              },
-            });
-          }
-        }
-      }
-    } else {
-      const lineCount = ed.getModel()?.getLineCount() || 0;
-      if (lineCount > 0) {
-        decorations.push({
-          range: { startLineNumber: 1, startColumn: 1, endLineNumber: lineCount, endColumn: 1 },
-          options: {
-            isWholeLine: true,
-            linesDecorationsClassName: "git-gutter-deleted-line",
-            className: "changes-line-deleted",
-          },
-        });
-      }
-    }
-
-    decorationIdsRef.current = ed.deltaDecorations(decorationIdsRef.current, decorations);
-  }, [fileData, isCurrentMode]);
-
-  // Colorize the entire old file for syntax highlighting in the right panel
-  useEffect(() => {
-    const m = monacoRef.current;
-    if (!m || !hasHeadContent) {
-      setContextLineHtmls([]);
-      return;
-    }
-
-    m.editor
-      .colorize(fileData.headContent, fileData.language, {})
-      .then((html: string) => {
-        const inner = html.replace(/^<div[^>]*>/, "").replace(/<\/div>$/, "");
-        setContextLineHtmls(inner.split(/<br\s*\/?>/));
-      })
-      .catch(() => setContextLineHtmls([]));
-  }, [fileData.headContent, fileData.language, hasHeadContent]);
-
-  // Scroll the right panel so the mapped old line aligns with the editor cursor
-  useEffect(() => {
-    if (mappedLine === null || !contextScrollRef.current) return;
-    const lineHeight = settings.lineHeight || 18;
-    const mappedLinePx = (mappedLine - 1) * lineHeight;
-    contextScrollRef.current.scrollTop = mappedLinePx - selectedLineTopPx;
-  }, [mappedLine, selectedLineTopPx, settings.lineHeight]);
-
-  // Hunk navigation
-  const hunkCount = fileData.hunks.length;
-
-  const scrollToNextHunk = useCallback(() => {
-    const ed = editorRef.current;
-    if (!ed || hunkCount === 0) return;
-
-    const scrollTop = ed.getScrollTop();
-    const threshold = scrollTop + 20;
-    for (let i = 0; i < fileData.hunks.length; i++) {
-      const line = hunkAnchorLine(fileData.hunks[i]);
-      const top = ed.getTopForLineNumber(line);
-      if (top > threshold) {
-        setHunkIndex(i);
-        ed.setPosition({ lineNumber: line, column: 1 });
-        ed.revealLineInCenter(line);
-        return;
-      }
-    }
-    const line = hunkAnchorLine(fileData.hunks[0]);
-    setHunkIndex(0);
-    ed.setPosition({ lineNumber: line, column: 1 });
-    ed.revealLineInCenter(line);
-  }, [fileData.hunks, hunkCount, hunkAnchorLine]);
-
-  const scrollToPrevHunk = useCallback(() => {
-    const ed = editorRef.current;
-    if (!ed || hunkCount === 0) return;
-
-    const scrollTop = ed.getScrollTop();
-    const threshold = scrollTop - 20;
-    for (let i = fileData.hunks.length - 1; i >= 0; i--) {
-      const line = hunkAnchorLine(fileData.hunks[i]);
-      const top = ed.getTopForLineNumber(line);
-      if (top < threshold) {
-        setHunkIndex(i);
-        ed.setPosition({ lineNumber: line, column: 1 });
-        ed.revealLineInCenter(line);
-        return;
-      }
-    }
-    const lastIdx = fileData.hunks.length - 1;
-    const line = hunkAnchorLine(fileData.hunks[lastIdx]);
-    setHunkIndex(lastIdx);
-    ed.setPosition({ lineNumber: line, column: 1 });
-    ed.revealLineInCenter(line);
-  }, [fileData.hunks, hunkCount, hunkAnchorLine]);
-
-  const handleEditorMount = useCallback(
-    (ed: editor.IStandaloneCodeEditor, monaco: Monaco) => {
-      editorRef.current = ed;
-      monacoRef.current = monaco;
-      decorationIdsRef.current = [];
-      registerTheme(monaco);
-
-      requestAnimationFrame(() => applyDecorations());
-
-      // Update context panel on cursor movement / click
-      ed.onDidChangeCursorPosition((e) => {
-        setSelectedLine(e.position.lineNumber);
-        const top = ed.getTopForLineNumber(e.position.lineNumber) - ed.getScrollTop();
-        setSelectedLineTopPx(top);
-      });
-
-      // Keep alignment in sync when editor scrolls
-      ed.onDidScrollChange(() => {
-        const pos = ed.getPosition();
-        if (pos) {
-          const top = ed.getTopForLineNumber(pos.lineNumber) - ed.getScrollTop();
-          setSelectedLineTopPx(top);
-        }
-      });
-    },
-    [applyDecorations]
-  );
-
-  // Re-apply decorations when fileData changes
-  useEffect(() => {
-    if (editorRef.current) {
-      decorationIdsRef.current = [];
-      requestAnimationFrame(() => applyDecorations());
-    }
-  }, [fileData, applyDecorations]);
+  const modified = fileData.displayMode === "head"
+    ? ""
+    : fileData.currentContent;
 
   return (
-    <div className="flex flex-1 min-w-0 overflow-hidden">
-      {/* Editor showing current content */}
-      <div className="flex-1 min-w-0 overflow-hidden relative">
-        <Editor
-          key={fileData.language + ":" + fileData.displayMode + ":" + editorDefaultValue.slice(0, 50)}
-          defaultValue={editorDefaultValue}
-          language={fileData.language}
-          theme={theme}
-          onMount={handleEditorMount}
-          options={{
-            readOnly: true,
-            minimap: { enabled: false },
-            scrollBeyondLastLine: false,
-            lineNumbers: "on",
-            glyphMargin: true,
-            folding: true,
-            renderLineHighlight: "none",
-            overviewRulerBorder: false,
-            hideCursorInOverviewRuler: true,
-            fontSize: settings.fontSize || 13,
-            fontFamily: settings.fontFamily || undefined,
-            lineHeight: settings.lineHeight || 18,
-          }}
-        />
-        {hunkCount > 0 && (
-          <div
-            className="absolute bottom-4 right-4 flex items-center gap-1 rounded-full shadow-lg overflow-hidden"
-            style={{
-              background: "var(--theme-accent)",
-              color: "var(--theme-bg)",
-              zIndex: 10,
-            }}
-          >
-            <button
-              onClick={scrollToPrevHunk}
-              className="flex items-center justify-center w-8 h-8 cursor-pointer transition-opacity hover:opacity-80"
-              title="Previous change"
-            >
-              <ArrowUp size={14} weight="bold" />
-            </button>
-            <span className="text-[10px] font-mono font-bold px-1 select-none">
-              {hunkIndex + 1}/{hunkCount}
-            </span>
-            <button
-              onClick={scrollToNextHunk}
-              className="flex items-center justify-center w-8 h-8 cursor-pointer transition-opacity hover:opacity-80"
-              title="Next change"
-            >
-              <ArrowDown size={14} weight="bold" />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Context panel — shows HEAD content aligned with editor cursor */}
-      {hasHeadContent && (
-        <>
-          <div
-            className="w-1 flex-shrink-0 cursor-col-resize hover:bg-[var(--theme-accent)] transition-colors"
-            style={{ background: "var(--theme-border)" }}
-            onMouseDown={onBubblesResize}
-          />
-          <div
-            ref={bubblesContainerRef}
-            className="flex-shrink-0 flex flex-col overflow-hidden"
-            style={{ width: bubblesWidth, background: "var(--theme-bg-lighter)" }}
-          >
-            {/* Panel header */}
-            <div
-              className="flex items-center justify-between px-3 py-1 text-[10px] font-semibold uppercase tracking-wider flex-shrink-0"
-              style={{
-                color: "var(--theme-fg-faint)",
-                borderBottom: "1px solid var(--theme-border)",
-              }}
-            >
-              <span>{commitHash ? `${commitHash.slice(0, 7)}^` : "HEAD"}</span>
-              {mappedLine !== null && (
-                <span className="font-mono normal-case" style={{ color: "var(--theme-fg-faint)" }}>
-                  L{mappedLine}
-                </span>
-              )}
-            </div>
-
-            {selectedLine !== null ? (
-              <div
-                ref={contextScrollRef}
-                className="flex-1 overflow-hidden font-mono"
-                style={{ fontSize: settings.fontSize || 13, lineHeight: `${settings.lineHeight || 18}px` }}
-              >
-                {oldFileLines.map((text, i) => {
-                  const lineNum = i + 1;
-                  const isChanged = changedOldLineSet.has(lineNum);
-                  const isMapped = lineNum === mappedLine;
-                  const lineHtml = contextLineHtmls[i];
-                  return (
-                    <div
-                      key={lineNum}
-                      className="flex"
-                      style={{
-                        height: settings.lineHeight || 18,
-                        background: isChanged
-                          ? "rgba(239, 68, 68, 0.10)"
-                          : isMapped
-                            ? "rgba(255, 255, 255, 0.03)"
-                            : undefined,
-                        borderLeft: isMapped
-                          ? "2px solid var(--theme-accent)"
-                          : "2px solid transparent",
-                      }}
-                    >
-                      <span
-                        className="inline-block text-right select-none flex-shrink-0 pr-2"
-                        style={{
-                          width: 36,
-                          color: isChanged
-                            ? "var(--theme-error, #e06c75)"
-                            : "var(--theme-fg-faint)",
-                          fontSize: 10,
-                        }}
-                      >
-                        {lineNum}
-                      </span>
-                      <span className="whitespace-pre min-w-0" style={{ color: "var(--theme-fg-muted)" }}>
-                        {lineHtml ? (
-                          <span dangerouslySetInnerHTML={{ __html: lineHtml }} />
-                        ) : (
-                          text
-                        )}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div
-                className="flex-1 flex items-center justify-center"
-                style={{ color: "var(--theme-fg-faint)" }}
-              >
-                <span className="text-xs">Click a line to see HEAD</span>
-              </div>
-            )}
-          </div>
-        </>
-      )}
+    <div className="flex-1 min-w-0 overflow-hidden">
+      <DiffEditor
+        key={fileData.language + ":" + fileData.displayMode + ":" + original.slice(0, 30) + ":" + modified.slice(0, 30)}
+        original={original}
+        modified={modified}
+        language={fileData.language}
+        theme={theme}
+        onMount={(_editor, monaco) => registerTheme(monaco)}
+        options={{
+          readOnly: true,
+          minimap: { enabled: false },
+          scrollBeyondLastLine: false,
+          renderLineHighlight: "none",
+          overviewRulerBorder: false,
+          fontSize: settings.fontSize || 13,
+          fontFamily: settings.fontFamily || undefined,
+          lineHeight: settings.lineHeight || 18,
+          renderSideBySide: true,
+          enableSplitViewResizing: true,
+          ignoreTrimWhitespace: false,
+        }}
+      />
     </div>
   );
 }
