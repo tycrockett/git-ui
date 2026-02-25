@@ -23,7 +23,7 @@ export const getCurrentBranch = async (directory: string): Promise<string> => {
 export const getBranches = async (
   directory: string
 ): Promise<BranchesResult> => {
-  const result = await window.cli.run("git branch", [], directory);
+  const result = await window.cli.run("git branch -v --no-abbrev", [], directory);
 
   const branchLines = result.stdout
     .split("\n")
@@ -44,16 +44,13 @@ export const getBranches = async (
   const branches = await Promise.all(
     branchLines.map(async (item: string) => {
       // Remove * (current branch) and + (checked out in worktree) prefixes
-      const name = item.replace(/^[*+]\s*/, "").trim();
+      const clean = item.replace(/^[*+]\s*/, "").trim();
+      // git branch -v format: "name   <hash> <subject>"
+      const match = clean.match(/^(\S+)\s+([a-f0-9]+)\s+(.*)/);
+      const name = match ? match[1] : clean;
+      const lastCommit = match ? `${match[2].slice(0, 7)} ${match[3]}` : "";
       const isWorktree = worktreeBranches.has(name);
-      let lastCommit = "";
-      const [hasRemote] = await Promise.all([
-        hasRemoteBranch(name, directory),
-        window.cli.git(["log", "-1", "--format=%h %s", name], directory).then(
-          (r: any) => { lastCommit = (r.stdout || "").trim(); },
-          () => {},
-        ),
-      ]);
+      const hasRemote = await hasRemoteBranch(name, directory);
       return { hasRemote, name, isWorktree, lastCommit };
     })
   );
