@@ -18,13 +18,13 @@ export const useGitStatus = (directory: string) => {
   const currentDirRef = useRef(directory);
   currentDirRef.current = directory;
 
-  // When directory changes, clear stale branches and mark as loading
+  // When directory changes, mark branches as loading (keep stale data visible
+  // until the refresh completes to avoid a flash of empty content)
   const prevDirRef = useRef(directory);
   useEffect(() => {
     if (prevDirRef.current !== directory) {
       prevDirRef.current = directory;
       setBranchesLoading(true);
-      setStatus((prev) => ({ ...prev, branches: undefined }));
     }
   }, [directory]);
 
