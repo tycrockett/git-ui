@@ -192,7 +192,7 @@ const GitStatus = ({ data, directory }: { data: any; directory?: string }) => {
   );
 };
 
-const Branches = ({ data, query }: any) => (
+const Branches = ({ data, query, onRunCommand }: { data: any; query: string; onRunCommand?: (cmd: string) => void }) => (
   <div>
     <div className="flex items-center gap-2 mb-2">
       <GitBranchIcon size={16} style={{ color: "var(--theme-fg-muted)" }} />
@@ -212,6 +212,7 @@ const Branches = ({ data, query }: any) => (
             }}
             onMouseEnter={(e) => { if (!isCurrent) e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
             onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+            onClick={() => { if (!isCurrent) onRunCommand?.(`branch ${item.name}`); }}
           >
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
@@ -521,7 +522,7 @@ export const Results = ({
   const StatusSwitch = ({ value }: { value: string }) => {
     switch (value) {
       case "branches":
-        return <Branches data={status.branches} query={query} />;
+        return <Branches data={status.branches} query={query} onRunCommand={onRunCommand} />;
       case "directoryList":
         return <DirectoryList data={status.directoryList} query={query} />;
       case "gitStatus":
