@@ -3,7 +3,7 @@ import * as monaco from "monaco-editor";
 import type { editor } from "monaco-editor";
 import { getDefaultStore } from "jotai";
 import { groveDarkTheme } from "./monacoTheme";
-import { buildDefinitionMatchers } from "./definitionPatterns";
+import { buildDefinitionMatchers, type DefinitionMatcher } from "./definitionPatterns";
 import { openFileAtLineAtom, activeGroupAtom } from "../../stores/editorStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { emmetHTML, emmetCSS } from "emmet-monaco-es";
@@ -124,15 +124,20 @@ export function registerDefinitionProvider(m: typeof monaco) {
       const hits = Array.isArray(response) ? response : response?.results ?? [];
       if (hits.length === 0) return null;
 
-      // 2. Filter for definition lines using JS regex matchers
+      // 2. Score each hit by the highest-priority definition pattern it matches.
+      //    Higher priority = more confidence it's the real definition.
       const matchers = buildDefinitionMatchers(symbol, language);
-      const definitions = hits.filter((h) =>
-        matchers.some((re) => re.test(h.text))
-      );
+      const scored = hits
+        .map((h: any) => {
+          let best = -1;
+          for (const m of matchers) {
+            if (m.priority > best && m.re.test(h.text)) best = m.priority;
+          }
+          return { ...h, score: best };
+        })
+        .filter((h: any) => h.score >= 0);
 
-      // Only navigate when a definition pattern actually matched —
-      // falling back to all hits would jump to random usages.
-      if (definitions.length === 0) return null;
+      if (scored.length === 0) return null;
 
       // 3. Route same-file vs cross-file
       const group = store.get(activeGroupAtom);
@@ -141,14 +146,20 @@ export function registerDefinitionProvider(m: typeof monaco) {
 
       // Exclude the exact line the cursor is on (clicking a definition
       // shouldn't "navigate" to itself, which looks like nothing happened).
-      const candidates = definitions.filter(
-        (r) => !(r.filePath === currentFilePath && r.line === currentLine)
+      const candidates = scored.filter(
+        (r: any) => !(r.filePath === currentFilePath && r.line === currentLine)
       );
       if (candidates.length === 0) return null;
 
-      // Prefer same-file definitions, then cross-file
-      const sameFile = candidates.filter((r) => r.filePath === currentFilePath);
-      const best = sameFile.length > 0 ? sameFile[0] : candidates[0];
+      // Sort by score descending, then prefer same-file within equal scores
+      candidates.sort((a: any, b: any) => {
+        if (b.score !== a.score) return b.score - a.score;
+        const aLocal = a.filePath === currentFilePath ? 1 : 0;
+        const bLocal = b.filePath === currentFilePath ? 1 : 0;
+        return bLocal - aLocal;
+      });
+
+      const best = candidates[0];
 
       // Return a Location — Monaco shows an underline on Cmd+hover and
       // navigates only on Cmd+click.  Cross-file navigation is handled
