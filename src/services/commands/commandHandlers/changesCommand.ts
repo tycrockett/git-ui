@@ -11,6 +11,7 @@ export const changesCommand = async (
   const commitFlag = getFlag(context, "--commit", "-c");
 
   // Set commit mode: null for working tree, hash for specific commit
-  store.set(changesCommitAtom, commitFlag.value ?? null);
+  // --commit with no value defaults to HEAD
+  store.set(changesCommitAtom, commitFlag.present ? (commitFlag.value ?? "HEAD") : null);
   store.set(openChangesAtom);
 };
