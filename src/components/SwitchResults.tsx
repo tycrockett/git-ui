@@ -195,7 +195,10 @@ const GitStatus = ({ data, directory }: { data: any; directory?: string }) => {
 
 const Branches = ({ data, query }: any) => (
   <div>
-    <p className="text-sm font-bold mb-2" style={{ color: "var(--theme-fg)" }}>Branches</p>
+    <div className="flex items-center gap-2 mb-2">
+      <GitBranchIcon size={16} style={{ color: "var(--theme-fg-muted)" }} />
+      <p className="text-sm font-bold" style={{ color: "var(--theme-fg)" }}>Branches</p>
+    </div>
     <div className="grid gap-0.5">
       {data?.list?.map((item: { hasRemote: boolean; name: string; isWorktree: boolean; lastCommit: string }) => {
         const isCurrent = item.name === data?.current;
@@ -213,14 +216,13 @@ const Branches = ({ data, query }: any) => (
           >
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
-                <GitBranchIcon size={14} style={{ color: isCurrent ? "var(--theme-accent)" : "var(--theme-fg-muted)" }} />
                 <span className="text-sm font-medium truncate" style={{ color: isCurrent ? "var(--theme-accent)" : "var(--theme-fg)" }}>
                   {highlightMatches(item.name, query)}
                 </span>
                 {isDefault && (
                   <span
                     className="text-xs px-1.5 py-0.5 rounded"
-                    style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)" }}
+                    style={{ background: "color-mix(in srgb, var(--theme-fg) 20%, var(--theme-bg))", color: "var(--theme-fg-muted)" }}
                   >
                     default
                   </span>
@@ -228,14 +230,14 @@ const Branches = ({ data, query }: any) => (
                 {item.isWorktree && (
                   <span
                     className="text-xs px-1.5 py-0.5 rounded"
-                    style={{ background: "color-mix(in srgb, var(--theme-accent) 15%, var(--theme-bg))", color: "var(--theme-accent)" }}
+                    style={{ background: "color-mix(in srgb, var(--theme-accent) 25%, var(--theme-bg))", color: "var(--theme-accent)" }}
                   >
                     worktree
                   </span>
                 )}
               </div>
               {item.lastCommit && (
-                <p className="text-xs truncate ml-5 mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>
+                <p className="text-xs truncate mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>
                   {item.lastCommit}
                 </p>
               )}
@@ -528,7 +530,10 @@ const WorktreeList = ({ data, onRunCommand }: { data: any; onRunCommand?: (cmd: 
 
   return (
     <div>
-      <p className="text-sm font-bold mb-2" style={{ color: "var(--theme-fg)" }}>Worktrees</p>
+      <div className="flex items-center gap-2 mb-2">
+        <TreeStructureIcon size={16} style={{ color: "var(--theme-fg-muted)" }} />
+        <p className="text-sm font-bold" style={{ color: "var(--theme-fg)" }}>Worktrees</p>
+      </div>
       <div className="grid gap-0.5">
         {worktrees.map((wt) => {
           const isCurrent = wt.isCurrent;
@@ -546,14 +551,13 @@ const WorktreeList = ({ data, onRunCommand }: { data: any; onRunCommand?: (cmd: 
             >
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <GitBranchIcon size={14} style={{ color: isCurrent ? "var(--theme-accent)" : "var(--theme-fg-muted)" }} />
                   <span className="text-sm font-medium truncate" style={{ color: isCurrent ? "var(--theme-accent)" : "var(--theme-fg)" }}>
                     {wt.branch || "(detached)"}
                   </span>
                   {wt.isMain && (
                     <span
                       className="text-xs px-1.5 py-0.5 rounded"
-                      style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)" }}
+                      style={{ background: "color-mix(in srgb, var(--theme-fg) 20%, var(--theme-bg))", color: "var(--theme-fg-muted)" }}
                     >
                       main
                     </span>
@@ -561,7 +565,7 @@ const WorktreeList = ({ data, onRunCommand }: { data: any; onRunCommand?: (cmd: 
                   {!wt.isMain && (
                     <span
                       className="text-xs px-1.5 py-0.5 rounded"
-                      style={{ background: "color-mix(in srgb, var(--theme-accent) 15%, var(--theme-bg))", color: "var(--theme-accent)" }}
+                      style={{ background: "color-mix(in srgb, var(--theme-accent) 25%, var(--theme-bg))", color: "var(--theme-accent)" }}
                     >
                       worktree
                     </span>
@@ -571,7 +575,7 @@ const WorktreeList = ({ data, onRunCommand }: { data: any; onRunCommand?: (cmd: 
                   )}
                 </div>
                 {wt.lastCommit && (
-                  <p className="text-xs truncate ml-5 mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>
+                  <p className="text-xs truncate mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>
                     {wt.lastCommit}
                   </p>
                 )}
