@@ -5,7 +5,7 @@ import {
   toggleSidebarAtom,
   openTerminalAtom,
   splitRightAtom,
-  splitLeftAtom,
+  rotateSplitsAtom,
 } from "../../stores/editorStore";
 import { toggleSearchPanelAtom } from "../../stores/searchStore";
 import { activateHintsAtom } from "../../stores/hintStore";
@@ -110,8 +110,7 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "cmd+b",  command: "sidebar.toggle" },
   { key: "cmd+shift+f", command: "search.toggle" },
   { key: "cmd+t",  command: "input.focus" },
-  { key: "cmd+\\", command: "editor.splitRight" },
-  { key: "cmd+shift+\\", command: "editor.splitLeft" },
+  { key: "cmd+shift+\\", command: "editor.rotateSplits" },
   { key: "cmd+`",  command: "editor.openTerminal" },
   { key: "cmd+shift+r", command: "app.restart" },
   { key: "cmd+enter", command: "hints.activate" },
@@ -187,8 +186,8 @@ export function createCommandHandlers(deps: {
     "editor.splitRight": () => {
       store.set(splitRightAtom);
     },
-    "editor.splitLeft": () => {
-      store.set(splitLeftAtom);
+    "editor.rotateSplits": () => {
+      store.set(rotateSplitsAtom);
     },
     "editor.openTerminal": () => {
       store.set(openTerminalAtom, settingsRef.current?.directory || "");
