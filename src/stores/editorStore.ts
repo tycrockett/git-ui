@@ -693,6 +693,10 @@ export const splitRightAtom = atom(null, (get, set) => {
   newGroups.splice(groupIdx + 1, 0, { id: newId, tabs: [tab], activeIndex: 0 });
 
   set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
+
+  if (tab.mode === "terminal") {
+    set(pendingTerminalSplitAtom, newId);
+  }
 });
 
 export const rotateSplitsAtom = atom(null, (get, set) => {
@@ -814,8 +818,16 @@ export const splitWithTabAtom = atom(
       newGroups.splice(groupIdx + 1, 0, { id: newId, tabs: [tab], activeIndex: 0 });
       set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
     }
+
+    if (tab.mode === "terminal") {
+      set(pendingTerminalSplitAtom, newId);
+    }
   }
 );
+
+// When a terminal tab is split into its own column, store the new group ID
+// so EditorPanel can apply the defaultWidth setting.
+export const pendingTerminalSplitAtom = atom<string | null>(null);
 
 // --- Workspace persistence (per-directory editor state) ---
 
