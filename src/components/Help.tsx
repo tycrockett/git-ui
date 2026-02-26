@@ -423,6 +423,22 @@ Help.commit = () => {
         Commit
       </div>
 
+      <div
+        className="flex items-start gap-2 rounded-md px-3 py-2 text-sm"
+        style={{
+          background: "color-mix(in srgb, var(--theme-gutter-modified) 15%, var(--theme-bg))",
+          border: "1px solid color-mix(in srgb, var(--theme-gutter-modified) 30%, transparent)",
+          color: "var(--theme-fg-muted)",
+        }}
+      >
+        <span style={{ color: "var(--theme-gutter-modified)" }}>&#9888;</span>
+        <span>
+          This will add, commit, and push in one step if a remote tracking
+          branch exists. Use <code className="font-mono text-xs" style={{ color: "var(--theme-accent)" }}>--push</code> to
+          force push on branches without a remote.
+        </span>
+      </div>
+
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Commit changes</p>
         <div className="flex items-start justify-between gap-6">
