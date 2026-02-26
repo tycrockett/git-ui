@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useSetAtom } from "jotai";
-import { columnsStateAtom, columnWidthsAtom, splitWithTabAtom, refreshFileAtom } from "../../stores/editorStore";
+import { columnsStateAtom, columnWidthsAtom, splitWithTabAtom, refreshFileAtom, pendingTerminalSplitAtom } from "../../stores/editorStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { EditorGroup } from "./EditorGroup";
 
@@ -8,13 +8,14 @@ export function EditorPanel() {
   const [columns] = useAtom(columnsStateAtom);
   const [, splitWithTab] = useAtom(splitWithTabAtom);
   const [settings] = useAtom(settingsAtom);
+  const [pendingTerminalSplit, setPendingTerminalSplit] = useAtom(pendingTerminalSplitAtom);
   const [splitDragOver, setSplitDragOver] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Store widths as fractions keyed by group id (persisted per workspace)
   const [widths, setWidths] = useAtom(columnWidthsAtom);
 
-  // When groups change, assign widths to new groups
+  // When groups change, assign widths to new/removed groups
   useEffect(() => {
     const count = columns.groups.length;
     if (count === 0) return;
@@ -28,32 +29,26 @@ export function EditorPanel() {
       const hasNew = groupIds.some((id) => !existingIds.has(id));
       const hasRemoved = [...existingIds].some((id) => !groupIds.includes(id));
 
-      if (hasNew && !hasRemoved && defaultWidth > 0 && containerWidth > 0) {
-        // Apply defaultWidth only when the new column contains a terminal
-        const newGroupId = groupIds.find((id) => !existingIds.has(id))!;
-        const newGroup = columns.groups.find((g) => g.id === newGroupId);
-        const isTerminal = newGroup?.tabs.some((t) => t.mode === "terminal");
-        if (!isTerminal) {
-          // Non-terminal split: fall through to equal widths
-          const equal = 1 / count;
-          for (const g of columns.groups) {
-            next[g.id] = equal;
+      if (hasNew || hasRemoved) {
+        // Check if this is a terminal split that should use defaultWidth
+        if (
+          pendingTerminalSplit &&
+          groupIds.includes(pendingTerminalSplit) &&
+          defaultWidth > 0 &&
+          containerWidth > 0
+        ) {
+          const newFrac = Math.min(defaultWidth / containerWidth, 0.9);
+          const remaining = 1 - newFrac;
+          const oldGroupIds = groupIds.filter((id) => id !== pendingTerminalSplit);
+          const oldTotal = oldGroupIds.reduce((sum, id) => sum + (prev[id] || 0), 0);
+          for (const id of oldGroupIds) {
+            next[id] = oldTotal > 0 ? (prev[id] / oldTotal) * remaining : remaining / oldGroupIds.length;
           }
+          next[pendingTerminalSplit] = newFrac;
           return next;
         }
-        const newFrac = Math.min(defaultWidth / containerWidth, 0.9);
-        const remaining = 1 - newFrac;
-        const oldGroupIds = groupIds.filter((id) => existingIds.has(id));
-        const oldTotal = oldGroupIds.reduce((sum, id) => sum + (prev[id] || 0), 0);
-        for (const id of oldGroupIds) {
-          next[id] = oldTotal > 0 ? (prev[id] / oldTotal) * remaining : remaining / oldGroupIds.length;
-        }
-        next[newGroupId] = newFrac;
-        return next;
-      }
 
-      if (hasNew || hasRemoved) {
-        // Reset to equal widths for any other add/remove scenario
+        // Default: equal widths
         const equal = 1 / count;
         for (const g of columns.groups) {
           next[g.id] = equal;
@@ -63,7 +58,11 @@ export function EditorPanel() {
 
       return prev;
     });
-  }, [columns.groups, settings.defaultWidth]);
+
+    if (pendingTerminalSplit) {
+      setPendingTerminalSplit(null);
+    }
+  }, [columns.groups, pendingTerminalSplit]);
 
   const handleDividerMouseDown = useCallback(
     (e: React.MouseEvent, leftGroupId: string, rightGroupId: string) => {
