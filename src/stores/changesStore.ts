@@ -56,15 +56,19 @@ function parseRange(ref: string): { base: string; target: string } | null {
 }
 
 // Panel width persistence
-export const changesPanelWidthsAtom = atom<{ fileList: number }>({
+export const changesPanelWidthsAtom = atom<{ fileList: number; notesHeight: number }>({
   fileList: 200,
+  notesHeight: 180,
 });
 
 export const loadChangesPanelWidthsAtom = atom(null, async (_get, set) => {
   try {
     const stored = await window.store.read("changes-widths.json");
-    if (stored && typeof stored.fileList === "number") {
-      set(changesPanelWidthsAtom, { fileList: stored.fileList });
+    if (stored) {
+      set(changesPanelWidthsAtom, {
+        fileList: typeof stored.fileList === "number" ? stored.fileList : 200,
+        notesHeight: typeof stored.notesHeight === "number" ? stored.notesHeight : 180,
+      });
     }
   } catch {
     // Use defaults
