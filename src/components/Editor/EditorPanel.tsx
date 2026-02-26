@@ -1,27 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useSetAtom } from "jotai";
-import { columnsStateAtom, columnWidthsAtom, splitWithTabAtom, refreshFileAtom, pendingTerminalSplitAtom } from "../../stores/editorStore";
-import { settingsAtom } from "../../stores/directoryStore";
+import { columnsStateAtom, columnWidthsAtom, splitWithTabAtom, refreshFileAtom } from "../../stores/editorStore";
 import { EditorGroup } from "./EditorGroup";
 
 export function EditorPanel() {
   const [columns] = useAtom(columnsStateAtom);
   const [, splitWithTab] = useAtom(splitWithTabAtom);
-  const [settings] = useAtom(settingsAtom);
-  const [pendingTerminalSplit, setPendingTerminalSplit] = useAtom(pendingTerminalSplitAtom);
   const [splitDragOver, setSplitDragOver] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Store widths as fractions keyed by group id (persisted per workspace)
   const [widths, setWidths] = useAtom(columnWidthsAtom);
 
-  // When groups change, assign widths to new/removed groups
+  // When groups change, assign equal fractions to new groups
+  // (skips if split atom already set widths, e.g. terminal defaultWidth)
   useEffect(() => {
     const count = columns.groups.length;
     if (count === 0) return;
-    const containerWidth = containerRef.current?.getBoundingClientRect().width || 0;
-    const defaultWidth = (settings.defaultWidth as number) || 0;
-
     setWidths((prev) => {
       const next: Record<string, number> = {};
       const existingIds = new Set(Object.keys(prev));
@@ -30,39 +25,16 @@ export function EditorPanel() {
       const hasRemoved = [...existingIds].some((id) => !groupIds.includes(id));
 
       if (hasNew || hasRemoved) {
-        // Check if this is a terminal split that should use defaultWidth
-        if (
-          pendingTerminalSplit &&
-          groupIds.includes(pendingTerminalSplit) &&
-          defaultWidth > 0 &&
-          containerWidth > 0
-        ) {
-          const newFrac = Math.min(defaultWidth / containerWidth, 0.9);
-          const remaining = 1 - newFrac;
-          const oldGroupIds = groupIds.filter((id) => id !== pendingTerminalSplit);
-          const oldTotal = oldGroupIds.reduce((sum, id) => sum + (prev[id] || 0), 0);
-          for (const id of oldGroupIds) {
-            next[id] = oldTotal > 0 ? (prev[id] / oldTotal) * remaining : remaining / oldGroupIds.length;
-          }
-          next[pendingTerminalSplit] = newFrac;
-          return next;
-        }
-
-        // Default: equal widths
+        // Reset to equal widths when groups are added/removed
         const equal = 1 / count;
         for (const g of columns.groups) {
           next[g.id] = equal;
         }
         return next;
       }
-
       return prev;
     });
-
-    if (pendingTerminalSplit) {
-      setPendingTerminalSplit(null);
-    }
-  }, [columns.groups, pendingTerminalSplit]);
+  }, [columns.groups]);
 
   const handleDividerMouseDown = useCallback(
     (e: React.MouseEvent, leftGroupId: string, rightGroupId: string) => {
@@ -72,9 +44,23 @@ export function EditorPanel() {
 
       const containerRect = container.getBoundingClientRect();
       const containerWidth = containerRect.width;
+
+      // Normalize any pixel (negative) widths to fractions before dragging
+      const normalized: Record<string, number> = {};
+      for (const [id, v] of Object.entries(widths)) {
+        normalized[id] = v < 0 ? Math.abs(v) / containerWidth : v;
+      }
+      const total = Object.values(normalized).reduce((s, v) => s + v, 0);
+      if (total > 0) {
+        for (const id of Object.keys(normalized)) {
+          normalized[id] /= total;
+        }
+      }
+      setWidths(normalized);
+
       const startX = e.clientX;
-      const startLeftFrac = widths[leftGroupId] || 0;
-      const startRightFrac = widths[rightGroupId] || 0;
+      const startLeftFrac = normalized[leftGroupId] || 0;
+      const startRightFrac = normalized[rightGroupId] || 0;
       const totalFrac = startLeftFrac + startRightFrac;
       const minFrac = 80 / containerWidth; // 80px minimum
 
@@ -198,14 +184,23 @@ export function EditorPanel() {
   }, [watchDirs, openFilePaths, refreshFile]);
 
   const isSplit = columns.groups.length > 1;
+  const hasPixelWidths = isSplit && Object.values(widths).some((v) => v < 0);
 
   return (
     <div className="flex h-full relative" ref={containerRef}>
       {columns.groups.map((group, i) => {
         const frac = widths[group.id];
-        const style: React.CSSProperties = isSplit && frac
-          ? { width: `${frac * 100}%`, minWidth: 80, flexShrink: 0, flexGrow: 0 }
-          : { flex: 1, minWidth: 0 };
+        let style: React.CSSProperties;
+        if (isSplit && frac !== undefined && frac < 0) {
+          // Negative = pixel width (from terminal defaultWidth)
+          style = { width: Math.abs(frac), minWidth: 80, flexShrink: 0, flexGrow: 0 };
+        } else if (isSplit && frac && !hasPixelWidths) {
+          // Fraction-based width (normal splits, post-drag)
+          style = { width: `${frac * 100}%`, minWidth: 80, flexShrink: 0, flexGrow: 0 };
+        } else {
+          // flex: 1 fills remaining space (alongside pixel-width columns, or single group)
+          style = { flex: 1, minWidth: 0 };
+        }
 
         return (
           <div key={group.id} className="flex" style={style}>

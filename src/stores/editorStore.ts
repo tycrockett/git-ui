@@ -694,8 +694,16 @@ export const splitRightAtom = atom(null, (get, set) => {
 
   set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
 
-  if (tab.mode === "terminal") {
-    set(pendingTerminalSplitAtom, newId);
+  // If splitting a terminal, apply defaultWidth as a pixel width (stored as negative)
+  const settings = get(settingsAtom);
+  const defaultWidth = (settings.defaultWidth as number) || 0;
+  if (tab.mode === "terminal" && defaultWidth > 0) {
+    const currentWidths = get(columnWidthsAtom);
+    const newWidths: Record<string, number> = {};
+    for (const g of newGroups) {
+      newWidths[g.id] = g.id === newId ? -defaultWidth : (currentWidths[g.id] || 1);
+    }
+    set(columnWidthsAtom, newWidths);
   }
 });
 
@@ -819,15 +827,22 @@ export const splitWithTabAtom = atom(
       set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
     }
 
-    if (tab.mode === "terminal") {
-      set(pendingTerminalSplitAtom, newId);
+    // If splitting a terminal, apply defaultWidth as a pixel width (stored as negative)
+    const settings = get(settingsAtom);
+    const defaultWidth = (settings.defaultWidth as number) || 0;
+    if (tab.mode === "terminal" && defaultWidth > 0) {
+      const currentWidths = get(columnWidthsAtom);
+      const finalGroups = remainingTabs.length === 0
+        ? [{ id: newId }]
+        : newGroups;
+      const newWidths: Record<string, number> = {};
+      for (const g of finalGroups) {
+        newWidths[g.id] = g.id === newId ? -defaultWidth : (currentWidths[g.id] || 1);
+      }
+      set(columnWidthsAtom, newWidths);
     }
   }
 );
-
-// When a terminal tab is split into its own column, store the new group ID
-// so EditorPanel can apply the defaultWidth setting.
-export const pendingTerminalSplitAtom = atom<string | null>(null);
 
 // --- Workspace persistence (per-directory editor state) ---
 
