@@ -1,21 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useSetAtom } from "jotai";
 import { columnsStateAtom, columnWidthsAtom, splitWithTabAtom, refreshFileAtom } from "../../stores/editorStore";
+import { settingsAtom } from "../../stores/directoryStore";
 import { EditorGroup } from "./EditorGroup";
 
 export function EditorPanel() {
   const [columns] = useAtom(columnsStateAtom);
   const [, splitWithTab] = useAtom(splitWithTabAtom);
+  const [settings] = useAtom(settingsAtom);
   const [splitDragOver, setSplitDragOver] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Store widths as fractions keyed by group id (persisted per workspace)
   const [widths, setWidths] = useAtom(columnWidthsAtom);
 
-  // When groups change, assign equal fractions to new groups
+  // When groups change, assign widths to new groups
   useEffect(() => {
     const count = columns.groups.length;
     if (count === 0) return;
+    const containerWidth = containerRef.current?.getBoundingClientRect().width || 0;
+    const defaultWidth = (settings.defaultWidth as number) || 0;
+
     setWidths((prev) => {
       const next: Record<string, number> = {};
       const existingIds = new Set(Object.keys(prev));
@@ -23,17 +28,32 @@ export function EditorPanel() {
       const hasNew = groupIds.some((id) => !existingIds.has(id));
       const hasRemoved = [...existingIds].some((id) => !groupIds.includes(id));
 
+      if (hasNew && !hasRemoved && defaultWidth > 0 && containerWidth > 0) {
+        // A single new split: give the new column defaultWidth px, distribute remainder proportionally
+        const newGroupId = groupIds.find((id) => !existingIds.has(id))!;
+        const newFrac = Math.min(defaultWidth / containerWidth, 0.9);
+        const remaining = 1 - newFrac;
+        const oldGroupIds = groupIds.filter((id) => existingIds.has(id));
+        const oldTotal = oldGroupIds.reduce((sum, id) => sum + (prev[id] || 0), 0);
+        for (const id of oldGroupIds) {
+          next[id] = oldTotal > 0 ? (prev[id] / oldTotal) * remaining : remaining / oldGroupIds.length;
+        }
+        next[newGroupId] = newFrac;
+        return next;
+      }
+
       if (hasNew || hasRemoved) {
-        // Reset to equal widths when groups are added/removed
+        // Reset to equal widths for any other add/remove scenario
         const equal = 1 / count;
         for (const g of columns.groups) {
           next[g.id] = equal;
         }
         return next;
       }
+
       return prev;
     });
-  }, [columns.groups]);
+  }, [columns.groups, settings.defaultWidth]);
 
   const handleDividerMouseDown = useCallback(
     (e: React.MouseEvent, leftGroupId: string, rightGroupId: string) => {

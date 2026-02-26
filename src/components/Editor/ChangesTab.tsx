@@ -3,6 +3,7 @@ import { useAtom } from "jotai";
 import { DiffEditor } from "@monaco-editor/react";
 import { settingsAtom } from "../../stores/directoryStore";
 import { themeAtom } from "../../stores/themeStore";
+
 import { registerTheme } from "../../services/monaco/monacoSetup";
 import {
   changedFilesAtom,
@@ -34,6 +35,10 @@ import {
   GearSixIcon,
   BracketsSquareIcon,
 } from "@phosphor-icons/react";
+
+function sanitizeDirectory(dir: string): string {
+  return dir.replace(/[/\\:]/g, "_");
+}
 
 // --- File icon maps (mirroring TreeNode.tsx) ---
 
@@ -181,6 +186,11 @@ export function ChangesTab() {
     savePanelWidths();
   });
 
+  const handleNotesHeightChange = useCallback((h: number) => {
+    setPanelWidths((prev) => ({ ...prev, notesHeight: h }));
+    savePanelWidths();
+  }, [setPanelWidths, savePanelWidths]);
+
   // Load persisted widths on mount
   useEffect(() => {
     loadPanelWidths().then(() => {
@@ -215,6 +225,9 @@ export function ChangesTab() {
         width={fileList.width}
         containerRef={fileList.containerRef}
         commitHash={commitHash}
+        directory={settings.directory}
+        notesHeight={panelWidths.notesHeight}
+        onNotesHeightChange={handleNotesHeightChange}
       />
       {/* Resize handle: file list */}
       <div
@@ -256,6 +269,9 @@ function FileListPanel({
   width,
   containerRef,
   commitHash,
+  directory,
+  notesHeight,
+  onNotesHeightChange,
 }: {
   files: ChangedFile[];
   selectedIndex: number;
@@ -268,10 +284,51 @@ function FileListPanel({
   width: number;
   containerRef: React.RefObject<HTMLDivElement | null>;
   commitHash: string | null;
+  directory: string;
+  notesHeight: number;
+  onNotesHeightChange: (h: number) => void;
 }) {
   const isCommitMode = commitHash !== null;
   const listRef = useRef<HTMLDivElement>(null);
   const [confirmDiscardIndex, setConfirmDiscardIndex] = useState<number | null>(null);
+  const [localNotesHeight, setLocalNotesHeight] = useState(notesHeight);
+  const notesHeightRef = useRef(notesHeight);
+
+  // Sync if prop changes (e.g. loaded from persistence)
+  useEffect(() => {
+    setLocalNotesHeight(notesHeight);
+    notesHeightRef.current = notesHeight;
+  }, [notesHeight]);
+
+  const handleNotesDragStart = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      const container = containerRef.current;
+      if (!container) return;
+
+      const onMouseMove = (ev: MouseEvent) => {
+        const rect = container.getBoundingClientRect();
+        const h = rect.bottom - ev.clientY;
+        const clamped = Math.max(60, Math.min(h, rect.height - 80));
+        notesHeightRef.current = clamped;
+        setLocalNotesHeight(clamped);
+      };
+
+      const onMouseUp = () => {
+        document.removeEventListener("mousemove", onMouseMove);
+        document.removeEventListener("mouseup", onMouseUp);
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+        onNotesHeightChange(notesHeightRef.current);
+      };
+
+      document.body.style.cursor = "row-resize";
+      document.body.style.userSelect = "none";
+      document.addEventListener("mousemove", onMouseMove);
+      document.addEventListener("mouseup", onMouseUp);
+    },
+    [containerRef, onNotesHeightChange]
+  );
 
   // Derive staged/unstaged entries preserving global indices
   const stagedEntries: { file: ChangedFile; globalIndex: number }[] = [];
@@ -365,7 +422,7 @@ function FileListPanel({
       </div>
       <div
         ref={listRef}
-        className="flex-1 overflow-y-auto outline-none"
+        className="flex-1 overflow-y-auto outline-none min-h-0"
         tabIndex={0}
         onKeyDown={handleKeyDown}
       >
@@ -462,6 +519,17 @@ function FileListPanel({
           </>
         )}
       </div>
+      {/* Notes resize handle */}
+      <div
+        className="h-1 flex-shrink-0 cursor-row-resize hover:bg-[var(--theme-accent)] transition-colors"
+        style={{ background: "var(--theme-border)" }}
+        onMouseDown={handleNotesDragStart}
+      />
+      {/* Notes panel */}
+      <NotesPanel
+        directory={directory}
+        height={localNotesHeight}
+      />
     </div>
   );
 }
@@ -538,6 +606,83 @@ function FileRow({
           {actions}
         </div>
       )}
+    </div>
+  );
+}
+
+// --- Notes panel ---
+
+function NotesPanel({ directory, height }: { directory: string; height: number }) {
+  const [content, setContent] = useState("");
+  const [notesPath, setNotesPath] = useState<string | null>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!directory) return;
+    let cancelled = false;
+
+    async function load() {
+      const notesDir = await window.store.path("notes");
+      await window.file.mkdir(notesDir);
+      const filename = sanitizeDirectory(directory) + ".md";
+      const path = `${notesDir}/${filename}`;
+      if (cancelled) return;
+      setNotesPath(path);
+
+      const stat = await window.file.stat(path);
+      if (cancelled) return;
+      if (stat.exists) {
+        const text = await window.file.read(path);
+        if (!cancelled) setContent(text);
+      } else {
+        const dirName = directory.split("/").pop() || directory;
+        if (!cancelled) setContent(`# ${dirName}\n\n`);
+      }
+    }
+
+    load();
+    return () => { cancelled = true; };
+  }, [directory]);
+
+  const handleChange = useCallback(
+    (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+      const text = e.target.value;
+      setContent(text);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      if (notesPath) {
+        saveTimerRef.current = setTimeout(() => {
+          window.file.write(notesPath, text);
+        }, 500);
+      }
+    },
+    [notesPath]
+  );
+
+  return (
+    <div
+      className="flex flex-col flex-shrink-0"
+      style={{ height, background: "var(--theme-bg-lighter)" }}
+    >
+      <div
+        className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider flex-shrink-0"
+        style={{
+          color: "var(--theme-fg-faint)",
+          borderBottom: "1px solid var(--theme-border)",
+        }}
+      >
+        Notes
+      </div>
+      <textarea
+        value={content}
+        onChange={handleChange}
+        className="flex-1 resize-none text-xs p-2 outline-none min-h-0 font-mono"
+        style={{
+          background: "var(--theme-bg-lighter)",
+          color: "var(--theme-fg)",
+          lineHeight: "1.5",
+        }}
+        spellCheck={false}
+      />
     </div>
   );
 }
