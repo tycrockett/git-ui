@@ -29,8 +29,18 @@ export function EditorPanel() {
       const hasRemoved = [...existingIds].some((id) => !groupIds.includes(id));
 
       if (hasNew && !hasRemoved && defaultWidth > 0 && containerWidth > 0) {
-        // A single new split: give the new column defaultWidth px, distribute remainder proportionally
+        // Apply defaultWidth only when the new column contains a terminal
         const newGroupId = groupIds.find((id) => !existingIds.has(id))!;
+        const newGroup = columns.groups.find((g) => g.id === newGroupId);
+        const isTerminal = newGroup?.tabs.some((t) => t.mode === "terminal");
+        if (!isTerminal) {
+          // Non-terminal split: fall through to equal widths
+          const equal = 1 / count;
+          for (const g of columns.groups) {
+            next[g.id] = equal;
+          }
+          return next;
+        }
         const newFrac = Math.min(defaultWidth / containerWidth, 0.9);
         const remaining = 1 - newFrac;
         const oldGroupIds = groupIds.filter((id) => existingIds.has(id));

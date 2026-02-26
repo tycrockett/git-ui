@@ -21,7 +21,7 @@ type SettingDef = {
 const SETTINGS_SCHEMA: SettingDef[] = [
   { id: "formatOnSave", label: "Format on Save", description: "Automatically format files with Prettier when saving", category: "Editor", type: "boolean", default: true },
   { id: "minimap", label: "Minimap", description: "Show the minimap overview in the editor", category: "Editor", type: "boolean", default: false },
-  { id: "defaultWidth", label: "Default Split Width", description: "Width in pixels for new split columns. Set to 0 for equal split.", category: "Editor", type: "number", min: 0, max: 4000, default: 0 },
+  { id: "defaultWidth", label: "Terminal Split Width", description: "Default width in pixels for terminal columns when split. 0 = equal split.", category: "Editor", type: "number", min: 0, max: 4000, default: 0 },
   { id: "verbose", label: "Verbose Mode", description: "Show detailed git command output in results", category: "Git", type: "boolean", default: false },
   { id: "aiCommand", label: "AI Command", description: "Command to run when using the ai command (e.g. claude, claude --dangerously-skip-permissions)", category: "Tools", type: "string", default: "claude" },
 ];
