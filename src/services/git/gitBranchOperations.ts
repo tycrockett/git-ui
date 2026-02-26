@@ -143,6 +143,14 @@ export const update = async (context: CommandContext): Promise<void> => {
   }
 
   if (fromBranch === currentBranch) {
+    if (context.add) {
+      context.add({
+        type: "git-message",
+        key: "gitPulling",
+        message: `Pulling ${fromBranch}`,
+        icon: "pulling",
+      });
+    }
     await exec(context, `git pull origin ${fromBranch}`, []);
     if (context.add) {
       context.add({
