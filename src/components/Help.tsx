@@ -433,9 +433,11 @@ Help.commit = () => {
       >
         <span style={{ color: "var(--theme-gutter-modified)" }}>&#9888;</span>
         <span>
-          This will add, commit, and push in one step if a remote tracking
-          branch exists. Use <code className="font-mono text-xs" style={{ color: "var(--theme-accent)" }}>--push</code> to
-          force push on branches without a remote.
+          Commit "<code className="font-mono text-xs" style={{ color: "var(--theme-accent)" }}>&lt;message&gt;</code>" will
+          add and commit. Additionally, if a remote tracking branch exists it
+          will also push in one step.
+          Use <code className="font-mono text-xs" style={{ color: "var(--theme-accent)" }}>--push</code> to
+          set-upstream on branches without a remote.
         </span>
       </div>
 
