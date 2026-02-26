@@ -694,16 +694,21 @@ export const splitRightAtom = atom(null, (get, set) => {
 
   set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
 
-  // If splitting a terminal, apply defaultWidth as a pixel width (stored as negative)
+  // If any resulting group contains a terminal, apply defaultWidth as a pixel width (stored as negative)
   const settings = get(settingsAtom);
   const defaultWidth = (settings.defaultWidth as number) || 0;
-  if (tab.mode === "terminal" && defaultWidth > 0) {
+  if (defaultWidth > 0) {
     const currentWidths = get(columnWidthsAtom);
-    const newWidths: Record<string, number> = {};
-    for (const g of newGroups) {
-      newWidths[g.id] = g.id === newId ? -defaultWidth : (currentWidths[g.id] || 1);
+    const terminalGroupIds = new Set(
+      newGroups.filter(g => g.tabs.some(t => t.mode === "terminal")).map(g => g.id)
+    );
+    if (terminalGroupIds.size > 0) {
+      const newWidths: Record<string, number> = {};
+      for (const g of newGroups) {
+        newWidths[g.id] = terminalGroupIds.has(g.id) ? -defaultWidth : (currentWidths[g.id] || 1);
+      }
+      set(columnWidthsAtom, newWidths);
     }
-    set(columnWidthsAtom, newWidths);
   }
 });
 
@@ -827,19 +832,22 @@ export const splitWithTabAtom = atom(
       set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
     }
 
-    // If splitting a terminal, apply defaultWidth as a pixel width (stored as negative)
+    // If any resulting group contains a terminal, apply defaultWidth as a pixel width (stored as negative)
+    const finalState = get(columnsStateAtom);
     const settings = get(settingsAtom);
     const defaultWidth = (settings.defaultWidth as number) || 0;
-    if (tab.mode === "terminal" && defaultWidth > 0) {
+    if (defaultWidth > 0) {
       const currentWidths = get(columnWidthsAtom);
-      const finalGroups = remainingTabs.length === 0
-        ? [{ id: newId }]
-        : newGroups;
-      const newWidths: Record<string, number> = {};
-      for (const g of finalGroups) {
-        newWidths[g.id] = g.id === newId ? -defaultWidth : (currentWidths[g.id] || 1);
+      const terminalGroupIds = new Set(
+        finalState.groups.filter(g => g.tabs.some(t => t.mode === "terminal")).map(g => g.id)
+      );
+      if (terminalGroupIds.size > 0) {
+        const newWidths: Record<string, number> = {};
+        for (const g of finalState.groups) {
+          newWidths[g.id] = terminalGroupIds.has(g.id) ? -defaultWidth : (currentWidths[g.id] || 1);
+        }
+        set(columnWidthsAtom, newWidths);
       }
-      set(columnWidthsAtom, newWidths);
     }
   }
 );
