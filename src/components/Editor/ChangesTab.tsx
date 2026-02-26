@@ -401,7 +401,7 @@ function FileListPanel({
     <div
       ref={containerRef}
       className="flex flex-col flex-shrink-0 overflow-hidden"
-      style={{ width, background: "var(--theme-bg-lighter)" }}
+      style={{ width, background: "var(--theme-bg)" }}
     >
       <div
         className="flex items-center justify-between px-3 py-1.5 text-xs font-medium flex-shrink-0"
@@ -445,7 +445,7 @@ function FileListPanel({
               <>
                 <div
                   className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--theme-fg-faint)", background: "var(--theme-bg-lighter)" }}
+                  style={{ color: "var(--theme-fg-faint)", background: "var(--theme-bg)" }}
                 >
                   Staged Changes ({stagedEntries.length})
                 </div>
@@ -476,7 +476,7 @@ function FileListPanel({
               <>
                 <div
                   className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--theme-fg-faint)", background: "var(--theme-bg-lighter)" }}
+                  style={{ color: "var(--theme-fg-faint)", background: "var(--theme-bg)" }}
                 >
                   Changes ({unstagedEntries.length})
                 </div>
@@ -596,7 +596,7 @@ function FileRow({
       {actions && (hovered || confirmDiscard) && (
         <div
           className="absolute right-1 top-0 bottom-0 flex items-center"
-          style={{ background: isSelected ? "var(--theme-bg)" : "var(--theme-bg-lighter)" }}
+          style={{ background: "var(--theme-bg)" }}
         >
           {confirmDiscard && (
             <span className="text-[9px] mr-1" style={{ color: "var(--theme-error, #e06c75)" }}>
@@ -661,7 +661,7 @@ function NotesPanel({ directory, height }: { directory: string; height: number }
   return (
     <div
       className="flex flex-col flex-shrink-0"
-      style={{ height, background: "var(--theme-bg-lighter)" }}
+      style={{ height, background: "var(--theme-bg)" }}
     >
       <div
         className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider flex-shrink-0"
@@ -677,7 +677,7 @@ function NotesPanel({ directory, height }: { directory: string; height: number }
         onChange={handleChange}
         className="flex-1 resize-none text-xs p-2 outline-none min-h-0 font-mono"
         style={{
-          background: "var(--theme-bg-lighter)",
+          background: "var(--theme-bg)",
           color: "var(--theme-fg)",
           lineHeight: "1.5",
         }}
