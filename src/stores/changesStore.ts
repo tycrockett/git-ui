@@ -9,6 +9,8 @@ export type ChangedFile = {
   unstagedStatus: string; // Y column from porcelain
   isStaged: boolean;      // X not " " and not "?"
   isUnstaged: boolean;    // Y not " ", or untracked "??"
+  additions?: number;
+  deletions?: number;
 };
 
 export type FileChangeData = {
@@ -20,6 +22,23 @@ export type FileChangeData = {
 };
 
 type GitResult = { stdout: string; stderr?: string; code?: number };
+
+function parseNumstat(stdout: string): Map<string, { additions: number; deletions: number }> {
+  const map = new Map<string, { additions: number; deletions: number }>();
+  for (const line of stdout.split("\n")) {
+    if (!line.trim()) continue;
+    const parts = line.split("\t");
+    if (parts.length < 3) continue;
+    if (parts[0] === "-" || parts[1] === "-") continue; // binary files
+    const additions = parseInt(parts[0], 10);
+    const deletions = parseInt(parts[1], 10);
+    const path = parts.slice(2).join("\t");
+    if (!isNaN(additions) && !isNaN(deletions)) {
+      map.set(path, { additions, deletions });
+    }
+  }
+  return map;
+}
 
 export const changedFilesAtom = atom<ChangedFile[]>([]);
 export const selectedFileIndexAtom = atom(0);
@@ -106,6 +125,28 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
           isUnstaged: false,
         });
       }
+
+      // Fetch numstat for line change counts
+      let numstatResult: GitResult;
+      if (range) {
+        numstatResult = await window.cli.git(
+          ["diff", "--numstat", range.base, range.target],
+          dir
+        );
+      } else {
+        numstatResult = await window.cli.git(
+          ["diff-tree", "--root", "--no-commit-id", "--numstat", "-r", commitHash],
+          dir
+        );
+      }
+      const numstatMap = parseNumstat(numstatResult.stdout || "");
+      for (const file of files) {
+        const stats = numstatMap.get(file.relativePath);
+        if (stats) {
+          file.additions = stats.additions;
+          file.deletions = stats.deletions;
+        }
+      }
     } else {
       // Working tree mode
       const result: GitResult = await window.cli.git(["status", "--porcelain"], dir);
@@ -127,6 +168,21 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
           isStaged: x !== " " && x !== "?",
           isUnstaged: y !== " ",
         });
+      }
+
+      // Fetch numstat for line change counts
+      try {
+        const numstatResult: GitResult = await window.cli.git(["diff", "HEAD", "--numstat"], dir);
+        const numstatMap = parseNumstat(numstatResult.stdout || "");
+        for (const file of files) {
+          const stats = numstatMap.get(file.relativePath);
+          if (stats) {
+            file.additions = stats.additions;
+            file.deletions = stats.deletions;
+          }
+        }
+      } catch {
+        // numstat may fail if no HEAD (initial commit)
       }
     }
 
