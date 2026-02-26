@@ -485,9 +485,6 @@ function FileRow({
 }) {
   const [hovered, setHovered] = useState(false);
   const name = file.relativePath.split("/").pop() || file.relativePath;
-  const dir = file.relativePath.includes("/")
-    ? file.relativePath.slice(0, file.relativePath.lastIndexOf("/"))
-    : "";
   const statusInfo = getStatusInfo(file);
   const IconComponent = getFileIcon(name);
 
@@ -516,13 +513,15 @@ function FileRow({
         style={{ color: "var(--theme-fg-faint)" }}
         className="flex-shrink-0"
       />
-      <span className="flex-shrink-0">{name}</span>
-      {dir && (
-        <span
-          className="truncate text-[10px] ml-auto"
-          style={{ color: "var(--theme-fg-faint)" }}
-        >
-          {dir}
+      <span className="flex-shrink-0 truncate">{name}</span>
+      {(file.additions !== undefined || file.deletions !== undefined) && (
+        <span className="flex-shrink-0 text-[10px] ml-auto font-mono flex gap-1">
+          {file.additions !== undefined && file.additions > 0 && (
+            <span style={{ color: "var(--theme-success, #98c379)" }}>+{file.additions}</span>
+          )}
+          {file.deletions !== undefined && file.deletions > 0 && (
+            <span style={{ color: "var(--theme-error, #e06c75)" }}>-{file.deletions}</span>
+          )}
         </span>
       )}
       {/* Action buttons on hover */}
