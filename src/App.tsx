@@ -4,6 +4,7 @@ import { loadThemeAtom } from "./stores/themeStore";
 import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
 import { loadSnippetsAtom } from "./services/snippets/snippetStore";
 import { useLspDiagnostics } from "./hooks/useLspDiagnostics";
+import { useMcpBridge } from "./hooks/useMcpBridge";
 import { useAtom } from "jotai";
 import { usePorts } from "./common/usePorts";
 import { Header } from "./components/App";
@@ -67,6 +68,16 @@ function App() {
 
   // LSP diagnostics listener
   useLspDiagnostics();
+
+  // MCP bridge for Claude Code integration
+  useMcpBridge();
+
+  // Push workspace folder to MCP server when directory changes
+  useEffect(() => {
+    if (settings.directory) {
+      window.mcp.setWorkspace([settings.directory]);
+    }
+  }, [settings.directory]);
 
   // Subscribe to state changes and debounce-save to disk
   useEffect(() => {

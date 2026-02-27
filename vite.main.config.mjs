@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [commonjs({ include: ['src/ptyd/**'] })],
   build: {
     rollupOptions: {
-      external: ['node-pty'],
+      external: ['node-pty', 'ws'],
     },
   },
 });

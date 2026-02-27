@@ -180,6 +180,13 @@ interface Window {
     ) => () => void;
     cleanup: () => void;
   };
+  mcp: {
+    onRequest: (
+      callback: (data: { requestId: string; channel: string; data: any }) => void
+    ) => () => void;
+    respond: (requestId: string, result: any, error?: string) => Promise<void>;
+    setWorkspace: (folders: string[]) => Promise<void>;
+  };
   lifecycle: {
     onSuspend: (callback: () => void) => () => void;
     onResume: (callback: () => void) => () => void;
