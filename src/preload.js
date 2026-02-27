@@ -161,6 +161,18 @@ contextBridge.exposeInMainWorld("watch", {
   },
 });
 
+contextBridge.exposeInMainWorld("mcp", {
+  onRequest: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on("mcp:request", handler);
+    return () => ipcRenderer.removeListener("mcp:request", handler);
+  },
+  respond: (requestId, result, error) =>
+    ipcRenderer.invoke("mcp:response", { requestId, result, error }),
+  setWorkspace: (folders) =>
+    ipcRenderer.invoke("mcp:set-workspace", { folders }),
+});
+
 contextBridge.exposeInMainWorld("lifecycle", {
   onSuspend: (callback) => {
     const handler = () => callback();

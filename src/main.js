@@ -10,6 +10,7 @@ const os = require("os");
 import { LspManager } from "./lspManager.js";
 import { DapManager } from "./dapManager.js";
 import { PtyDaemonClient } from "./ptyDaemonClient.js";
+import { McpServer } from "./mcpServer.js";
 
 // ---- PTY daemon client ---------------------------------------------
 
@@ -49,6 +50,7 @@ const interactiveProcesses = new Map();
 const searchProcesses = new Map();
 const lspManager = new LspManager();
 const dapManager = new DapManager();
+const mcpServer = new McpServer();
 let mainWindow = null;
 
 if (started) {
@@ -781,6 +783,16 @@ ipcMain.handle("dap:stop", async (_event, { sessionId }) => {
   return { success: true };
 });
 
+// ---- MCP handlers -----------------------------------------------
+
+ipcMain.handle("mcp:response", async (_event, { requestId, result, error }) => {
+  mcpServer.handleRendererResponse(requestId, result, error);
+});
+
+ipcMain.handle("mcp:set-workspace", async (_event, { folders }) => {
+  mcpServer.setWorkspaceFolders(folders);
+});
+
 // ---- Git stage-patch handler ------------------------------------
 
 ipcMain.handle("git:stage-patch", async (_event, { patch, cwd }) => {
@@ -1171,6 +1183,7 @@ function createWindow() {
 
   lspManager.setMainWindow(mainWindow);
   dapManager.setMainWindow(mainWindow);
+  mcpServer.setMainWindow(mainWindow);
 
   // mainWindow.webContents.openDevTools();
 
@@ -1189,6 +1202,7 @@ function createWindow() {
     fileWatchers.clear();
     lspManager.stopAll();
     dapManager.stopAll();
+    mcpServer.stop();
     mainWindow = null;
   });
 }
@@ -1202,6 +1216,7 @@ ipcMain.handle("app:relaunch", () => {
 
 app.whenReady().then(() => {
   createWindow();
+  mcpServer.start().catch((err) => console.error("[mcp] Failed to start:", err));
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -1237,5 +1252,11 @@ app.on("window-all-closed", () => {
   fileWatchers.clear();
   lspManager.stopAll();
   dapManager.stopAll();
+  mcpServer.stop();
   if (process.platform !== "darwin") app.quit();
 });
+
+// Ensure MCP lock file is cleaned up on unexpected exit
+process.on("SIGINT", () => { mcpServer.stop(); process.exit(0); });
+process.on("SIGTERM", () => { mcpServer.stop(); process.exit(0); });
+process.on("exit", () => { mcpServer.stop(); });
