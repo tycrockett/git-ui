@@ -30,16 +30,15 @@ export const fileChangeDataAtom = atom<FileChangeData | null>(null);
 export const changesCommitAtom = atom<string | null>(null);
 
 // Panel width persistence
-export const changesPanelWidthsAtom = atom<{ fileList: number; bubbles: number }>({
+export const changesPanelWidthsAtom = atom<{ fileList: number }>({
   fileList: 200,
-  bubbles: 280,
 });
 
 export const loadChangesPanelWidthsAtom = atom(null, async (_get, set) => {
   try {
     const stored = await window.store.read("changes-widths.json");
-    if (stored && typeof stored.fileList === "number" && typeof stored.bubbles === "number") {
-      set(changesPanelWidthsAtom, { fileList: stored.fileList, bubbles: stored.bubbles });
+    if (stored && typeof stored.fileList === "number") {
+      set(changesPanelWidthsAtom, { fileList: stored.fileList });
     }
   } catch {
     // Use defaults
@@ -67,8 +66,9 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
 
     if (commitHash) {
       // Commit mode: show files changed in the specific commit
+      // Use diff against parent; --root handles the initial commit (no parent)
       const result: GitResult = await window.cli.git(
-        ["diff-tree", "--no-commit-id", "--name-status", "-r", commitHash],
+        ["diff-tree", "--root", "--no-commit-id", "--name-status", "-r", commitHash],
         dir
       );
       const stdout = result.stdout || "";

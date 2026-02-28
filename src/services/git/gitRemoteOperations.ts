@@ -25,6 +25,9 @@ export const hasRemoteBranch = async (
  * Fetches from remote with prune
  */
 export const fetch = async (context: CommandContext): Promise<void> => {
+  if (context.add) {
+    context.add({ type: "git-message", key: "gitFetching", message: "Fetching", icon: "fetching" });
+  }
   await exec(context, `git fetch -p`, []);
   if (context.add) {
     context.add({ type: "git-message", key: "gitFetch", message: "Fetched", icon: "fetch" });

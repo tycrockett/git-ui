@@ -55,7 +55,7 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
         await branchCommand(context);
       },
     },
-    update: {
+    sync: {
       type: "git",
       execute: async (context) => {
         await updateCommand(context);

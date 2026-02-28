@@ -248,6 +248,105 @@ export const update = async (context: CommandContext): Promise<void> => {
 };
 
 /**
+ * Traces back all branches whose tips are in the ancestry of HEAD.
+ * Returns branches sorted by commit distance (closest first).
+ */
+export const traceBranches = async (
+  directory: string
+): Promise<{ name: string; distance: number }[]> => {
+  const [currentBranch, branches] = await Promise.all([
+    getCurrentBranch(directory),
+    getBranches(directory),
+  ]);
+
+  const others = branches.list
+    .map((b) => b.name)
+    .filter((name) => name !== currentBranch);
+
+  // Check ancestry and distance in parallel
+  const results = await Promise.all(
+    others.map(async (name) => {
+      try {
+        await window.cli.git(
+          ["merge-base", "--is-ancestor", name, "HEAD"],
+          directory
+        );
+      } catch {
+        return null; // not an ancestor
+      }
+      try {
+        const out = await gitCommand(
+          ["rev-list", "--count", `${name}..HEAD`],
+          directory
+        );
+        const distance = parseInt(out, 10) || 0;
+        if (distance === 0) return null; // same commit as HEAD, not interesting
+        return { name, distance };
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  return results
+    .filter((r): r is { name: string; distance: number } => r !== null)
+    .sort((a, b) => a.distance - b.distance);
+};
+
+/**
+ * Merges a branch into the current branch, reporting conflicts if any.
+ */
+export const merge = async (
+  context: CommandContext,
+  branch: string
+): Promise<void> => {
+  const currentBranch = await getCurrentBranch(context.directory);
+  if (context.add) {
+    context.add({
+      type: "git-message",
+      key: "gitMerging",
+      message: `Merging ${branch} into ${currentBranch}`,
+      icon: "merging",
+    });
+  }
+  try {
+    await exec(context, `git merge ${branch}`, []);
+    if (context.add) {
+      context.add({
+        type: "git-message",
+        key: "gitMerge",
+        message: `Merged ${branch} into ${currentBranch}`,
+        icon: "merge",
+      });
+    }
+  } catch {
+    // Merge failed — check for conflicted files
+    const conflictOutput = await gitCommand(
+      ["diff", "--name-only", "--diff-filter=U"],
+      context.directory
+    );
+    const files = conflictOutput
+      .split("\n")
+      .map((f) => f.trim())
+      .filter(Boolean);
+    if (files.length > 0 && context.add) {
+      context.add({
+        type: "conflict",
+        key: "mergeConflict",
+        message: `Merge conflict: ${files.length} file${files.length > 1 ? "s" : ""} need resolution`,
+        data: { files, directory: context.directory },
+      });
+    } else if (context.add) {
+      context.add({
+        type: "error",
+        key: "mergeFailed",
+        message: `Failed to merge ${branch} into ${currentBranch}`,
+      });
+    }
+  }
+};
+
+/**
  * Stashes current changes
  */
 export const stash = async (context: CommandContext): Promise<void> => {

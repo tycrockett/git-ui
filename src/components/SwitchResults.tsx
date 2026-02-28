@@ -23,6 +23,7 @@ import {
   QuestionIcon,
   ArchiveIcon,
   XIcon,
+  WarningIcon,
 } from "@phosphor-icons/react";
 import { useMemo, useCallback, useState } from "react";
 import { getDefaultStore } from "jotai";
@@ -44,6 +45,7 @@ const gitMessageIconMap: Record<string, { icon: React.ElementType; color: string
   upstream: { icon: CloudArrowUpIcon, color: "text-sky-400" },
   terminal: { icon: TerminalIcon, color: "text-neutral-400" },
   stash: { icon: ArchiveIcon, color: "text-amber-400" },
+  warning: { icon: WarningIcon, color: "text-amber-400", weight: "fill" },
 };
 import { Help } from "./Help";
 import { InteractiveTerminal } from "./InteractiveTerminal";
@@ -197,9 +199,9 @@ const Branches = ({ data, query }: any) => (
         key={item.name}
         data-selectable
         className="flex items-center justify-between gap-2 cursor-pointer rounded-md px-1"
-        style={{ color: "var(--theme-fg)" }}
-        onMouseEnter={(e) => e.currentTarget.style.background = "var(--theme-bg-hover)"}
-        onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+        style={{ color: "var(--theme-fg)", background: item.name === data?.current ? "rgba(0,0,0,0.1)" : undefined }}
+        onMouseEnter={(e) => { if (item.name !== data?.current) e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
+        onMouseLeave={(e) => { if (item.name !== data?.current) e.currentTarget.style.background = "transparent"; }}
       >
         <p style={item.name === data?.current ? { color: "var(--theme-accent)" } : undefined}>
           {highlightMatches(item.name, query)}
@@ -556,6 +558,13 @@ export const Results = ({
 
   const HelpSwitch = ({ value }: { value: any }) => {
     const Component: any = Help[value.key as keyof typeof Help];
+    if (!Component) {
+      return (
+        <div className="text-sm" style={{ color: "var(--theme-fg-muted)" }}>
+          No help available for "{value.key}"
+        </div>
+      );
+    }
     return <Component />;
   };
 
@@ -604,6 +613,37 @@ export const Results = ({
             return <IconComponent size={16} className={iconColor} weight={iconWeight} />;
           })()}
           <p className="text-sm" style={{ color: "var(--theme-fg)" }}>{result.message}</p>
+        </div>
+      ) : null}
+      {result.type === "conflict" ? (
+        <div>
+          <div className="flex items-center gap-2 mb-2">
+            <WarningIcon size={16} className="text-amber-400" weight="fill" />
+            <p className="text-sm font-bold" style={{ color: "var(--theme-fg)" }}>{result.message}</p>
+          </div>
+          <div className="grid ml-6">
+            {result.data?.files?.map((file: string) => (
+              <p
+                key={file}
+                data-selectable
+                className="text-base break-all cursor-pointer transition-colors rounded-md px-2 py-1"
+                style={{ color: "var(--theme-fg)" }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = "rgba(0,0,0,0.3)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = "transparent";
+                }}
+                onClick={() => {
+                  const absolutePath = `${result.data.directory}/${file}`;
+                  const store = getDefaultStore();
+                  store.set(openFileAtom, absolutePath);
+                }}
+              >
+                {file}
+              </p>
+            ))}
+          </div>
         </div>
       ) : null}
       {result.type === "direct" ? (

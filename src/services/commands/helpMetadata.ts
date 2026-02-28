@@ -63,13 +63,14 @@ export const helpGroups: HelpGroup[] = [
           { flag: "-o" },
           { flag: "--prune" },
           { flag: "--rename" },
+          { flag: "--trace" },
         ],
       },
       {
-        name: "update",
+        name: "sync",
         description: "Pull, merge, and fetch",
         icon: ArrowsClockwiseIcon,
-        flags: [{ flag: "--from" }, { flag: "--fetch" }],
+        flags: [{ flag: "--merge" }, { flag: "--fetch" }],
       },
       {
         name: "status",

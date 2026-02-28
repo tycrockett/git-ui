@@ -124,15 +124,18 @@ function App() {
         return rest;
       });
       const command = cmd.trim().split(/\s+/)[0].toLowerCase();
-      const isNonResultCommand = command === "cd" || command === "terminal";
+      const nonResultCommands = new Set(["cd", "..", "terminal", "clear", "debug", "edit", "notes", "snippets"]);
+      const isNonResultCommand = nonResultCommands.has(command);
       if (isNonResultCommand) {
         setResultsOpen(false);
-      }
-      await submit(cmd, setCmd);
-      if (!isNonResultCommand) {
+      } else {
         setResultsOpen(true);
       }
-      inputRef.current?.focus();
+      try {
+        await submit(cmd, setCmd);
+      } finally {
+        inputRef.current?.focus();
+      }
     },
     [submit, inputRef],
   );
