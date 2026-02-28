@@ -53,6 +53,10 @@ Flow: CommandInput → `useCommandExecution` hook → `parseCommand()` → regis
 
 Dual system: Monaco editor themes (JSON files in `src/services/monaco/themes/`) + CSS custom properties (`--theme-*`). Colors extracted from theme and injected as CSS variables with computed lighter/darker variants via `lighten()`/`darken()`/`withAlpha()` helpers.
 
+## Code Conventions
+
+- **ESM only in `src/`**: All files in `src/` must use ESM (`import`/`export`). Never use CommonJS (`require`/`module.exports`) — Vite cannot resolve named CJS exports.
+
 ## Tech Stack
 
 Electron 39, React 19, TypeScript 5.9, Vite 5.4, Jotai 2.16, Tailwind CSS 4.1, Monaco Editor 0.55, xterm.js 6.0, node-pty 1.1, Prettier 3.8, Phosphor Icons.

@@ -1,8 +1,8 @@
-const { WebSocketServer } = require("ws");
-const { randomUUID } = require("crypto");
-const fs = require("fs");
-const path = require("path");
-const os = require("os");
+import { WebSocketServer } from "ws";
+import { randomUUID } from "crypto";
+import fs from "fs";
+import path from "path";
+import os from "os";
 
 const LOCK_DIR = path.join(os.homedir(), ".claude", "ide");
 const REQUEST_TIMEOUT = 10000;
@@ -464,4 +464,4 @@ class McpServer {
   }
 }
 
-module.exports = { McpServer };
+export { McpServer };
