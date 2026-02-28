@@ -185,6 +185,7 @@ contextBridge.exposeInMainWorld("lifecycle", {
     return () => ipcRenderer.removeListener("app:resume", handler);
   },
   relaunch: () => ipcRenderer.invoke("app:relaunch"),
+  quit: () => ipcRenderer.invoke("app:quit"),
 });
 
 // sanity check

@@ -1214,6 +1214,10 @@ ipcMain.handle("app:relaunch", () => {
   app.exit(0);
 });
 
+ipcMain.handle("app:quit", () => {
+  app.quit();
+});
+
 app.whenReady().then(() => {
   createWindow();
   mcpServer.start().catch((err) => console.error("[mcp] Failed to start:", err));

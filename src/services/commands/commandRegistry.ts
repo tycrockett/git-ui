@@ -39,6 +39,12 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
         context.setResults({});
       },
     },
+    exit: {
+      type: "built-in",
+      execute: async () => {
+        window.lifecycle.quit();
+      },
+    },
     commit: {
       type: "git",
       execute: async (context) => {
