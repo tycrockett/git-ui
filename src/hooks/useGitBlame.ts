@@ -123,7 +123,10 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
 
   const fetchBlameData = useCallback(async () => {
     const relPath = getRelativePath();
-    if (!relPath || !directory) return;
+    if (!relPath || !directory) {
+      console.warn("[git-blame] skipped: relPath=", relPath, "directory=", directory);
+      return;
+    }
 
     try {
       const result = await window.cli.git(
@@ -131,11 +134,14 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
         directory
       );
       if (result.code && result.code !== 0) {
+        console.warn("[git-blame] non-zero exit:", result.code, result.stderr);
         blameDataRef.current = null;
         return;
       }
       blameDataRef.current = parsePorcelainBlame(result.stdout);
-    } catch {
+      console.log("[git-blame] loaded", blameDataRef.current.size, "lines for", relPath);
+    } catch (err) {
+      console.warn("[git-blame] fetch failed:", err);
       blameDataRef.current = null;
     }
   }, [getRelativePath, directory]);
@@ -161,6 +167,7 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
 
   const toggle = useCallback(() => {
     enabledRef.current = !enabledRef.current;
+    console.log("[git-blame] toggled:", enabledRef.current);
     if (!enabledRef.current) {
       clearDecorations();
     } else {
