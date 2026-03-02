@@ -556,12 +556,20 @@ export const nextTabAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
   const group = getActiveGroup(state);
   if (!group || state.groups.length === 0) return;
+  console.log("[nextTab]", {
+    groups: state.groups.length,
+    activeGroupId: state.activeGroupId,
+    activeIndex: group.activeIndex,
+    tabsLen: group.tabs.length,
+    atLastTab: group.activeIndex >= group.tabs.length - 1,
+  });
   if (group.activeIndex < group.tabs.length - 1) {
     set(columnsStateAtom, updateGroup(state, group.id, (g) => ({ ...g, activeIndex: g.activeIndex + 1 })));
   } else {
     const groupIdx = state.groups.findIndex((g) => g.id === group.id);
     const nextIdx = (groupIdx + 1) % state.groups.length;
     const nextGroup = state.groups[nextIdx];
+    console.log("[nextTab] CROSS-GROUP", { fromGroup: group.id, toGroup: nextGroup.id, nextIdx });
     set(columnsStateAtom, {
       ...updateGroup(state, nextGroup.id, (g) => ({ ...g, activeIndex: 0 })),
       activeGroupId: nextGroup.id,
