@@ -65,7 +65,6 @@ function parsePorcelainBlame(output: string): BlameMap {
 export function useGitBlame(filePath: string | undefined, directory: string) {
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const decorationIdsRef = useRef<string[]>([]);
-  const enabledRef = useRef(true);
   const blameDataRef = useRef<BlameMap | null>(null);
   const currentLineRef = useRef<number>(-1);
 
@@ -77,13 +76,6 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     }
     return filePath;
   }, [filePath, directory]);
-
-  const clearDecorations = useCallback(() => {
-    const ed = editorRef.current;
-    if (!ed) return;
-    decorationIdsRef.current = ed.deltaDecorations(decorationIdsRef.current, []);
-    currentLineRef.current = -1;
-  }, []);
 
   const showBlameForLine = useCallback((lineNumber: number) => {
     const ed = editorRef.current;
@@ -127,13 +119,16 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     const relPath = getRelativePath();
     if (!relPath || !directory) return;
 
+    console.log("[git-blame] fetching blame for:", relPath);
     try {
       const result = await window.cli.git(
         ["blame", "--porcelain", relPath],
         directory
       );
       blameDataRef.current = parsePorcelainBlame(result.stdout);
-    } catch {
+      console.log("[git-blame] parsed lines:", blameDataRef.current.size);
+    } catch (err) {
+      console.error("[git-blame] fetch failed:", err);
       blameDataRef.current = null;
     }
   }, [getRelativePath, directory]);
@@ -142,39 +137,19 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     editorRef.current = ed;
 
     ed.onDidChangeCursorPosition((e) => {
-      if (enabledRef.current && blameDataRef.current) {
+      if (blameDataRef.current) {
         showBlameForLine(e.position.lineNumber);
       }
     });
 
-    if (enabledRef.current) {
-      fetchBlameData().then(() => {
-        if (enabledRef.current && editorRef.current) {
-          currentLineRef.current = -1;
-          const pos = editorRef.current.getPosition();
-          if (pos) showBlameForLine(pos.lineNumber);
-        }
-      });
-    }
+    fetchBlameData().then(() => {
+      if (editorRef.current) {
+        currentLineRef.current = -1;
+        const pos = editorRef.current.getPosition();
+        if (pos) showBlameForLine(pos.lineNumber);
+      }
+    });
   }, [fetchBlameData, showBlameForLine]);
 
-  const toggle = useCallback(() => {
-    enabledRef.current = !enabledRef.current;
-    if (!enabledRef.current) {
-      clearDecorations();
-      blameDataRef.current = null;
-    } else {
-      // Re-fetch and show for current line
-      fetchBlameData().then(() => {
-        const ed = editorRef.current;
-        if (ed && enabledRef.current) {
-          currentLineRef.current = -1;
-          const pos = ed.getPosition();
-          if (pos) showBlameForLine(pos.lineNumber);
-        }
-      });
-    }
-  }, [clearDecorations, fetchBlameData, showBlameForLine]);
-
-  return { onMount, toggle, isEnabled: () => enabledRef.current };
+  return { onMount };
 }
