@@ -326,11 +326,6 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyW, () => {
       closeEditor();
     });
-    // Cmd+Shift+B: toggle git blame
-    ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyB, () => {
-      gitBlameRef.current.toggle();
-    });
-
     // Track Cmd+click so the definition spinner only shows on click, not hover
     ed.onMouseDown((e: any) => {
       if (e.event?.metaKey || e.event?.ctrlKey) {
