@@ -538,17 +538,35 @@ export const switchTabAtom = atom(null, (get, set, index: number) => {
 export const prevTabAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
   const group = getActiveGroup(state);
-  if (!group || group.tabs.length === 0) return;
-  const newIndex = (group.activeIndex - 1 + group.tabs.length) % group.tabs.length;
-  set(columnsStateAtom, updateGroup(state, group.id, (g) => ({ ...g, activeIndex: newIndex })));
+  if (!group || state.groups.length === 0) return;
+  if (group.activeIndex > 0) {
+    set(columnsStateAtom, updateGroup(state, group.id, (g) => ({ ...g, activeIndex: g.activeIndex - 1 })));
+  } else {
+    const groupIdx = state.groups.findIndex((g) => g.id === group.id);
+    const prevIdx = (groupIdx - 1 + state.groups.length) % state.groups.length;
+    const prevGroup = state.groups[prevIdx];
+    set(columnsStateAtom, {
+      ...updateGroup(state, prevGroup.id, (g) => ({ ...g, activeIndex: g.tabs.length - 1 })),
+      activeGroupId: prevGroup.id,
+    });
+  }
 });
 
 export const nextTabAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
   const group = getActiveGroup(state);
-  if (!group || group.tabs.length === 0) return;
-  const newIndex = (group.activeIndex + 1) % group.tabs.length;
-  set(columnsStateAtom, updateGroup(state, group.id, (g) => ({ ...g, activeIndex: newIndex })));
+  if (!group || state.groups.length === 0) return;
+  if (group.activeIndex < group.tabs.length - 1) {
+    set(columnsStateAtom, updateGroup(state, group.id, (g) => ({ ...g, activeIndex: g.activeIndex + 1 })));
+  } else {
+    const groupIdx = state.groups.findIndex((g) => g.id === group.id);
+    const nextIdx = (groupIdx + 1) % state.groups.length;
+    const nextGroup = state.groups[nextIdx];
+    set(columnsStateAtom, {
+      ...updateGroup(state, nextGroup.id, (g) => ({ ...g, activeIndex: 0 })),
+      activeGroupId: nextGroup.id,
+    });
+  }
 });
 
 export const closeTabAtom = atom(null, (get, set, index: number) => {
