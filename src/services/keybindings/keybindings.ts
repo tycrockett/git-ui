@@ -109,8 +109,8 @@ export function evaluateWhen(when: string | undefined, context: Record<string, b
 export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "cmd+e",  command: "editor.toggle" },
   { key: "cmd+w",  command: "editor.closeTab" },
-  { key: "cmd+arrowleft",  command: "editor.prevTab" },
-  { key: "cmd+arrowright", command: "editor.nextTab" },
+  { key: "cmd+[",  command: "editor.prevTab" },
+  { key: "cmd+]", command: "editor.nextTab" },
   { key: "cmd+b",  command: "sidebar.toggle" },
   { key: "cmd+shift+f", command: "search.toggle" },
   { key: "cmd+t",  command: "input.focus" },
