@@ -535,6 +535,22 @@ export const switchTabAtom = atom(null, (get, set, index: number) => {
   }
 });
 
+export const prevTabAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const group = getActiveGroup(state);
+  if (!group || group.tabs.length === 0) return;
+  const newIndex = (group.activeIndex - 1 + group.tabs.length) % group.tabs.length;
+  set(columnsStateAtom, updateGroup(state, group.id, (g) => ({ ...g, activeIndex: newIndex })));
+});
+
+export const nextTabAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const group = getActiveGroup(state);
+  if (!group || group.tabs.length === 0) return;
+  const newIndex = (group.activeIndex + 1) % group.tabs.length;
+  set(columnsStateAtom, updateGroup(state, group.id, (g) => ({ ...g, activeIndex: newIndex })));
+});
+
 export const closeTabAtom = atom(null, (get, set, index: number) => {
   const state = get(columnsStateAtom);
   const group = getActiveGroup(state);
