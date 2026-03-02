@@ -13,9 +13,11 @@ Help.branch = () => {
         <p className="text-sm font-semibold text-neutral-200">List branches</p>
         <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">branch</code>
-          <code className="font-mono text-sm text-neutral-400">
-            git branch
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git branch
+            </code>
+          </div>
         </div>
       </div>
 
@@ -44,7 +46,7 @@ Help.branch = () => {
           <code className="font-mono text-sm text-indigo-400">
             branch &lt;branch-name&gt; --new | -n
           </code>
-          <div className="space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git checkout &lt;parent&gt;
             </code>
@@ -70,9 +72,11 @@ Help.branch = () => {
           <code className="font-mono text-sm text-indigo-400">
             branch &lt;branch-name&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-400">
-            git checkout &lt;branch-name&gt;
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git checkout &lt;branch-name&gt;
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           If branch has a worktree, switches to that directory instead of
@@ -91,7 +95,7 @@ Help.branch = () => {
           <code className="font-mono text-sm text-indigo-400">
             branch &lt;branch-name&gt; --worktree | -w
           </code>
-          <div className="space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git worktree add ~/.worktrees/&lt;repo&gt;/&lt;branch&gt; &lt;branch&gt;
             </code>
@@ -113,7 +117,7 @@ Help.branch = () => {
           <code className="font-mono text-sm text-indigo-400">
             branch &lt;branch-name&gt; -n --worktree
           </code>
-          <div className="space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git worktree add -b &lt;branch&gt; ~/.worktrees/&lt;repo&gt;/&lt;branch&gt;
             </code>
@@ -133,7 +137,7 @@ Help.branch = () => {
           <code className="font-mono text-sm text-indigo-400">
             branch --rename &lt;new-name&gt;
           </code>
-          <div className="space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git branch -m &lt;new-name&gt;
             </code>
@@ -159,7 +163,7 @@ Help.branch = () => {
           <code className="font-mono text-sm text-indigo-400">
             branch --prune | -p
           </code>
-          <div className="space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git checkout &lt;default-branch&gt;
             </code>
@@ -184,7 +188,7 @@ Help.branch = () => {
           <code className="font-mono text-sm text-indigo-400">
             branch --delete | -d
           </code>
-          <div className="space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git checkout &lt;default-branch&gt;
             </code>
@@ -210,9 +214,11 @@ Help.branch = () => {
           <code className="font-mono text-sm text-indigo-400">
             branch -d --remote | -r
           </code>
-          <code className="font-mono text-sm text-neutral-400">
-            git push origin -d &lt;current-branch&gt;
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git push origin -d &lt;current-branch&gt;
+            </code>
+          </div>
         </div>
       </div>
 
@@ -241,7 +247,7 @@ Help.branch = () => {
           <code className="font-mono text-sm text-indigo-400">
             branch --trace
           </code>
-          <div className="space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git merge-base --is-ancestor &lt;branch&gt; HEAD
             </code>
@@ -290,7 +296,7 @@ Help.sync = () => {
           <code className="font-mono text-sm text-indigo-400">
             sync [--from=&lt;branch&gt;]
           </code>
-          <div className="space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git checkout &lt;from-branch&gt;
             </code>
@@ -325,9 +331,11 @@ Help.sync = () => {
           <code className="font-mono text-sm text-indigo-400">
             sync --fetch | -f
           </code>
-          <code className="font-mono text-sm text-neutral-400">
-            git fetch -p
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git fetch -p
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           Fetches from remote and prunes deleted remote branches.
@@ -348,9 +356,11 @@ Help.status = () => {
         <p className="text-sm font-semibold text-neutral-200">Git status</p>
         <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">status</code>
-          <code className="font-mono text-sm text-neutral-400">
-            git status --porcelain
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git status --porcelain
+            </code>
+          </div>
         </div>
       </div>
     </div>
@@ -369,9 +379,11 @@ Help.stash = () => {
         <p className="text-sm font-semibold text-neutral-200">Stash changes</p>
         <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">stash</code>
-          <code className="font-mono text-sm text-neutral-400">
-            git stash -u
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git stash -u
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           Stashes all changes including untracked files.
@@ -384,9 +396,11 @@ Help.stash = () => {
         <p className="text-sm font-semibold text-neutral-200">Apply stash</p>
         <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">stash apply</code>
-          <code className="font-mono text-sm text-neutral-400">
-            git stash apply
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git stash apply
+            </code>
+          </div>
         </div>
       </div>
 
@@ -398,7 +412,7 @@ Help.stash = () => {
           <code className="font-mono text-sm text-indigo-400">
             stash --hard
           </code>
-          <div className="space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git reset --hard
             </code>
@@ -447,7 +461,7 @@ Help.commit = () => {
           <code className="font-mono text-sm text-indigo-400">
             commit [&lt;path&gt;] ["&lt;message&gt;"] [--push | -p]
           </code>
-          <div className="space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git add &lt;path&gt;
             </code>
@@ -475,9 +489,11 @@ Help.commit = () => {
           <code className="font-mono text-sm text-indigo-400">
             commit --undo
           </code>
-          <code className="font-mono text-sm text-neutral-400">
-            git reset HEAD~
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git reset HEAD~
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           Resets HEAD to previous commit, keeping changes in working directory.
@@ -494,9 +510,11 @@ Help.commit = () => {
           <code className="font-mono text-sm text-indigo-400">
             commit --undo=&lt;commit-hash&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-400">
-            git reset &lt;commit-hash&gt;
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git reset &lt;commit-hash&gt;
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           Resets HEAD to the specified commit (full or short hash). Keeps changes
@@ -514,9 +532,11 @@ Help.commit = () => {
           <code className="font-mono text-sm text-indigo-400">
             commit --undo=&lt;filepath&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-400">
-            git checkout &lt;default-branch&gt; -- &lt;filepath&gt;
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git checkout &lt;default-branch&gt; -- &lt;filepath&gt;
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           Checks out the specified file from the default branch, restoring it to
@@ -800,9 +820,11 @@ Help.ports = () => {
           <code className="font-mono text-sm text-indigo-400">
             ports kill &lt;port&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-400">
-            kill -9 &lt;port&gt;
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              kill -9 &lt;port&gt;
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           Kills the process on the specified port.
