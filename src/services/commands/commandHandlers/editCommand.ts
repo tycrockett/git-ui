@@ -1,6 +1,8 @@
 import type { FullCommandContext } from "../../../types/commands";
 import { getDefaultStore } from "jotai";
 import { openFileAtom } from "../../../stores/editorStore";
+import { mruListAtom } from "../../../stores/mruStore";
+import { groupFileSearchResults } from "../../../services/fileSearch";
 
 export const editCommand = async (
   context: FullCommandContext
@@ -102,11 +104,14 @@ export const editCommand = async (
         message: `No files matching "${filePath}"`,
       });
     } else {
+      const store = getDefaultStore();
+      const mruList = store.get(mruListAtom);
+      const groups = groupFileSearchResults(query, matches, mruList, context.directory);
       context.add({
         type: "output",
         key: "fileSearch",
         message: `Files matching "${filePath}"`,
-        result: matches,
+        result: groups,
         directory: context.directory,
       });
     }
