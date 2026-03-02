@@ -137,11 +137,9 @@ body,
 
 /* Git blame annotations */
 .git-blame-annotation {
-  opacity: 0.5;
-  font-size: 11px !important;
+  opacity: 0.6;
   font-style: italic;
   color: var(--theme-fg-faint) !important;
-  padding-left: 2em;
 }
 
 /* Merge conflict decorations */
