@@ -102,20 +102,22 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
       ? info.summary.slice(0, 50) + "…"
       : info.summary;
 
+    const model = ed.getModel();
+    const endCol = model ? model.getLineMaxColumn(lineNumber) : 1;
+
     decorationIdsRef.current = ed.deltaDecorations(decorationIdsRef.current, [
       {
         range: {
           startLineNumber: lineNumber,
-          startColumn: 1,
+          startColumn: endCol,
           endLineNumber: lineNumber,
-          endColumn: 1,
+          endColumn: endCol,
         },
         options: {
           after: {
-            content: `  ${info.author}, ${info.date} \u2014 ${truncatedSummary}`,
+            content: ` \u00a0${info.author}, ${info.date} \u2014 ${truncatedSummary}`,
             inlineClassName: "git-blame-annotation",
           },
-          isWholeLine: true,
         },
       },
     ]);
@@ -123,25 +125,15 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
 
   const fetchBlameData = useCallback(async () => {
     const relPath = getRelativePath();
-    if (!relPath || !directory) {
-      console.warn("[git-blame] skipped: relPath=", relPath, "directory=", directory);
-      return;
-    }
+    if (!relPath || !directory) return;
 
     try {
       const result = await window.cli.git(
         ["blame", "--porcelain", relPath],
         directory
       );
-      if (result.code && result.code !== 0) {
-        console.warn("[git-blame] non-zero exit:", result.code, result.stderr);
-        blameDataRef.current = null;
-        return;
-      }
       blameDataRef.current = parsePorcelainBlame(result.stdout);
-      console.log("[git-blame] loaded", blameDataRef.current.size, "lines for", relPath);
-    } catch (err) {
-      console.warn("[git-blame] fetch failed:", err);
+    } catch {
       blameDataRef.current = null;
     }
   }, [getRelativePath, directory]);
@@ -155,26 +147,19 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
         showBlameForLine(e.position.lineNumber);
       }
     });
-
-    // Fetch blame data, then show for the initial cursor position
-    fetchBlameData().then(() => {
-      if (enabledRef.current && editorRef.current) {
-        const pos = editorRef.current.getPosition();
-        if (pos) showBlameForLine(pos.lineNumber);
-      }
-    });
-  }, [fetchBlameData, showBlameForLine]);
+  }, [showBlameForLine]);
 
   const toggle = useCallback(() => {
     enabledRef.current = !enabledRef.current;
-    console.log("[git-blame] toggled:", enabledRef.current);
     if (!enabledRef.current) {
       clearDecorations();
+      blameDataRef.current = null;
     } else {
       // Re-fetch and show for current line
       fetchBlameData().then(() => {
         const ed = editorRef.current;
         if (ed && enabledRef.current) {
+          currentLineRef.current = -1;
           const pos = ed.getPosition();
           if (pos) showBlameForLine(pos.lineNumber);
         }
