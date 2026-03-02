@@ -141,13 +141,22 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
   const onMount = useCallback((ed: editor.IStandaloneCodeEditor) => {
     editorRef.current = ed;
 
-    // Listen for cursor position changes to show blame for the current line
     ed.onDidChangeCursorPosition((e) => {
       if (enabledRef.current && blameDataRef.current) {
         showBlameForLine(e.position.lineNumber);
       }
     });
-  }, [showBlameForLine]);
+
+    if (enabledRef.current) {
+      fetchBlameData().then(() => {
+        if (enabledRef.current && editorRef.current) {
+          currentLineRef.current = -1;
+          const pos = editorRef.current.getPosition();
+          if (pos) showBlameForLine(pos.lineNumber);
+        }
+      });
+    }
+  }, [fetchBlameData, showBlameForLine]);
 
   const toggle = useCallback(() => {
     enabledRef.current = !enabledRef.current;
