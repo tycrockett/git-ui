@@ -41,6 +41,14 @@ import {
   flushTreeSave,
   initTreeListeners,
 } from "./stores/fileTreeStore";
+import {
+  mruListAtom,
+  loadMruAtom,
+  debouncedSaveMru,
+  flushMruSave,
+  initMruListeners,
+} from "./stores/mruStore";
+import { groupFileSearchResults } from "./services/fileSearch";
 import { useSplitPane } from "./hooks/useSplitPane";
 import { getDefaultStore } from "jotai";
 import { HintOverlay } from "./components/HintOverlay/HintOverlay";
@@ -57,6 +65,7 @@ function App() {
   const [, loadSession] = useAtom(loadSessionAtom);
   const [, loadTreeState] = useAtom(loadTreeStateAtom);
   const [, loadSnippets] = useAtom(loadSnippetsAtom);
+  const [, loadMru] = useAtom(loadMruAtom);
   useEffect(() => {
     void loadSettings();
     void loadTheme();
@@ -64,7 +73,8 @@ function App() {
     void loadSession();
     void loadTreeState();
     void loadSnippets();
-  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadSnippets]);
+    void loadMru();
+  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadSnippets, loadMru]);
 
   // LSP diagnostics listener
   useLspDiagnostics();
@@ -83,14 +93,17 @@ function App() {
   useEffect(() => {
     initSessionListeners();
     initTreeListeners();
+    initMruListeners();
     const store = getDefaultStore();
     const unsubEditor = store.sub(columnsStateAtom, debouncedSaveSession);
     const unsubTree = store.sub(treeStateAtom, debouncedSaveTreeState);
+    const unsubMru = store.sub(mruListAtom, debouncedSaveMru);
 
     // Flush all pending saves immediately before OS sleep/suspend
     const unsubSuspend = window.lifecycle.onSuspend(() => {
       flushSessionSave();
       flushTreeSave();
+      flushMruSave();
     });
 
     // Respawn terminal PTYs after waking from sleep
@@ -101,6 +114,7 @@ function App() {
     return () => {
       unsubEditor();
       unsubTree();
+      unsubMru();
       unsubSuspend();
       unsubResume();
     };
@@ -233,22 +247,38 @@ function App() {
 
     const timer = setTimeout(async () => {
       try {
-        const result = await window.cli.run(
-          "find",
-          [".", "-type", "f", "-iname", `*${query}*`, "-not", "-path", "*/node_modules/*", "-not", "-path", "*/.git/*", "-not", "-path", "*/dist/*"],
-          settings.directory
-        );
-        const matches = (result.stdout || "")
-          .split("\n")
-          .map((l: string) => l.trim().replace(/^\.\//, ""))
-          .filter(Boolean);
+        let allFiles: string[];
+        try {
+          const result = await window.cli.git(
+            ["ls-files", "--cached", "--others", "--exclude-standard"],
+            settings.directory
+          );
+          allFiles = (result.stdout || "")
+            .split("\n")
+            .map((l: string) => l.trim())
+            .filter(Boolean);
+        } catch {
+          // Not a git repo — fall back to find
+          const result = await window.cli.run(
+            "find",
+            [".", "-type", "f", "-iname", `*${query}*`, "-not", "-path", "*/node_modules/*", "-not", "-path", "*/.git/*", "-not", "-path", "*/dist/*"],
+            settings.directory
+          );
+          allFiles = (result.stdout || "")
+            .split("\n")
+            .map((l: string) => l.trim().replace(/^\.\//, ""))
+            .filter(Boolean);
+        }
+        const store = getDefaultStore();
+        const mruList = store.get(mruListAtom);
+        const groups = groupFileSearchResults(query, allFiles, mruList, settings.directory);
         setResults((prev) => ({
           ...prev,
           fileSearch: {
             type: "output" as const,
             key: "fileSearch",
             message: `Files matching "${query}"`,
-            result: matches,
+            result: groups,
             directory: settings.directory,
             id: Date.now(),
           },

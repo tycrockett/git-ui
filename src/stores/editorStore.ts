@@ -2,6 +2,7 @@ import { atom, getDefaultStore } from "jotai";
 import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
 import { getTerminalBuffer, pendingScrollback } from "../services/terminalBuffer";
+import { addToMruAtom } from "./mruStore";
 
 type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "none";
 
@@ -217,6 +218,7 @@ export const openFileAtom = atom(null, async (get, set, filePath: string) => {
         ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
         activeGroupId: group.id,
       });
+      set(addToMruAtom, filePath);
       return;
     }
   }
@@ -241,6 +243,7 @@ export const openFileAtom = atom(null, async (get, set, filePath: string) => {
         activeIndex: g.tabs.length,
       }))
     );
+    set(addToMruAtom, filePath);
     return;
   }
 
@@ -265,6 +268,7 @@ export const openFileAtom = atom(null, async (get, set, filePath: string) => {
       activeIndex: g.tabs.length,
     }))
   );
+  set(addToMruAtom, filePath);
 });
 
 export const openContentTabAtom = atom(
