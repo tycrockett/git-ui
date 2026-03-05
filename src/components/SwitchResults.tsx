@@ -254,16 +254,16 @@ const Branches = ({ data, query, onRunCommand }: { data: any; query: string; onR
                   )}
                 </div>
                 {item.lastCommit && (
-                  <p className="text-xs truncate mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>
+                  <p className="text-xs truncate mt-0.5" style={{ color: "var(--theme-fg-faint)", maxWidth: "30ch" }}>
                     {item.lastCommit}
                   </p>
                 )}
               </div>
               <div className="flex items-center gap-1.5 flex-shrink-0">
                 {item.hasRemote ? (
-                  <CloudCheckIcon size={14} style={{ color: "var(--theme-fg-faint)" }} />
+                  <CloudCheckIcon size={14} style={{ color: "var(--theme-accent)" }} />
                 ) : (
-                  <CloudSlashIcon size={14} style={{ color: "var(--theme-fg-faint)" }} />
+                  <CloudSlashIcon size={14} className="text-pink-500" />
                 )}
               </div>
             </div>
