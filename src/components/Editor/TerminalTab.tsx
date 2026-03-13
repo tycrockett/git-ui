@@ -177,6 +177,24 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
         term.write("\r\n\x1b[2m[Reconnected]\x1b[0m\r\n");
       }
 
+      // Linux terminal copy/paste: Ctrl+Shift+C / Ctrl+Shift+V
+      term.attachCustomKeyEventHandler((e) => {
+        if (e.ctrlKey && e.shiftKey && e.type === "keydown") {
+          if (e.key === "C") {
+            const sel = term.getSelection();
+            if (sel) navigator.clipboard.writeText(sel);
+            return false;
+          }
+          if (e.key === "V") {
+            navigator.clipboard.readText().then((text) => {
+              window.pty.write(sessionId, text);
+            });
+            return false;
+          }
+        }
+        return true;
+      });
+
       // Send keystrokes to PTY
       term.onData((data) => {
         window.pty.write(sessionId, data);

@@ -106,22 +106,38 @@ export function evaluateWhen(when: string | undefined, context: Record<string, b
 
 export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "cmd+e",  command: "editor.toggle" },
+  { key: "ctrl+e", command: "editor.toggle" },
   { key: "cmd+w",  command: "editor.closeTab" },
+  { key: "ctrl+w", command: "editor.closeTab" },
   { key: "cmd+b",  command: "sidebar.toggle" },
+  { key: "ctrl+b", command: "sidebar.toggle" },
   { key: "cmd+shift+f", command: "search.toggle" },
+  { key: "ctrl+shift+f", command: "search.toggle" },
   { key: "cmd+t",  command: "input.focus" },
   { key: "ctrl+t", command: "input.focus" },
   { key: "cmd+\\", command: "editor.splitRight" },
+  { key: "ctrl+\\", command: "editor.splitRight" },
   { key: "cmd+shift+\\", command: "editor.rotateSplits" },
+  { key: "ctrl+shift+\\", command: "editor.rotateSplits" },
   { key: "cmd+`",  command: "editor.openTerminal" },
+  { key: "ctrl+`", command: "editor.openTerminal" },
   { key: "cmd+shift+r", command: "app.restart" },
+  { key: "ctrl+shift+r", command: "app.restart" },
   { key: "cmd+enter", command: "hints.activate" },
+  { key: "ctrl+enter", command: "hints.activate" },
   { key: "ctrl+c", command: "input.clear", when: "!terminalFocus" },
-  ...Array.from({ length: 9 }, (_, i) => ({
-    key: `cmd+${i + 1}`,
-    command: "workspace.switchTab",
-    args: { index: i },
-  })),
+  ...Array.from({ length: 9 }, (_, i) => [
+    {
+      key: `cmd+${i + 1}`,
+      command: "workspace.switchTab",
+      args: { index: i },
+    },
+    {
+      key: `ctrl+${i + 1}`,
+      command: "workspace.switchTab",
+      args: { index: i },
+    },
+  ]).flat(),
 ];
 
 // --- Pre-parsed keybindings ---
