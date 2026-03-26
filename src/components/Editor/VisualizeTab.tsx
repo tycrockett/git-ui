@@ -165,10 +165,10 @@ function VisualizeTabInner() {
     [setSearchQuery],
   );
 
-  const { rawNodes, rawEdges } = useMemo(() => {
-    if (!graph) return { rawNodes: [], rawEdges: [] };
+  const { baseNodes, baseEdges } = useMemo(() => {
+    if (!graph) return { baseNodes: [], baseEdges: [] };
 
-    const rn: Node[] = [];
+    const bn: Node[] = [];
     for (const [id, node] of graph.nodes) {
       const isDimmed = filteredIds.size > 0 && !filteredIds.has(id);
       const data: FileNodeData = {
@@ -178,67 +178,94 @@ function VisualizeTabInner() {
         gitStatus: node.gitStatus,
         exportCount: node.exports.length,
         importCount: node.imports.length,
-        isSelected: selectedIds.has(id),
+        isSelected: false,
         isDimmed,
       };
-
-      rn.push({
-        id,
-        type: "fileNode",
-        position: { x: 0, y: 0 },
-        data,
-      });
+      bn.push({ id, type: "fileNode", position: { x: 0, y: 0 }, data });
     }
 
-    const nodeIds = new Set(rn.map((n) => n.id));
-    const re: Edge[] = [];
+    const nodeIds = new Set(bn.map((n) => n.id));
+    const be: Edge[] = [];
     for (let i = 0; i < graph.edges.length; i++) {
       const e = graph.edges[i];
       if (!nodeIds.has(e.source) || !nodeIds.has(e.target)) continue;
-      const isHighlighted = selectedIds.has(e.source) || selectedIds.has(e.target);
       const isChanged =
         graph.nodes.get(e.source)?.gitStatus !== "unmodified" ||
         graph.nodes.get(e.target)?.gitStatus !== "unmodified";
-
-      re.push({
+      be.push({
         id: `e-${i}`,
         source: e.source,
         target: e.target,
         type: "default",
         animated: isChanged,
         style: {
-          stroke: isHighlighted ? "var(--theme-accent)" : "var(--theme-fg-faint)",
-          strokeWidth: isHighlighted ? 2 : 1.5,
-          opacity: isHighlighted ? 1 : 0.6,
+          stroke: "var(--theme-fg-faint)",
+          strokeWidth: 1.5,
+          opacity: 0.6,
         },
         markerEnd: {
           type: MarkerType.ArrowClosed,
-          color: isHighlighted ? "var(--theme-accent)" : "var(--theme-fg-faint)",
+          color: "var(--theme-fg-faint)",
           width: 15,
           height: 15,
         },
       });
     }
 
-    return { rawNodes: rn, rawEdges: re };
-  }, [graph, filteredIds, selectedIds, layoutMode]);
+    return { baseNodes: bn, baseEdges: be };
+  }, [graph, filteredIds]);
+
+  const layoutRef = useRef<Node[]>([]);
 
   useEffect(() => {
-    if (rawNodes.length === 0) {
+    if (baseNodes.length === 0) {
       setNodes([]);
       setEdges([]);
+      layoutRef.current = [];
       return;
     }
 
     const layoutFn = layoutMode === "hierarchical" ? computeHierarchicalLayout : computeForceLayout;
-    const laid = layoutFn(rawNodes, rawEdges);
+    const laid = layoutFn(baseNodes, baseEdges);
+    layoutRef.current = laid;
     setNodes(laid);
-    setEdges(rawEdges);
+    setEdges(baseEdges);
 
     requestAnimationFrame(() => {
       fitView({ padding: 0.2, duration: 300 });
     });
-  }, [rawNodes, rawEdges, layoutMode, setNodes, setEdges, fitView]);
+  }, [baseNodes, baseEdges, layoutMode, setNodes, setEdges, fitView]);
+
+  useEffect(() => {
+    if (layoutRef.current.length === 0) return;
+
+    setNodes((prev) =>
+      prev.map((node) => ({
+        ...node,
+        data: { ...node.data, isSelected: selectedIds.has(node.id) },
+      })),
+    );
+
+    setEdges((prev) =>
+      prev.map((edge) => {
+        const isHighlighted = selectedIds.has(edge.source) || selectedIds.has(edge.target);
+        return {
+          ...edge,
+          style: {
+            stroke: isHighlighted ? "var(--theme-accent)" : "var(--theme-fg-faint)",
+            strokeWidth: isHighlighted ? 2 : 1.5,
+            opacity: isHighlighted ? 1 : 0.6,
+          },
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            color: isHighlighted ? "var(--theme-accent)" : "var(--theme-fg-faint)",
+            width: 15,
+            height: 15,
+          },
+        };
+      }),
+    );
+  }, [selectedIds, setNodes, setEdges]);
 
   const onNodeClick: NodeMouseHandler = useCallback(
     (_event, node) => {
