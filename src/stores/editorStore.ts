@@ -4,7 +4,7 @@ import { settingsAtom } from "./directoryStore";
 import { getTerminalBuffer, pendingScrollback } from "../services/terminalBuffer";
 import { addToMruAtom } from "./mruStore";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -508,6 +508,42 @@ export const openChangesAtom = atom(null, (get, set) => {
   const newTab: Tab = {
     id: changesId,
     mode: "changes",
+    filePath: "",
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
+export const openVisualizeAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const visualizeId = "visualize:panel";
+
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === visualizeId);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id: visualizeId,
+    mode: "visualize",
     filePath: "",
     content: "",
     language: "",

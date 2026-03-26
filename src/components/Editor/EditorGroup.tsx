@@ -20,8 +20,9 @@ import { SettingsTab } from "./SettingsTab";
 import { DebugTab } from "./DebugTab";
 import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
+import { VisualizeTab } from "./VisualizeTab";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, TreeStructure } from "@phosphor-icons/react";
 
 interface EditorGroupProps {
   group: EditorGroupData;
@@ -172,9 +173,11 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                       ? "Debug"
                       : tab.mode === "changes"
                         ? "Changes"
-                        : tab.mode === "image"
-                          ? fileName
-                          : fileName;
+                        : tab.mode === "visualize"
+                          ? "Visualize"
+                          : tab.mode === "image"
+                            ? fileName
+                            : fileName;
 
             return (
               <div key={tab.id} className="flex items-center relative flex-shrink-0">
@@ -215,6 +218,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                   )}
                   {tab.mode === "changes" && (
                     <GitDiffIcon size={12} className="flex-shrink-0" />
+                  )}
+                  {tab.mode === "visualize" && (
+                    <TreeStructure size={12} className="flex-shrink-0" />
                   )}
                   {tab.isDirty && (
                     <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
@@ -318,6 +324,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         {activeTab?.mode === "settings" && <SettingsTab />}
         {activeTab?.mode === "debug" && <DebugTab />}
         {activeTab?.mode === "changes" && <ChangesTab />}
+        {activeTab?.mode === "visualize" && <VisualizeTab />}
         {activeTab?.mode === "image" && <ImageTab tab={activeTab} />}
         {group.tabs
           .filter((tab) => tab.mode === "file" || tab.mode === "diff")

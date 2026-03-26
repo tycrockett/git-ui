@@ -22,6 +22,7 @@ import { debugCommand } from "./commandHandlers/debugCommand";
 import { notesCommand } from "./commandHandlers/notesCommand";
 import { snippetsCommand } from "./commandHandlers/snippetsCommand";
 import { changesCommand } from "./commandHandlers/changesCommand";
+import { visualizeCommand } from "./commandHandlers/visualizeCommand";
 
 import { aiCommand } from "./commandHandlers/aiCommand";
 
@@ -139,6 +140,12 @@ edit: {
       type: "built-in",
       execute: async (context) => {
         await aiCommand(context);
+      },
+    },
+    visualize: {
+      type: "built-in",
+      execute: async (context) => {
+        await visualizeCommand(context);
       },
     },
     pwd: {
