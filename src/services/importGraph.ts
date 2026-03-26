@@ -435,7 +435,7 @@ export async function buildImportGraph(
     }
 
     for (const target of new Set(importTargets)) {
-      edges.push({ source: filePath, target });
+      edges.push({ source: target, target: filePath });
       const targetAdj = adjacency.get(target);
       if (targetAdj) {
         targetAdj.importedBy.push(filePath);
