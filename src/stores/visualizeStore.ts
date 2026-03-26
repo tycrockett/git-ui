@@ -53,14 +53,31 @@ export const filteredNodeIdsAtom = atom((get) => {
   }
 
   if (query) {
-    candidates = new Set(
-      [...candidates].filter((id) => {
+    const terms = query.split(",").map((t) => t.trim()).filter((t) => t.length > 0);
+    if (terms.length > 0) {
+      const matched = new Set<string>();
+      for (const id of candidates) {
         const node = graph.nodes.get(id);
-        if (!node) return false;
-        if (node.filePath.toLowerCase().includes(query)) return true;
-        return node.exports.some((e) => e.name.toLowerCase().includes(query));
-      }),
-    );
+        if (!node) continue;
+        const pathLower = node.filePath.toLowerCase();
+        const matches = terms.some(
+          (term) =>
+            pathLower.includes(term) ||
+            node.exports.some((e) => e.name.toLowerCase().includes(term)),
+        );
+        if (matches) matched.add(id);
+      }
+
+      const withConnections = new Set(matched);
+      for (const id of matched) {
+        const adj = graph.adjacency.get(id);
+        if (!adj) continue;
+        for (const dep of [...adj.imports, ...adj.importedBy]) {
+          if (candidates.has(dep)) withConnections.add(dep);
+        }
+      }
+      candidates = withConnections;
+    }
   }
 
   return candidates;
