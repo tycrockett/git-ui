@@ -62,7 +62,7 @@ const NODE_HEIGHT = 60;
 
 function computeHierarchicalLayout(nodes: Node[], edges: Edge[]): Node[] {
   const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: "TB", nodesep: 60, ranksep: 80 });
+  g.setGraph({ rankdir: "TB", nodesep: 30, ranksep: 60, marginx: 20, marginy: 20 });
   g.setDefaultEdgeLabel(() => ({}));
 
   for (const node of nodes) {
@@ -88,14 +88,19 @@ type ForceNode = SimulationNodeDatum & { id: string };
 type ForceLink = SimulationLinkDatum<ForceNode>;
 
 function computeForceLayout(nodes: Node[], edges: Edge[]): Node[] {
-  const simNodes: ForceNode[] = nodes.map((n) => ({ id: n.id, x: 0, y: 0 }));
+  const spread = Math.sqrt(nodes.length) * 80;
+  const simNodes: ForceNode[] = nodes.map((n, i) => ({
+    id: n.id,
+    x: Math.cos(i * 2.399) * spread * Math.sqrt(i + 1) / Math.sqrt(nodes.length),
+    y: Math.sin(i * 2.399) * spread * Math.sqrt(i + 1) / Math.sqrt(nodes.length),
+  }));
   const simLinks: ForceLink[] = edges.map((e) => ({ source: e.source, target: e.target }));
 
   const simulation = forceSimulation(simNodes)
-    .force("link", forceLink<ForceNode, ForceLink>(simLinks).id((d) => d.id).distance(150))
-    .force("charge", forceManyBody().strength(-400))
+    .force("link", forceLink<ForceNode, ForceLink>(simLinks).id((d) => d.id).distance(180))
+    .force("charge", forceManyBody().strength(-500))
     .force("center", forceCenter(0, 0))
-    .force("collide", forceCollide(100))
+    .force("collide", forceCollide(NODE_WIDTH / 2 + 20))
     .stop();
 
   for (let i = 0; i < 300; i++) simulation.tick();
