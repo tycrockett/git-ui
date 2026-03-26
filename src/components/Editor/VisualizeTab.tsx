@@ -8,7 +8,9 @@ import {
   BackgroundVariant,
   SelectionMode,
   useNodesState,
-  useEdgesState,
+  useReactFlow,
+  ReactFlowProvider,
+  MarkerType,
   type Node,
   type Edge,
   type OnSelectionChangeParams,
@@ -120,6 +122,14 @@ function computeForceLayout(nodes: Node[], edges: Edge[]): Node[] {
 }
 
 export function VisualizeTab() {
+  return (
+    <ReactFlowProvider>
+      <VisualizeTabInner />
+    </ReactFlowProvider>
+  );
+}
+
+function VisualizeTabInner() {
   const [graph] = useAtom(importGraphAtom);
   const [loading] = useAtom(visualizeLoadingAtom);
   const [error] = useAtom(visualizeErrorAtom);
@@ -137,8 +147,10 @@ export function VisualizeTab() {
   const [, reloadGraph] = useAtom(loadImportGraphAtom);
   const [, clearExclusive] = useAtom(clearExclusiveViewAtom);
 
+  const { fitView } = useReactFlow();
+
   const [nodes, setNodes, onNodesChange] = useNodesState([] as Node[]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState([] as Edge[]);
+  const [edges, setEdges] = useState<Edge[]>([]);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
@@ -178,25 +190,35 @@ export function VisualizeTab() {
       });
     }
 
-    const re: Edge[] = graph.edges.map((e, i) => {
+    const nodeIds = new Set(rn.map((n) => n.id));
+    const re: Edge[] = [];
+    for (let i = 0; i < graph.edges.length; i++) {
+      const e = graph.edges[i];
+      if (!nodeIds.has(e.source) || !nodeIds.has(e.target)) continue;
       const isHighlighted = selectedIds.has(e.source) || selectedIds.has(e.target);
       const isChanged =
         graph.nodes.get(e.source)?.gitStatus !== "unmodified" ||
         graph.nodes.get(e.target)?.gitStatus !== "unmodified";
 
-      return {
+      re.push({
         id: `e-${i}`,
         source: e.source,
         target: e.target,
-        type: layoutMode === "hierarchical" ? "smoothstep" : "default",
+        type: "default",
         animated: isChanged,
         style: {
-          stroke: isHighlighted ? "var(--theme-accent)" : "var(--theme-border)",
-          strokeWidth: isHighlighted ? 2 : 1,
-          opacity: isHighlighted ? 1 : 0.4,
+          stroke: isHighlighted ? "var(--theme-accent)" : "var(--theme-fg-faint)",
+          strokeWidth: isHighlighted ? 2 : 1.5,
+          opacity: isHighlighted ? 1 : 0.6,
         },
-      };
-    });
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          color: isHighlighted ? "var(--theme-accent)" : "var(--theme-fg-faint)",
+          width: 15,
+          height: 15,
+        },
+      });
+    }
 
     return { rawNodes: rn, rawEdges: re };
   }, [graph, filteredIds, selectedIds, layoutMode]);
@@ -212,7 +234,11 @@ export function VisualizeTab() {
     const laid = layoutFn(rawNodes, rawEdges);
     setNodes(laid);
     setEdges(rawEdges);
-  }, [rawNodes, rawEdges, layoutMode, setNodes, setEdges]);
+
+    requestAnimationFrame(() => {
+      fitView({ padding: 0.2, duration: 300 });
+    });
+  }, [rawNodes, rawEdges, layoutMode, setNodes, setEdges, fitView]);
 
   const onNodeClick: NodeMouseHandler = useCallback(
     (_event, node) => {
@@ -419,10 +445,13 @@ export function VisualizeTab() {
             edges={edges}
             nodeTypes={nodeTypes}
             onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
             onNodeClick={onNodeClick}
             onSelectionChange={onSelectionChange}
             onPaneClick={onPaneClick}
+            nodesConnectable={false}
+            edgesFocusable={false}
+            edgesReconnectable={false}
+            deleteKeyCode={null}
             selectionMode={SelectionMode.Partial}
             selectionOnDrag
             multiSelectionKeyCode="Meta"
