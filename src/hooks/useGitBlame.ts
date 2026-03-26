@@ -77,11 +77,11 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     return filePath;
   }, [filePath, directory]);
 
-  const showBlameForLine = useCallback((lineNumber: number) => {
+  const showBlameForLine = useCallback((lineNumber: number, force?: boolean) => {
     const ed = editorRef.current;
     if (!ed || !blameDataRef.current) return;
 
-    if (lineNumber === currentLineRef.current) return;
+    if (!force && lineNumber === currentLineRef.current) return;
     currentLineRef.current = lineNumber;
 
     const info = blameDataRef.current.get(lineNumber);
@@ -139,6 +139,13 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     ed.onDidChangeCursorPosition((e) => {
       if (blameDataRef.current) {
         showBlameForLine(e.position.lineNumber);
+      }
+    });
+
+    ed.onDidChangeModelContent(() => {
+      const pos = ed.getPosition();
+      if (pos && blameDataRef.current) {
+        showBlameForLine(pos.lineNumber, true);
       }
     });
 
