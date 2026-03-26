@@ -137,6 +137,35 @@ function parseImports(content: string, language: string): RawImport[] {
     while ((m = reExportRe.exec(content)) !== null) {
       results.push({ specifier: m[1], names: [] });
     }
+  } else if (language === "dart") {
+    // import 'relative/path.dart'; or import 'relative/path.dart' show Foo, Bar;
+    const dartImportRe = /import\s+['"]([^'"]+)['"]\s*(?:(?:show|hide)\s+([^;]+))?/g;
+    let m: RegExpExecArray | null;
+    while ((m = dartImportRe.exec(content)) !== null) {
+      const specifier = m[1];
+      const names: { name: string; isDefault: boolean }[] = [];
+      if (m[2]) {
+        for (const part of m[2].split(",")) {
+          const name = part.trim();
+          if (name) names.push({ name, isDefault: false });
+        }
+      }
+      results.push({ specifier, names });
+    }
+
+    // export 'path.dart'; or export 'path.dart' show Foo;
+    const dartExportRe = /export\s+['"]([^'"]+)['"]/g;
+    while ((m = dartExportRe.exec(content)) !== null) {
+      results.push({ specifier: m[1], names: [] });
+    }
+
+    // part 'path.dart';
+    const partRe = /part\s+['"]([^'"]+)['"]/g;
+    while ((m = partRe.exec(content)) !== null) {
+      if (!m[0].startsWith("part of")) {
+        results.push({ specifier: m[1], names: [] });
+      }
+    }
   } else if (language === "python") {
     const fromImportRe = /from\s+(\.+\w[\w.]*|\w[\w.]*)\s+import\s+([^;\n]+)/g;
     let m: RegExpExecArray | null;
@@ -197,6 +226,31 @@ function parseExports(content: string, language: string): ExportedSymbol[] {
       m = line.match(/^class\s+(\w+)/);
       if (m && !m[1].startsWith("_")) { exports.push({ name: m[1], kind: "class", line: i + 1 }); continue; }
     }
+  } else if (language === "dart") {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      let m: RegExpMatchArray | null;
+
+      m = line.match(/^class\s+(\w+)/);
+      if (m && !m[1].startsWith("_")) { exports.push({ name: m[1], kind: "class", line: i + 1 }); continue; }
+
+      m = line.match(/^mixin\s+(\w+)/);
+      if (m && !m[1].startsWith("_")) { exports.push({ name: m[1], kind: "class", line: i + 1 }); continue; }
+
+      m = line.match(/^enum\s+(\w+)/);
+      if (m && !m[1].startsWith("_")) { exports.push({ name: m[1], kind: "type", line: i + 1 }); continue; }
+
+      m = line.match(/^typedef\s+(\w+)/);
+      if (m && !m[1].startsWith("_")) { exports.push({ name: m[1], kind: "type", line: i + 1 }); continue; }
+
+      m = line.match(/^extension\s+(\w+)/);
+      if (m && !m[1].startsWith("_")) { exports.push({ name: m[1], kind: "other", line: i + 1 }); continue; }
+
+      m = line.match(/^(?:\w+\s+)*(\w+)\s*\([^)]*\)\s*(?:async\s*)?[{=]/);
+      if (m && !m[1].startsWith("_") && !["if", "for", "while", "switch", "catch"].includes(m[1])) {
+        exports.push({ name: m[1], kind: "function", line: i + 1 }); continue;
+      }
+    }
   } else if (language === "go") {
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
@@ -234,7 +288,16 @@ function resolveImportPath(
   specifier: string,
   fromFile: string,
   allFiles: Set<string>,
+  language: string,
 ): string | null {
+  if (language === "dart") {
+    if (specifier.startsWith("package:") || specifier.startsWith("dart:")) return null;
+    const fromDir = pathDirname(fromFile);
+    const resolved = pathNormalize(pathJoin(fromDir, specifier));
+    if (allFiles.has(resolved)) return resolved;
+    return null;
+  }
+
   if (!specifier.startsWith(".")) return null;
 
   const fromDir = pathDirname(fromFile);
@@ -345,7 +408,7 @@ export async function buildImportGraph(
     const importTargets: string[] = [];
 
     for (const raw of rawImports) {
-      const resolved = resolveImportPath(raw.specifier, filePath, allFilesSet);
+      const resolved = resolveImportPath(raw.specifier, filePath, allFilesSet, lang);
       if (resolved) {
         importTargets.push(resolved);
         for (const n of raw.names) {
