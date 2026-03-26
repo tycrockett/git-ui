@@ -63,12 +63,25 @@ const NODE_WIDTH = 200;
 const NODE_HEIGHT = 60;
 
 function computeHierarchicalLayout(nodes: Node[], edges: Edge[]): Node[] {
-  const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: "TB", nodesep: 30, ranksep: 60, marginx: 20, marginy: 20 });
+  const g = new dagre.graphlib.Graph({ compound: true });
+  g.setGraph({
+    rankdir: "TB",
+    nodesep: 15,
+    ranksep: 50,
+    marginx: 20,
+    marginy: 20,
+    ranker: "tight-tree",
+  });
   g.setDefaultEdgeLabel(() => ({}));
 
+  const connectedNodes = new Set<string>();
+  for (const edge of edges) {
+    connectedNodes.add(edge.source);
+    connectedNodes.add(edge.target);
+  }
+
   for (const node of nodes) {
-    g.setNode(node.id, { width: NODE_WIDTH, height: NODE_HEIGHT });
+    g.setNode(node.id, { width: NODE_WIDTH + 10, height: NODE_HEIGHT });
   }
   for (const edge of edges) {
     g.setEdge(edge.source, edge.target);
@@ -76,14 +89,44 @@ function computeHierarchicalLayout(nodes: Node[], edges: Edge[]): Node[] {
 
   dagre.layout(g);
 
-  return nodes.map((node) => {
+  // Compact orphan nodes (no edges) into a grid below the main graph
+  const positioned: Node[] = [];
+  const orphans: Node[] = [];
+  let maxY = 0;
+
+  for (const node of nodes) {
     const pos = g.node(node.id);
-    if (!pos) return node;
-    return {
-      ...node,
-      position: { x: pos.x - NODE_WIDTH / 2, y: pos.y - NODE_HEIGHT / 2 },
-    };
-  });
+    if (!pos) { orphans.push(node); continue; }
+
+    if (connectedNodes.has(node.id)) {
+      const y = pos.y - NODE_HEIGHT / 2;
+      if (y + NODE_HEIGHT > maxY) maxY = y + NODE_HEIGHT;
+      positioned.push({
+        ...node,
+        position: { x: pos.x - NODE_WIDTH / 2, y },
+      });
+    } else {
+      orphans.push(node);
+    }
+  }
+
+  if (orphans.length > 0) {
+    const cols = Math.max(4, Math.ceil(Math.sqrt(orphans.length)));
+    const startY = maxY + 80;
+    for (let i = 0; i < orphans.length; i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      positioned.push({
+        ...orphans[i],
+        position: {
+          x: col * (NODE_WIDTH + 15),
+          y: startY + row * (NODE_HEIGHT + 20),
+        },
+      });
+    }
+  }
+
+  return positioned;
 }
 
 type ForceNode = SimulationNodeDatum & { id: string };
