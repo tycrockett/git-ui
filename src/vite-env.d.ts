@@ -191,5 +191,6 @@ interface Window {
     onSuspend: (callback: () => void) => () => void;
     onResume: (callback: () => void) => () => void;
     relaunch: () => Promise<void>;
+    quit: () => Promise<void>;
   };
 }

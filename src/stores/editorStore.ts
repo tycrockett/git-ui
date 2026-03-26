@@ -968,7 +968,7 @@ export const pendingRevealAtom = atom<{ filePath: string; line: number; column: 
 
 export const openFileAtLineAtom = atom(
   null,
-  async (get, set, payload: { filePath: string; line: number; column: number }) => {
+  async (_get, set, payload: { filePath: string; line: number; column: number }) => {
     await set(openFileAtom, payload.filePath);
     set(pendingRevealAtom, { filePath: payload.filePath, line: payload.line, column: payload.column });
   }
