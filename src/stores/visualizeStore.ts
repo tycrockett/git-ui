@@ -19,7 +19,7 @@ export const visualizeSearchQueryAtom = atom("");
 export const showOnlyChangedAtom = atom(false);
 
 export type LayoutMode = "hierarchical" | "force-directed";
-export const layoutModeAtom = atom<LayoutMode>("hierarchical");
+export const layoutModeAtom = atom<LayoutMode>("force-directed");
 
 export type DepthFilter = 1 | 2 | 3 | "all";
 export const exclusiveRootAtom = atom<string | null>(null);
