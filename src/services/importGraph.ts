@@ -363,6 +363,37 @@ async function batchReadFiles(
   return results;
 }
 
+async function getBranchChanges(directory: string): Promise<Map<string, GitFileStatus>> {
+  const map = new Map<string, GitFileStatus>();
+  try {
+    const baseResult = await window.cli.git(
+      ["merge-base", "HEAD", "main"],
+      directory,
+    );
+    const base = (baseResult.stdout || "").trim();
+    if (!base) return map;
+
+    const diffResult = await window.cli.git(
+      ["diff", "--name-status", base],
+      directory,
+    );
+    for (const line of (diffResult.stdout || "").split("\n")) {
+      if (!line.trim()) continue;
+      const parts = line.split("\t");
+      if (parts.length < 2) continue;
+      const code = parts[0][0];
+      const filePath = parts[parts.length - 1];
+      if (code === "A") map.set(filePath, "added");
+      else if (code === "D") map.set(filePath, "deleted");
+      else if (code === "R") map.set(filePath, "renamed");
+      else if (code === "M") map.set(filePath, "modified");
+    }
+  } catch {
+    // not on a branch or no main — skip
+  }
+  return map;
+}
+
 export async function buildImportGraph(
   directory: string,
   onProgress?: (current: number, total: number) => void,
@@ -381,7 +412,11 @@ export async function buildImportGraph(
   const allFilesSet = new Set(allRelativePaths);
 
   const statusResult = await window.cli.git(["status", "--porcelain"], directory);
-  const gitStatuses = parseGitStatus(statusResult.stdout || "");
+  let gitStatuses = parseGitStatus(statusResult.stdout || "");
+
+  if (gitStatuses.size === 0) {
+    gitStatuses = await getBranchChanges(directory);
+  }
 
   const nodes = new Map<string, ImportGraphNode>();
   const edges: ImportGraphEdge[] = [];
