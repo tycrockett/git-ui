@@ -153,24 +153,24 @@ function VisualizeTabInner() {
   const [edges, setEdges] = useState<Edge[]>([]);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
   const [localSearch, setLocalSearch] = useState(searchQuery);
 
-  const handleSearchChange = useCallback(
-    (value: string) => {
-      setLocalSearch(value);
-      if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-      searchTimeoutRef.current = setTimeout(() => setSearchQuery(value), 200);
-    },
-    [setSearchQuery],
-  );
+  const handleSearchSubmit = useCallback(() => {
+    setSearchQuery(localSearch);
+  }, [localSearch, setSearchQuery]);
+
+  const handleSearchClear = useCallback(() => {
+    setLocalSearch("");
+    setSearchQuery("");
+  }, [setSearchQuery]);
 
   const { baseNodes, baseEdges } = useMemo(() => {
     if (!graph) return { baseNodes: [], baseEdges: [] };
 
     const bn: Node[] = [];
+    const hasFilter = filteredIds.size < graph.nodes.size;
     for (const [id, node] of graph.nodes) {
-      const isDimmed = filteredIds.size > 0 && !filteredIds.has(id);
+      if (hasFilter && !filteredIds.has(id)) continue;
       const data: FileNodeData = {
         label: node.filePath.split("/").pop() || node.filePath,
         filePath: node.filePath,
@@ -179,7 +179,7 @@ function VisualizeTabInner() {
         exportCount: node.exports.length,
         importCount: node.imports.length,
         isSelected: false,
-        isDimmed,
+        isDimmed: false,
       };
       bn.push({ id, type: "fileNode", position: { x: 0, y: 0 }, data });
     }
@@ -379,14 +379,17 @@ function VisualizeTabInner() {
               ref={searchInputRef}
               type="text"
               value={localSearch}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Search files or functions..."
+              onChange={(e) => setLocalSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleSearchSubmit();
+              }}
+              placeholder="Filter files (comma-separated, Enter to apply)..."
               className="flex-1 bg-transparent text-xs outline-none"
               style={{ color: "var(--theme-fg)" }}
             />
             {localSearch && (
               <button
-                onClick={() => handleSearchChange("")}
+                onClick={handleSearchClear}
                 className="cursor-pointer"
                 style={{ color: "var(--theme-fg-faint)" }}
               >
