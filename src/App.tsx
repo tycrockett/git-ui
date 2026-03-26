@@ -149,7 +149,7 @@ function App() {
         return rest;
       });
       const command = cmd.trim().split(/\s+/)[0].toLowerCase();
-      const nonResultCommands = new Set(["cd", "..", "terminal", "clear", "debug", "edit", "notes", "snippets", "ai"]);
+      const nonResultCommands = new Set(["cd", "..", "terminal", "clear", "debug", "edit", "notes", "snippets", "ai", "visualize"]);
       const isNonResultCommand = nonResultCommands.has(command);
       if (isNonResultCommand) {
         setResultsOpen(false);
