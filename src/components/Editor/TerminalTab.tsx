@@ -179,11 +179,13 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
       term.attachCustomKeyEventHandler((e) => {
         if (e.ctrlKey && e.shiftKey && e.type === "keydown") {
           if (e.key === "C") {
+            e.preventDefault();
             const sel = term.getSelection();
             if (sel) navigator.clipboard.writeText(sel);
             return false;
           }
           if (e.key === "V") {
+            e.preventDefault();
             navigator.clipboard.readText().then((text) => {
               window.pty.write(sessionId, text);
             });
