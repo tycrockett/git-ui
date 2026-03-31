@@ -1082,6 +1082,12 @@ type SerializedSession = {
   activeGroupIndex: number;
 };
 
+type SerializedWorkspaces = {
+  activeDirectory: string;
+  active: SerializedSession;
+  workspaces: Record<string, SerializedSession>;
+};
+
 function serializeSession(state: EditorColumns): SerializedSession | null {
   const groups: SerializedGroup[] = [];
   for (const group of state.groups) {
@@ -1145,10 +1151,24 @@ export function flushSessionSave() {
   const store = getDefaultStore();
   const state = store.get(columnsStateAtom);
   const session = serializeSession(state);
-  if (session) {
-    window.store.write("session.json", session);
+
+  const settings = store.get(settingsAtom);
+  const allWorkspaces = store.get(workspacesAtom);
+
+  const serializedWorkspaces: Record<string, SerializedSession> = {};
+  for (const [dir, ws] of Object.entries(allWorkspaces)) {
+    const s = serializeSession(ws);
+    if (s) serializedWorkspaces[dir] = s;
+  }
+
+  if (session || Object.keys(serializedWorkspaces).length > 0) {
+    const payload: SerializedWorkspaces = {
+      activeDirectory: settings.directory,
+      active: session || { groups: [], activeGroupIndex: 0 },
+      workspaces: serializedWorkspaces,
+    };
+    window.store.write("session.json", payload);
   } else {
-    // All tabs closed — clear persisted session so stale terminals aren't revived
     window.store.write("session.json", null);
   }
 }
@@ -1166,23 +1186,10 @@ export function initSessionListeners() {
   });
 }
 
-export const loadSessionAtom = atom(null, async (_get, set) => {
-  const session: SerializedSession | null = await window.store.read("session.json");
-  if (!session || !session.groups || session.groups.length === 0) {
-    sessionReady = true;
-    return;
-  }
-
-  // Discover surviving daemon sessions for reattachment
-  let daemonSessions: Array<{ sessionId: string; pid: number; cwd: string; alive: boolean }> = [];
-  try {
-    const result = await window.pty.list();
-    daemonSessions = (result.sessions || []).filter((s: any) => s.alive);
-  } catch {
-    // Daemon not running — all terminals will be freshly spawned
-  }
-  const daemonSessionMap = new Map(daemonSessions.map((s) => [s.sessionId, s]));
-
+async function restoreSession(
+  session: SerializedSession,
+  daemonSessionMap: Map<string, { sessionId: string }>,
+): Promise<EditorColumns | null> {
   const groups: EditorGroup[] = [];
   for (const sg of session.groups) {
     const tabs: Tab[] = [];
@@ -1191,17 +1198,14 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
         try {
           let sessionId: string;
 
-          // Try to reattach to surviving daemon session
           if (st.daemonSessionId && daemonSessionMap.has(st.daemonSessionId)) {
             const result = await window.pty.attach(st.daemonSessionId);
             sessionId = result.sessionId;
-            // Replay daemon buffer as scrollback
             if (result.replay) {
               pendingScrollback.set(sessionId, result.replay);
             }
-            daemonSessionMap.delete(st.daemonSessionId); // consumed
+            daemonSessionMap.delete(st.daemonSessionId);
           } else {
-            // Spawn fresh terminal
             const result = await window.pty.spawn(st.cwd);
             sessionId = result.sessionId;
             if (st.scrollback) {
@@ -1249,16 +1253,60 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
     }
   }
 
-  if (groups.length === 0) {
+  if (groups.length === 0) return null;
+
+  const activeIdx = Math.min(session.activeGroupIndex ?? 0, groups.length - 1);
+  return { groups, activeGroupId: groups[activeIdx].id };
+}
+
+export const loadSessionAtom = atom(null, async (_get, set) => {
+  const raw: SerializedSession | SerializedWorkspaces | null = await window.store.read("session.json");
+  if (!raw) {
     sessionReady = true;
     return;
   }
 
-  const activeIdx = Math.min(session.activeGroupIndex ?? 0, groups.length - 1);
-  set(columnsStateAtom, {
-    groups,
-    activeGroupId: groups[activeIdx].id,
-  });
+  let daemonSessions: Array<{ sessionId: string; pid: number; cwd: string; alive: boolean }> = [];
+  try {
+    const result = await window.pty.list();
+    daemonSessions = (result.sessions || []).filter((s: any) => s.alive);
+  } catch {
+    // Daemon not running — all terminals will be freshly spawned
+  }
+  const daemonSessionMap = new Map(daemonSessions.map((s) => [s.sessionId, s]));
+
+  // Support legacy format (pre-workspace persistence)
+  const isNewFormat = "activeDirectory" in raw && "workspaces" in raw;
+  const activeSession: SerializedSession = isNewFormat
+    ? (raw as SerializedWorkspaces).active
+    : (raw as SerializedSession);
+  const savedWorkspaces: Record<string, SerializedSession> = isNewFormat
+    ? (raw as SerializedWorkspaces).workspaces
+    : {};
+
+  if (!activeSession?.groups?.length && Object.keys(savedWorkspaces).length === 0) {
+    sessionReady = true;
+    return;
+  }
+
+  // Restore active workspace
+  if (activeSession?.groups?.length) {
+    const restored = await restoreSession(activeSession, daemonSessionMap);
+    if (restored) {
+      set(columnsStateAtom, restored);
+    }
+  }
+
+  // Restore inactive workspaces
+  const restoredWorkspaces: Record<string, EditorColumns> = {};
+  for (const [dir, ws] of Object.entries(savedWorkspaces)) {
+    const restored = await restoreSession(ws, daemonSessionMap);
+    if (restored) restoredWorkspaces[dir] = restored;
+  }
+  if (Object.keys(restoredWorkspaces).length > 0) {
+    set(workspacesAtom, restoredWorkspaces);
+  }
+
   sessionReady = true;
 });
 
