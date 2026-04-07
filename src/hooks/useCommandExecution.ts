@@ -8,19 +8,32 @@ import {
 import { isInGit, getBranches, gitStatus } from "../services/git";
 import { getDefaultStore } from "jotai";
 import { settingsAtom } from "../stores/directoryStore";
-import type { FullCommandContext } from "../types/commands";
+import { openTerminalAtom } from "../stores/editorStore";
+import { loadChangedFilesAtom } from "../stores/changesStore";
+import { refreshExpandedAtom } from "../stores/fileTreeStore";
+import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
 import type { CommandResult } from "../types/commands";
 
 const directCommand = async (context: any) => {
   const command = context.command.replace(":", "");
   const args = context.args;
   const directory = context.directory;
-  const add = context.add;
+  const cmd = [command, ...args].join(" ");
 
-  const result = await window.cli.run(command, args, directory);
-  if (add) {
-    add({ type: "direct", key: command, message: result.stdout });
-  }
+  const store = getDefaultStore();
+  const sessionId = await store.set(openTerminalAtom, directory);
+
+  setTimeout(() => {
+    window.pty.write(sessionId, `${cmd}\n`);
+  }, 300);
+
+  const unsub = window.pty.onExit(({ sessionId: sid }) => {
+    if (sid !== sessionId) return;
+    unsub();
+    store.set(loadChangedFilesAtom);
+    store.set(refreshExpandedAtom);
+    store.set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
+  });
 };
 
 interface UseCommandExecutionProps {

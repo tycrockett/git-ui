@@ -19,7 +19,6 @@ import {
   BrowsersIcon,
   NotepadIcon,
   GitDiffIcon,
-  RobotIcon,
 } from "@phosphor-icons/react";
 
 export interface HelpFlag {
@@ -178,12 +177,6 @@ export const helpGroups: HelpGroup[] = [
         description: "Review file changes",
         icon: GitDiffIcon,
         flags: [{ flag: "--commit <hash>" }, { flag: "--since <hash>" }],
-      },
-      {
-        name: "ai",
-        description: "Open AI terminal",
-        icon: RobotIcon,
-        flags: [],
       },
       {
         name: "clear",

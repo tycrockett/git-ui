@@ -364,32 +364,7 @@ export const openDiffAtom = atom(
   }
 );
 
-export const openTerminalAtom = atom(null, async (get, set, cwd: string) => {
-  const { sessionId } = await window.pty.spawn(cwd);
-  const state = get(columnsStateAtom);
-  const newTab: Tab = {
-    id: `terminal:${sessionId}`,
-    mode: "terminal",
-    filePath: cwd,
-    content: "",
-    language: "",
-    isDirty: false,
-    diff: null,
-    terminalSessionId: sessionId,
-  };
-
-  const { state: ensured, groupId } = ensureGroup(state);
-  set(
-    columnsStateAtom,
-    updateGroup(ensured, groupId, (g) => ({
-      ...g,
-      tabs: [...g.tabs, newTab],
-      activeIndex: g.tabs.length,
-    }))
-  );
-});
-
-export const openClaudeTerminalAtom = atom(null, async (get, set, cwd: string): Promise<string> => {
+export const openTerminalAtom = atom(null, async (get, set, cwd: string): Promise<string> => {
   const { sessionId } = await window.pty.spawn(cwd);
   const state = get(columnsStateAtom);
   const newTab: Tab = {
