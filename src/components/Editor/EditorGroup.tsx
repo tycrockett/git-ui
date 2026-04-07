@@ -13,7 +13,6 @@ import {
   diffExternalChangeAtom,
 } from "../../stores/editorStore";
 import type { EditorGroup as EditorGroupData } from "../../stores/editorStore";
-import { isAiSession } from "../../services/commands/commandHandlers/aiCommand";
 import { MonacoEditor } from "./MonacoEditor";
 import { TerminalTab } from "./TerminalTab";
 import { SettingsTab } from "./SettingsTab";
@@ -166,7 +165,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
               tab.mode === "diff"
                 ? `Diff: ${fileName}`
                 : tab.mode === "terminal"
-                  ? (tab.terminalSessionId && isAiSession(tab.terminalSessionId) ? "AI" : `Terminal: ${fileName}`)
+                  ? `Terminal: ${fileName}`
                   : tab.mode === "settings"
                     ? "Settings"
                     : tab.mode === "debug"

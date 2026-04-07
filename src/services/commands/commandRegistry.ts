@@ -24,8 +24,6 @@ import { snippetsCommand } from "./commandHandlers/snippetsCommand";
 import { changesCommand } from "./commandHandlers/changesCommand";
 import { visualizeCommand } from "./commandHandlers/visualizeCommand";
 
-import { aiCommand } from "./commandHandlers/aiCommand";
-
 export const createCommandRegistry = (): Record<string, CommandHandler> => {
   const main: Record<string, CommandHandler> = {
     settings: {
@@ -134,12 +132,6 @@ edit: {
       type: "built-in",
       execute: async (context) => {
         await changesCommand(context);
-      },
-    },
-    ai: {
-      type: "built-in",
-      execute: async (context) => {
-        await aiCommand(context);
       },
     },
     visualize: {
