@@ -254,16 +254,16 @@ const Branches = ({ data, query, onRunCommand }: { data: any; query: string; onR
                   )}
                 </div>
                 {item.lastCommit && (
-                  <p className="text-xs truncate mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>
+                  <p className="text-xs truncate mt-0.5" style={{ color: "var(--theme-fg-faint)", maxWidth: "30ch" }}>
                     {item.lastCommit}
                   </p>
                 )}
               </div>
               <div className="flex items-center gap-1.5 flex-shrink-0">
                 {item.hasRemote ? (
-                  <CloudCheckIcon size={14} style={{ color: "var(--theme-fg-faint)" }} />
+                  <CloudCheckIcon size={14} style={{ color: "var(--theme-accent)" }} />
                 ) : (
-                  <CloudSlashIcon size={14} style={{ color: "var(--theme-fg-faint)" }} />
+                  <CloudSlashIcon size={14} className="text-pink-500" />
                 )}
               </div>
             </div>
@@ -543,30 +543,56 @@ const FileSearchResults = ({ data }: { data: any }) => {
     return <p className="text-sm" style={{ color: "var(--theme-fg-faint)" }}>No matching files found</p>;
   }
 
+  // Detect grouped vs flat format
+  const isGrouped = Array.isArray(data.result) && data.result.length > 0 && typeof data.result[0] === "object" && "label" in data.result[0];
+
+  const renderFileItem = (file: string) => (
+    <p
+      key={file}
+      data-selectable
+      className="text-sm cursor-pointer rounded px-1 py-0.5 transition-colors truncate"
+      style={{ color: "var(--theme-fg)" }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.color = "var(--theme-accent)";
+        e.currentTarget.style.background = "var(--theme-bg-hover)";
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.color = "var(--theme-fg)";
+        e.currentTarget.style.background = "transparent";
+      }}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => handleClick(file)}
+    >
+      {file}
+    </p>
+  );
+
+  if (isGrouped) {
+    return (
+      <div>
+        <p className="text-xs mb-1" style={{ color: "var(--theme-fg-faint)" }}>{data.message}</p>
+        {data.result.map((group: { label: string; files: string[] }) => (
+          <div key={group.label} className="mb-2">
+            <p
+              className="text-xs uppercase tracking-wider mb-0.5 px-1"
+              style={{ color: "var(--theme-fg-faint)" }}
+            >
+              {group.label}
+            </p>
+            <div className="grid gap-0.5">
+              {group.files.map(renderFileItem)}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div>
       <p className="text-xs mb-1" style={{ color: "var(--theme-fg-faint)" }}>{data.message}</p>
       <div className="grid gap-0.5">
-        {data.result.map((file: string) => (
-          <p
-            key={file}
-            data-selectable
-            className="text-sm cursor-pointer rounded px-1 py-0.5 transition-colors truncate"
-            style={{ color: "var(--theme-fg)" }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.color = "var(--theme-accent)";
-              e.currentTarget.style.background = "var(--theme-bg-hover)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.color = "var(--theme-fg)";
-              e.currentTarget.style.background = "transparent";
-            }}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => handleClick(file)}
-          >
-            {file}
-          </p>
-        ))}
+        {data.result.map(renderFileItem)}
       </div>
     </div>
   );

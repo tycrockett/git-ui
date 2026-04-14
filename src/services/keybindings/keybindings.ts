@@ -6,6 +6,8 @@ import {
   openTerminalAtom,
   splitRightAtom,
   rotateSplitsAtom,
+  prevTabAtom,
+  nextTabAtom,
 } from "../../stores/editorStore";
 import { toggleSearchPanelAtom } from "../../stores/searchStore";
 import { activateHintsAtom } from "../../stores/hintStore";
@@ -109,6 +111,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+e", command: "editor.toggle" },
   { key: "cmd+w",  command: "editor.closeTab" },
   { key: "ctrl+w", command: "editor.closeTab" },
+  { key: "cmd+shift+[",  command: "editor.prevTab" },
+  { key: "cmd+shift+]", command: "editor.nextTab" },
   { key: "cmd+b",  command: "sidebar.toggle" },
   { key: "ctrl+b", command: "sidebar.toggle" },
   { key: "cmd+shift+f", command: "search.toggle" },
@@ -191,6 +195,12 @@ export function createCommandHandlers(deps: {
     },
     "editor.closeTab": () => {
       store.set(closeEditorAtom);
+    },
+    "editor.prevTab": () => {
+      store.set(prevTabAtom);
+    },
+    "editor.nextTab": () => {
+      store.set(nextTabAtom);
     },
     "sidebar.toggle": () => {
       store.set(toggleSidebarAtom);

@@ -65,7 +65,6 @@ function parsePorcelainBlame(output: string): BlameMap {
 export function useGitBlame(filePath: string | undefined, directory: string) {
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const decorationIdsRef = useRef<string[]>([]);
-  const enabledRef = useRef(true);
   const blameDataRef = useRef<BlameMap | null>(null);
   const currentLineRef = useRef<number>(-1);
 
@@ -78,18 +77,11 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     return filePath;
   }, [filePath, directory]);
 
-  const clearDecorations = useCallback(() => {
-    const ed = editorRef.current;
-    if (!ed) return;
-    decorationIdsRef.current = ed.deltaDecorations(decorationIdsRef.current, []);
-    currentLineRef.current = -1;
-  }, []);
-
-  const showBlameForLine = useCallback((lineNumber: number) => {
+  const showBlameForLine = useCallback((lineNumber: number, force?: boolean) => {
     const ed = editorRef.current;
     if (!ed || !blameDataRef.current) return;
 
-    if (lineNumber === currentLineRef.current) return;
+    if (!force && lineNumber === currentLineRef.current) return;
     currentLineRef.current = lineNumber;
 
     const info = blameDataRef.current.get(lineNumber);
@@ -102,20 +94,22 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
       ? info.summary.slice(0, 50) + "…"
       : info.summary;
 
+    const model = ed.getModel();
+    const endCol = model ? model.getLineMaxColumn(lineNumber) : 1;
+
     decorationIdsRef.current = ed.deltaDecorations(decorationIdsRef.current, [
       {
         range: {
           startLineNumber: lineNumber,
-          startColumn: 1,
+          startColumn: endCol,
           endLineNumber: lineNumber,
-          endColumn: 1,
+          endColumn: endCol,
         },
         options: {
           after: {
-            content: `  ${info.author}, ${info.date} \u2014 ${truncatedSummary}`,
+            content: ` \u00a0${info.author}, ${info.date} \u2014 ${truncatedSummary}`,
             inlineClassName: "git-blame-annotation",
           },
-          isWholeLine: true,
         },
       },
     ]);
@@ -125,17 +119,16 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     const relPath = getRelativePath();
     if (!relPath || !directory) return;
 
+    console.log("[git-blame] fetching blame for:", relPath);
     try {
       const result = await window.cli.git(
         ["blame", "--porcelain", relPath],
         directory
       );
-      if (result.code && result.code !== 0) {
-        blameDataRef.current = null;
-        return;
-      }
       blameDataRef.current = parsePorcelainBlame(result.stdout);
-    } catch {
+      console.log("[git-blame] parsed lines:", blameDataRef.current.size);
+    } catch (err) {
+      console.error("[git-blame] fetch failed:", err);
       blameDataRef.current = null;
     }
   }, [getRelativePath, directory]);
@@ -143,37 +136,27 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
   const onMount = useCallback((ed: editor.IStandaloneCodeEditor) => {
     editorRef.current = ed;
 
-    // Listen for cursor position changes to show blame for the current line
     ed.onDidChangeCursorPosition((e) => {
-      if (enabledRef.current && blameDataRef.current) {
+      if (blameDataRef.current) {
         showBlameForLine(e.position.lineNumber);
       }
     });
 
-    // Fetch blame data, then show for the initial cursor position
+    ed.onDidChangeModelContent(() => {
+      const pos = ed.getPosition();
+      if (pos && blameDataRef.current) {
+        showBlameForLine(pos.lineNumber, true);
+      }
+    });
+
     fetchBlameData().then(() => {
-      if (enabledRef.current && editorRef.current) {
+      if (editorRef.current) {
+        currentLineRef.current = -1;
         const pos = editorRef.current.getPosition();
         if (pos) showBlameForLine(pos.lineNumber);
       }
     });
   }, [fetchBlameData, showBlameForLine]);
 
-  const toggle = useCallback(() => {
-    enabledRef.current = !enabledRef.current;
-    if (!enabledRef.current) {
-      clearDecorations();
-    } else {
-      // Re-fetch and show for current line
-      fetchBlameData().then(() => {
-        const ed = editorRef.current;
-        if (ed && enabledRef.current) {
-          const pos = ed.getPosition();
-          if (pos) showBlameForLine(pos.lineNumber);
-        }
-      });
-    }
-  }, [clearDecorations, fetchBlameData, showBlameForLine]);
-
-  return { onMount, toggle, isEnabled: () => enabledRef.current };
+  return { onMount };
 }

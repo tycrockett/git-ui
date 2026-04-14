@@ -11,11 +11,13 @@ Help.branch = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">List branches</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">branch</code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git branch
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git branch
+            </code>
+          </div>
         </div>
       </div>
 
@@ -23,11 +25,11 @@ Help.branch = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Show default branch</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             branch --default
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -40,11 +42,11 @@ Help.branch = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Create branch</p>
-        <div className="flex items-start justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             branch &lt;branch-name&gt; --new | -n
           </code>
-          <div className="text-right space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git checkout &lt;parent&gt;
             </code>
@@ -66,13 +68,15 @@ Help.branch = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Switch branch</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             branch &lt;branch-name&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git checkout &lt;branch-name&gt;
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git checkout &lt;branch-name&gt;
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           If branch has a worktree, switches to that directory instead of
@@ -87,11 +91,11 @@ Help.branch = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Create worktree
         </p>
-        <div className="flex items-start justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             branch &lt;branch-name&gt; --worktree | -w
           </code>
-          <div className="text-right space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git worktree add ~/.worktrees/&lt;repo&gt;/&lt;branch&gt; &lt;branch&gt;
             </code>
@@ -109,11 +113,11 @@ Help.branch = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Create branch with worktree
         </p>
-        <div className="flex items-start justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             branch &lt;branch-name&gt; -n --worktree
           </code>
-          <div className="text-right space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git worktree add -b &lt;branch&gt; ~/.worktrees/&lt;repo&gt;/&lt;branch&gt;
             </code>
@@ -129,11 +133,11 @@ Help.branch = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Rename branch</p>
-        <div className="flex items-start justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             branch --rename &lt;new-name&gt;
           </code>
-          <div className="text-right space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git branch -m &lt;new-name&gt;
             </code>
@@ -155,11 +159,11 @@ Help.branch = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Prune branches</p>
-        <div className="flex items-start justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             branch --prune | -p
           </code>
-          <div className="text-right space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git checkout &lt;default-branch&gt;
             </code>
@@ -180,11 +184,11 @@ Help.branch = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Delete branch
         </p>
-        <div className="flex items-start justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             branch --delete | -d
           </code>
-          <div className="text-right space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git checkout &lt;default-branch&gt;
             </code>
@@ -206,13 +210,15 @@ Help.branch = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Delete remote branch
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             branch -d --remote | -r
           </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git push origin -d &lt;current-branch&gt;
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git push origin -d &lt;current-branch&gt;
+            </code>
+          </div>
         </div>
       </div>
 
@@ -220,11 +226,11 @@ Help.branch = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Open repo</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             branch --origin | -o
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -237,11 +243,11 @@ Help.branch = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Trace ancestry</p>
-        <div className="flex items-start justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             branch --trace
           </code>
-          <div className="text-right space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git merge-base --is-ancestor &lt;branch&gt; HEAD
             </code>
@@ -286,11 +292,11 @@ Help.sync = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Sync current branch
         </p>
-        <div className="flex items-start justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             sync [--from=&lt;branch&gt;]
           </code>
-          <div className="text-right space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git checkout &lt;from-branch&gt;
             </code>
@@ -321,13 +327,15 @@ Help.sync = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Fetch from remote
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             sync --fetch | -f
           </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git fetch -p
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git fetch -p
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           Fetches from remote and prunes deleted remote branches.
@@ -346,11 +354,13 @@ Help.status = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Git status</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">status</code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git status --porcelain
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git status --porcelain
+            </code>
+          </div>
         </div>
       </div>
     </div>
@@ -367,11 +377,13 @@ Help.stash = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Stash changes</p>
-        <div className="flex items-start justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">stash</code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git stash -u
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git stash -u
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           Stashes all changes including untracked files.
@@ -382,11 +394,13 @@ Help.stash = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Apply stash</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">stash apply</code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git stash apply
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git stash apply
+            </code>
+          </div>
         </div>
       </div>
 
@@ -394,11 +408,11 @@ Help.stash = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Hard reset</p>
-        <div className="flex items-start justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             stash --hard
           </code>
-          <div className="text-right space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git reset --hard
             </code>
@@ -443,11 +457,11 @@ Help.commit = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Commit changes</p>
-        <div className="flex items-start justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             commit [&lt;path&gt;] ["&lt;message&gt;"] [--push | -p]
           </code>
-          <div className="text-right space-y-1">
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
               git add &lt;path&gt;
             </code>
@@ -471,13 +485,15 @@ Help.commit = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Undo last commit
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             commit --undo
           </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git reset HEAD~
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git reset HEAD~
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           Resets HEAD to previous commit, keeping changes in working directory.
@@ -490,13 +506,15 @@ Help.commit = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Reset to specific commit
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             commit --undo=&lt;commit-hash&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git reset &lt;commit-hash&gt;
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git reset &lt;commit-hash&gt;
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           Resets HEAD to the specified commit (full or short hash). Keeps changes
@@ -510,13 +528,15 @@ Help.commit = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Restore file from default branch
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             commit --undo=&lt;filepath&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            git checkout &lt;default-branch&gt; -- &lt;filepath&gt;
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git checkout &lt;default-branch&gt; -- &lt;filepath&gt;
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           Checks out the specified file from the default branch, restoring it to
@@ -528,11 +548,11 @@ Help.commit = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">List commits</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             commit --list | -l [--list=&lt;n&gt; | -l=&lt;n&gt;]
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -548,11 +568,11 @@ Help.commit = () => {
         <p className="text-sm font-semibold text-neutral-200">
           AI commit
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             commit --ai
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -575,11 +595,11 @@ Help.settings = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Set setting</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             settings set &lt;key&gt; &lt;value&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -595,11 +615,11 @@ Help.settings = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Per-directory setting
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             settings set pwd.&lt;property&gt; &lt;value&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -614,11 +634,11 @@ Help.settings = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Custom command
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             settings set commands.&lt;name&gt; &lt;command&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -631,11 +651,11 @@ Help.settings = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">List settings</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             settings list
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -656,11 +676,11 @@ Help.bm = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Add bookmark</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             bm add &lt;name&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -673,11 +693,11 @@ Help.bm = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Go to bookmark</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             bm go &lt;name&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -690,9 +710,9 @@ Help.bm = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">List bookmarks</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">bm list</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -705,11 +725,11 @@ Help.bm = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Remove bookmark
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             bm rm &lt;name&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -728,9 +748,9 @@ Help.tab = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Add to tabs</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">tab</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -743,9 +763,9 @@ Help.tab = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Add to tabs with name</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">tab --name &lt;name&gt;</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -760,9 +780,9 @@ Help.tab = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Remove from tabs
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">tab rm</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -783,9 +803,9 @@ Help.ports = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">List ports</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">ports</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -796,13 +816,15 @@ Help.ports = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Kill port</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             ports kill &lt;port&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-400 text-right">
-            kill -9 &lt;port&gt;
-          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              kill -9 &lt;port&gt;
+            </code>
+          </div>
         </div>
         <p className="text-sm text-neutral-400">
           Kills the process on the specified port.
@@ -821,11 +843,11 @@ Help.help = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Show help</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             help [&lt;command&gt;]
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -847,11 +869,11 @@ Help["@"] = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Open file in editor</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             @&lt;file&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -875,9 +897,9 @@ Help.pwd = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Show current directory
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">pwd</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -900,11 +922,11 @@ Help.mkdir = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Create directory
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             mkdir &lt;directory-name&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -927,11 +949,11 @@ Help.cd = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Change directory
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             cd &lt;directory&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -954,9 +976,9 @@ Help[".."] = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Go to parent directory
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">..</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -979,9 +1001,9 @@ Help.notes = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Open project notes
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">notes</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -1004,9 +1026,9 @@ Help.ls = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">List directory</p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">ls</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -1029,9 +1051,9 @@ Help.terminal = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Open interactive terminal
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">terminal</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -1054,9 +1076,9 @@ Help.todo = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Manage todo items
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">todo</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -1080,9 +1102,9 @@ Help.changes = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Review working tree changes
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">changes</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -1098,11 +1120,11 @@ Help.changes = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Review commit changes
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             changes --commit | -c [&lt;ref&gt;]
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -1126,11 +1148,11 @@ Help.edit = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Open file in editor
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
             edit &lt;file&gt;
           </code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -1155,9 +1177,9 @@ Help.debug = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Open debug panel
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">debug</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
@@ -1180,9 +1202,9 @@ Help.snippets = () => {
         <p className="text-sm font-semibold text-neutral-200">
           Edit code snippets
         </p>
-        <div className="flex items-center justify-between gap-6">
+        <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">snippets</code>
-          <code className="font-mono text-sm text-neutral-500 text-right">
+          <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>

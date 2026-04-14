@@ -2,8 +2,9 @@ import { atom, getDefaultStore } from "jotai";
 import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
 import { getTerminalBuffer, pendingScrollback } from "../services/terminalBuffer";
+import { addToMruAtom } from "./mruStore";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -217,6 +218,7 @@ export const openFileAtom = atom(null, async (get, set, filePath: string) => {
         ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
         activeGroupId: group.id,
       });
+      set(addToMruAtom, filePath);
       return;
     }
   }
@@ -241,6 +243,7 @@ export const openFileAtom = atom(null, async (get, set, filePath: string) => {
         activeIndex: g.tabs.length,
       }))
     );
+    set(addToMruAtom, filePath);
     return;
   }
 
@@ -265,6 +268,7 @@ export const openFileAtom = atom(null, async (get, set, filePath: string) => {
       activeIndex: g.tabs.length,
     }))
   );
+  set(addToMruAtom, filePath);
 });
 
 export const openContentTabAtom = atom(
@@ -360,32 +364,7 @@ export const openDiffAtom = atom(
   }
 );
 
-export const openTerminalAtom = atom(null, async (get, set, cwd: string) => {
-  const { sessionId } = await window.pty.spawn(cwd);
-  const state = get(columnsStateAtom);
-  const newTab: Tab = {
-    id: `terminal:${sessionId}`,
-    mode: "terminal",
-    filePath: cwd,
-    content: "",
-    language: "",
-    isDirty: false,
-    diff: null,
-    terminalSessionId: sessionId,
-  };
-
-  const { state: ensured, groupId } = ensureGroup(state);
-  set(
-    columnsStateAtom,
-    updateGroup(ensured, groupId, (g) => ({
-      ...g,
-      tabs: [...g.tabs, newTab],
-      activeIndex: g.tabs.length,
-    }))
-  );
-});
-
-export const openClaudeTerminalAtom = atom(null, async (get, set, cwd: string): Promise<string> => {
+export const openTerminalAtom = atom(null, async (get, set, cwd: string): Promise<string> => {
   const { sessionId } = await window.pty.spawn(cwd);
   const state = get(columnsStateAtom);
   const newTab: Tab = {
@@ -522,12 +501,90 @@ export const openChangesAtom = atom(null, (get, set) => {
   );
 });
 
+export const openVisualizeAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const visualizeId = "visualize:panel";
+
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === visualizeId);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id: visualizeId,
+    mode: "visualize",
+    filePath: "",
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
 export const switchTabAtom = atom(null, (get, set, index: number) => {
   const state = get(columnsStateAtom);
   const group = getActiveGroup(state);
   if (!group) return;
   if (index >= 0 && index < group.tabs.length) {
     set(columnsStateAtom, updateGroup(state, group.id, (g) => ({ ...g, activeIndex: index })));
+  }
+});
+
+export const prevTabAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const group = getActiveGroup(state);
+  if (!group || state.groups.length === 0) return;
+  if (group.activeIndex > 0) {
+    set(columnsStateAtom, updateGroup(state, group.id, (g) => ({ ...g, activeIndex: g.activeIndex - 1 })));
+  } else {
+    const groupIdx = state.groups.findIndex((g) => g.id === group.id);
+    const prevIdx = (groupIdx - 1 + state.groups.length) % state.groups.length;
+    const prevGroup = state.groups[prevIdx];
+    set(columnsStateAtom, {
+      ...updateGroup(state, prevGroup.id, (g) => ({ ...g, activeIndex: g.tabs.length - 1 })),
+      activeGroupId: prevGroup.id,
+    });
+  }
+});
+
+export const nextTabAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const group = getActiveGroup(state);
+  if (!group || state.groups.length === 0) return;
+  console.log("[nextTab]", {
+    groups: state.groups.length,
+    activeGroupId: state.activeGroupId,
+    activeIndex: group.activeIndex,
+    tabsLen: group.tabs.length,
+    atLastTab: group.activeIndex >= group.tabs.length - 1,
+  });
+  if (group.activeIndex < group.tabs.length - 1) {
+    set(columnsStateAtom, updateGroup(state, group.id, (g) => ({ ...g, activeIndex: g.activeIndex + 1 })));
+  } else {
+    const groupIdx = state.groups.findIndex((g) => g.id === group.id);
+    const nextIdx = (groupIdx + 1) % state.groups.length;
+    const nextGroup = state.groups[nextIdx];
+    console.log("[nextTab] CROSS-GROUP", { fromGroup: group.id, toGroup: nextGroup.id, nextIdx });
+    set(columnsStateAtom, {
+      ...updateGroup(state, nextGroup.id, (g) => ({ ...g, activeIndex: 0 })),
+      activeGroupId: nextGroup.id,
+    });
   }
 });
 
@@ -886,7 +943,7 @@ export const pendingRevealAtom = atom<{ filePath: string; line: number; column: 
 
 export const openFileAtLineAtom = atom(
   null,
-  async (get, set, payload: { filePath: string; line: number; column: number }) => {
+  async (_get, set, payload: { filePath: string; line: number; column: number }) => {
     await set(openFileAtom, payload.filePath);
     set(pendingRevealAtom, { filePath: payload.filePath, line: payload.line, column: payload.column });
   }
@@ -1000,6 +1057,12 @@ type SerializedSession = {
   activeGroupIndex: number;
 };
 
+type SerializedWorkspaces = {
+  activeDirectory: string;
+  active: SerializedSession;
+  workspaces: Record<string, SerializedSession>;
+};
+
 function serializeSession(state: EditorColumns): SerializedSession | null {
   const groups: SerializedGroup[] = [];
   for (const group of state.groups) {
@@ -1063,10 +1126,24 @@ export function flushSessionSave() {
   const store = getDefaultStore();
   const state = store.get(columnsStateAtom);
   const session = serializeSession(state);
-  if (session) {
-    window.store.write("session.json", session);
+
+  const settings = store.get(settingsAtom);
+  const allWorkspaces = store.get(workspacesAtom);
+
+  const serializedWorkspaces: Record<string, SerializedSession> = {};
+  for (const [dir, ws] of Object.entries(allWorkspaces)) {
+    const s = serializeSession(ws);
+    if (s) serializedWorkspaces[dir] = s;
+  }
+
+  if (session || Object.keys(serializedWorkspaces).length > 0) {
+    const payload: SerializedWorkspaces = {
+      activeDirectory: settings.directory,
+      active: session || { groups: [], activeGroupIndex: 0 },
+      workspaces: serializedWorkspaces,
+    };
+    window.store.write("session.json", payload);
   } else {
-    // All tabs closed — clear persisted session so stale terminals aren't revived
     window.store.write("session.json", null);
   }
 }
@@ -1084,23 +1161,10 @@ export function initSessionListeners() {
   });
 }
 
-export const loadSessionAtom = atom(null, async (_get, set) => {
-  const session: SerializedSession | null = await window.store.read("session.json");
-  if (!session || !session.groups || session.groups.length === 0) {
-    sessionReady = true;
-    return;
-  }
-
-  // Discover surviving daemon sessions for reattachment
-  let daemonSessions: Array<{ sessionId: string; pid: number; cwd: string; alive: boolean }> = [];
-  try {
-    const result = await window.pty.list();
-    daemonSessions = (result.sessions || []).filter((s: any) => s.alive);
-  } catch {
-    // Daemon not running — all terminals will be freshly spawned
-  }
-  const daemonSessionMap = new Map(daemonSessions.map((s) => [s.sessionId, s]));
-
+async function restoreSession(
+  session: SerializedSession,
+  daemonSessionMap: Map<string, { sessionId: string }>,
+): Promise<EditorColumns | null> {
   const groups: EditorGroup[] = [];
   for (const sg of session.groups) {
     const tabs: Tab[] = [];
@@ -1109,17 +1173,14 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
         try {
           let sessionId: string;
 
-          // Try to reattach to surviving daemon session
           if (st.daemonSessionId && daemonSessionMap.has(st.daemonSessionId)) {
             const result = await window.pty.attach(st.daemonSessionId);
             sessionId = result.sessionId;
-            // Replay daemon buffer as scrollback
             if (result.replay) {
               pendingScrollback.set(sessionId, result.replay);
             }
-            daemonSessionMap.delete(st.daemonSessionId); // consumed
+            daemonSessionMap.delete(st.daemonSessionId);
           } else {
-            // Spawn fresh terminal
             const result = await window.pty.spawn(st.cwd);
             sessionId = result.sessionId;
             if (st.scrollback) {
@@ -1167,16 +1228,60 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
     }
   }
 
-  if (groups.length === 0) {
+  if (groups.length === 0) return null;
+
+  const activeIdx = Math.min(session.activeGroupIndex ?? 0, groups.length - 1);
+  return { groups, activeGroupId: groups[activeIdx].id };
+}
+
+export const loadSessionAtom = atom(null, async (_get, set) => {
+  const raw: SerializedSession | SerializedWorkspaces | null = await window.store.read("session.json");
+  if (!raw) {
     sessionReady = true;
     return;
   }
 
-  const activeIdx = Math.min(session.activeGroupIndex ?? 0, groups.length - 1);
-  set(columnsStateAtom, {
-    groups,
-    activeGroupId: groups[activeIdx].id,
-  });
+  let daemonSessions: Array<{ sessionId: string; pid: number; cwd: string; alive: boolean }> = [];
+  try {
+    const result = await window.pty.list();
+    daemonSessions = (result.sessions || []).filter((s: any) => s.alive);
+  } catch {
+    // Daemon not running — all terminals will be freshly spawned
+  }
+  const daemonSessionMap = new Map(daemonSessions.map((s) => [s.sessionId, s]));
+
+  // Support legacy format (pre-workspace persistence)
+  const isNewFormat = "activeDirectory" in raw && "workspaces" in raw;
+  const activeSession: SerializedSession = isNewFormat
+    ? (raw as SerializedWorkspaces).active
+    : (raw as SerializedSession);
+  const savedWorkspaces: Record<string, SerializedSession> = isNewFormat
+    ? (raw as SerializedWorkspaces).workspaces
+    : {};
+
+  if (!activeSession?.groups?.length && Object.keys(savedWorkspaces).length === 0) {
+    sessionReady = true;
+    return;
+  }
+
+  // Restore active workspace
+  if (activeSession?.groups?.length) {
+    const restored = await restoreSession(activeSession, daemonSessionMap);
+    if (restored) {
+      set(columnsStateAtom, restored);
+    }
+  }
+
+  // Restore inactive workspaces
+  const restoredWorkspaces: Record<string, EditorColumns> = {};
+  for (const [dir, ws] of Object.entries(savedWorkspaces)) {
+    const restored = await restoreSession(ws, daemonSessionMap);
+    if (restored) restoredWorkspaces[dir] = restored;
+  }
+  if (Object.keys(restoredWorkspaces).length > 0) {
+    set(workspacesAtom, restoredWorkspaces);
+  }
+
   sessionReady = true;
 });
 

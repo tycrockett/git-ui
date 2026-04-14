@@ -22,8 +22,7 @@ import { debugCommand } from "./commandHandlers/debugCommand";
 import { notesCommand } from "./commandHandlers/notesCommand";
 import { snippetsCommand } from "./commandHandlers/snippetsCommand";
 import { changesCommand } from "./commandHandlers/changesCommand";
-
-import { aiCommand } from "./commandHandlers/aiCommand";
+import { visualizeCommand } from "./commandHandlers/visualizeCommand";
 
 export const createCommandRegistry = (): Record<string, CommandHandler> => {
   const main: Record<string, CommandHandler> = {
@@ -141,10 +140,10 @@ edit: {
         await changesCommand(context);
       },
     },
-    ai: {
+    visualize: {
       type: "built-in",
       execute: async (context) => {
-        await aiCommand(context);
+        await visualizeCommand(context);
       },
     },
     pwd: {
