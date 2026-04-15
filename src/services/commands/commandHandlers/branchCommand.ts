@@ -181,7 +181,7 @@ const openRemoteCompare = async (context: FullCommandContext): Promise<void> => 
 export const branchCommand = async (
   context: FullCommandContext
 ): Promise<void> => {
-  const branchName = context.args[0];
+  const branchName = context.args.find((a) => !a.startsWith("-"));
   const flags = getFlags(context);
   const rename = getFlag(context, "--rename");
 
@@ -257,35 +257,58 @@ export const branchCommand = async (
     await deleteBranch(context);
   } else if (flags.includes("-o") || flags.includes("--origin")) {
     await openRemoteCompare(context);
-  } else if (branchName) {
-    const hasWorktreeFlag = flags.includes("--worktree") || flags.includes("-w");
+  } else if (flags.includes("--worktree") || flags.includes("-w")) {
     const isNewBranch = flags.includes("-n") || flags.includes("--new");
 
-    if (hasWorktreeFlag) {
-      let worktreePath: string;
+    let targetBranch: string;
+    let worktreePath: string;
+
+    if (branchName) {
+      targetBranch = branchName;
       if (isNewBranch) {
-        // Get parent branch from args if specified
         const parent = getFlag(context, "--parent");
         worktreePath = await createBranchWithWorktree(context, branchName, parent.value);
       } else {
         worktreePath = await createWorktree(context, branchName);
       }
-      // Auto-add worktree to tabs and cd in a single setSettings call
-      // (separate setDirectory + setSettings would race — the second overwrites the first)
-      const tabs = [...(context.settings.tabs || [])].map((t: any) =>
-        typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t
-      );
-      tabs.push({ name: worktreePath.split("/").pop() || branchName, path: worktreePath });
-      context.setSettings({ ...context.settings, directory: worktreePath, tabs });
+    } else {
+      // No branch name — create worktree for the current branch
+      targetBranch = await getCurrentBranch(context.directory);
+      const wtContext = await getWorktreeContext(context.directory);
 
-      if (context.add) {
-        context.add({
-          type: "message",
-          key: "worktree",
-          message: `Created worktree at ${worktreePath}`,
-        });
+      if (wtContext.isWorktree) {
+        throw new Error(`Already in a worktree for '${targetBranch}'`);
       }
-    } else if (isNewBranch) {
+
+      const defaultBranch = await getDefaultBranch(context.directory);
+      if (targetBranch === defaultBranch) {
+        throw new Error(`Cannot create worktree for default branch '${targetBranch}'`);
+      }
+
+      // git refuses to check out a branch in two worktrees — move main to default first
+      await exec(context, `git checkout ${defaultBranch}`, []);
+      worktreePath = await createWorktree(context, targetBranch);
+    }
+
+    // Auto-add worktree to tabs and cd in a single setSettings call
+    // (separate setDirectory + setSettings would race — the second overwrites the first)
+    const tabs = [...(context.settings.tabs || [])].map((t: any) =>
+      typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t
+    );
+    tabs.push({ name: worktreePath.split("/").pop() || targetBranch, path: worktreePath });
+    context.setSettings({ ...context.settings, directory: worktreePath, tabs });
+
+    if (context.add) {
+      context.add({
+        type: "message",
+        key: "worktree",
+        message: `Created worktree at ${worktreePath}`,
+      });
+    }
+  } else if (branchName) {
+    const isNewBranch = flags.includes("-n") || flags.includes("--new");
+
+    if (isNewBranch) {
       await newBranch(context);
     } else {
       const result = await checkoutBranch(context, branchName);
