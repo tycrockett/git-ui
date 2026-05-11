@@ -3,13 +3,77 @@ import { useAtom } from "jotai";
 import { isInGit, getBranches } from "../services/git";
 import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
 
+export interface LocStats {
+  committed: { add: number; del: number };
+  uncommitted: { add: number; del: number };
+  all: { add: number; del: number };
+}
+
 interface GitStatusState {
   message: string;
   inGit?: boolean;
   branches?: any;
   gitStatus?: any;
   hasChanges?: boolean;
+  locStats?: LocStats;
 }
+
+const parseShortstat = (text: string): { add: number; del: number } => {
+  const addMatch = text.match(/(\d+) insertions?/);
+  const delMatch = text.match(/(\d+) deletions?/);
+  return {
+    add: addMatch ? parseInt(addMatch[1], 10) : 0,
+    del: delMatch ? parseInt(delMatch[1], 10) : 0,
+  };
+};
+
+const safeShortstat = async (
+  cmd: string,
+  dir: string
+): Promise<{ add: number; del: number }> => {
+  try {
+    const res = await window.cli.run(cmd, [], dir);
+    return parseShortstat(res.stdout || "");
+  } catch {
+    return { add: 0, del: 0 };
+  }
+};
+
+const countLines = (content: string): number => {
+  if (!content) return 0;
+  let count = 0;
+  for (let i = 0; i < content.length; i++) {
+    if (content.charCodeAt(i) === 10) count++;
+  }
+  if (!content.endsWith("\n")) count++;
+  return count;
+};
+
+const countUntrackedLines = async (dir: string): Promise<number> => {
+  try {
+    const res = await window.cli.run(
+      "git ls-files --others --exclude-standard",
+      [],
+      dir
+    );
+    const files = (res.stdout || "").split("\n").filter(Boolean);
+    if (files.length === 0) return 0;
+    const sep = dir.endsWith("/") ? "" : "/";
+    const counts = await Promise.all(
+      files.map(async (rel) => {
+        try {
+          const content = await window.file.read(`${dir}${sep}${rel}`);
+          return typeof content === "string" ? countLines(content) : 0;
+        } catch {
+          return 0;
+        }
+      })
+    );
+    return counts.reduce((a, b) => a + b, 0);
+  } catch {
+    return 0;
+  }
+};
 
 export const useGitStatus = (directory: string) => {
   const [status, setStatus] = useState<GitStatusState>({ message: "" });
@@ -67,6 +131,37 @@ export const useGitStatus = (directory: string) => {
       const branches = await getBranches(dir);
       if (currentDirRef.current !== dir) return;
       setStatus((prev) => ({ ...prev, branches }));
+
+      const defaultBranch: string | undefined = branches?.defaultBranch;
+      const current: string | undefined = branches?.current;
+      const committedTask =
+        defaultBranch && current && current !== defaultBranch
+          ? safeShortstat(
+              `git diff --shortstat ${defaultBranch}...HEAD`,
+              dir
+            )
+          : Promise.resolve({ add: 0, del: 0 });
+      const trackedTask = safeShortstat("git diff --shortstat HEAD", dir);
+      const untrackedLinesTask = countUntrackedLines(dir);
+
+      const [committed, tracked, untrackedLines] = await Promise.all([
+        committedTask,
+        trackedTask,
+        untrackedLinesTask,
+      ]);
+      if (currentDirRef.current !== dir) return;
+      const uncommitted = {
+        add: tracked.add + untrackedLines,
+        del: tracked.del,
+      };
+      const all = {
+        add: committed.add + uncommitted.add,
+        del: committed.del + uncommitted.del,
+      };
+      setStatus((prev) => ({
+        ...prev,
+        locStats: { committed, uncommitted, all },
+      }));
     } catch {
       // ignore branch fetch errors
     }

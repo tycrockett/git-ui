@@ -320,6 +320,7 @@ function App() {
         branches={gitStatus.branches?.list || []}
         branchesLoading={branchesLoading}
         hasChanges={gitStatus.hasChanges}
+        locStats={gitStatus.locStats}
         onBranchSelect={(branch: string) =>
           wrappedSubmit(`branch ${branch}`, setCmd)
         }
