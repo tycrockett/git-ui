@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { useAtom } from "jotai";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useAtom, useSetAtom } from "jotai";
 import { isInGit, getBranches } from "../services/git";
 import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
+import { useDirectoryWatch } from "../common/useDirectoryWatch";
 
 export interface LocStats {
   committed: { add: number; del: number };
@@ -79,6 +80,7 @@ export const useGitStatus = (directory: string) => {
   const [status, setStatus] = useState<GitStatusState>({ message: "" });
   const [branchesLoading, setBranchesLoading] = useState(false);
   const [refreshTrigger] = useAtom(gitStatusRefreshTriggerAtom);
+  const bumpRefresh = useSetAtom(gitStatusRefreshTriggerAtom);
   const currentDirRef = useRef(directory);
   currentDirRef.current = directory;
 
@@ -175,6 +177,11 @@ export const useGitStatus = (directory: string) => {
   useEffect(() => {
     void getStatus();
   }, [directory, refreshTrigger]);
+
+  const onExternalChange = useCallback(() => {
+    bumpRefresh((prev) => prev + 1);
+  }, [bumpRefresh]);
+  useDirectoryWatch(directory || null, onExternalChange, 500);
 
   return { status, setStatus, getStatus, branchesLoading };
 };
