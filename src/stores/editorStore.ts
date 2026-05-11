@@ -3,6 +3,7 @@ import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
 import { getTerminalBuffer, pendingScrollback } from "../services/terminalBuffer";
 import { addToMruAtom } from "./mruStore";
+import { gitStatusRefreshTriggerAtom } from "./gitStatusTriggerStore";
 
 type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "none";
 
@@ -664,7 +665,9 @@ export const updateContentAtom = atom(null, (get, set, payload: { tabId: string;
   );
 });
 
-export const saveFileAtom = atom(null, async (get, set, tabId?: string) => {
+export const saveFileAtom = atom(null, async (get, set, arg?: string | { tabId?: string; skipStatusRefresh?: boolean }) => {
+  const tabId = typeof arg === "string" ? arg : arg?.tabId;
+  const skipStatusRefresh = typeof arg === "object" && arg?.skipStatusRefresh === true;
   const state = get(columnsStateAtom);
 
   let tab: Tab;
@@ -718,6 +721,10 @@ export const saveFileAtom = atom(null, async (get, set, tabId?: string) => {
     getDefaultStore().set(loadKeybindingsAtom);
   }
 
+  if (!skipStatusRefresh) {
+    set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
+  }
+
   return contentToSave;
 });
 
@@ -737,7 +744,7 @@ export const saveAllDirtyAtom = atom(null, async (get, set) => {
 
   const results = await Promise.all(
     dirtyTabIds.map(async (id) => {
-      const formatted = await set(saveFileAtom, id);
+      const formatted = await set(saveFileAtom, { tabId: id, skipStatusRefresh: true });
       return [id, formatted] as const;
     })
   );
@@ -745,6 +752,10 @@ export const saveAllDirtyAtom = atom(null, async (get, set) => {
   const map = new Map<string, string | undefined>();
   for (const [id, formatted] of results) {
     map.set(id, formatted);
+  }
+
+  if (dirtyTabIds.length > 0) {
+    set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
   }
   return map;
 });
