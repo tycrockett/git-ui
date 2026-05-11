@@ -163,6 +163,10 @@ export const definitionLoadingAtom = atom<{
   column: number;
 } | null>(null);
 
+// True when the current definition lookup was triggered by an explicit user
+// action (Cmd+click, F12), not by Monaco's Cmd-hover link preview.
+export const definitionClickedAtom = atom(false);
+
 // --- Main state atom ---
 
 export const columnsStateAtom = atom<EditorColumns>({
@@ -715,6 +719,34 @@ export const saveFileAtom = atom(null, async (get, set, tabId?: string) => {
   }
 
   return contentToSave;
+});
+
+// Save every dirty file tab across all groups. Returns a map of
+// tabId → formatted content so callers (e.g. the focused Monaco editor) can
+// sync their model proactively and avoid a flash.
+export const saveAllDirtyAtom = atom(null, async (get, set) => {
+  const state = get(columnsStateAtom);
+  const dirtyTabIds: string[] = [];
+  for (const group of state.groups) {
+    for (const tab of group.tabs) {
+      if (tab.isDirty && tab.mode === "file" && tab.filePath && !tab.isVirtual) {
+        dirtyTabIds.push(tab.id);
+      }
+    }
+  }
+
+  const results = await Promise.all(
+    dirtyTabIds.map(async (id) => {
+      const formatted = await set(saveFileAtom, id);
+      return [id, formatted] as const;
+    })
+  );
+
+  const map = new Map<string, string | undefined>();
+  for (const [id, formatted] of results) {
+    map.set(id, formatted);
+  }
+  return map;
 });
 
 export const toggleEditorAtom = atom(null, (get, set) => {
