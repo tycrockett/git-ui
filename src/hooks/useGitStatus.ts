@@ -134,13 +134,18 @@ export const useGitStatus = (directory: string) => {
 
       const defaultBranch: string | undefined = branches?.defaultBranch;
       const current: string | undefined = branches?.current;
-      const committedTask =
-        defaultBranch && current && current !== defaultBranch
-          ? safeShortstat(
-              `git diff --shortstat ${defaultBranch}...HEAD`,
-              dir
-            )
-          : Promise.resolve({ add: 0, del: 0 });
+      let baseRef: string | undefined;
+      if (defaultBranch && current && current !== defaultBranch) {
+        const originRef = `origin/${defaultBranch}`;
+        const originExists = await window.cli
+          .run(`git rev-parse --verify --quiet ${originRef}`, [], dir)
+          .then(() => true)
+          .catch(() => false);
+        baseRef = originExists ? originRef : defaultBranch;
+      }
+      const committedTask = baseRef
+        ? safeShortstat(`git diff --shortstat ${baseRef}...HEAD`, dir)
+        : Promise.resolve({ add: 0, del: 0 });
       const trackedTask = safeShortstat("git diff --shortstat HEAD", dir);
       const untrackedLinesTask = countUntrackedLines(dir);
 
