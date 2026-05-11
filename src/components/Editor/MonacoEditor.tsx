@@ -3,10 +3,11 @@ import Editor, { DiffEditor } from "@monaco-editor/react";
 import { useAtom } from "jotai";
 import {
   updateContentAtom,
-  saveFileAtom,
+  saveAllDirtyAtom,
   closeEditorAtom,
   pendingRevealAtom,
   definitionLoadingAtom,
+  definitionClickedAtom,
 } from "../../stores/editorStore";
 import type { Tab } from "../../stores/editorStore";
 import { registerTheme, registerDefinitionProvider, registerEmmet } from "../../services/monaco/monacoSetup";
@@ -32,7 +33,7 @@ interface MonacoEditorProps {
 
 export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoEditorProps) {
   const [, updateContent] = useAtom(updateContentAtom);
-  const [, saveFile] = useAtom(saveFileAtom);
+  const [, saveAllDirty] = useAtom(saveAllDirtyAtom);
   const [, closeEditor] = useAtom(closeEditorAtom);
   const [theme] = useAtom(themeAtom);
   const [settings] = useAtom(settingsAtom);
@@ -185,6 +186,7 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
 
       if (!loading) {
         defClickedRef.current = false;
+        store.set(definitionClickedAtom, false);
         node.style.display = "none";
         return;
       }
@@ -295,13 +297,15 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
     // F12 = Go to Definition (fallback for Cmd+Click)
     ed.addCommand(monaco.KeyCode.F12, () => {
       defClickedRef.current = true;
+      getDefaultStore().set(definitionClickedAtom, true);
       ed.trigger("keyboard", "editor.action.revealDefinition", null);
     });
 
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, async () => {
       const position = ed.getPosition();
       const scrollTop = ed.getScrollTop();
-      const formatted = await saveFile(tabRef.current.id);
+      const results = await saveAllDirty();
+      const formatted = results.get(tabRef.current.id);
 
       // Apply formatted content directly to the model (avoids model.setValue flash).
       // When the atom re-render fires, content already matches → effect is a no-op.
@@ -330,6 +334,7 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
     ed.onMouseDown((e: any) => {
       if (e.event?.metaKey || e.event?.ctrlKey) {
         defClickedRef.current = true;
+        getDefaultStore().set(definitionClickedAtom, true);
       }
       // Breakpoint glyph margin clicks
       if (e.target?.type === 2 /* GUTTER_GLYPH_MARGIN */) {
@@ -340,7 +345,7 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
         }
       }
     });
-  }, [saveFile, closeEditor, lintFile]);
+  }, [saveAllDirty, closeEditor, lintFile]);
 
   const handleDiffMount = useCallback((_ed: editor.IStandaloneDiffEditor, monaco: any) => {
     registerTheme(monaco);
