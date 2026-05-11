@@ -96,10 +96,19 @@ export const getDefaultBranch = async (cwd: string): Promise<string> => {
   if (masterCheck.status === "fulfilled" && clean(masterCheck.value.stdout))
     return "master";
 
-  // 1) Most reliable without depending on local origin/HEAD state:
-  // "git remote show origin" usually contains: "HEAD branch: main"
+  // Network fallbacks below — cap them so a slow/unreachable remote can't
+  // hang a sync command like `branch -d` for minutes.
+  const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
+    Promise.race([
+      p,
+      new Promise<T>((_, reject) =>
+        setTimeout(() => reject(new Error("timeout")), ms)
+      ),
+    ]);
+
+  // 1) "git remote show origin" usually contains: "HEAD branch: main"
   try {
-    const r = await git(["remote", "show", "origin"], cwd);
+    const r = await withTimeout(git(["remote", "show", "origin"], cwd), 2000);
     const m = r.stdout.match(/HEAD branch:\s+(.+)\s*$/m);
     const branch = m?.[1] ? clean(m[1]) : "";
     if (branch) return branch;
@@ -107,11 +116,16 @@ export const getDefaultBranch = async (cwd: string): Promise<string> => {
 
   // 4) Ask the remote directly (requires network access; ignore if blocked)
   try {
-    const r = await git(["ls-remote", "--symref", "origin", "HEAD"], cwd);
+    const r = await withTimeout(
+      git(["ls-remote", "--symref", "origin", "HEAD"], cwd),
+      2000
+    );
     const m = r.stdout.match(/^ref:\s+refs\/heads\/([^\s]+)\s+HEAD/m);
     const branch = m?.[1] ? clean(m[1]) : "";
     if (branch) return branch;
   } catch {}
 
-  throw new Error("No default branch found");
+  throw new Error(
+    "Could not determine default branch. Run `git remote set-head origin -a` to set it."
+  );
 };
