@@ -15,6 +15,7 @@ import {
 import { useSetAtom } from "jotai";
 import { openSettingsAtom, openChangesAtom } from "../../stores/editorStore";
 import { changesCommitAtom, loadChangedFilesAtom } from "../../stores/changesStore";
+import type { LocStats } from "../../hooks/useGitStatus";
 
 interface BranchInfo {
   hasRemote: boolean;
@@ -30,6 +31,7 @@ interface HeaderProps {
   branches: BranchInfo[];
   branchesLoading?: boolean;
   hasChanges?: boolean;
+  locStats?: LocStats;
   onBranchSelect: (branch: string) => void;
   statusMessage?: string;
   onTabClick: (tab: Tab) => void;
@@ -58,6 +60,7 @@ export const Header: React.FC<HeaderProps> = ({
   branches,
   branchesLoading,
   hasChanges,
+  locStats,
   onBranchSelect,
   statusMessage: _statusMessage,
   onTabClick,
@@ -157,6 +160,34 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
         <div className="flex-1 min-w-0" />
         <div className="flex-shrink-0 flex items-center relative" ref={branchDropdownRef}>
+          {locStats && currentBranch && (locStats.all.add > 0 || locStats.all.del > 0) && (
+            <div
+              className="mr-2 flex items-center gap-1 text-xs font-mono tabular-nums"
+              title={
+                locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0
+                  ? `Total: +${locStats.all.add} / -${locStats.all.del} (uncommitted in parens)`
+                  : `+${locStats.all.add} / -${locStats.all.del} since default branch`
+              }
+            >
+              <span style={{ color: "var(--theme-success, #98c379)" }}>
+                +{locStats.all.add}
+                {(locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0) && (
+                  <span style={{ color: "var(--theme-fg-faint)" }}>
+                    {" "}(+{locStats.uncommitted.add})
+                  </span>
+                )}
+              </span>
+              <span style={{ color: "var(--theme-fg-faint)" }}>/</span>
+              <span style={{ color: "var(--theme-error, #e06c75)" }}>
+                -{locStats.all.del}
+                {(locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0) && (
+                  <span style={{ color: "var(--theme-fg-faint)" }}>
+                    {" "}(-{locStats.uncommitted.del})
+                  </span>
+                )}
+              </span>
+            </div>
+          )}
           {hasChanges && currentBranch && (
             <button
               onClick={(e) => {
