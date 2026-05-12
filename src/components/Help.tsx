@@ -309,15 +309,58 @@ Help.sync = () => {
             <code className="block font-mono text-sm text-neutral-400">
               git merge &lt;from-branch&gt;
             </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git push
-            </code>
           </div>
         </div>
         <p className="text-sm text-neutral-400">
           Syncs the current branch from the default branch (or specified
-          branch with --from=). Updates from-branch, merges into current branch,
-          then pushes.
+          branch with --from=). Updates from-branch, then merges into current
+          branch.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Sync and push
+        </p>
+        <div className="grid gap-1">
+          <code className="font-mono text-sm text-indigo-400">
+            sync --push | -p [--force]
+          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
+            <code className="block font-mono text-sm text-neutral-400">
+              (sync steps above)
+            </code>
+            <code className="block font-mono text-sm text-neutral-400">
+              git push [--force] [--set-upstream origin &lt;branch&gt;]
+            </code>
+          </div>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Runs the normal sync, then pushes the current branch. Sets upstream
+          if the branch has no remote yet. Add --force to force-push.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Merge a branch in
+        </p>
+        <div className="grid gap-1">
+          <code className="font-mono text-sm text-indigo-400">
+            sync --merge=&lt;branch&gt; | -m=&lt;branch&gt;
+          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git merge &lt;branch&gt;
+            </code>
+          </div>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Merges the specified branch into the current branch.
         </p>
       </div>
 
