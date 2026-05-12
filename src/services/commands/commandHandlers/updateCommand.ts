@@ -1,6 +1,6 @@
 import type { FullCommandContext } from "../../../types/commands";
 import { update, merge } from "../../git/gitBranchOperations";
-import { fetch } from "../../git/gitRemoteOperations";
+import { fetch, push } from "../../git/gitRemoteOperations";
 import { getFlag } from "../../git/gitUtils";
 
 export const updateCommand = async (
@@ -17,8 +17,16 @@ export const updateCommand = async (
 
   if (isFetch) {
     await fetch(context);
-  } else {
-    await update(context);
+    return;
+  }
+
+  await update(context);
+
+  const shouldPush =
+    context.args.includes("--push") || context.args.includes("-p");
+  if (shouldPush) {
+    const force = context.args.includes("--force");
+    await push(context, force);
   }
 };
 
