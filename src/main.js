@@ -410,9 +410,19 @@ ipcMain.handle("cli:interactive:kill", async (event, { sessionId }) => {
 
 // ---- PTY handlers (delegated to daemon) ---------------------------
 
+function ideEnv() {
+  const port = mcpServer.getPort();
+  if (!port) return null;
+  return {
+    CLAUDE_CODE_SSE_PORT: String(port),
+    ENABLE_IDE_INTEGRATION: "true",
+  };
+}
+
 ipcMain.handle("pty:spawn", async (_event, { cwd, cols, rows, env }) => {
   const resolvedCwd = cwd && cwd.startsWith("/") ? cwd : cwd ? resolveDirectory(cwd) : home;
-  return daemonClient.spawn({ cwd: resolvedCwd, cols, rows, env });
+  const mergedEnv = { ...ideEnv(), ...(env || {}) };
+  return daemonClient.spawn({ cwd: resolvedCwd, cols, rows, env: mergedEnv });
 });
 
 ipcMain.handle("pty:write", async (_event, { sessionId, data }) => {
@@ -449,7 +459,7 @@ ipcMain.handle("pty:attach", async (_event, { sessionId }) => {
 
 ipcMain.handle("pty:respawn", async (_event, { sessionId, cwd, cols, rows }) => {
   const resolvedCwd = cwd && cwd.startsWith("/") ? cwd : cwd ? resolveDirectory(cwd) : home;
-  return daemonClient.respawn(sessionId, { cwd: resolvedCwd, cols, rows });
+  return daemonClient.respawn(sessionId, { cwd: resolvedCwd, cols, rows, env: ideEnv() });
 });
 
 // ---- Format handler ------------------------------------
@@ -1218,9 +1228,9 @@ ipcMain.handle("app:quit", () => {
   app.quit();
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  await mcpServer.start().catch((err) => console.error("[mcp] Failed to start:", err));
   createWindow();
-  mcpServer.start().catch((err) => console.error("[mcp] Failed to start:", err));
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

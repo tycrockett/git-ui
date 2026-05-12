@@ -29,6 +29,10 @@ class McpServer {
     this._mainWindow = win;
   }
 
+  getPort() {
+    return this._port;
+  }
+
   setWorkspaceFolders(folders) {
     this._workspaceFolders = folders;
     this._rendererReady = true;
