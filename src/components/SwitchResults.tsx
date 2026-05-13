@@ -479,16 +479,28 @@ const CommitLogs = ({ data }: any) => (
 const Metadata = ({ value, settings, metadata }: any) => {
   switch (value.key) {
     case "ports":
-      const ports = metadata?.ports?.[settings.directory] || [];
+      const portsByPath: Record<string, any[]> = metadata?.ports || {};
+      const entries = Object.entries(portsByPath);
+      if (entries.length === 0) {
+        return (
+          <p className="text-sm" style={{ color: "var(--theme-fg-faint)" }}>
+            No ports in use
+          </p>
+        );
+      }
       return (
-        <div>
-          <p className="text-sm" style={{ color: "var(--theme-fg)" }}>{ports?.at(0)?.path}</p>
-          {ports?.map((port: any) => (
-            <div
-              key={port.port}
-              className="flex items-center justify-between gap-2"
-            >
-              <p className="text-sm" style={{ color: "var(--theme-accent)" }}>{port.port}</p>
+        <div className="flex flex-col gap-2">
+          {entries.map(([path, ports]) => (
+            <div key={path}>
+              <p className="text-sm" style={{ color: "var(--theme-fg)" }}>{path}</p>
+              {ports.map((port: any) => (
+                <div
+                  key={`${path}-${port.port}-${port.pid}`}
+                  className="flex items-center gap-2 pl-2"
+                >
+                  <p className="text-sm" style={{ color: "var(--theme-accent)" }}>{port.port}</p>
+                </div>
+              ))}
             </div>
           ))}
         </div>
