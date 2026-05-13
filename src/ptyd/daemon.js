@@ -52,6 +52,19 @@ function newSessionId() {
   return `pty-${Date.now()}-${++sessionCounter}`;
 }
 
+// Scrub vars that Electron/npm leak into our process from the dev launcher.
+// Without this, every terminal Grove spawns inherits NODE_ENV=development and
+// the npm_* lifecycle vars, which break `next build`, `pnpm`, etc. inside the shell.
+function buildShellEnv(extra) {
+  const cleaned = { ...process.env };
+  delete cleaned.NODE_ENV;
+  delete cleaned.ELECTRON_RUN_AS_NODE;
+  for (const k of Object.keys(cleaned)) {
+    if (k.startsWith("npm_")) delete cleaned[k];
+  }
+  return extra ? { ...cleaned, ...extra } : cleaned;
+}
+
 function broadcast(sessionId, msg) {
   const session = sessions.get(sessionId);
   if (!session) return;
@@ -88,7 +101,7 @@ function handleSpawn(client, id, params) {
   const cols = params.cols || 80;
   const rows = params.rows || 24;
 
-  const env = params.env ? { ...process.env, ...params.env } : process.env;
+  const env = buildShellEnv(params.env);
 
   const sessionId = newSessionId();
   const ptyProc = pty.spawn(shell, [], {
@@ -174,7 +187,7 @@ function handleRespawn(client, id, params) {
   const cols = params.cols || (existing ? existing.cols : 80);
   const rows = params.rows || (existing ? existing.rows : 24);
 
-  const env = params.env ? { ...process.env, ...params.env } : process.env;
+  const env = buildShellEnv(params.env);
 
   const ptyProc = pty.spawn(shell, [], {
     name: "xterm-256color",
