@@ -17,6 +17,7 @@ interface UseKeyboardShortcutsProps {
   status: any;
   submit: (cmd: string, setCmd: (cmd: string) => void) => Promise<void>;
   inputRef: React.RefObject<HTMLInputElement>;
+  openPalette: () => void;
 }
 
 export const useKeyboardShortcuts = ({
@@ -27,6 +28,7 @@ export const useKeyboardShortcuts = ({
   status,
   submit,
   inputRef,
+  openPalette,
 }: UseKeyboardShortcutsProps) => {
   const cmdRef = useRef(cmd);
   const statusRef = useRef(status);
@@ -47,8 +49,8 @@ export const useKeyboardShortcuts = ({
   const parsedKeybindings = useAtomValue(keybindingsAtom);
 
   const commandHandlers = useMemo(
-    () => createCommandHandlers({ setCmd, submit, inputRef, settingsRef }),
-    [setCmd, submit, inputRef]
+    () => createCommandHandlers({ setCmd, submit, inputRef, settingsRef, openPalette }),
+    [setCmd, submit, inputRef, openPalette]
   );
 
   useEffect(() => {

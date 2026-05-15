@@ -1,9 +1,16 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { Results } from "../SwitchResults";
+import { CommandInput } from "./CommandInput";
 
 interface ResultsDropdownProps {
   open: boolean;
   onClose: () => void;
+  triggerRef?: React.RefObject<HTMLElement | null>;
+  cmd: string;
+  loading: boolean;
+  directory?: string;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   inputRef: React.RefObject<HTMLInputElement>;
   query: string;
   settings: any;
@@ -16,6 +23,12 @@ interface ResultsDropdownProps {
 export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   open,
   onClose,
+  triggerRef,
+  cmd,
+  loading,
+  directory,
+  onChange,
+  onSubmit,
   inputRef,
   query,
   settings,
@@ -33,6 +46,14 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   useEffect(() => {
     setSelectedIndex(-1);
   }, [results]);
+
+  // Focus the input when the dropdown opens
+  useEffect(() => {
+    if (open) {
+      const id = requestAnimationFrame(() => inputRef.current?.focus());
+      return () => cancelAnimationFrame(id);
+    }
+  }, [open, inputRef]);
 
   const getSelectableElements = useCallback(() => {
     if (!dropdownRef.current) return [];
@@ -59,7 +80,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
       const target = e.target as Node;
       if (
         dropdownRef.current?.contains(target) ||
-        inputRef.current?.contains(target)
+        triggerRef?.current?.contains(target)
       ) {
         return;
       }
@@ -97,7 +118,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
       document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [open, onClose, inputRef, getSelectableElements]);
+  }, [open, onClose, triggerRef, getSelectableElements]);
 
   // Reset selection on mouse movement inside dropdown
   useEffect(() => {
@@ -109,24 +130,41 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
     return () => el.removeEventListener("mousemove", handleMouseMove);
   }, [open]);
 
-  if (!open || results.length === 0) return null;
+  if (!open) return null;
 
   return (
     <div
       ref={dropdownRef}
-      className="fixed right-2 z-50 max-h-[60vh] overflow-y-auto backdrop-blur-sm shadow-2xl rounded-md"
-      style={{ width: 450, background: "var(--theme-bg)", boxShadow: "0 8px 30px rgba(0,0,0,0.6)", border: "1px solid var(--theme-border)", WebkitAppRegion: "no-drag" } as React.CSSProperties}
+      className="fixed left-1/2 -translate-x-1/2 z-50 flex flex-col backdrop-blur-sm shadow-2xl rounded-md"
+      style={{ width: 450, top: "10vh", maxHeight: "80vh", background: "var(--theme-bg)", boxShadow: "0 8px 30px rgba(0,0,0,0.6)", border: "1px solid var(--theme-border)", WebkitAppRegion: "no-drag" } as React.CSSProperties}
     >
-      <div className="p-2">
-        <Results
-          query={query}
-          settings={settings}
-          status={status}
-          results={results}
-          metadata={metadata}
-          onRunCommand={onRunCommand}
+      <div className="p-2 flex-shrink-0">
+        <CommandInput
+          cmd={cmd}
+          loading={loading}
+          directory={directory}
+          onChange={onChange}
+          onSubmit={onSubmit}
+          inputRef={inputRef}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              onClose();
+            }
+          }}
         />
       </div>
+      {results.length > 0 && (
+        <div className="flex-1 overflow-y-auto p-2 pt-0">
+          <Results
+            query={query}
+            settings={settings}
+            status={status}
+            results={results}
+            metadata={metadata}
+            onRunCommand={onRunCommand}
+          />
+        </div>
+      )}
     </div>
   );
 };

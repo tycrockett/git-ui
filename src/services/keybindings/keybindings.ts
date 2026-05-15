@@ -185,8 +185,9 @@ export function createCommandHandlers(deps: {
   submit: (cmd: string, setCmd: (cmd: string) => void) => Promise<void>;
   inputRef: React.RefObject<HTMLInputElement>;
   settingsRef: React.MutableRefObject<any>;
+  openPalette: () => void;
 }): Record<string, CommandHandler> {
-  const { setCmd, submit, inputRef, settingsRef } = deps;
+  const { setCmd, submit, inputRef, settingsRef, openPalette } = deps;
   const store = getDefaultStore();
 
   return {
@@ -209,7 +210,8 @@ export function createCommandHandlers(deps: {
       store.set(toggleSearchPanelAtom);
     },
     "input.focus": () => {
-      inputRef.current?.focus();
+      openPalette();
+      requestAnimationFrame(() => inputRef.current?.focus());
     },
     "editor.splitRight": () => {
       store.set(splitRightAtom);

@@ -173,6 +173,7 @@ function App() {
     status: gitStatus,
     submit: (cmd: string) => wrappedSubmit(cmd, setCmd),
     inputRef,
+    openPalette: () => setResultsOpen(true),
   });
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -211,6 +212,7 @@ function App() {
 
   // Clear input when it loses focus (delayed to allow clicks on results)
   useEffect(() => {
+    if (!resultsOpen) return;
     const input = inputRef.current;
     if (!input) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -222,7 +224,7 @@ function App() {
       clearTimeout(timer);
       input.removeEventListener("blur", handleBlur);
     };
-  }, []);
+  }, [resultsOpen]);
 
   // Close dropdown when results are cleared (e.g. `clear` command)
   useEffect(() => {
@@ -335,7 +337,11 @@ function App() {
         onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
         inputRef={inputRef}
         resultsOpen={resultsOpen}
-        onResultsClose={() => setResultsOpen(false)}
+        onResultsOpen={() => setResultsOpen(true)}
+        onResultsClose={() => {
+          setResultsOpen(false);
+          setCmd("");
+        }}
         results={resultsList}
         query={cmd}
         settings={settings}

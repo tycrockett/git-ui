@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { TabBar } from "./TabBar";
-import { CommandInput } from "./CommandInput";
 import { ResultsDropdown } from "./ResultsDropdown";
 import type { Tab } from "../../types/app";
 import {
@@ -11,6 +10,7 @@ import {
   DotsThreeVerticalIcon,
   GearIcon,
   SpinnerIcon,
+  TerminalIcon,
 } from "@phosphor-icons/react";
 import { useSetAtom } from "jotai";
 import { openSettingsAtom, openChangesAtom } from "../../stores/editorStore";
@@ -44,6 +44,7 @@ interface HeaderProps {
   onRunCommand?: (cmd: string) => void;
   inputRef: React.RefObject<HTMLInputElement>;
   resultsOpen: boolean;
+  onResultsOpen: () => void;
   onResultsClose: () => void;
   results: any[];
   query: string;
@@ -73,6 +74,7 @@ export const Header: React.FC<HeaderProps> = ({
   onRunCommand,
   inputRef,
   resultsOpen,
+  onResultsOpen,
   onResultsClose,
   results,
   query,
@@ -92,8 +94,7 @@ export const Header: React.FC<HeaderProps> = ({
   const openChanges = useSetAtom(openChangesAtom);
   const setChangesCommit = useSetAtom(changesCommitAtom);
   const loadChangedFiles = useSetAtom(loadChangedFilesAtom);
-  const [inputVisible, setInputVisible] = useState(false);
-  const inputWrapperRef = useRef<HTMLDivElement>(null);
+  const commandTriggerRef = useRef<HTMLButtonElement>(null);
 
   // Close branch dropdown on outside click
   useEffect(() => {
@@ -114,20 +115,6 @@ export const Header: React.FC<HeaderProps> = ({
       branchFilterRef.current?.focus();
     }
   }, [branchDropdownOpen]);
-
-  // Track input focus for results dropdown visibility
-  useEffect(() => {
-    const input = inputRef.current;
-    if (!input) return;
-    const onFocus = () => setInputVisible(true);
-    const onBlur = () => setTimeout(() => setInputVisible(false), 150);
-    input.addEventListener("focus", onFocus);
-    input.addEventListener("blur", onBlur);
-    return () => {
-      input.removeEventListener("focus", onFocus);
-      input.removeEventListener("blur", onBlur);
-    };
-  }, [inputRef]);
 
   // Close menu on outside click
   useEffect(() => {
@@ -300,35 +287,43 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           )}
         </div>
-        <div className="[-webkit-app-region:no-drag] relative" ref={inputWrapperRef} style={{ width: 300 }}>
-          <CommandInput
-            cmd={cmd}
-            loading={loading}
-            directory={directory}
-            onChange={onCmdChange}
-            onSubmit={onCmdSubmit}
-            inputRef={inputRef}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                inputRef.current?.blur();
+        <div className="flex-shrink-0 relative">
+          <button
+            ref={commandTriggerRef}
+            onClick={() => {
+              if (resultsOpen) {
+                onResultsClose();
+              } else {
+                onResultsOpen();
               }
             }}
-          />
-          <ResultsDropdown
-            open={resultsOpen}
-            onClose={() => {
-              onResultsClose();
-              inputRef.current?.blur();
-            }}
-            inputRef={inputRef}
-            query={query}
-            settings={settings}
-            status={status}
-            results={results}
-            metadata={metadata}
-            onRunCommand={onRunCommand}
-          />
+            className="[-webkit-app-region:no-drag] flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+            style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
+            title="Open command palette (⌘T)"
+          >
+            <TerminalIcon size={16} weight="bold" />
+          </button>
         </div>
+        <ResultsDropdown
+          open={resultsOpen}
+          onClose={() => {
+            onResultsClose();
+            inputRef.current?.blur();
+          }}
+          triggerRef={commandTriggerRef}
+          cmd={cmd}
+          loading={loading}
+          directory={directory}
+          onChange={onCmdChange}
+          onSubmit={onCmdSubmit}
+          inputRef={inputRef}
+          query={query}
+          settings={settings}
+          status={status}
+          results={results}
+          metadata={metadata}
+          onRunCommand={onRunCommand}
+        />
 
         {/* Three-dots menu */}
         <div className="flex-shrink-0 relative" ref={menuRef}>
