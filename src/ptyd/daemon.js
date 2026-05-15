@@ -65,6 +65,30 @@ function buildShellEnv(extra) {
   return extra ? { ...cleaned, ...extra } : cleaned;
 }
 
+// posix_spawnp fails opaquely if cwd does not exist or is not a directory.
+// Fall back to $HOME, then "/", so a stale path never blocks opening a terminal.
+function resolveSpawnCwd(requested) {
+  const home = process.env.HOME || "/";
+  const candidates = [requested, home, "/"];
+  for (const c of candidates) {
+    if (!c) continue;
+    try {
+      if (fs.statSync(c).isDirectory()) return c;
+    } catch {}
+  }
+  return "/";
+}
+
+function safePtySpawn(shell, cols, rows, cwd, env) {
+  try {
+    return pty.spawn(shell, [], { name: "xterm-256color", cols, rows, cwd, env });
+  } catch (err) {
+    throw new Error(
+      `pty.spawn failed (shell=${shell}, cwd=${cwd}): ${err.message}`
+    );
+  }
+}
+
 function broadcast(sessionId, msg) {
   const session = sessions.get(sessionId);
   if (!session) return;
@@ -97,20 +121,14 @@ function cleanup() {
 
 function handleSpawn(client, id, params) {
   const shell = params.shell || process.env.SHELL || "/bin/zsh";
-  const cwd = params.cwd || process.env.HOME || "/";
+  const cwd = resolveSpawnCwd(params.cwd);
   const cols = params.cols || 80;
   const rows = params.rows || 24;
 
   const env = buildShellEnv(params.env);
 
   const sessionId = newSessionId();
-  const ptyProc = pty.spawn(shell, [], {
-    name: "xterm-256color",
-    cols,
-    rows,
-    cwd,
-    env,
-  });
+  const ptyProc = safePtySpawn(shell, cols, rows, cwd, env);
 
   const ring = new RingBuffer();
   const session = {
@@ -183,19 +201,13 @@ function handleRespawn(client, id, params) {
   }
 
   const shell = params.shell || process.env.SHELL || "/bin/zsh";
-  const cwd = params.cwd || (existing ? existing.cwd : process.env.HOME || "/");
+  const cwd = resolveSpawnCwd(params.cwd || (existing ? existing.cwd : null));
   const cols = params.cols || (existing ? existing.cols : 80);
   const rows = params.rows || (existing ? existing.rows : 24);
 
   const env = buildShellEnv(params.env);
 
-  const ptyProc = pty.spawn(shell, [], {
-    name: "xterm-256color",
-    cols,
-    rows,
-    cwd,
-    env,
-  });
+  const ptyProc = safePtySpawn(shell, cols, rows, cwd, env);
 
   const ring = new RingBuffer();
   const clients = existing ? existing.clients : new Set([client]);

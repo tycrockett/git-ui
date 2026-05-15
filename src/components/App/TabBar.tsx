@@ -6,6 +6,7 @@ import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 interface TabBarProps {
   tabs: Tab[];
   currentDirectory: string;
+  portPaths?: Set<string>;
   onTabClick: (tab: Tab) => void;
   onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => void;
   onTabReorder: (tabs: Tab[]) => void;
@@ -14,6 +15,7 @@ interface TabBarProps {
 export const TabBar: React.FC<TabBarProps> = ({
   tabs,
   currentDirectory,
+  portPaths,
   onTabClick,
   onTabRemove,
   onTabReorder,
@@ -94,6 +96,13 @@ export const TabBar: React.FC<TabBarProps> = ({
           onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
           onClick={() => onTabClick(tab)}
         >
+          {portPaths?.has(tab.path) && (
+            <span
+              aria-label="port active"
+              className="inline-block rounded-full flex-shrink-0"
+              style={{ width: 8, height: 8, background: "#22c55e" }}
+            />
+          )}
           {worktreePaths.has(tab.path) && (
             <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
           )}
