@@ -53,15 +53,19 @@ export function FileTree() {
   const handleContextMenu = useCallback((e: React.MouseEvent, path: string, isDirectory: boolean) => {
     setMenuState({ x: e.clientX, y: e.clientY, path, isDirectory });
   }, []);
-  const dirName = directory.split("/").pop() || directory;
+  const displayPath = directory.replace(/^\/Users\/[^/]+/, "~");
 
   if (!directory) return null;
 
   return (
     <div className="flex flex-col h-full">
-      <div className="px-2 py-1.5 flex items-center justify-between">
-        <span className="text-[10px] uppercase tracking-wider font-medium" style={{ color: "var(--theme-fg-faint)" }}>
-          {dirName}
+      <div className="px-2 py-1.5 flex items-center justify-between gap-2">
+        <span
+          className="text-[10px] uppercase tracking-wider font-medium truncate"
+          style={{ color: "var(--theme-fg-faint)", direction: "rtl" }}
+          title={directory}
+        >
+          <bdo dir="ltr">{displayPath}</bdo>
         </span>
         <button
           onClick={() => toggleSearch()}
