@@ -41,6 +41,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const selectedIndexRef = useRef(selectedIndex);
   selectedIndexRef.current = selectedIndex;
+  const [inputFocused, setInputFocused] = useState(false);
 
   // Reset selection when results change
   useEffect(() => {
@@ -53,6 +54,22 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
       const id = requestAnimationFrame(() => inputRef.current?.focus());
       return () => cancelAnimationFrame(id);
     }
+  }, [open, inputRef]);
+
+  // Track input focus so the container can mirror the focused border style
+  useEffect(() => {
+    if (!open) return;
+    const input = inputRef.current;
+    if (!input) return;
+    const onFocus = () => setInputFocused(true);
+    const onBlur = () => setInputFocused(false);
+    setInputFocused(document.activeElement === input);
+    input.addEventListener("focus", onFocus);
+    input.addEventListener("blur", onBlur);
+    return () => {
+      input.removeEventListener("focus", onFocus);
+      input.removeEventListener("blur", onBlur);
+    };
   }, [open, inputRef]);
 
   const getSelectableElements = useCallback(() => {
@@ -135,8 +152,8 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   return (
     <div
       ref={dropdownRef}
-      className="fixed left-1/2 -translate-x-1/2 z-50 flex flex-col backdrop-blur-sm shadow-2xl rounded-md"
-      style={{ width: 450, top: "10vh", maxHeight: "80vh", background: "var(--theme-bg)", boxShadow: "0 8px 30px rgba(0,0,0,0.6)", border: "1px solid var(--theme-border)", WebkitAppRegion: "no-drag" } as React.CSSProperties}
+      className="fixed left-1/2 -translate-x-1/2 z-50 flex flex-col backdrop-blur-sm shadow-2xl rounded-md transition-colors duration-200"
+      style={{ width: 450, top: "10vh", maxHeight: "80vh", background: "var(--theme-bg)", boxShadow: "0 8px 30px rgba(0,0,0,0.6)", border: `1px solid ${inputFocused ? "var(--theme-accent)" : "var(--theme-border)"}`, WebkitAppRegion: "no-drag" } as React.CSSProperties}
     >
       <div className="p-2 flex-shrink-0">
         <CommandInput
