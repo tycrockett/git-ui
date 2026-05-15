@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import React, { useState } from "react";
+import React from "react";
 
 interface CommandInputProps {
   cmd: string;
@@ -20,7 +20,6 @@ export const CommandInput: React.FC<CommandInputProps> = ({
   inputRef,
   onKeyDown,
 }) => {
-  const [focused, setFocused] = useState(false);
   return (
     <form
       onSubmit={onSubmit}
@@ -41,10 +40,8 @@ export const CommandInput: React.FC<CommandInputProps> = ({
         value={cmd}
         onChange={onChange}
         onKeyDown={onKeyDown}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
         className={clsx(
-          "cursor-text w-full rounded-md px-2 py-0.5 backdrop-blur-sm outline-none disabled:cursor-not-allowed transition-all duration-200 disabled:animate-pulse",
+          "cursor-text w-full rounded-md px-2 py-0.5 backdrop-blur-sm outline-none border-none disabled:cursor-not-allowed disabled:animate-pulse",
           loading ? "animate-pulse" : ""
         )}
         style={
@@ -54,9 +51,6 @@ export const CommandInput: React.FC<CommandInputProps> = ({
             caretShape: "block",
             background: "var(--theme-bg-input)",
             color: "var(--theme-fg)",
-            border: `1px solid ${focused ? "var(--theme-accent)" : "var(--theme-border)"}`,
-            boxShadow: focused ? "0 2px 12px rgba(0, 0, 0, 0.25)" : "none",
-            transform: focused ? "translateY(-1px)" : "none",
           } as React.CSSProperties
         }
       />
