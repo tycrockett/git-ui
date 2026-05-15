@@ -153,7 +153,7 @@ export const Header: React.FC<HeaderProps> = ({
           <TabBar
             tabs={tabs}
             currentDirectory={directory}
-            portPaths={new Set(Object.keys(metadata?.ports || {}))}
+            portsByPath={metadata?.ports}
             onTabClick={onTabClick}
             onTabRemove={onTabRemove}
             onTabReorder={onTabReorder}
