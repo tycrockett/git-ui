@@ -20,13 +20,15 @@ export const updateCommand = async (
     return;
   }
 
-  await update(context);
-
   const shouldPush =
     context.args.includes("--push") || context.args.includes("-p");
+
   if (shouldPush) {
     const force = context.args.includes("--force");
     await push(context, force);
+    return;
   }
+
+  await update(context);
 };
 
