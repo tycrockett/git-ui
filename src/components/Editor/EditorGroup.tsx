@@ -296,7 +296,17 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       )}
       {/* Content area */}
       <div
-        className="flex-1 overflow-hidden relative"
+        data-tab-hint={activeTab?.id || group.id}
+        tabIndex={-1}
+        className="flex-1 overflow-hidden relative outline-none"
+        onClick={(e) => {
+          if (!isActive) setActiveGroup(group.id);
+          const container = e.currentTarget;
+          const target = container.querySelector<HTMLElement>(
+            ".monaco-editor textarea, .xterm textarea, textarea, input"
+          );
+          target?.focus();
+        }}
         onDragOver={(e) => {
           if (!e.dataTransfer.types.includes("application/editor-tab")) return;
           e.preventDefault();

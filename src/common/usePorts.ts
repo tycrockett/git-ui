@@ -9,7 +9,6 @@ export const usePorts = (directory: string) => {
       [],
       directory
     );
-    console.log("list", list);
     const ports = list.stdout.split("\n");
     let promises = [];
     for (const port of ports) {
@@ -55,6 +54,8 @@ export const usePorts = (directory: string) => {
 
   useEffect(() => {
     void update();
+    const id = setInterval(() => { void update(); }, 10000);
+    return () => clearInterval(id);
   }, [directory]);
 
   return { data, update };

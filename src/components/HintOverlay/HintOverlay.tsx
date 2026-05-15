@@ -64,8 +64,14 @@ export function HintOverlay() {
       // Check if exactly one hint matches
       const matches = hints.filter((h) => h.label.startsWith(next));
       if (matches.length === 1 && matches[0].label === next) {
-        matches[0].element.click();
-        matches[0].element.focus();
+        const el = matches[0].element;
+        el.click();
+        // If the click already moved focus into el, leave it alone — otherwise
+        // explicitly focus el so keyboard users land somewhere predictable.
+        const active = document.activeElement;
+        if (active !== el && !el.contains(active)) {
+          el.focus();
+        }
         store.set(deactivateHintsAtom);
       }
     };

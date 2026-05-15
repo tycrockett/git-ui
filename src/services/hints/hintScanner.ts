@@ -6,6 +6,7 @@ const SELECTOR = [
   '[role="tab"]',
   "[tabindex]",
   "[data-selectable]",
+  "[data-tab-hint]",
   ".cursor-pointer",
 ].join(", ");
 
