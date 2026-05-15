@@ -119,6 +119,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+shift+f", command: "search.toggle" },
   { key: "cmd+t",  command: "input.focus" },
   { key: "ctrl+t", command: "input.focus" },
+  { key: "cmd+o",  command: "branch.openRemote" },
+  { key: "ctrl+o", command: "branch.openRemote" },
   { key: "cmd+\\", command: "editor.splitRight" },
   { key: "ctrl+\\", command: "editor.splitRight" },
   { key: "cmd+shift+\\", command: "editor.rotateSplits" },
@@ -230,6 +232,9 @@ export function createCommandHandlers(deps: {
     },
     "hints.activate": () => {
       store.set(activateHintsAtom);
+    },
+    "branch.openRemote": () => {
+      void submit("branch -o", setCmd);
     },
     "workspace.switchTab": (args?: { index: number }) => {
       if (args === undefined) return;

@@ -122,7 +122,7 @@ const statusListKeys = [
   "untracked",
 ];
 
-const GitStatus = ({ data, directory }: { data: any; directory?: string }) => {
+const GitStatus = ({ data, locStats, directory }: { data: any; locStats?: any; directory?: string }) => {
   const list = statusListKeys.filter((key) => Array.isArray(data?.[key]));
   const check = useMemo(() => {
     return list.some((item: string) => data[item].length);
@@ -138,8 +138,40 @@ const GitStatus = ({ data, directory }: { data: any; directory?: string }) => {
     [directory]
   );
 
+  const showLoc = locStats && (locStats.all.add > 0 || locStats.all.del > 0);
+  const hasUncommitted =
+    showLoc && (locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0);
+
   return (
     <div className="grid gap-1">
+      {showLoc && (
+        <div
+          className="flex items-center gap-1 text-xs font-mono tabular-nums mb-1"
+          title={
+            hasUncommitted
+              ? `Total: +${locStats.all.add} / -${locStats.all.del} (uncommitted in parens)`
+              : `+${locStats.all.add} / -${locStats.all.del} since default branch`
+          }
+        >
+          <span style={{ color: "var(--theme-success, #98c379)" }}>
+            +{locStats.all.add}
+            {hasUncommitted && (
+              <span style={{ color: "var(--theme-fg-faint)" }}>
+                {" "}(+{locStats.uncommitted.add})
+              </span>
+            )}
+          </span>
+          <span style={{ color: "var(--theme-fg-faint)" }}>/</span>
+          <span style={{ color: "var(--theme-error, #e06c75)" }}>
+            -{locStats.all.del}
+            {hasUncommitted && (
+              <span style={{ color: "var(--theme-fg-faint)" }}>
+                {" "}(-{locStats.uncommitted.del})
+              </span>
+            )}
+          </span>
+        </div>
+      )}
       {data?.branchStats ? (
         <p className="text-sm mb-2" style={{ color: "var(--theme-fg-muted)" }}>{data.branchStats}</p>
       ) : null}
@@ -625,7 +657,7 @@ export const Results = ({
       case "directoryList":
         return <DirectoryList data={status.directoryList} query={query} />;
       case "gitStatus":
-        return <GitStatus data={status.gitStatus} directory={settings?.directory} />;
+        return <GitStatus data={status.gitStatus} locStats={status.locStats} directory={settings?.directory} />;
       case "commitLogs":
         return <CommitLogs data={status.commitLogs} query={query} />;
       default:

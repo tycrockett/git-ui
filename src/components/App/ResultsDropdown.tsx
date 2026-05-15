@@ -152,8 +152,21 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   return (
     <div
       ref={dropdownRef}
-      className="fixed left-1/2 -translate-x-1/2 z-50 flex flex-col backdrop-blur-sm shadow-2xl rounded-md transition-colors duration-200"
-      style={{ width: 450, top: "10vh", maxHeight: "80vh", background: "var(--theme-bg)", boxShadow: "0 8px 30px rgba(0,0,0,0.6)", border: `1px solid ${inputFocused ? "var(--theme-accent)" : "var(--theme-border)"}`, WebkitAppRegion: "no-drag" } as React.CSSProperties}
+      className="fixed left-1/2 z-50 flex flex-col backdrop-blur-sm rounded-md transition-all duration-200"
+      style={{
+        width: 450,
+        top: "10vh",
+        maxHeight: "80vh",
+        background: "var(--theme-bg)",
+        border: `1px solid ${inputFocused ? "var(--theme-accent)" : "var(--theme-border)"}`,
+        boxShadow: inputFocused
+          ? "0 12px 40px rgba(0, 0, 0, 0.7), 0 2px 12px rgba(0, 0, 0, 0.25)"
+          : "0 8px 30px rgba(0, 0, 0, 0.6)",
+        transform: inputFocused
+          ? "translateX(-50%) translateY(-1px)"
+          : "translateX(-50%)",
+        WebkitAppRegion: "no-drag",
+      } as React.CSSProperties}
     >
       <div className="p-2 flex-shrink-0">
         <CommandInput
