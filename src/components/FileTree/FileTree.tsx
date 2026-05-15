@@ -61,7 +61,7 @@ export function FileTree() {
     <div className="flex flex-col h-full">
       <div className="px-2 py-1.5 flex items-center justify-between gap-2">
         <span
-          className="text-[10px] uppercase tracking-wider font-medium truncate"
+          className="text-[10px] font-medium truncate"
           style={{ color: "var(--theme-fg-faint)", direction: "rtl" }}
           title={directory}
         >
