@@ -150,7 +150,7 @@ function App() {
       });
       const command = cmd.trim().split(/\s+/)[0].toLowerCase();
       const nonResultCommands = new Set(["cd", "..", "terminal", "clear", "debug", "edit", "notes", "snippets", "ai", "visualize"]);
-      const isNonResultCommand = nonResultCommands.has(command);
+      const isNonResultCommand = nonResultCommands.has(command) || command.startsWith(":");
       if (isNonResultCommand) {
         setResultsOpen(false);
       } else {
