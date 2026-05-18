@@ -37,6 +37,7 @@ interface HeaderProps {
   onTabClick: (tab: Tab) => void;
   onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => void;
   onTabReorder: (tabs: Tab[]) => void;
+  onTabColorChange: (tab: Tab, color: string | null) => void;
   cmd: string;
   loading: boolean;
   onCmdChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -67,6 +68,7 @@ export const Header: React.FC<HeaderProps> = ({
   onTabClick,
   onTabRemove,
   onTabReorder,
+  onTabColorChange,
   cmd,
   loading,
   onCmdChange,
@@ -144,6 +146,7 @@ export const Header: React.FC<HeaderProps> = ({
             onTabClick={onTabClick}
             onTabRemove={onTabRemove}
             onTabReorder={onTabReorder}
+            onTabColorChange={onTabColorChange}
           />
         </div>
         <div className="flex-1 min-w-0" />

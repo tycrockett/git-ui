@@ -1,6 +1,7 @@
 export interface Tab {
   name: string;
   path: string;
+  color?: string;
 }
 
 export interface Settings {

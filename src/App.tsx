@@ -199,6 +199,17 @@ function App() {
     setSettings({ ...settings, tabs });
   };
 
+  const setTabColor = (tab: Tab, color: string | null) => {
+    const tabs = (settings.tabs || []).map(normalizeTab).map((t) =>
+      t.path === tab.path
+        ? color
+          ? { ...t, color }
+          : (() => { const { color: _omit, ...rest } = t; return rest as Tab; })()
+        : t
+    );
+    setSettings({ ...settings, tabs });
+  };
+
   const resultsList = Object.values(results).sort(
     (a: CommandResult, b: CommandResult) => (b.id || 0) - (a.id || 0),
   );
@@ -330,6 +341,7 @@ function App() {
         onTabClick={handleTabClick}
         onTabRemove={removeTab}
         onTabReorder={reorderTabs}
+        onTabColorChange={setTabColor}
         cmd={cmd}
         loading={loading}
         onCmdChange={onChange}
