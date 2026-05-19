@@ -40,6 +40,7 @@ export const TabBar: React.FC<TabBarProps> = ({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
+  const [repoNames, setRepoNames] = useState<Record<string, string>>({});
   const [colorMenu, setColorMenu] = useState<{ x: number; y: number; tab: Tab } | null>(null);
   const colorMenuRef = useRef<HTMLDivElement>(null);
 
@@ -65,15 +66,20 @@ export const TabBar: React.FC<TabBarProps> = ({
     let cancelled = false;
     const check = async () => {
       const results = new Set<string>();
+      const names: Record<string, string> = {};
       await Promise.all(
         tabs.map(async (tab) => {
           try {
             const ctx = await getWorktreeContext(tab.path);
             if (ctx.isWorktree) results.add(tab.path);
+            names[tab.path] = ctx.repoName;
           } catch {}
         })
       );
-      if (!cancelled) setWorktreePaths(results);
+      if (!cancelled) {
+        setWorktreePaths(results);
+        setRepoNames(names);
+      }
     };
     check();
     return () => { cancelled = true; };
@@ -129,7 +135,7 @@ export const TabBar: React.FC<TabBarProps> = ({
             e.stopPropagation();
             setColorMenu({ x: e.clientX, y: e.clientY, tab });
           }}
-          className="[-webkit-app-region:no-drag] min-w-max flex items-center justify-between gap-2 rounded-md px-1 py-0.5 cursor-pointer transition-colors"
+          className="group relative [-webkit-app-region:no-drag] min-w-max flex items-center justify-between gap-2 rounded-md px-1 py-0.5 cursor-pointer transition-colors"
           style={{
             background: isActive ? activeBg : "transparent",
             color: isActive ? activeColor : inactiveColor,
@@ -169,6 +175,19 @@ export const TabBar: React.FC<TabBarProps> = ({
           >
             <XIcon size={16} style={{ color: isActive ? activeColor : inactiveColor }} />
           </button>
+          {repoNames[tab.path] && (
+            <div
+              className="pointer-events-none absolute left-1/2 top-full z-50 mt-1 -translate-x-1/2 whitespace-nowrap rounded-md px-2 py-1 text-xs opacity-0 group-hover:opacity-100"
+              style={{
+                background: "var(--theme-bg-widget)",
+                border: "1px solid var(--theme-border)",
+                color: "var(--theme-fg)",
+                fontWeight: 400,
+              }}
+            >
+              {repoNames[tab.path]}
+            </div>
+          )}
         </div>
         );
       })}
