@@ -649,6 +649,7 @@ export const Results = ({
   settings,
   metadata,
   onRunCommand,
+  loading,
 }: any) => {
   const renderStatus = (key: string) => {
     switch (key) {
@@ -699,7 +700,7 @@ export const Results = ({
   return results.map((result: any, index: number) => (
     <div
       key={result.id + "-" + result.key}
-      className="p-2 rounded-md mb-2"
+      className={`p-2 rounded-md mb-2${loading ? " border-pulse" : ""}`}
       style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border-subtle)" }}
     >
       {result.type === "metadata" ? (

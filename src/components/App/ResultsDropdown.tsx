@@ -192,6 +192,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
             results={results}
             metadata={metadata}
             onRunCommand={onRunCommand}
+            loading={loading}
           />
         </div>
       )}

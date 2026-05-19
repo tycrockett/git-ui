@@ -83,6 +83,15 @@ body,
   }
 }
 
+@keyframes borderPulse {
+  0%, 100% { border-color: var(--theme-border-subtle); }
+  50% { border-color: var(--theme-accent); }
+}
+
+.border-pulse {
+  animation: borderPulse 1.4s ease-in-out infinite;
+}
+
 /* Theme-aware menu items */
 .theme-menu-item:hover {
   background: var(--theme-bg-hover);
