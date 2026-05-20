@@ -1,4 +1,17 @@
 const { app, BrowserWindow, ipcMain, powerMonitor } = require("electron");
+
+// Enable hardware-accelerated compositing on Linux/Wayland. Without the Ozone
+// switches, Chromium falls back to software rendering (gpu_compositing:
+// disabled_software), making every repaint CPU-bound — the cause of whole-window
+// hitches on Linux that don't happen on macOS. Must be set before app is ready.
+if (process.platform === "linux") {
+  app.commandLine.appendSwitch("enable-features", "UseOzonePlatform");
+  app.commandLine.appendSwitch("ozone-platform-hint", "auto");
+  app.commandLine.appendSwitch("ignore-gpu-blocklist");
+  app.commandLine.appendSwitch("enable-gpu-rasterization");
+  app.commandLine.appendSwitch("enable-zero-copy");
+}
+
 const path = require("path");
 const { spawn } = require("child_process");
 const started = require("electron-squirrel-startup");
@@ -106,23 +119,11 @@ function runCommand(cmd, args = [], relDir) {
 
     if (relDir) {
       const cwd = resolveDirectory(relDir);
-      const exists = fsSync.existsSync(cwd);
-      console.log("[cli:run] relDir:", JSON.stringify(relDir));
-      console.log(
-        "[cli:run] resolved cwd:",
-        JSON.stringify(cwd),
-        "exists:",
-        exists
-      );
-
-      if (!exists) {
+      if (!fsSync.existsSync(cwd)) {
         return reject(new Error(`Directory does not exist: ${cwd}`));
       }
-
       opts.cwd = cwd;
     }
-
-    console.log("[cli:run] spawning:", cmd, args, "opts:", opts);
 
     const child = spawn(cmd, args, opts);
 
@@ -1134,6 +1135,10 @@ ipcMain.handle("watch:start", async (_event, directory) => {
   try {
     const watcher = fsSync.watch(directory, { recursive: true }, (event, filename) => {
       if (!filename) return;
+      // Drop events under noisy/irrelevant dirs (esp. .git, which git itself
+      // churns constantly and would otherwise re-trigger status refreshes).
+      const segments = filename.split(path.sep);
+      if (segments.some((seg) => SKIP_DIRS.has(seg))) return;
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send("watch:changed", {
           directory,

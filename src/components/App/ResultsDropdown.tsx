@@ -152,7 +152,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   return (
     <div
       ref={dropdownRef}
-      className={`fixed left-1/2 z-50 flex flex-col backdrop-blur-sm rounded-md transition-all duration-200${loading ? " border-pulse" : ""}`}
+      className={`fixed left-1/2 z-50 flex flex-col rounded-md transition-all duration-200${loading ? " border-pulse" : ""}`}
       style={{
         width: 450,
         top: "10vh",

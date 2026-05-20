@@ -1,7 +1,6 @@
 import type { CommandContext } from "./gitUtils";
 import type { GitStatusResult, BranchesResult, BranchInfo } from "./gitTypes";
 import { exec } from "./gitUtils";
-import { hasRemoteBranch } from "./gitRemoteOperations";
 import { getDefaultBranch } from "./gitRepositoryOperations";
 import { getWorktreeList, getWorktreeContext } from "./gitWorktreeOperations";
 
@@ -23,17 +22,26 @@ export const getCurrentBranch = async (directory: string): Promise<string> => {
 export const getBranches = async (
   directory: string
 ): Promise<BranchesResult> => {
-  const result = await window.cli.run("git branch -v --no-abbrev", [], directory);
+  // Fetch everything up front in one parallel batch. Crucially, the set of
+  // remote branches is fetched once (`git branch -r`) instead of probing each
+  // local branch with a separate `git show-branch` spawn — that per-branch
+  // fan-out was O(branches) git processes on every directory change.
+  const [result, worktrees, wtContext, current, defaultBranch, remoteResult] =
+    await Promise.all([
+      window.cli.run("git branch -v --no-abbrev", [], directory),
+      getWorktreeList(directory),
+      getWorktreeContext(directory),
+      getCurrentBranch(directory),
+      getDefaultBranch(directory),
+      window.cli
+        .run("git branch -r --no-abbrev", [], directory)
+        .catch(() => ({ stdout: "" })),
+    ]);
 
   const branchLines = result.stdout
     .split("\n")
     .filter((line: string) => line.trim());
 
-  // Get actual worktree branches (excluding main repo) for reliable detection
-  const [worktrees, wtContext] = await Promise.all([
-    getWorktreeList(directory),
-    getWorktreeContext(directory),
-  ]);
   const worktreeBranches = new Set(
     worktrees
       .filter((wt) => wt.path !== wtContext.mainRepoPath)
@@ -41,23 +49,25 @@ export const getBranches = async (
       .filter(Boolean)
   );
 
-  const branches = await Promise.all(
-    branchLines.map(async (item: string) => {
-      // Remove * (current branch) and + (checked out in worktree) prefixes
-      const clean = item.replace(/^[*+]\s*/, "").trim();
-      // git branch -v format: "name   <hash> <subject>"
-      const match = clean.match(/^(\S+)\s+([a-f0-9]+)\s+(.*)/);
-      const name = match ? match[1] : clean;
-      const lastCommit = match ? `${match[2].slice(0, 7)} ${match[3]}` : "";
-      const isWorktree = worktreeBranches.has(name);
-      const hasRemote = await hasRemoteBranch(name, directory);
-      return { hasRemote, name, isWorktree, lastCommit };
-    })
+  // e.g. "origin/main", "origin/feature/x" (skip the "origin/HEAD -> ..." line)
+  const remoteBranches = new Set(
+    (remoteResult.stdout || "")
+      .split("\n")
+      .map((l: string) => l.trim())
+      .filter((l: string) => l && !l.includes("->"))
   );
-  const [current, defaultBranch] = await Promise.all([
-    getCurrentBranch(directory),
-    getDefaultBranch(directory),
-  ]);
+
+  const branches = branchLines.map((item: string) => {
+    // Remove * (current branch) and + (checked out in worktree) prefixes
+    const clean = item.replace(/^[*+]\s*/, "").trim();
+    // git branch -v format: "name   <hash> <subject>"
+    const match = clean.match(/^(\S+)\s+([a-f0-9]+)\s+(.*)/);
+    const name = match ? match[1] : clean;
+    const lastCommit = match ? `${match[2].slice(0, 7)} ${match[3]}` : "";
+    const isWorktree = worktreeBranches.has(name);
+    const hasRemote = remoteBranches.has(`origin/${name}`);
+    return { hasRemote, name, isWorktree, lastCommit };
+  });
   branches.sort((a, b) => {
     if (a.name === defaultBranch) return -1;
     if (b.name === defaultBranch) return 1;
