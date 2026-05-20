@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAtom, useSetAtom } from "jotai";
-import { isInGit, getBranches } from "../services/git";
+import { getBranches } from "../services/git";
 import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
 import { useDirectoryWatch } from "../common/useDirectoryWatch";
 
@@ -40,37 +40,14 @@ const safeShortstat = async (
   }
 };
 
-const countLines = (content: string): number => {
-  if (!content) return 0;
-  let count = 0;
-  for (let i = 0; i < content.length; i++) {
-    if (content.charCodeAt(i) === 10) count++;
-  }
-  if (!content.endsWith("\n")) count++;
-  return count;
-};
-
 const countUntrackedLines = async (dir: string): Promise<number> => {
   try {
     const res = await window.cli.run(
-      "git ls-files --others --exclude-standard",
+      "git ls-files -z --others --exclude-standard | xargs -0 cat 2>/dev/null | wc -l",
       [],
       dir
     );
-    const files = (res.stdout || "").split("\n").filter(Boolean);
-    if (files.length === 0) return 0;
-    const sep = dir.endsWith("/") ? "" : "/";
-    const counts = await Promise.all(
-      files.map(async (rel) => {
-        try {
-          const content = await window.file.read(`${dir}${sep}${rel}`);
-          return typeof content === "string" ? countLines(content) : 0;
-        } catch {
-          return 0;
-        }
-      })
-    );
-    return counts.reduce((a, b) => a + b, 0);
+    return parseInt((res.stdout || "").trim(), 10) || 0;
   } catch {
     return 0;
   }
@@ -104,21 +81,36 @@ export const useGitStatus = (directory: string) => {
   const getStatus = async () => {
     const dir = directory;
     if (!dir) return;
-    const isInGitResult = await isInGit(dir);
-    if (currentDirRef.current !== dir) return;
-    if (!isInGitResult) {
+    // Lightweight timing — flip on with localStorage.setItem("debugGitStatus","1")
+    const debug =
+      typeof localStorage !== "undefined" &&
+      localStorage.getItem("debugGitStatus") === "1";
+    const t0 = performance.now();
+    const mark = (label: string) =>
+      debug && console.log(`[gitStatus] ${label}: ${(performance.now() - t0).toFixed(0)}ms`);
+
+    // These three are independent — run them in parallel. `git status
+    // --porcelain` reports not-a-repo via `.notGitRepo`, so a separate isInGit
+    // probe (two extra spawns) is unnecessary.
+    let statusResult: any, porcelain: any, branches: any;
+    try {
+      [statusResult, porcelain, branches] = await Promise.all([
+        window.cli.run("git diff --shortstat", [], dir),
+        window.cli.run("git status --porcelain", [], dir),
+        getBranches(dir).catch(() => undefined),
+      ]);
+    } catch {
+      // Directory gone or git unavailable — treat as not-a-repo.
       setStatus((prev) => ({ ...prev, message: "", inGit: false }));
       return;
     }
-    const statusResult = await window.cli.run(
-      "git diff --shortstat",
-      [],
-      dir
-    );
+    mark("diff+status+branches (parallel)");
     if (currentDirRef.current !== dir) return;
 
-    const porcelain = await window.cli.run("git status --porcelain", [], dir);
-    if (currentDirRef.current !== dir) return;
+    if (porcelain.notGitRepo) {
+      setStatus((prev) => ({ ...prev, message: "", inGit: false }));
+      return;
+    }
     const hasChanges = porcelain.stdout.trim().length > 0;
 
     setStatus((prev) => ({
@@ -130,7 +122,6 @@ export const useGitStatus = (directory: string) => {
     }));
 
     try {
-      const branches = await getBranches(dir);
       if (currentDirRef.current !== dir) return;
       setStatus((prev) => ({ ...prev, branches }));
 
@@ -156,6 +147,7 @@ export const useGitStatus = (directory: string) => {
         trackedTask,
         untrackedLinesTask,
       ]);
+      mark("locStats (committed/tracked/untracked)");
       if (currentDirRef.current !== dir) return;
       const uncommitted = {
         add: tracked.add + untrackedLines,
@@ -181,7 +173,9 @@ export const useGitStatus = (directory: string) => {
   const onExternalChange = useCallback(() => {
     bumpRefresh((prev) => prev + 1);
   }, [bumpRefresh]);
-  useDirectoryWatch(directory || null, onExternalChange, 500);
+  // fireOnMount=false: getStatus already runs via the [directory] effect above,
+  // so the watcher only needs to react to *subsequent* external changes.
+  useDirectoryWatch(directory || null, onExternalChange, 500, false, false);
 
   return { status, setStatus, getStatus, branchesLoading };
 };

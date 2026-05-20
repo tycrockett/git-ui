@@ -4,7 +4,8 @@ export function useDirectoryWatch(
   directory: string | null | undefined,
   onChange: () => void,
   debounceMs = 250,
-  disabled = false
+  disabled = false,
+  fireOnMount = true
 ) {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -62,7 +63,7 @@ export function useDirectoryWatch(
 
         // Only fire on initial mount if directory hasn't changed
         // This prevents unnecessary fires when directory changes rapidly
-        if (directoryRef.current === currentDirectory) {
+        if (fireOnMount && directoryRef.current === currentDirectory) {
           fire();
         }
       } catch (err) {
@@ -84,5 +85,5 @@ export function useDirectoryWatch(
         // Ignore stop errors
       });
     };
-  }, [directory, debounceMs, disabled]);
+  }, [directory, debounceMs, disabled, fireOnMount]);
 }

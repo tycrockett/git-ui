@@ -71,8 +71,6 @@ export const fetchChildrenAtom = atom(
       [dirPath]: { ...prev[dirPath], expanded: true, loading: true, children: prev[dirPath]?.children ?? null },
     });
 
-    const loadStart = Date.now();
-
     try {
       const entries = await window.file.readdir(dirPath);
       const filtered = entries
@@ -81,44 +79,61 @@ export const fetchChildrenAtom = atom(
           return a.name.localeCompare(b.name);
         });
 
-      // Detect gitignored entries
-      let ignoredSet = new Set<string>();
-      if (filtered.length > 0) {
-        try {
-          const result = await window.cli.git(
-            ["check-ignore", ...filtered.map((e) => e.name)],
-            dirPath
-          );
-          if (result.stdout.trim()) {
-            ignoredSet = new Set(
-              result.stdout.trim().split("\n").map((p) => p.trim())
-            );
-          }
-        } catch {
-          // Not a git repo or git not available — no ignored files
-        }
-      }
-
+      // Render the listing immediately — don't block it on the (slow, git-
+      // spawning) gitignore check. The ignored-file styling is folded in below
+      // once `git check-ignore` returns. Carry over ignored-state from the
+      // cached listing so revisited directories don't flicker color.
+      const prevIgnored = new Map(
+        (prev[dirPath]?.children ?? []).map((c) => [c.name, c.isIgnored])
+      );
       const children: TreeChild[] = filtered.map((e) => ({
         name: e.name,
         isDirectory: e.isDirectory,
-        isIgnored: ignoredSet.has(e.name),
+        isIgnored: prevIgnored.get(e.name) ?? false,
         isSymlink: e.isSymlink,
       }));
-
-      // Ensure loading spinner shows for at least 300ms to prevent flicker
-      const elapsed = Date.now() - loadStart;
-      if (elapsed < 300) await new Promise((r) => setTimeout(r, 300 - elapsed));
 
       const current = get(treeStateAtom);
       set(treeStateAtom, {
         ...current,
         [dirPath]: { expanded: true, children, loading: false },
       });
-    } catch {
-      const elapsed = Date.now() - loadStart;
-      if (elapsed < 300) await new Promise((r) => setTimeout(r, 300 - elapsed));
 
+      // Detect gitignored entries asynchronously and patch them in. This is
+      // authoritative (sets isIgnored both true and false) and only writes when
+      // something actually changed — so a revisit whose carried-over state is
+      // already correct produces no re-render (and thus no color flicker).
+      if (filtered.length > 0) {
+        window.cli
+          .git(["check-ignore", ...filtered.map((e) => e.name)], dirPath)
+          .then((result) => {
+            const ignoredSet = new Set(
+              (result?.stdout?.trim() || "")
+                .split("\n")
+                .map((p) => p.trim())
+                .filter(Boolean)
+            );
+            const latest = get(treeStateAtom);
+            const node = latest[dirPath];
+            if (!node?.children) return;
+            let changed = false;
+            const updated = node.children.map((c) => {
+              const ig = ignoredSet.has(c.name);
+              if (c.isIgnored === ig) return c;
+              changed = true;
+              return { ...c, isIgnored: ig };
+            });
+            if (!changed) return;
+            set(treeStateAtom, {
+              ...latest,
+              [dirPath]: { ...node, children: updated },
+            });
+          })
+          .catch(() => {
+            // Not a git repo or git unavailable — leave nothing ignored
+          });
+      }
+    } catch {
       const current = get(treeStateAtom);
       set(treeStateAtom, {
         ...current,

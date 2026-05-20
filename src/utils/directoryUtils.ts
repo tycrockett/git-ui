@@ -36,24 +36,18 @@ export const changeDirectory = async (
     if (context.args.includes("--absolute")) {
       path = directory;
     }
-    try {
-      const exists = await window.cli.run("ls", [], path);
-      if (exists) {
-        context.setDirectory(path);
-        return await ls(path);
-      } else {
-        return {
-          type: "error",
-          data: "Directory does not exist",
-          id: Date.now(),
-        };
-      }
-    } catch {
-      return {
-        type: "error",
-        data: "Directory does not exist",
-        id: Date.now(),
-      };
+    // Use a direct fs.stat (fast IPC) rather than a shell `ls` spawn so the
+    // directory switch — and the tab highlight that keys off it — is immediate
+    // instead of waiting on a spawn that contends with git processes.
+    const stat = await window.file.stat(path);
+    if (stat.exists && !stat.isFile) {
+      context.setDirectory(path);
+      return await ls(path);
     }
+    return {
+      type: "error",
+      data: "Directory does not exist",
+      id: Date.now(),
+    };
   }
 };

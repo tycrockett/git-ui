@@ -1,9 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export const usePorts = (directory: string) => {
   const [data, setData] = useState<any>({});
+  // Listening ports are system-wide, not directory-specific. Keep the latest
+  // directory in a ref so the polling effect doesn't restart on every cd.
+  const directoryRef = useRef(directory);
+  directoryRef.current = directory;
 
   const update = async () => {
+    const directory = directoryRef.current;
     const list = await window.cli.run(
       `lsof -iTCP -sTCP:LISTEN -n -P | grep $(whoami) | awk '{print $9, $2}'`,
       [],
@@ -54,9 +59,9 @@ export const usePorts = (directory: string) => {
 
   useEffect(() => {
     void update();
-    const id = setInterval(() => { void update(); }, 10000);
+    const id = setInterval(() => { void update(); }, 30000);
     return () => clearInterval(id);
-  }, [directory]);
+  }, []);
 
   return { data, update };
 };

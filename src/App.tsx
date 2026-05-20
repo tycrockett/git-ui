@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadSettingsAtom, settingsAtom } from "./stores/directoryStore";
 import { loadThemeAtom } from "./stores/themeStore";
 import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
@@ -58,6 +58,11 @@ function App() {
   const [cmd, setCmd] = useState<string>("");
   const inputRef = useRef<HTMLInputElement>(null);
   const [resultsOpen, setResultsOpen] = useState<boolean>(false);
+  const fileListCacheRef = useRef<{
+    dir: string;
+    files: string[];
+    ts: number;
+  } | null>(null);
 
   const [, loadSettings] = useAtom(loadSettingsAtom);
   const [, loadTheme] = useAtom(loadThemeAtom);
@@ -214,6 +219,13 @@ function App() {
     (a: CommandResult, b: CommandResult) => (b.id || 0) - (a.id || 0),
   );
 
+  // Stable identity so TabBar's per-tab worktree effect doesn't re-run (and
+  // re-spawn git for every tab) on every unrelated App re-render.
+  const normalizedTabs = useMemo(
+    () => (settings.tabs || []).map(normalizeTab),
+    [settings.tabs],
+  );
+
   // Re-focus input when loading finishes (unless a terminal has focus)
   useEffect(() => {
     if (!loading && !document.activeElement?.closest(".xterm")) {
@@ -261,26 +273,41 @@ function App() {
     const timer = setTimeout(async () => {
       try {
         let allFiles: string[];
-        try {
-          const result = await window.cli.git(
-            ["ls-files", "--cached", "--others", "--exclude-standard"],
-            settings.directory
-          );
-          allFiles = (result.stdout || "")
-            .split("\n")
-            .map((l: string) => l.trim())
-            .filter(Boolean);
-        } catch {
-          // Not a git repo — fall back to find
-          const result = await window.cli.run(
-            "find",
-            [".", "-type", "f", "-iname", `*${query}*`, "-not", "-path", "*/node_modules/*", "-not", "-path", "*/.git/*", "-not", "-path", "*/dist/*"],
-            settings.directory
-          );
-          allFiles = (result.stdout || "")
-            .split("\n")
-            .map((l: string) => l.trim().replace(/^\.\//, ""))
-            .filter(Boolean);
+        const cached = fileListCacheRef.current;
+        if (
+          cached &&
+          cached.dir === settings.directory &&
+          Date.now() - cached.ts < 5000
+        ) {
+          allFiles = cached.files;
+        } else {
+          try {
+            const result = await window.cli.git(
+              ["ls-files", "--cached", "--others", "--exclude-standard"],
+              settings.directory
+            );
+            allFiles = (result.stdout || "")
+              .split("\n")
+              .map((l: string) => l.trim())
+              .filter(Boolean);
+            // Only the git list is query-independent and safe to cache
+            fileListCacheRef.current = {
+              dir: settings.directory,
+              files: allFiles,
+              ts: Date.now(),
+            };
+          } catch {
+            // Not a git repo — fall back to find (query-specific, not cached)
+            const result = await window.cli.run(
+              "find",
+              [".", "-type", "f", "-iname", `*${query}*`, "-not", "-path", "*/node_modules/*", "-not", "-path", "*/.git/*", "-not", "-path", "*/dist/*"],
+              settings.directory
+            );
+            allFiles = (result.stdout || "")
+              .split("\n")
+              .map((l: string) => l.trim().replace(/^\.\//, ""))
+              .filter(Boolean);
+          }
         }
         const store = getDefaultStore();
         const mruList = store.get(mruListAtom);
@@ -310,14 +337,12 @@ function App() {
   const [sidebarMode] = useAtom(sidebarModeAtom);
   const [, switchWorkspace] = useAtom(switchWorkspaceAtom);
 
-  const [dirAnimating, setDirAnimating] = useState(false);
   const prevDirectoryRef = useRef(settings.directory);
   useEffect(() => {
     const prev = prevDirectoryRef.current;
     const next = settings.directory;
     if (prev && next && prev !== next) {
       switchWorkspace({ from: prev, to: next });
-      setDirAnimating(true);
     }
     prevDirectoryRef.current = next;
   }, [settings.directory, switchWorkspace]);
@@ -327,7 +352,7 @@ function App() {
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
       <Header
         directory={settings.directory}
-        tabs={(settings.tabs || []).map(normalizeTab)}
+        tabs={normalizedTabs}
         defaultBranch={gitStatus.branches?.defaultBranch}
         currentBranch={gitStatus.branches?.current}
         branches={gitStatus.branches?.list || []}
@@ -360,17 +385,14 @@ function App() {
         status={gitStatus}
         metadata={{ ports: ports.data }}
       />
-      <div
-        className={`flex-1 flex overflow-hidden${dirAnimating ? " animate-in" : ""}`}
-        onAnimationEnd={(e) => { if (e.target === e.currentTarget) setDirAnimating(false); }}
-      >
+      <div className="flex-1 flex overflow-hidden">
         {/* Left pane */}
         {sidebarVisible && (
           <div
             className="flex flex-col overflow-hidden"
             style={{ width: leftPaneWidth }}
           >
-            <div className={`flex-1 ${dirAnimating ? "overflow-y-hidden" : "overflow-y-auto"}`}>
+            <div className="flex-1 overflow-y-auto">
               {sidebarMode === "files" ? <FileTree /> : <SearchPanel />}
             </div>
           </div>
