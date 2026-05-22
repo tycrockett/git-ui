@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, powerMonitor } = require("electron");
+const { app, BrowserWindow, ipcMain, powerMonitor, shell } = require("electron");
 
 // Enable hardware-accelerated compositing on Linux/Wayland. Without the Ozone
 // switches, Chromium falls back to software rendering (gpu_compositing:
@@ -1185,6 +1185,15 @@ function createWindow() {
       nodeIntegration: false,
       backgroundThrottling: false,
     },
+  });
+
+  // Route window.open (terminal links, anchor target=_blank, etc.) to the OS
+  // browser instead of opening a new Electron window.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) {
+      shell.openExternal(url);
+    }
+    return { action: "deny" };
   });
 
   // ✅ use the Vite globals exactly like the template

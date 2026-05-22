@@ -1104,6 +1104,22 @@ Help.terminal = () => {
           Opens an interactive terminal tab in the current directory.
         </p>
       </div>
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          List orphan terminals
+        </p>
+        <div className="grid gap-1">
+          <code className="font-mono text-sm text-indigo-400">
+            terminal -o, --orphan
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Shows live PTY sessions whose working directory no longer exists or
+          that aren't attached to any tab. Each row can be killed or
+          reattached.
+        </p>
+      </div>
     </div>
   );
 };

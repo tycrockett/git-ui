@@ -26,7 +26,7 @@ import {
 } from "@phosphor-icons/react";
 import { useMemo, useCallback, useState, useEffect } from "react";
 import { getDefaultStore } from "jotai";
-import { openFileAtom, openDiffAtom } from "../stores/editorStore";
+import { openFileAtom, openDiffAtom, attachExistingTerminalAtom } from "../stores/editorStore";
 
 
 const gitMessageIconMap: Record<string, { icon: React.ElementType; color: string; weight?: "fill" }> = {
@@ -573,6 +573,133 @@ const DiffOpenButton = ({ data, message }: { data: any; message?: string }) => {
 };
 
 
+type OrphanRow = {
+  sessionId: string;
+  pid: number;
+  cwd: string;
+  reasons: ("cwd-missing" | "no-tab")[];
+  attached: boolean;
+};
+
+const reasonLabel: Record<string, string> = {
+  "no-tab": "no tab",
+  "cwd-missing": "cwd missing",
+};
+
+const OrphanTerminals = ({ data }: { data: any }) => {
+  const initial: OrphanRow[] = Array.isArray(data.result) ? data.result : [];
+  const [rows, setRows] = useState<OrphanRow[]>(initial);
+
+  useEffect(() => {
+    setRows(Array.isArray(data.result) ? data.result : []);
+  }, [data.result]);
+
+  const handleKill = useCallback(async (sessionId: string) => {
+    try {
+      await window.pty.kill(sessionId);
+    } catch {
+      // ignore — session may already be gone
+    }
+    setRows((prev) => prev.filter((r) => r.sessionId !== sessionId));
+  }, []);
+
+  const handleReattach = useCallback(async (row: OrphanRow) => {
+    const store = getDefaultStore();
+    const result = await store.set(attachExistingTerminalAtom, {
+      sessionId: row.sessionId,
+      cwd: row.cwd,
+    });
+    if (result) {
+      setRows((prev) => prev.filter((r) => r.sessionId !== row.sessionId));
+    }
+  }, []);
+
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-2">
+        <TerminalIcon size={16} style={{ color: "var(--theme-fg-muted)" }} />
+        <p className="text-sm font-bold" style={{ color: "var(--theme-fg)" }}>
+          Orphan terminals
+        </p>
+        <p className="text-xs ml-auto" style={{ color: "var(--theme-fg-faint)" }}>
+          {rows.length} {rows.length === 1 ? "session" : "sessions"}
+        </p>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-sm" style={{ color: "var(--theme-fg-faint)" }}>
+          No orphan terminals
+        </p>
+      ) : (
+        <div className="grid gap-1">
+          {rows.map((row) => (
+            <div
+              key={row.sessionId}
+              className="rounded-md px-2 py-1.5"
+              style={{ background: "var(--theme-bg)" }}
+            >
+              <div className="flex items-center gap-2">
+                <p
+                  className="text-sm truncate flex-1"
+                  style={{ color: "var(--theme-fg)" }}
+                  title={row.cwd}
+                >
+                  {row.cwd || "(no cwd)"}
+                </p>
+                {!row.attached ? (
+                  <button
+                    type="button"
+                    className="text-xs font-mono rounded px-1.5 py-0.5 cursor-pointer"
+                    style={{ background: "var(--theme-bg-surface)", color: "var(--theme-accent)" }}
+                    onClick={() => handleReattach(row)}
+                    title="Reattach as tab"
+                  >
+                    reattach
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="flex items-center justify-center rounded p-0.5 cursor-pointer"
+                  style={{ color: "var(--theme-fg-faint)" }}
+                  onMouseEnter={(e) =>
+                    (e.currentTarget.style.color = "var(--theme-gutter-deleted)")
+                  }
+                  onMouseLeave={(e) =>
+                    (e.currentTarget.style.color = "var(--theme-fg-faint)")
+                  }
+                  onClick={() => handleKill(row.sessionId)}
+                  title="Kill PTY"
+                >
+                  <XIcon size={14} />
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <p className="text-xs font-mono" style={{ color: "var(--theme-fg-faint)" }}>
+                  pid {row.pid}
+                </p>
+                {row.reasons.map((r) => (
+                  <span
+                    key={r}
+                    className="text-xs font-mono rounded px-1.5 py-0.5"
+                    style={{
+                      background: "var(--theme-bg-surface)",
+                      color:
+                        r === "cwd-missing"
+                          ? "var(--theme-gutter-deleted)"
+                          : "var(--theme-fg-muted)",
+                    }}
+                  >
+                    {reasonLabel[r] ?? r}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const FileSearchResults = ({ data }: { data: any }) => {
   const handleClick = useCallback(
     (file: string) => {
@@ -679,6 +806,8 @@ export const Results = ({
         return <TodoList data={value} />;
       case "fileSearch":
         return <FileSearchResults data={value} />;
+      case "orphanTerminals":
+        return <OrphanTerminals data={value} />;
       default:
         return null;
     }

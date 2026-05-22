@@ -395,6 +395,57 @@ export const openTerminalAtom = atom(null, async (get, set, cwd: string): Promis
   return sessionId;
 });
 
+export const attachExistingTerminalAtom = atom(
+  null,
+  async (get, set, payload: { sessionId: string; cwd: string }): Promise<string | null> => {
+    const state = get(columnsStateAtom);
+    for (const group of state.groups) {
+      const existingIndex = group.tabs.findIndex((t) => t.terminalSessionId === payload.sessionId);
+      if (existingIndex !== -1) {
+        set(columnsStateAtom, {
+          ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+          activeGroupId: group.id,
+        });
+        return payload.sessionId;
+      }
+    }
+
+    let replay: string | undefined;
+    try {
+      const result = await window.pty.attach(payload.sessionId);
+      replay = result?.replay;
+    } catch {
+      return null;
+    }
+
+    if (replay) {
+      pendingScrollback.set(payload.sessionId, replay);
+    }
+
+    const newTab: Tab = {
+      id: `terminal:${payload.sessionId}`,
+      mode: "terminal",
+      filePath: payload.cwd,
+      content: "",
+      language: "",
+      isDirty: false,
+      diff: null,
+      terminalSessionId: payload.sessionId,
+    };
+
+    const { state: ensured, groupId } = ensureGroup(get(columnsStateAtom));
+    set(
+      columnsStateAtom,
+      updateGroup(ensured, groupId, (g) => ({
+        ...g,
+        tabs: [...g.tabs, newTab],
+        activeIndex: g.tabs.length,
+      }))
+    );
+    return payload.sessionId;
+  }
+);
+
 export const openSettingsAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
   const settingsId = "settings:code";
