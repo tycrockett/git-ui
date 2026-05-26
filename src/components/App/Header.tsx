@@ -155,8 +155,13 @@ export const Header: React.FC<HeaderProps> = ({
           {currentBranch && (
             <button
               onClick={() => onRunCommand?.("branch -o")}
-              className="[-webkit-app-region:no-drag] mr-2 flex items-center justify-center w-5 h-5 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-              style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
+              className="[-webkit-app-region:no-drag] mr-2 flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+              style={{
+                color: "var(--theme-accent)",
+                background: "var(--theme-bg-surface)",
+                border: "1px solid var(--theme-border)",
+                borderRadius: 6,
+              }}
               title="Open origin (⌘O)"
             >
               <CloudArrowUpIcon size={14} weight="bold" />
@@ -312,10 +317,15 @@ export const Header: React.FC<HeaderProps> = ({
               }
             }}
             className="[-webkit-app-region:no-drag] flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-            style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
+            style={{
+              color: "var(--theme-accent)",
+              background: "var(--theme-bg-surface)",
+              border: "1px solid var(--theme-border)",
+              borderRadius: 6,
+            }}
             title="Open command palette (⌘T)"
           >
-            <TerminalIcon size={16} weight="bold" />
+            <TerminalIcon size={14} weight="bold" />
           </button>
         </div>
         <ResultsDropdown
@@ -344,9 +354,14 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             onClick={() => setMenuOpen(!menuOpen)}
             className="[-webkit-app-region:no-drag] flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-            style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
+            style={{
+              color: "var(--theme-accent)",
+              background: "var(--theme-bg-surface)",
+              border: "1px solid var(--theme-border)",
+              borderRadius: 6,
+            }}
           >
-            <DotsThreeVerticalIcon size={16} weight="bold" />
+            <DotsThreeVerticalIcon size={14} weight="bold" />
           </button>
 
           {menuOpen && (
