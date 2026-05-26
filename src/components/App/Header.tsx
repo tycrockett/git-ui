@@ -153,19 +153,24 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex-1 min-w-0" />
         <div className="flex-shrink-0 flex items-center relative" ref={branchDropdownRef}>
           {currentBranch && (
-            <button
-              onClick={() => onRunCommand?.("branch -o")}
-              className="[-webkit-app-region:no-drag] mr-2 flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+            <div
+              className="mr-2 flex items-center"
               style={{
-                color: "var(--theme-accent)",
                 background: "var(--theme-bg-surface)",
                 border: "1px solid var(--theme-border)",
                 borderRadius: 6,
+                padding: 2,
               }}
-              title="Open origin (⌘O)"
             >
-              <CloudArrowUpIcon size={14} weight="bold" />
-            </button>
+              <button
+                onClick={() => onRunCommand?.("branch -o")}
+                className="[-webkit-app-region:no-drag] flex items-center justify-center w-5 h-5 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                style={{ color: "var(--theme-accent)", borderRadius: 4 }}
+                title="Open origin (⌘O)"
+              >
+                <CloudArrowUpIcon size={14} weight="bold" />
+              </button>
+            </div>
           )}
           {locStats && currentBranch && (locStats.all.add > 0 || locStats.all.del > 0) && (
             <div
@@ -317,15 +322,10 @@ export const Header: React.FC<HeaderProps> = ({
               }
             }}
             className="[-webkit-app-region:no-drag] flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-            style={{
-              color: "var(--theme-accent)",
-              background: "var(--theme-bg-surface)",
-              border: "1px solid var(--theme-border)",
-              borderRadius: 6,
-            }}
+            style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
             title="Open command palette (⌘T)"
           >
-            <TerminalIcon size={14} weight="bold" />
+            <TerminalIcon size={16} weight="bold" />
           </button>
         </div>
         <ResultsDropdown
@@ -354,14 +354,9 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             onClick={() => setMenuOpen(!menuOpen)}
             className="[-webkit-app-region:no-drag] flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-            style={{
-              color: "var(--theme-accent)",
-              background: "var(--theme-bg-surface)",
-              border: "1px solid var(--theme-border)",
-              borderRadius: 6,
-            }}
+            style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
           >
-            <DotsThreeVerticalIcon size={14} weight="bold" />
+            <DotsThreeVerticalIcon size={16} weight="bold" />
           </button>
 
           {menuOpen && (
