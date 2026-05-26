@@ -125,6 +125,7 @@ body,
   font-size: 0.85em;
   white-space: nowrap;
   pointer-events: none;
+  padding-left: 2em;
   color: var(--theme-fg-faint);
 }
 
