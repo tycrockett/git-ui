@@ -97,16 +97,14 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     const decoration: editor.IModelDeltaDecoration = {
       range: {
         startLineNumber: lineNumber,
-        startColumn: endCol,
+        startColumn: 1,
         endLineNumber: lineNumber,
-        endColumn: endCol,
+        endColumn: 1,
       },
       options: {
         description: "git-blame",
-        isWholeLine: true,
-        className: "git-blame-line-test",
-        after: {
-          content,
+        before: {
+          content: "BLAME>> ",
           inlineClassName: "git-blame-annotation",
         },
       },
