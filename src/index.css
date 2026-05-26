@@ -120,12 +120,12 @@ body,
 
 /* Git blame annotations */
 .git-blame-annotation {
-  color: #ff00ff !important;
+  opacity: 0.65;
   font-style: italic;
-  font-weight: bold;
-}
-.git-blame-line-test {
-  background: rgba(0, 255, 0, 0.25) !important;
+  font-size: 0.85em;
+  white-space: nowrap;
+  pointer-events: none;
+  color: var(--theme-fg-faint);
 }
 
 /* Merge conflict decorations */

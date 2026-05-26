@@ -1,4 +1,5 @@
 import { useRef, useCallback } from "react";
+import * as monaco from "monaco-editor";
 import type { editor } from "monaco-editor";
 
 type BlameInfo = {
@@ -52,9 +53,11 @@ function parseLinePorcelainBlame(output: string): BlameMap {
 
 export function useGitBlame(filePath: string | undefined, directory: string) {
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
-  const decorationsRef = useRef<editor.IEditorDecorationsCollection | null>(null);
   const blameDataRef = useRef<BlameMap | null>(null);
   const currentLineRef = useRef<number>(-1);
+  const widgetRef = useRef<editor.IContentWidget | null>(null);
+  const widgetNodeRef = useRef<HTMLDivElement | null>(null);
+  const widgetLineRef = useRef<number>(0);
 
   const getRelativePath = useCallback(() => {
     if (!filePath || !directory) return null;
@@ -65,69 +68,60 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     return filePath;
   }, [filePath, directory]);
 
-  const clearDecoration = useCallback(() => {
-    decorationsRef.current?.clear();
+  const hideWidget = useCallback(() => {
+    const ed = editorRef.current;
+    if (ed && widgetRef.current) {
+      ed.removeContentWidget(widgetRef.current);
+    }
   }, []);
 
   const showBlameForLine = useCallback((lineNumber: number, force?: boolean) => {
     const ed = editorRef.current;
-    if (!ed || !blameDataRef.current) {
-      console.log("[git-blame] showBlameForLine bailed", { hasEd: !!ed, hasData: !!blameDataRef.current });
-      return;
-    }
+    if (!ed || !blameDataRef.current) return;
 
     if (!force && lineNumber === currentLineRef.current) return;
     currentLineRef.current = lineNumber;
 
     const info = blameDataRef.current.get(lineNumber);
-    console.log("[git-blame] showBlameForLine", { lineNumber, info });
     if (!info) {
-      clearDecoration();
+      hideWidget();
       return;
     }
 
     const truncatedSummary = info.summary.length > 60
       ? info.summary.slice(0, 60) + "…"
       : info.summary;
-    const content = `   ${info.author} • ${info.date} — ${truncatedSummary}`;
+    const text = `${info.author} • ${info.date} — ${truncatedSummary}`;
 
-    const model = ed.getModel();
-    const endCol = model ? model.getLineMaxColumn(lineNumber) : 1;
-
-    const decoration: editor.IModelDeltaDecoration = {
-      range: {
-        startLineNumber: lineNumber,
-        startColumn: 1,
-        endLineNumber: lineNumber,
-        endColumn: 1,
-      },
-      options: {
-        description: "git-blame",
-        before: {
-          content: "BLAME>> ",
-          inlineClassName: "git-blame-annotation",
-        },
-      },
-    };
-
-    if (!decorationsRef.current) {
-      decorationsRef.current = ed.createDecorationsCollection([decoration]);
-    } else {
-      decorationsRef.current.set([decoration]);
+    if (!widgetNodeRef.current) {
+      const node = document.createElement("div");
+      node.className = "git-blame-annotation";
+      widgetNodeRef.current = node;
     }
-    setTimeout(() => {
-      const els = document.querySelectorAll(".git-blame-annotation");
-      console.log("[git-blame] DOM check", {
-        count: els.length,
-        first: els[0]?.textContent,
-        rect: els[0]?.getBoundingClientRect(),
-      });
-    }, 100);
-  }, [clearDecoration]);
+    widgetNodeRef.current.textContent = text;
+    widgetLineRef.current = lineNumber;
+
+    if (!widgetRef.current) {
+      widgetRef.current = {
+        getId: () => "git-blame-widget",
+        getDomNode: () => widgetNodeRef.current as HTMLElement,
+        getPosition: () => {
+          const model = ed.getModel();
+          const line = widgetLineRef.current;
+          return {
+            position: { lineNumber: line, column: model ? model.getLineMaxColumn(line) : 1 },
+            preference: [monaco.editor.ContentWidgetPositionPreference.EXACT],
+          };
+        },
+      };
+      ed.addContentWidget(widgetRef.current);
+    } else {
+      ed.layoutContentWidget(widgetRef.current);
+    }
+  }, [hideWidget]);
 
   const fetchBlameData = useCallback(async () => {
     const relPath = getRelativePath();
-    console.log("[git-blame] fetch start", { filePath, directory, relPath });
     if (!relPath || !directory) {
       blameDataRef.current = null;
       return;
@@ -139,21 +133,13 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
         directory
       );
       blameDataRef.current = parseLinePorcelainBlame(result.stdout);
-      console.log("[git-blame] parsed", {
-        lines: blameDataRef.current.size,
-        sample: blameDataRef.current.get(1),
-        stdoutLen: result.stdout?.length,
-      });
     } catch (err) {
       blameDataRef.current = null;
       const msg = err instanceof Error ? err.message : String(err);
-      if (/no such path|not a git repository/i.test(msg)) {
-        console.log("[git-blame] file not tracked or not a repo", msg);
-        return;
-      }
+      if (/no such path|not a git repository/i.test(msg)) return;
       console.error("[git-blame] fetch failed:", err);
     }
-  }, [getRelativePath, directory, filePath]);
+  }, [getRelativePath, directory]);
 
   const onMount = useCallback((ed: editor.IStandaloneCodeEditor) => {
     editorRef.current = ed;
@@ -172,10 +158,10 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     });
 
     fetchBlameData().then(() => {
-      const editor = editorRef.current;
-      if (!editor || !blameDataRef.current) return;
+      const e = editorRef.current;
+      if (!e || !blameDataRef.current) return;
       currentLineRef.current = -1;
-      const pos = editor.getPosition();
+      const pos = e.getPosition();
       if (pos) showBlameForLine(pos.lineNumber, true);
     });
   }, [fetchBlameData, showBlameForLine]);
