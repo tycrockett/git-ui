@@ -124,6 +124,9 @@ body,
   font-style: italic;
   font-weight: bold;
 }
+.git-blame-line-test {
+  background: rgba(0, 255, 0, 0.25) !important;
+}
 
 /* Merge conflict decorations */
 .conflict-current-block {

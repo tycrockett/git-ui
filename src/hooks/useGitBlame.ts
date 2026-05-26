@@ -103,6 +103,8 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
       },
       options: {
         description: "git-blame",
+        isWholeLine: true,
+        className: "git-blame-line-test",
         after: {
           content,
           inlineClassName: "git-blame-annotation",
@@ -115,6 +117,7 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     } else {
       decorationsRef.current.set([decoration]);
     }
+    console.log("[git-blame] decoration set", { count: decorationsRef.current.length, endCol, content });
   }, [clearDecoration]);
 
   const fetchBlameData = useCallback(async () => {
