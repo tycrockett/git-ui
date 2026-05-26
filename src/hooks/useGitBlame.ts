@@ -115,7 +115,14 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     } else {
       decorationsRef.current.set([decoration]);
     }
-    console.log("[git-blame] decoration set", { count: decorationsRef.current.length, endCol, content });
+    setTimeout(() => {
+      const els = document.querySelectorAll(".git-blame-annotation");
+      console.log("[git-blame] DOM check", {
+        count: els.length,
+        first: els[0]?.textContent,
+        rect: els[0]?.getBoundingClientRect(),
+      });
+    }, 100);
   }, [clearDecoration]);
 
   const fetchBlameData = useCallback(async () => {
