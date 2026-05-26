@@ -126,7 +126,7 @@ body,
   white-space: nowrap;
   pointer-events: none;
   padding-left: 2em;
-  color: var(--theme-fg-faint);
+  color: var(--theme-fg);
 }
 
 /* Merge conflict decorations */
