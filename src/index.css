@@ -120,9 +120,9 @@ body,
 
 /* Git blame annotations */
 .git-blame-annotation {
-  opacity: 0.6;
+  color: #ff00ff !important;
   font-style: italic;
-  color: var(--theme-fg-faint) !important;
+  font-weight: bold;
 }
 
 /* Merge conflict decorations */
