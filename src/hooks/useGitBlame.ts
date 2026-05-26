@@ -10,33 +10,23 @@ type BlameInfo = {
 
 type BlameMap = Map<number, BlameInfo>;
 
-function parsePorcelainBlame(output: string): BlameMap {
+function parseLinePorcelainBlame(output: string): BlameMap {
   const map: BlameMap = new Map();
   const lines = output.split("\n");
-  let currentLine = 0;
-  let currentHash = "";
+  let hash = "";
+  let finalLine = 0;
   let author = "";
   let date = "";
   let summary = "";
-  const commitCache = new Map<string, { author: string; date: string; summary: string }>();
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    // Line starting with 40 hex chars followed by line numbers
+  for (const line of lines) {
     const headerMatch = line.match(/^([0-9a-f]{40})\s+\d+\s+(\d+)/);
     if (headerMatch) {
-      currentHash = headerMatch[1].slice(0, 8);
-      currentLine = parseInt(headerMatch[2], 10);
-      const cached = commitCache.get(headerMatch[1]);
-      if (cached) {
-        author = cached.author;
-        date = cached.date;
-        summary = cached.summary;
-      } else {
-        author = "";
-        date = "";
-        summary = "";
-      }
+      hash = headerMatch[1].slice(0, 8);
+      finalLine = parseInt(headerMatch[2], 10);
+      author = "";
+      date = "";
+      summary = "";
       continue;
     }
     if (line.startsWith("author ")) {
@@ -47,16 +37,14 @@ function parsePorcelainBlame(output: string): BlameMap {
       date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     } else if (line.startsWith("summary ")) {
       summary = line.slice(8);
-    } else if (line.startsWith("\t")) {
-      // Content line — commit block is complete
-      if (currentLine > 0) {
-        map.set(currentLine, { hash: currentHash, author, date, summary });
-        // Cache for repeat hashes
-        const fullHash = lines.find((l) => l.startsWith(currentHash))?.split(" ")[0];
-        if (fullHash && !commitCache.has(fullHash)) {
-          commitCache.set(fullHash, { author, date, summary });
-        }
-      }
+    } else if (line.startsWith("\t") && finalLine > 0) {
+      const isUncommitted = /^0+$/.test(hash);
+      map.set(finalLine, {
+        hash,
+        author: isUncommitted ? "Uncommitted" : author,
+        date,
+        summary: isUncommitted ? "Uncommitted changes" : summary,
+      });
     }
   }
   return map;
@@ -64,7 +52,7 @@ function parsePorcelainBlame(output: string): BlameMap {
 
 export function useGitBlame(filePath: string | undefined, directory: string) {
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
-  const decorationIdsRef = useRef<string[]>([]);
+  const decorationsRef = useRef<editor.IEditorDecorationsCollection | null>(null);
   const blameDataRef = useRef<BlameMap | null>(null);
   const currentLineRef = useRef<number>(-1);
 
@@ -77,6 +65,10 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     return filePath;
   }, [filePath, directory]);
 
+  const clearDecoration = useCallback(() => {
+    decorationsRef.current?.clear();
+  }, []);
+
   const showBlameForLine = useCallback((lineNumber: number, force?: boolean) => {
     const ed = editorRef.current;
     if (!ed || !blameDataRef.current) return;
@@ -86,50 +78,59 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
 
     const info = blameDataRef.current.get(lineNumber);
     if (!info) {
-      decorationIdsRef.current = ed.deltaDecorations(decorationIdsRef.current, []);
+      clearDecoration();
       return;
     }
 
-    const truncatedSummary = info.summary.length > 50
-      ? info.summary.slice(0, 50) + "…"
+    const truncatedSummary = info.summary.length > 60
+      ? info.summary.slice(0, 60) + "…"
       : info.summary;
+    const content = `   ${info.author} • ${info.date} — ${truncatedSummary}`;
 
     const model = ed.getModel();
     const endCol = model ? model.getLineMaxColumn(lineNumber) : 1;
 
-    decorationIdsRef.current = ed.deltaDecorations(decorationIdsRef.current, [
-      {
-        range: {
-          startLineNumber: lineNumber,
-          startColumn: endCol,
-          endLineNumber: lineNumber,
-          endColumn: endCol,
-        },
-        options: {
-          after: {
-            content: ` \u00a0${info.author}, ${info.date} \u2014 ${truncatedSummary}`,
-            inlineClassName: "git-blame-annotation",
-          },
+    const decoration: editor.IModelDeltaDecoration = {
+      range: {
+        startLineNumber: lineNumber,
+        startColumn: endCol,
+        endLineNumber: lineNumber,
+        endColumn: endCol,
+      },
+      options: {
+        description: "git-blame",
+        after: {
+          content,
+          inlineClassName: "git-blame-annotation",
         },
       },
-    ]);
-  }, []);
+    };
+
+    if (!decorationsRef.current) {
+      decorationsRef.current = ed.createDecorationsCollection([decoration]);
+    } else {
+      decorationsRef.current.set([decoration]);
+    }
+  }, [clearDecoration]);
 
   const fetchBlameData = useCallback(async () => {
     const relPath = getRelativePath();
-    if (!relPath || !directory) return;
+    if (!relPath || !directory) {
+      blameDataRef.current = null;
+      return;
+    }
 
-    console.log("[git-blame] fetching blame for:", relPath);
     try {
       const result = await window.cli.git(
-        ["blame", "--porcelain", relPath],
+        ["blame", "--line-porcelain", "--", relPath],
         directory
       );
-      blameDataRef.current = parsePorcelainBlame(result.stdout);
-      console.log("[git-blame] parsed lines:", blameDataRef.current.size);
+      blameDataRef.current = parseLinePorcelainBlame(result.stdout);
     } catch (err) {
-      console.error("[git-blame] fetch failed:", err);
       blameDataRef.current = null;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/no such path|not a git repository/i.test(msg)) return;
+      console.error("[git-blame] fetch failed:", err);
     }
   }, [getRelativePath, directory]);
 
@@ -150,11 +151,11 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
     });
 
     fetchBlameData().then(() => {
-      if (editorRef.current) {
-        currentLineRef.current = -1;
-        const pos = editorRef.current.getPosition();
-        if (pos) showBlameForLine(pos.lineNumber);
-      }
+      const editor = editorRef.current;
+      if (!editor || !blameDataRef.current) return;
+      currentLineRef.current = -1;
+      const pos = editor.getPosition();
+      if (pos) showBlameForLine(pos.lineNumber, true);
     });
   }, [fetchBlameData, showBlameForLine]);
 
