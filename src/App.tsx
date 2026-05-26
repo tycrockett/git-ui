@@ -153,9 +153,14 @@ function App() {
         const { fileSearch: _, ...rest } = prev;
         return rest;
       });
-      const command = cmd.trim().split(/\s+/)[0].toLowerCase();
+      const trimmed = cmd.trim();
+      const command = trimmed.split(/\s+/)[0].toLowerCase();
+      const args = trimmed.split(/\s+/).slice(1);
       const nonResultCommands = new Set(["cd", "..", "terminal", "clear", "debug", "edit", "notes", "snippets", "ai", "visualize"]);
-      const isNonResultCommand = nonResultCommands.has(command) || command.startsWith(":");
+      const isBranchOpenRemote =
+        command === "branch" && (args.includes("-o") || args.includes("--origin"));
+      const isNonResultCommand =
+        nonResultCommands.has(command) || command.startsWith(":") || isBranchOpenRemote;
       if (isNonResultCommand) {
         setResultsOpen(false);
       } else {

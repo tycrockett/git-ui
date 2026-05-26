@@ -579,6 +579,7 @@ type OrphanRow = {
   cwd: string;
   reasons: ("cwd-missing" | "no-tab")[];
   attached: boolean;
+  startedAt: number | null;
 };
 
 const reasonLabel: Record<string, string> = {
@@ -586,13 +587,34 @@ const reasonLabel: Record<string, string> = {
   "cwd-missing": "cwd missing",
 };
 
+const formatAge = (ms: number): string => {
+  if (ms < 0) ms = 0;
+  const sec = Math.floor(ms / 1000);
+  if (sec < 60) return `${sec}s`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m`;
+  const hr = Math.floor(min / 60);
+  const remMin = min % 60;
+  if (hr < 24) return remMin ? `${hr}h ${remMin}m` : `${hr}h`;
+  const day = Math.floor(hr / 24);
+  const remHr = hr % 24;
+  return remHr ? `${day}d ${remHr}h` : `${day}d`;
+};
+
 const OrphanTerminals = ({ data }: { data: any }) => {
   const initial: OrphanRow[] = Array.isArray(data.result) ? data.result : [];
   const [rows, setRows] = useState<OrphanRow[]>(initial);
+  const [now, setNow] = useState<number>(() => Date.now());
 
   useEffect(() => {
     setRows(Array.isArray(data.result) ? data.result : []);
   }, [data.result]);
+
+  useEffect(() => {
+    if (rows.length === 0) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [rows.length]);
 
   const handleKill = useCallback(async (sessionId: string) => {
     try {
@@ -676,6 +698,15 @@ const OrphanTerminals = ({ data }: { data: any }) => {
                 <p className="text-xs font-mono" style={{ color: "var(--theme-fg-faint)" }}>
                   pid {row.pid}
                 </p>
+                {row.startedAt ? (
+                  <p
+                    className="text-xs font-mono"
+                    style={{ color: "var(--theme-fg-faint)" }}
+                    title={new Date(row.startedAt).toLocaleString()}
+                  >
+                    {formatAge(now - row.startedAt)} old
+                  </p>
+                ) : null}
                 {row.reasons.map((r) => (
                   <span
                     key={r}

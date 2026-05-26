@@ -19,6 +19,14 @@ type OrphanEntry = {
   cwd: string;
   reasons: ("cwd-missing" | "no-tab")[];
   attached: boolean;
+  startedAt: number | null;
+};
+
+const parseSessionStart = (sessionId: string): number | null => {
+  const match = /^pty-(\d+)-/.exec(sessionId);
+  if (!match) return null;
+  const ts = Number(match[1]);
+  return Number.isFinite(ts) ? ts : null;
 };
 
 const listOrphans = async (): Promise<OrphanEntry[]> => {
@@ -60,6 +68,7 @@ const listOrphans = async (): Promise<OrphanEntry[]> => {
         cwd: s.cwd,
         reasons,
         attached,
+        startedAt: parseSessionStart(s.sessionId),
       });
     }
   }

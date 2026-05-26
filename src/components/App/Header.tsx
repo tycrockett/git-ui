@@ -3,6 +3,7 @@ import { TabBar } from "./TabBar";
 import { ResultsDropdown } from "./ResultsDropdown";
 import type { Tab } from "../../types/app";
 import {
+  ArrowSquareOutIcon,
   CaretDownIcon,
   CloudCheckIcon,
   CloudSlashIcon,
@@ -151,6 +152,16 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
         <div className="flex-1 min-w-0" />
         <div className="flex-shrink-0 flex items-center relative" ref={branchDropdownRef}>
+          {currentBranch && (
+            <button
+              onClick={() => onRunCommand?.("branch -o")}
+              className="[-webkit-app-region:no-drag] mr-2 flex items-center justify-center w-5 h-5 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+              style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
+              title="Open remote compare (⌘O)"
+            >
+              <ArrowSquareOutIcon size={14} weight="bold" />
+            </button>
+          )}
           {locStats && currentBranch && (locStats.all.add > 0 || locStats.all.del > 0) && (
             <div
               className="mr-2 flex items-center gap-1 text-xs font-mono tabular-nums"
