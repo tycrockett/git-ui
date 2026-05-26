@@ -71,12 +71,16 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
 
   const showBlameForLine = useCallback((lineNumber: number, force?: boolean) => {
     const ed = editorRef.current;
-    if (!ed || !blameDataRef.current) return;
+    if (!ed || !blameDataRef.current) {
+      console.log("[git-blame] showBlameForLine bailed", { hasEd: !!ed, hasData: !!blameDataRef.current });
+      return;
+    }
 
     if (!force && lineNumber === currentLineRef.current) return;
     currentLineRef.current = lineNumber;
 
     const info = blameDataRef.current.get(lineNumber);
+    console.log("[git-blame] showBlameForLine", { lineNumber, info });
     if (!info) {
       clearDecoration();
       return;
@@ -115,6 +119,7 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
 
   const fetchBlameData = useCallback(async () => {
     const relPath = getRelativePath();
+    console.log("[git-blame] fetch start", { filePath, directory, relPath });
     if (!relPath || !directory) {
       blameDataRef.current = null;
       return;
@@ -126,13 +131,21 @@ export function useGitBlame(filePath: string | undefined, directory: string) {
         directory
       );
       blameDataRef.current = parseLinePorcelainBlame(result.stdout);
+      console.log("[git-blame] parsed", {
+        lines: blameDataRef.current.size,
+        sample: blameDataRef.current.get(1),
+        stdoutLen: result.stdout?.length,
+      });
     } catch (err) {
       blameDataRef.current = null;
       const msg = err instanceof Error ? err.message : String(err);
-      if (/no such path|not a git repository/i.test(msg)) return;
+      if (/no such path|not a git repository/i.test(msg)) {
+        console.log("[git-blame] file not tracked or not a repo", msg);
+        return;
+      }
       console.error("[git-blame] fetch failed:", err);
     }
-  }, [getRelativePath, directory]);
+  }, [getRelativePath, directory, filePath]);
 
   const onMount = useCallback((ed: editor.IStandaloneCodeEditor) => {
     editorRef.current = ed;
