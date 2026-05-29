@@ -48,6 +48,9 @@ interface Window {
   env: {
     homeDir: () => Promise<string>;
   };
+  dialog: {
+    openDirectory: (defaultPath?: string) => Promise<string | null>;
+  };
   lsp: {
     start: (serverId: string, command: string, args: string[], cwd: string) => Promise<{ success: boolean }>;
     stop: (serverId: string) => Promise<{ success: boolean }>;

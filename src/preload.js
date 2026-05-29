@@ -46,6 +46,11 @@ contextBridge.exposeInMainWorld("env", {
   platform: process.platform,
 });
 
+contextBridge.exposeInMainWorld("dialog", {
+  openDirectory: (defaultPath) =>
+    ipcRenderer.invoke("dialog:open-directory", defaultPath),
+});
+
 contextBridge.exposeInMainWorld("file", {
   read: (filePath) => ipcRenderer.invoke("file:read", filePath),
   write: (filePath, content) =>

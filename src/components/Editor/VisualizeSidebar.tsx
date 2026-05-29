@@ -171,6 +171,11 @@ function FilePicker() {
     setDirInput(directory);
   }, [directory]);
 
+  const handleBrowse = useCallback(async () => {
+    const picked = await window.dialog.openDirectory(directory || undefined);
+    if (picked) loadDirectory(picked);
+  }, [directory, loadDirectory]);
+
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="px-3 py-2 flex flex-col gap-2 flex-shrink-0">
@@ -178,23 +183,37 @@ function FilePicker() {
           <div className="text-[10px] font-medium mb-1" style={{ color: "var(--theme-fg-muted)" }}>
             Directory
           </div>
-          <div
-            className="flex items-center gap-1 px-2 py-1 rounded"
-            style={{ background: "var(--theme-bg-input)" }}
-          >
-            <FolderOpen size={12} style={{ color: "var(--theme-fg-faint)" }} />
-            <input
-              type="text"
-              value={dirInput}
-              onChange={(e) => setDirInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") loadDirectory(dirInput.trim());
+          <div className="flex items-center gap-1">
+            <div
+              className="flex items-center gap-1 px-2 py-1 rounded flex-1 min-w-0"
+              style={{ background: "var(--theme-bg-input)" }}
+            >
+              <FolderOpen size={12} style={{ color: "var(--theme-fg-faint)" }} className="flex-shrink-0" />
+              <input
+                type="text"
+                value={dirInput}
+                onChange={(e) => setDirInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") loadDirectory(dirInput.trim());
+                }}
+                placeholder="Path to a directory, Enter to load…"
+                spellCheck={false}
+                className="flex-1 bg-transparent text-[11px] outline-none min-w-0"
+                style={{ color: "var(--theme-fg)" }}
+              />
+            </div>
+            <button
+              onClick={handleBrowse}
+              className="text-[11px] px-2 py-1 rounded cursor-pointer flex-shrink-0 transition-colors hover:bg-[var(--theme-bg-hover)]"
+              style={{
+                background: "var(--theme-bg-surface)",
+                color: "var(--theme-fg-muted)",
+                border: "1px solid var(--theme-border)",
               }}
-              placeholder="Path to a directory, Enter to load…"
-              spellCheck={false}
-              className="flex-1 bg-transparent text-[11px] outline-none min-w-0"
-              style={{ color: "var(--theme-fg)" }}
-            />
+              title="Browse for a folder"
+            >
+              Browse
+            </button>
           </div>
         </div>
 

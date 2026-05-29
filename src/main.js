@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, powerMonitor, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, powerMonitor, shell, dialog } = require("electron");
 
 // Enable hardware-accelerated compositing on Linux/Wayland. Without the Ozone
 // switches, Chromium falls back to software rendering (gpu_compositing:
@@ -771,6 +771,15 @@ ipcMain.handle("file:readdir-stats", async (_evt, dirPath) => {
     })
   );
   return results;
+});
+
+// Native folder picker — returns the chosen directory path, or null if cancelled.
+ipcMain.handle("dialog:open-directory", async (_evt, defaultPath) => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ["openDirectory", "createDirectory"],
+    defaultPath: defaultPath || undefined,
+  });
+  return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
 });
 
 // ---- LSP handlers -----------------------------------------------

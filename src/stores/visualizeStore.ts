@@ -124,6 +124,15 @@ export const loadVisualizeDirectoryAtom = atom(
     set(visualizeDirectoryAtom, dir);
     set(visualizeErrorAtom, null);
 
+    if (typeof window.file.readdirStats !== "function") {
+      set(visualizeFileListAtom, []);
+      set(
+        visualizeErrorAtom,
+        "Restart the app to enable the file picker (the preload bridge was updated).",
+      );
+      return;
+    }
+
     let entries: Awaited<ReturnType<typeof window.file.readdirStats>>;
     try {
       entries = await window.file.readdirStats(dir);
