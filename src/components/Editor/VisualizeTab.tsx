@@ -28,36 +28,34 @@ import {
   type SimulationLinkDatum,
 } from "d3-force";
 import {
-  importGraphAtom,
-  visualizeLoadingAtom,
-  visualizeErrorAtom,
-  visualizeProgressAtom,
+  vizGraphAtom,
   filteredNodeIdsAtom,
   selectedNodeIdsAtom,
   visualizeSearchQueryAtom,
-  showOnlyChangedAtom,
   layoutModeAtom,
   exclusiveRootAtom,
   visualizeSidebarVisibleAtom,
+  visualizeSelectedFileAtom,
   selectNodeAtom,
   selectNodesAtom,
   clearSelectionAtom,
-  loadImportGraphAtom,
+  loadVisualizeFileAtom,
   clearExclusiveViewAtom,
 } from "../../stores/visualizeStore";
-import { FileNode, type FileNodeData } from "./VisualizeNode";
+import { buildTypeColorMap, resolveNodeColor } from "../../services/vizGraph";
+import { VizNode, type VizNodeData } from "./VisualizeNode";
 import { VisualizeSidebar } from "./VisualizeSidebar";
 import {
   MagnifyingGlass,
   ArrowsClockwise,
   TreeStructure,
   Graph,
-  GitDiff,
+  Sidebar,
   X,
 } from "@phosphor-icons/react";
 import "./VisualizeTab.css";
 
-const nodeTypes = { fileNode: FileNode };
+const nodeTypes = { vizNode: VizNode };
 
 const NODE_WIDTH = 200;
 const NODE_HEIGHT = 60;
@@ -173,21 +171,18 @@ export function VisualizeTab() {
 }
 
 function VisualizeTabInner() {
-  const [graph] = useAtom(importGraphAtom);
-  const [loading] = useAtom(visualizeLoadingAtom);
-  const [error] = useAtom(visualizeErrorAtom);
-  const [progress] = useAtom(visualizeProgressAtom);
+  const [graph] = useAtom(vizGraphAtom);
   const [filteredIds] = useAtom(filteredNodeIdsAtom);
   const [selectedIds] = useAtom(selectedNodeIdsAtom);
   const [searchQuery, setSearchQuery] = useAtom(visualizeSearchQueryAtom);
-  const [changedOnly, setChangedOnly] = useAtom(showOnlyChangedAtom);
   const [layoutMode, setLayoutMode] = useAtom(layoutModeAtom);
   const [exclusiveRoot] = useAtom(exclusiveRootAtom);
-  const [sidebarVisible] = useAtom(visualizeSidebarVisibleAtom);
+  const [sidebarVisible, setSidebarVisible] = useAtom(visualizeSidebarVisibleAtom);
+  const [selectedFile] = useAtom(visualizeSelectedFileAtom);
   const [, selectNode] = useAtom(selectNodeAtom);
   const [, selectNodes] = useAtom(selectNodesAtom);
   const [, clearSelection] = useAtom(clearSelectionAtom);
-  const [, reloadGraph] = useAtom(loadImportGraphAtom);
+  const [, loadFile] = useAtom(loadVisualizeFileAtom);
   const [, clearExclusive] = useAtom(clearExclusiveViewAtom);
 
   const { fitView } = useReactFlow();
@@ -207,24 +202,30 @@ function VisualizeTabInner() {
     setSearchQuery("");
   }, [setSearchQuery]);
 
+  const handleRefresh = useCallback(() => {
+    if (selectedFile) loadFile(selectedFile);
+  }, [selectedFile, loadFile]);
+
   const { baseNodes, baseEdges } = useMemo(() => {
     if (!graph) return { baseNodes: [], baseEdges: [] };
 
+    const typeColors = buildTypeColorMap(graph);
     const bn: Node[] = [];
     const hasFilter = filteredIds.size < graph.nodes.size;
     for (const [id, node] of graph.nodes) {
       if (hasFilter && !filteredIds.has(id)) continue;
-      const data: FileNodeData = {
-        label: node.filePath.split("/").pop() || node.filePath,
-        filePath: node.filePath,
-        extension: node.extension,
-        gitStatus: node.gitStatus,
-        exportCount: node.exports.length,
-        importCount: node.imports.length,
+      const adj = graph.adjacency.get(id);
+      const data: VizNodeData = {
+        label: node.label,
+        type: node.type,
+        description: node.description,
+        color: resolveNodeColor(node, typeColors),
+        outgoingCount: adj?.outgoing.length ?? 0,
+        incomingCount: adj?.incoming.length ?? 0,
         isSelected: false,
         isDimmed: false,
       };
-      bn.push({ id, type: "fileNode", position: { x: 0, y: 0 }, data });
+      bn.push({ id, type: "vizNode", position: { x: 0, y: 0 }, data });
     }
 
     const nodeIds = new Set(bn.map((n) => n.id));
@@ -232,15 +233,15 @@ function VisualizeTabInner() {
     for (let i = 0; i < graph.edges.length; i++) {
       const e = graph.edges[i];
       if (!nodeIds.has(e.source) || !nodeIds.has(e.target)) continue;
-      const isChanged =
-        graph.nodes.get(e.source)?.gitStatus !== "unmodified" ||
-        graph.nodes.get(e.target)?.gitStatus !== "unmodified";
       be.push({
         id: `e-${i}`,
         source: e.source,
         target: e.target,
         type: "default",
-        animated: isChanged,
+        label: e.label,
+        labelStyle: { fill: "var(--theme-fg-muted)", fontSize: 10 },
+        labelBgStyle: { fill: "var(--theme-bg-surface)" },
+        labelBgPadding: [4, 2],
         style: {
           stroke: "var(--theme-fg-faint)",
           strokeWidth: 1.5,
@@ -350,58 +351,6 @@ function VisualizeTabInner() {
     return () => window.removeEventListener("keydown", handler);
   }, [clearSelection, clearExclusive, exclusiveRoot]);
 
-  if (loading) {
-    return (
-      <div
-        className="flex-1 flex flex-col items-center justify-center gap-2"
-        style={{ background: "var(--theme-bg)" }}
-      >
-        <div className="text-sm" style={{ color: "var(--theme-fg-muted)" }}>
-          Building import graph...
-        </div>
-        {progress && (
-          <div className="w-48">
-            <div
-              className="h-1 rounded-full"
-              style={{ background: "var(--theme-bg-surface)" }}
-            >
-              <div
-                className="h-1 rounded-full transition-all"
-                style={{
-                  background: "var(--theme-accent)",
-                  width: `${Math.round((progress.current / progress.total) * 100)}%`,
-                }}
-              />
-            </div>
-            <div className="text-[10px] text-center mt-1" style={{ color: "var(--theme-fg-faint)" }}>
-              {progress.current} / {progress.total} files
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div
-        className="flex-1 flex flex-col items-center justify-center gap-2"
-        style={{ background: "var(--theme-bg)" }}
-      >
-        <div className="text-sm" style={{ color: "var(--theme-gutter-deleted)" }}>
-          {error}
-        </div>
-        <button
-          onClick={() => reloadGraph()}
-          className="text-xs px-3 py-1 rounded cursor-pointer"
-          style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)" }}
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
-
   const totalNodes = graph?.nodes.size ?? 0;
   const visibleNodes = filteredIds.size;
 
@@ -426,7 +375,7 @@ function VisualizeTabInner() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleSearchSubmit();
               }}
-              placeholder="Filter files (comma-separated, Enter to apply)..."
+              placeholder="Filter nodes (comma-separated, Enter to apply)..."
               className="flex-1 bg-transparent text-xs outline-none"
               style={{ color: "var(--theme-fg)" }}
             />
@@ -440,20 +389,6 @@ function VisualizeTabInner() {
               </button>
             )}
           </div>
-
-          <button
-            onClick={() => setChangedOnly(!changedOnly)}
-            className="flex items-center gap-1 text-[11px] px-2 py-1 rounded cursor-pointer transition-colors"
-            style={{
-              background: changedOnly ? "var(--theme-accent)" : "var(--theme-bg-surface)",
-              color: changedOnly ? "var(--theme-bg)" : "var(--theme-fg-muted)",
-              border: "1px solid var(--theme-border)",
-            }}
-            title="Show only changed files"
-          >
-            <GitDiff size={12} />
-            Changes
-          </button>
 
           {exclusiveRoot && (
             <button
@@ -473,8 +408,8 @@ function VisualizeTabInner() {
           <div className="ml-auto flex items-center gap-1">
             <span className="text-[10px] mr-2" style={{ color: "var(--theme-fg-faint)" }}>
               {visibleNodes === totalNodes
-                ? `${totalNodes} files`
-                : `${visibleNodes} / ${totalNodes} files`}
+                ? `${totalNodes} nodes`
+                : `${visibleNodes} / ${totalNodes} nodes`}
             </span>
 
             <button
@@ -501,48 +436,72 @@ function VisualizeTabInner() {
             </button>
 
             <button
-              onClick={() => reloadGraph()}
+              onClick={handleRefresh}
               className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
               style={{ color: "var(--theme-fg-faint)" }}
-              title="Refresh graph"
+              title="Reload current file"
             >
               <ArrowsClockwise size={14} />
+            </button>
+
+            <button
+              onClick={() => setSidebarVisible(!sidebarVisible)}
+              className="p-1 rounded cursor-pointer transition-colors"
+              style={{
+                background: sidebarVisible ? "var(--theme-bg-surface)" : "transparent",
+                color: sidebarVisible ? "var(--theme-accent)" : "var(--theme-fg-faint)",
+              }}
+              title="Toggle sidebar"
+            >
+              <Sidebar size={14} />
             </button>
           </div>
         </div>
 
         {/* ReactFlow Canvas */}
-        <div className="flex-1 visualize-flow">
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            onNodesChange={onNodesChange}
-            onNodeClick={onNodeClick}
-            onSelectionChange={onSelectionChange}
-            onPaneClick={onPaneClick}
-            nodesConnectable={false}
-            edgesFocusable={false}
-            edgesReconnectable={false}
-            deleteKeyCode={null}
-            selectionMode={SelectionMode.Partial}
-            selectionOnDrag
-            multiSelectionKeyCode="Meta"
-            fitView
-            fitViewOptions={{ padding: 0.2 }}
-            minZoom={0.1}
-            maxZoom={2}
-            proOptions={{ hideAttribution: true }}
-          >
-            <MiniMap
-              nodeStrokeWidth={3}
-              style={{
-                backgroundColor: "var(--theme-bg-surface)",
-              }}
-            />
-            <Controls />
-            <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--theme-border-subtle)" />
-          </ReactFlow>
+        <div className="flex-1 visualize-flow relative">
+          {graph ? (
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={nodeTypes}
+              onNodesChange={onNodesChange}
+              onNodeClick={onNodeClick}
+              onSelectionChange={onSelectionChange}
+              onPaneClick={onPaneClick}
+              nodesConnectable={false}
+              edgesFocusable={false}
+              edgesReconnectable={false}
+              deleteKeyCode={null}
+              selectionMode={SelectionMode.Partial}
+              selectionOnDrag
+              multiSelectionKeyCode="Meta"
+              fitView
+              fitViewOptions={{ padding: 0.2 }}
+              minZoom={0.1}
+              maxZoom={2}
+              proOptions={{ hideAttribution: true }}
+            >
+              <MiniMap
+                nodeStrokeWidth={3}
+                style={{
+                  backgroundColor: "var(--theme-bg-surface)",
+                }}
+              />
+              <Controls />
+              <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--theme-border-subtle)" />
+            </ReactFlow>
+          ) : (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-6 text-center">
+              <Graph size={28} style={{ color: "var(--theme-fg-faint)" }} />
+              <div className="text-sm" style={{ color: "var(--theme-fg-muted)" }}>
+                Select a JSON file from the sidebar to visualize
+              </div>
+              <div className="text-[11px]" style={{ color: "var(--theme-fg-faint)" }}>
+                Choose a directory, then pick a file (or enable "use recent").
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

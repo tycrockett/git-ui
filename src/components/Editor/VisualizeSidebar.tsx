@@ -1,55 +1,59 @@
-import { useRef, useCallback } from "react";
+import { useRef, useCallback, useEffect, useMemo, useState } from "react";
 import { useAtom } from "jotai";
 import {
   selectedNodesDataAtom,
+  vizGraphAtom,
   visualizeSidebarWidthAtom,
   visualizeSidebarVisibleAtom,
+  visualizeDirectoryAtom,
+  loadVisualizeDirectoryAtom,
+  visualizeFileListAtom,
+  visualizeSelectedFileAtom,
+  loadVisualizeFileAtom,
+  visualizeUseRecentAtom,
+  setUseRecentAtom,
+  visualizeErrorAtom,
   setExclusiveViewAtom,
   clearExclusiveViewAtom,
   exclusiveRootAtom,
   depthFilterAtom,
   type DepthFilter,
 } from "../../stores/visualizeStore";
-import { openFileAtom } from "../../stores/editorStore";
+import {
+  buildTypeColorMap,
+  resolveNodeColor,
+  hexAlpha,
+  type VizGraph,
+  type VizNode,
+} from "../../services/vizGraph";
 import {
   X,
   Eye,
   Copy,
-  ArrowSquareOut,
   FunnelSimple,
-  Function as FunctionIcon,
+  FolderOpen,
+  Clock,
+  ArrowRight,
+  ArrowLeft,
   FileCode,
+  WarningCircle,
 } from "@phosphor-icons/react";
-import type { ImportGraphNode, GitFileStatus } from "../../services/importGraph";
-
-const STATUS_COLORS: Record<GitFileStatus, string> = {
-  unmodified: "var(--theme-fg-faint)",
-  modified: "var(--theme-gutter-modified)",
-  added: "var(--theme-gutter-added)",
-  deleted: "var(--theme-gutter-deleted)",
-  untracked: "var(--theme-accent)",
-  renamed: "var(--theme-gutter-modified)",
-};
-
-const KIND_LABELS: Record<string, string> = {
-  function: "fn",
-  class: "cls",
-  type: "type",
-  interface: "iface",
-  variable: "var",
-  other: "exp",
-};
 
 export function VisualizeSidebar() {
+  const [graph] = useAtom(vizGraphAtom);
   const [selectedNodes] = useAtom(selectedNodesDataAtom);
   const [sidebarWidth, setSidebarWidth] = useAtom(visualizeSidebarWidthAtom);
   const [, closeSidebar] = useAtom(visualizeSidebarVisibleAtom);
-  const [, openFile] = useAtom(openFileAtom);
   const [, setExclusive] = useAtom(setExclusiveViewAtom);
   const [, clearExclusive] = useAtom(clearExclusiveViewAtom);
   const [exclusiveRoot] = useAtom(exclusiveRootAtom);
   const [depthFilter, setDepthFilter] = useAtom(depthFilterAtom);
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
+
+  const typeColors = useMemo(
+    () => (graph ? buildTypeColorMap(graph) : new Map<string, string>()),
+    [graph],
+  );
 
   const handleResizeStart = useCallback(
     (e: React.MouseEvent) => {
@@ -72,15 +76,8 @@ export function VisualizeSidebar() {
     [sidebarWidth, setSidebarWidth],
   );
 
-  const handleOpenFile = useCallback(
-    (node: ImportGraphNode) => {
-      openFile(node.absolutePath);
-    },
-    [openFile],
-  );
-
-  const handleCopyPath = useCallback((path: string) => {
-    navigator.clipboard.writeText(path);
+  const handleCopy = useCallback((text: string) => {
+    navigator.clipboard.writeText(text);
   }, []);
 
   const handleSetExclusive = useCallback(
@@ -93,6 +90,8 @@ export function VisualizeSidebar() {
     },
     [exclusiveRoot, setExclusive, clearExclusive],
   );
+
+  const hasSelection = selectedNodes.length > 0;
 
   return (
     <div
@@ -108,104 +107,242 @@ export function VisualizeSidebar() {
         style={{ transition: "background 150ms" }}
         onMouseDown={handleResizeStart}
       />
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
         <div
           className="flex items-center justify-between px-3 py-2 flex-shrink-0"
           style={{ borderBottom: "1px solid var(--theme-border)" }}
         >
           <span className="text-xs font-medium" style={{ color: "var(--theme-fg)" }}>
-            {selectedNodes.length === 1
-              ? "File Details"
-              : `${selectedNodes.length} Files Selected`}
+            Visualize
           </span>
           <button
             onClick={() => closeSidebar(false)}
             className="p-0.5 cursor-pointer hover:bg-[var(--theme-bg-hover)]"
             style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
+            title="Hide sidebar"
           >
             <X size={14} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-3 py-2">
-          {selectedNodes.length === 1 ? (
-            <SingleNodeDetails
-              node={selectedNodes[0]}
-              onOpenFile={handleOpenFile}
-              onCopyPath={handleCopyPath}
-              onSetExclusive={handleSetExclusive}
-              isExclusive={exclusiveRoot === selectedNodes[0].filePath}
-              depthFilter={depthFilter}
-              onSetDepth={setDepthFilter}
+        <FilePicker />
+
+        {hasSelection && graph && (
+          <>
+            <div
+              className="flex-shrink-0"
+              style={{ borderTop: "1px solid var(--theme-border)" }}
             />
-          ) : selectedNodes.length > 1 ? (
-            <MultiNodeSummary nodes={selectedNodes} />
-          ) : null}
-        </div>
+            <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2">
+              {selectedNodes.length === 1 ? (
+                <SingleNodeDetails
+                  node={selectedNodes[0]}
+                  graph={graph}
+                  typeColors={typeColors}
+                  onCopy={handleCopy}
+                  onSetExclusive={handleSetExclusive}
+                  isExclusive={exclusiveRoot === selectedNodes[0].id}
+                  depthFilter={depthFilter}
+                  onSetDepth={setDepthFilter}
+                />
+              ) : (
+                <MultiNodeSummary nodes={selectedNodes} typeColors={typeColors} />
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
 }
 
+function FilePicker() {
+  const [directory] = useAtom(visualizeDirectoryAtom);
+  const [, loadDirectory] = useAtom(loadVisualizeDirectoryAtom);
+  const [fileList] = useAtom(visualizeFileListAtom);
+  const [selectedFile] = useAtom(visualizeSelectedFileAtom);
+  const [, loadFile] = useAtom(loadVisualizeFileAtom);
+  const [useRecent] = useAtom(visualizeUseRecentAtom);
+  const [, setUseRecent] = useAtom(setUseRecentAtom);
+  const [error] = useAtom(visualizeErrorAtom);
+
+  const [dirInput, setDirInput] = useState(directory);
+  useEffect(() => {
+    setDirInput(directory);
+  }, [directory]);
+
+  return (
+    <div className="flex-1 min-h-0 flex flex-col">
+      <div className="px-3 py-2 flex flex-col gap-2 flex-shrink-0">
+        <div>
+          <div className="text-[10px] font-medium mb-1" style={{ color: "var(--theme-fg-muted)" }}>
+            Directory
+          </div>
+          <div
+            className="flex items-center gap-1 px-2 py-1 rounded"
+            style={{ background: "var(--theme-bg-input)" }}
+          >
+            <FolderOpen size={12} style={{ color: "var(--theme-fg-faint)" }} />
+            <input
+              type="text"
+              value={dirInput}
+              onChange={(e) => setDirInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") loadDirectory(dirInput.trim());
+              }}
+              placeholder="Path to a directory, Enter to load…"
+              spellCheck={false}
+              className="flex-1 bg-transparent text-[11px] outline-none min-w-0"
+              style={{ color: "var(--theme-fg)" }}
+            />
+          </div>
+        </div>
+
+        <button
+          onClick={() => setUseRecent(!useRecent)}
+          className="flex items-center gap-1 text-[11px] px-2 py-1 rounded cursor-pointer transition-colors self-start"
+          style={{
+            background: useRecent ? "var(--theme-accent)" : "var(--theme-bg-surface)",
+            color: useRecent ? "var(--theme-bg)" : "var(--theme-fg-muted)",
+            border: "1px solid var(--theme-border)",
+          }}
+          title="Auto-select the most recently created file"
+        >
+          <Clock size={12} />
+          Use recent
+        </button>
+
+        {error && (
+          <div
+            className="flex items-start gap-1 text-[10px] px-2 py-1 rounded"
+            style={{ background: "var(--theme-bg-surface)", color: "var(--theme-gutter-deleted)" }}
+          >
+            <WarningCircle size={12} className="flex-shrink-0 mt-0.5" />
+            <span className="break-words min-w-0">{error}</span>
+          </div>
+        )}
+      </div>
+
+      <div
+        className="text-[10px] font-medium px-3 pb-1 flex-shrink-0"
+        style={{ color: "var(--theme-fg-muted)" }}
+      >
+        Files ({fileList.length})
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-2">
+        {fileList.length === 0 ? (
+          <div className="text-[11px] px-1 py-1" style={{ color: "var(--theme-fg-faint)" }}>
+            No .json files in this directory.
+          </div>
+        ) : (
+          <div className="flex flex-col gap-0.5">
+            {fileList.map((file, i) => {
+              const isSelected = file.path === selectedFile;
+              return (
+                <button
+                  key={file.path}
+                  onClick={() => loadFile(file.path)}
+                  className="flex items-center gap-1.5 text-[11px] px-2 py-1 rounded cursor-pointer text-left"
+                  style={{
+                    background: isSelected ? "var(--theme-bg-surface)" : "transparent",
+                    color: isSelected ? "var(--theme-fg)" : "var(--theme-fg-muted)",
+                    border: `1px solid ${isSelected ? "var(--theme-border)" : "transparent"}`,
+                  }}
+                >
+                  <FileCode size={12} className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }} />
+                  <span className="truncate flex-1">{file.name}</span>
+                  {i === 0 && (
+                    <span
+                      className="text-[9px] px-1 rounded flex-shrink-0"
+                      style={{ background: "var(--theme-bg)", color: "var(--theme-accent)" }}
+                    >
+                      recent
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TypeBadge({
+  type,
+  color,
+}: {
+  type: string;
+  color: string;
+}) {
+  const bg = hexAlpha(color, 0.15) ?? "var(--theme-bg-surface)";
+  return (
+    <span
+      className="text-[9px] font-bold px-1 rounded flex-shrink-0 uppercase"
+      style={{ background: bg, color }}
+    >
+      {type}
+    </span>
+  );
+}
+
+function edgeLabel(graph: VizGraph, source: string, target: string): string | undefined {
+  return graph.edges.find((e) => e.source === source && e.target === target)?.label;
+}
+
 function SingleNodeDetails({
   node,
-  onOpenFile,
-  onCopyPath,
+  graph,
+  typeColors,
+  onCopy,
   onSetExclusive,
   isExclusive,
   depthFilter,
   onSetDepth,
 }: {
-  node: ImportGraphNode;
-  onOpenFile: (node: ImportGraphNode) => void;
-  onCopyPath: (path: string) => void;
+  node: VizNode;
+  graph: VizGraph;
+  typeColors: Map<string, string>;
+  onCopy: (text: string) => void;
   onSetExclusive: (nodeId: string) => void;
   isExclusive: boolean;
   depthFilter: DepthFilter;
   onSetDepth: (d: DepthFilter) => void;
 }) {
-  const fileName = node.filePath.split("/").pop() || node.filePath;
-  const statusColor = STATUS_COLORS[node.gitStatus];
-
-  const importsByFile = new Map<string, string[]>();
-  for (const imp of node.imports) {
-    const list = importsByFile.get(imp.fromFile) || [];
-    list.push(imp.name);
-    importsByFile.set(imp.fromFile, list);
-  }
+  const color = resolveNodeColor(node, typeColors);
+  const adj = graph.adjacency.get(node.id);
+  const outgoing = adj?.outgoing ?? [];
+  const incoming = adj?.incoming ?? [];
+  const details = node.details ? Object.entries(node.details) : [];
 
   return (
     <div className="flex flex-col gap-3">
       <div>
         <div className="flex items-center gap-1.5">
-          <FileCode size={14} style={{ color: "var(--theme-fg-muted)" }} />
+          <TypeBadge type={node.type} color={color} />
           <span className="text-sm font-medium truncate" style={{ color: "var(--theme-fg)" }}>
-            {fileName}
+            {node.label}
           </span>
         </div>
         <div className="text-[11px] mt-0.5 truncate" style={{ color: "var(--theme-fg-faint)" }}>
-          {node.filePath}
+          {node.id}
         </div>
-        <div className="flex items-center gap-1.5 mt-1">
-          <span
-            className="w-2 h-2 rounded-full flex-shrink-0"
-            style={{ background: statusColor }}
-          />
-          <span className="text-[11px] capitalize" style={{ color: statusColor }}>
-            {node.gitStatus}
-          </span>
-        </div>
+        {node.description && (
+          <div className="text-[11px] mt-1" style={{ color: "var(--theme-fg-muted)" }}>
+            {node.description}
+          </div>
+        )}
       </div>
 
       <div className="flex gap-1 flex-wrap">
-        <ActionButton icon={<ArrowSquareOut size={12} />} label="Open" onClick={() => onOpenFile(node)} />
         <ActionButton
           icon={<Eye size={12} />}
           label={isExclusive ? "Clear Focus" : "Focus"}
-          onClick={() => onSetExclusive(node.filePath)}
+          onClick={() => onSetExclusive(node.id)}
           active={isExclusive}
         />
-        <ActionButton icon={<Copy size={12} />} label="Copy Path" onClick={() => onCopyPath(node.filePath)} />
+        <ActionButton icon={<Copy size={12} />} label="Copy ID" onClick={() => onCopy(node.id)} />
       </div>
 
       {isExclusive && (
@@ -228,28 +365,19 @@ function SingleNodeDetails({
         </div>
       )}
 
-      {node.exports.length > 0 && (
+      {details.length > 0 && (
         <div>
           <div className="text-[11px] font-medium mb-1" style={{ color: "var(--theme-fg-muted)" }}>
-            Exports ({node.exports.length})
+            Details
           </div>
           <div className="flex flex-col gap-0.5">
-            {node.exports.map((exp, i) => (
-              <div key={i} className="flex items-center gap-1.5 text-[11px] py-0.5 px-1 rounded hover:bg-[var(--theme-bg-hover)]">
-                <span
-                  className="text-[9px] font-bold px-1 rounded flex-shrink-0"
-                  style={{
-                    background: "var(--theme-bg-surface)",
-                    color: "var(--theme-accent)",
-                  }}
-                >
-                  {KIND_LABELS[exp.kind] || exp.kind}
+            {details.map(([key, value]) => (
+              <div key={key} className="flex items-start gap-2 text-[11px] py-0.5">
+                <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
+                  {key}
                 </span>
-                <span className="truncate" style={{ color: "var(--theme-fg)" }}>
-                  {exp.name}
-                </span>
-                <span className="ml-auto flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
-                  :{exp.line}
+                <span className="ml-auto text-right break-words min-w-0" style={{ color: "var(--theme-fg)" }}>
+                  {String(value)}
                 </span>
               </div>
             ))}
@@ -257,96 +385,104 @@ function SingleNodeDetails({
         </div>
       )}
 
-      {importsByFile.size > 0 && (
-        <div>
-          <div className="text-[11px] font-medium mb-1" style={{ color: "var(--theme-fg-muted)" }}>
-            Imports ({node.imports.length})
-          </div>
-          <div className="flex flex-col gap-1">
-            {[...importsByFile.entries()].map(([file, names]) => (
-              <div key={file}>
-                <div className="text-[10px] truncate" style={{ color: "var(--theme-fg-faint)" }}>
-                  {file}
-                </div>
-                <div className="flex flex-wrap gap-1 mt-0.5 pl-2">
-                  {names.map((name, i) => (
-                    <span
-                      key={i}
-                      className="text-[10px] px-1 rounded"
-                      style={{
-                        background: "var(--theme-bg-surface)",
-                        color: "var(--theme-fg-muted)",
-                      }}
-                    >
-                      {name}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+      {outgoing.length > 0 && (
+        <ConnectionList
+          title={`Outgoing (${outgoing.length})`}
+          icon={<ArrowRight size={11} />}
+          ids={outgoing}
+          graph={graph}
+          labelFor={(id) => edgeLabel(graph, node.id, id)}
+        />
+      )}
+
+      {incoming.length > 0 && (
+        <ConnectionList
+          title={`Incoming (${incoming.length})`}
+          icon={<ArrowLeft size={11} />}
+          ids={incoming}
+          graph={graph}
+          labelFor={(id) => edgeLabel(graph, id, node.id)}
+        />
       )}
     </div>
   );
 }
 
-function MultiNodeSummary({ nodes }: { nodes: ImportGraphNode[] }) {
-  const statusCounts = new Map<GitFileStatus, number>();
-  let totalExports = 0;
-  let totalImports = 0;
+function ConnectionList({
+  title,
+  icon,
+  ids,
+  graph,
+  labelFor,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  ids: string[];
+  graph: VizGraph;
+  labelFor: (id: string) => string | undefined;
+}) {
+  return (
+    <div>
+      <div className="flex items-center gap-1 text-[11px] font-medium mb-1" style={{ color: "var(--theme-fg-muted)" }}>
+        {icon}
+        {title}
+      </div>
+      <div className="flex flex-col gap-0.5">
+        {ids.map((id) => {
+          const neighbor = graph.nodes.get(id);
+          const label = labelFor(id);
+          return (
+            <div key={id} className="flex items-center gap-1.5 text-[11px] py-0.5 px-1 rounded">
+              <span className="truncate" style={{ color: "var(--theme-fg)" }}>
+                {neighbor?.label ?? id}
+              </span>
+              {label && (
+                <span className="ml-auto flex-shrink-0 truncate" style={{ color: "var(--theme-fg-faint)" }}>
+                  {label}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
+function MultiNodeSummary({
+  nodes,
+  typeColors,
+}: {
+  nodes: VizNode[];
+  typeColors: Map<string, string>;
+}) {
+  const typeCounts = new Map<string, number>();
   for (const node of nodes) {
-    statusCounts.set(node.gitStatus, (statusCounts.get(node.gitStatus) || 0) + 1);
-    totalExports += node.exports.length;
-    totalImports += node.imports.length;
+    typeCounts.set(node.type, (typeCounts.get(node.type) || 0) + 1);
   }
 
   return (
     <div className="flex flex-col gap-3">
       <div className="text-sm" style={{ color: "var(--theme-fg)" }}>
-        {nodes.length} files selected
+        {nodes.length} nodes selected
       </div>
 
       <div>
         <div className="text-[11px] font-medium mb-1" style={{ color: "var(--theme-fg-muted)" }}>
-          Git Status
+          By type
         </div>
         <div className="flex flex-col gap-0.5">
-          {[...statusCounts.entries()]
-            .filter(([status]) => status !== "unmodified")
-            .map(([status, count]) => (
-              <div key={status} className="flex items-center gap-1.5 text-[11px]">
-                <span
-                  className="w-2 h-2 rounded-full flex-shrink-0"
-                  style={{ background: STATUS_COLORS[status] }}
-                />
-                <span className="capitalize" style={{ color: "var(--theme-fg)" }}>
-                  {status}
-                </span>
+          {[...typeCounts.entries()].map(([type, count]) => {
+            const color = typeColors.get(type) || "var(--theme-fg-faint)";
+            return (
+              <div key={type} className="flex items-center gap-1.5 text-[11px]">
+                <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
+                <span style={{ color: "var(--theme-fg)" }}>{type}</span>
                 <span style={{ color: "var(--theme-fg-faint)" }}>({count})</span>
               </div>
-            ))}
-          {statusCounts.has("unmodified") && (
-            <div className="flex items-center gap-1.5 text-[11px]">
-              <span
-                className="w-2 h-2 rounded-full flex-shrink-0"
-                style={{ background: STATUS_COLORS.unmodified }}
-              />
-              <span style={{ color: "var(--theme-fg-faint)" }}>
-                {statusCounts.get("unmodified")} unmodified
-              </span>
-            </div>
-          )}
+            );
+          })}
         </div>
-      </div>
-
-      <div className="flex gap-4 text-[11px]" style={{ color: "var(--theme-fg-muted)" }}>
-        <div>
-          <FunctionIcon size={12} className="inline mr-1" />
-          {totalExports} exports
-        </div>
-        <div>{totalImports} imports</div>
       </div>
     </div>
   );

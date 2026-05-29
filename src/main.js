@@ -747,6 +747,32 @@ ipcMain.handle("file:readdir", async (_evt, dirPath) => {
   return results;
 });
 
+// Like file:readdir but also returns birth/modified timestamps so callers can
+// sort by recency (the visualize file picker's "use recent" toggle).
+ipcMain.handle("file:readdir-stats", async (_evt, dirPath) => {
+  const names = await fs.readdir(dirPath);
+  const results = await Promise.all(
+    names.map(async (name) => {
+      try {
+        const full = path.join(dirPath, name);
+        const lst = await fs.lstat(full);
+        const isSymlink = lst.isSymbolicLink();
+        const target = isSymlink ? await fs.stat(full).catch(() => lst) : lst;
+        return {
+          name,
+          isDirectory: target.isDirectory(),
+          isSymlink,
+          birthtimeMs: target.birthtimeMs,
+          mtimeMs: target.mtimeMs,
+        };
+      } catch {
+        return { name, isDirectory: false, isSymlink: false, birthtimeMs: 0, mtimeMs: 0 };
+      }
+    })
+  );
+  return results;
+});
+
 // ---- LSP handlers -----------------------------------------------
 
 ipcMain.handle("lsp:start", async (_event, { serverId, command, args, cwd }) => {

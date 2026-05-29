@@ -1,0 +1,51 @@
+{
+  "nodes": [
+    {
+      "id": "ui",
+      "type": "service",
+      "label": "Web UI",
+      "description": "React + Electron renderer",
+      "details": { "framework": "React 19", "owner": "frontend" }
+    },
+    {
+      "id": "api",
+      "type": "service",
+      "label": "API Gateway",
+      "description": "Routes requests to services",
+      "details": { "language": "Go", "replicas": 3 }
+    },
+    {
+      "id": "auth",
+      "type": "service",
+      "label": "Auth Service",
+      "details": { "language": "Rust" }
+    },
+    {
+      "id": "db",
+      "type": "datastore",
+      "label": "Postgres",
+      "color": "#7fb069",
+      "details": { "version": "16", "managed": true }
+    },
+    {
+      "id": "cache",
+      "type": "datastore",
+      "label": "Redis",
+      "color": "#7fb069"
+    },
+    {
+      "id": "idea",
+      "type": "thought",
+      "label": "Add rate limiting?",
+      "description": "Possible follow-up before launch"
+    }
+  ],
+  "edges": [
+    { "source": "ui", "target": "api", "label": "https" },
+    { "source": "api", "target": "auth", "label": "grpc" },
+    { "source": "api", "target": "db", "label": "sql" },
+    { "source": "api", "target": "cache", "label": "get/set" },
+    { "source": "auth", "target": "db" },
+    { "source": "idea", "target": "api" }
+  ]
+}

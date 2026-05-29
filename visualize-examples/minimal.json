@@ -1,0 +1,11 @@
+{
+  "nodes": [
+    { "id": "a", "type": "idea", "label": "Start" },
+    { "id": "b", "type": "idea", "label": "Middle" },
+    { "id": "c", "type": "idea", "label": "Finish" }
+  ],
+  "edges": [
+    { "source": "a", "target": "b" },
+    { "source": "b", "target": "c" }
+  ]
+}

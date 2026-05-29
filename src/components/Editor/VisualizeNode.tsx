@@ -1,48 +1,29 @@
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import type { GitFileStatus } from "../../services/importGraph";
+import { hexAlpha } from "../../services/vizGraph";
 
-export type FileNodeData = {
+export type VizNodeData = {
   label: string;
-  filePath: string;
-  extension: string;
-  gitStatus: GitFileStatus;
-  exportCount: number;
-  importCount: number;
+  type: string;
+  description?: string;
+  color: string;
+  outgoingCount: number;
+  incomingCount: number;
   isSelected: boolean;
   isDimmed: boolean;
   [key: string]: unknown;
 };
 
-const STATUS_COLORS: Record<GitFileStatus, string> = {
-  unmodified: "var(--theme-fg-faint)",
-  modified: "var(--theme-gutter-modified)",
-  added: "var(--theme-gutter-added)",
-  deleted: "var(--theme-gutter-deleted)",
-  untracked: "var(--theme-accent)",
-  renamed: "var(--theme-gutter-modified)",
-};
-
-const STATUS_LABELS: Record<GitFileStatus, string> = {
-  unmodified: "",
-  modified: "M",
-  added: "A",
-  deleted: "D",
-  untracked: "U",
-  renamed: "R",
-};
-
-function FileNodeComponent({ data }: NodeProps) {
-  const d = data as unknown as FileNodeData;
-  const statusColor = STATUS_COLORS[d.gitStatus];
-  const statusLabel = STATUS_LABELS[d.gitStatus];
+function VizNodeComponent({ data }: NodeProps) {
+  const d = data as unknown as VizNodeData;
+  const badgeBg = hexAlpha(d.color, 0.15) ?? "var(--theme-bg)";
 
   return (
     <div
       style={{
         background: "var(--theme-bg-surface)",
         border: `1px solid ${d.isSelected ? "var(--theme-accent)" : "var(--theme-border)"}`,
-        borderLeft: `3px solid ${statusColor}`,
+        borderLeft: `3px solid ${d.color}`,
         borderRadius: 6,
         padding: "8px 12px",
         opacity: d.isDimmed ? 0.15 : 1,
@@ -59,30 +40,30 @@ function FileNodeComponent({ data }: NodeProps) {
       />
       <div className="flex items-center gap-1.5">
         <span
+          className="text-[9px] font-bold px-1 rounded flex-shrink-0 uppercase"
+          style={{ background: badgeBg, color: d.color }}
+        >
+          {d.type}
+        </span>
+        <span
           className="text-xs font-medium truncate flex-1"
           style={{ color: "var(--theme-fg)" }}
         >
           {d.label}
         </span>
-        {statusLabel && (
-          <span
-            className="text-[10px] font-bold px-1 rounded flex-shrink-0"
-            style={{ color: statusColor }}
-          >
-            {statusLabel}
-          </span>
-        )}
       </div>
-      <div
-        className="text-[10px] truncate mt-0.5"
-        style={{ color: "var(--theme-fg-faint)" }}
-      >
-        {d.filePath}
-      </div>
-      {(d.exportCount > 0 || d.importCount > 0) && (
+      {d.description && (
+        <div
+          className="text-[10px] truncate mt-0.5"
+          style={{ color: "var(--theme-fg-faint)" }}
+        >
+          {d.description}
+        </div>
+      )}
+      {(d.outgoingCount > 0 || d.incomingCount > 0) && (
         <div className="flex gap-2 mt-1 text-[10px]" style={{ color: "var(--theme-fg-muted)" }}>
-          {d.exportCount > 0 && <span>{d.exportCount} exports</span>}
-          {d.importCount > 0 && <span>{d.importCount} imports</span>}
+          {d.outgoingCount > 0 && <span>{d.outgoingCount} out</span>}
+          {d.incomingCount > 0 && <span>{d.incomingCount} in</span>}
         </div>
       )}
       <Handle
@@ -94,4 +75,4 @@ function FileNodeComponent({ data }: NodeProps) {
   );
 }
 
-export const FileNode = memo(FileNodeComponent);
+export const VizNode = memo(VizNodeComponent);

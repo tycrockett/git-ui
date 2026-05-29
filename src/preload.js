@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld("file", {
   mkdir: (dirPath) => ipcRenderer.invoke("file:mkdir", dirPath),
   stat: (filePath) => ipcRenderer.invoke("file:stat", filePath),
   readdir: (dirPath) => ipcRenderer.invoke("file:readdir", dirPath),
+  readdirStats: (dirPath) => ipcRenderer.invoke("file:readdir-stats", dirPath),
   rename: (oldPath, newPath) =>
     ipcRenderer.invoke("file:rename", { oldPath, newPath }),
   delete: (filePath) => ipcRenderer.invoke("file:delete", filePath),
