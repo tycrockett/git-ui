@@ -52,6 +52,7 @@ import { groupFileSearchResults } from "./services/fileSearch";
 import { useSplitPane } from "./hooks/useSplitPane";
 import { getDefaultStore } from "jotai";
 import { HintOverlay } from "./components/HintOverlay/HintOverlay";
+import { installFocusTrace } from "./debug/focusTrace";
 
 function App() {
   const [settings, setSettings] = useAtom(settingsAtom);
@@ -72,6 +73,7 @@ function App() {
   const [, loadSnippets] = useAtom(loadSnippetsAtom);
   const [, loadMru] = useAtom(loadMruAtom);
   useEffect(() => {
+    installFocusTrace();
     void loadSettings();
     void loadTheme();
     void loadKeybindings();
