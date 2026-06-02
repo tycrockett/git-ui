@@ -301,9 +301,13 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         className="flex-1 overflow-hidden relative outline-none"
         onClick={(e) => {
           if (!isActive) setActiveGroup(group.id);
+          // Monaco (EditContext mode) and xterm focus their own surface on click.
+          // Re-grabbing focus here lands on Monaco's IME textarea instead of its
+          // .native-edit-context surface, which blurs the editor and drops the caret.
+          if ((e.target as HTMLElement).closest(".monaco-editor, .xterm")) return;
           const container = e.currentTarget;
           const target = container.querySelector<HTMLElement>(
-            ".monaco-editor textarea, .xterm textarea, textarea, input"
+            ".monaco-editor .native-edit-context, .monaco-editor textarea, .xterm textarea, textarea, input"
           );
           target?.focus();
         }}
