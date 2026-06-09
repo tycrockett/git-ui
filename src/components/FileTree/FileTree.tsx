@@ -7,6 +7,7 @@ import {
   refreshExpandedAtom,
 } from "../../stores/fileTreeStore";
 import { toggleSearchPanelAtom } from "../../stores/searchStore";
+import { getRepoName } from "../../services/git/gitRepositoryOperations";
 import { useDirectoryWatch } from "../../common/useDirectoryWatch";
 import { TreeNode } from "./TreeNode";
 import { ContextMenu, type MenuState } from "./ContextMenu";
@@ -18,6 +19,7 @@ export function FileTree() {
   const [, toggleSearch] = useAtom(toggleSearchPanelAtom);
   const [, refreshExpanded] = useAtom(refreshExpandedAtom);
   const [menuState, setMenuState] = useState<MenuState>(null);
+  const [repoName, setRepoName] = useState<string | null>(null);
   const prevDir = useRef<string>("");
 
   const directory = settings.directory;
@@ -31,6 +33,18 @@ export function FileTree() {
     fetchChildren(directory);
   }, [directory, fetchChildren]);
 
+  useEffect(() => {
+    setRepoName(null);
+    if (!directory) return;
+    let cancelled = false;
+    getRepoName(directory).then((name) => {
+      if (!cancelled) setRepoName(name);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [directory]);
+
   const root = treeState[directory];
   const children = root?.children;
 
@@ -40,6 +54,7 @@ export function FileTree() {
     setMenuState({ x: e.clientX, y: e.clientY, path, isDirectory });
   }, []);
   const displayPath = directory.replace(/^\/Users\/[^/]+/, "~");
+  const headerText = repoName ?? displayPath;
 
   if (!directory) return null;
 
@@ -51,7 +66,7 @@ export function FileTree() {
           style={{ color: "var(--theme-fg-faint)", direction: "rtl" }}
           title={directory}
         >
-          <bdo dir="ltr">{displayPath}</bdo>
+          <bdo dir="ltr">{headerText}</bdo>
         </span>
         <button
           onClick={() => toggleSearch()}

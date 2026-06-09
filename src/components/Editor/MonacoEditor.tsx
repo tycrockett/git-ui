@@ -14,6 +14,7 @@ import { registerTheme, registerDefinitionProvider, registerEmmet } from "../../
 import { registerSnippetProviders } from "../../services/snippets/snippetProvider";
 import { openDocument, closeDocument, changeDocument, getServerIdForLanguage } from "../../services/lsp/lspClient";
 import { registerLspProviders } from "../../services/lsp/lspProviders";
+import { startLspServerAtom, lspServerStatusAtom } from "../../stores/lspStore";
 import { themeAtom } from "../../stores/themeStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { useGitGutter } from "../../hooks/useGitGutter";
@@ -270,13 +271,22 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
     // Conflict detection
     conflictRef.current.onMount(ed, monaco);
 
-    // LSP integration
+    // LSP integration — spawn the language server (idempotent across editors).
+    // Only register Monaco providers / open the document once the server is
+    // actually running, so a missing language-server binary degrades silently
+    // instead of firing requests that reject with "server not running".
     const currentTab = tabRef.current;
-    if (currentTab.filePath && currentTab.language) {
+    const cwd = settingsRef.current.directory;
+    if (currentTab.filePath && currentTab.language && cwd) {
       const serverId = getServerIdForLanguage(currentTab.language);
       if (serverId) {
-        registerLspProviders(monaco, currentTab.language);
-        openDocument(currentTab.filePath, currentTab.language, currentTab.content);
+        const { filePath, language, content } = currentTab;
+        const store = getDefaultStore();
+        store.set(startLspServerAtom, { serverId, cwd }).then(() => {
+          if (store.get(lspServerStatusAtom)[serverId] !== "running") return;
+          registerLspProviders(monaco, language);
+          openDocument(filePath, language, content);
+        });
       }
     }
 

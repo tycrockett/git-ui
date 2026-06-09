@@ -19,6 +19,27 @@ export const isInGit = async (directory: string): Promise<boolean> => {
 };
 
 /**
+ * Returns the repository name — the folder containing the main `.git` directory —
+ * or null when the directory isn't a git repo. For worktrees this resolves to the
+ * shared main repo name rather than the worktree folder.
+ */
+export const getRepoName = async (directory: string): Promise<string | null> => {
+  try {
+    const result = await git(["rev-parse", "--git-common-dir"], directory);
+    const commonDir = result.stdout?.trim();
+    if (!commonDir) return null;
+    const absCommonDir = commonDir.startsWith("/")
+      ? commonDir
+      : `${directory}/${commonDir}`;
+    const parts = absCommonDir.replace(/\/+$/, "").split("/").filter(Boolean);
+    parts.pop(); // drop the ".git" segment, leaving the repo root
+    return parts.pop() ?? null;
+  } catch {
+    return null;
+  }
+};
+
+/**
  * Gets commit logs with file changes
  */
 export const getLogs = async (
