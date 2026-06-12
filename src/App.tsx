@@ -5,9 +5,9 @@ import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
 import { loadSnippetsAtom } from "./services/snippets/snippetStore";
 import { useLspDiagnostics } from "./hooks/useLspDiagnostics";
 import { useMcpBridge } from "./hooks/useMcpBridge";
-import { useAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { usePorts } from "./common/usePorts";
-import { Header } from "./components/App";
+import { Header, CloseTabModal } from "./components/App";
 import {
   useCommandExecution,
   useKeyboardShortcuts,
@@ -28,6 +28,8 @@ import {
   initSessionListeners,
   sidebarVisibleAtom,
   switchWorkspaceAtom,
+  closeWorkspaceAtom,
+  orphanedWorkspacesAtom,
 } from "./stores/editorStore";
 import { EditorPanel } from "./components/Editor";
 import { respawnAllTerminals } from "./components/Editor/TerminalTab";
@@ -56,6 +58,9 @@ import { installFocusTrace } from "./debug/focusTrace";
 
 function App() {
   const [settings, setSettings] = useAtom(settingsAtom);
+  const [, closeWorkspace] = useAtom(closeWorkspaceAtom);
+  const orphanedWorkspaces = useAtomValue(orphanedWorkspacesAtom);
+  const [closeModalTab, setCloseModalTab] = useState<Tab | null>(null);
   const [cmd, setCmd] = useState<string>("");
   const inputRef = useRef<HTMLInputElement>(null);
   const [resultsOpen, setResultsOpen] = useState<boolean>(false);
@@ -140,6 +145,9 @@ function App() {
     ports,
     setStatus,
     getStatus,
+    // Surface command/PTY-spawn failures even for commands that normally keep
+    // the results panel closed (terminal, :cmd).
+    onError: () => setResultsOpen(true),
   });
 
   const commands = createCommandRegistry();
@@ -201,10 +209,39 @@ function App() {
     void wrappedSubmit(`cd ${tab.path} --absolute`, setCmd);
   };
 
-  const removeTab = (e: React.MouseEvent<HTMLButtonElement>, tab: { name: string; path: string }) => {
+  // Re-open a hidden directory (one with editor state but no tab): cd into it so
+  // its workspace is restored, then pin it as a tab. Read the freshest settings
+  // after cd — its own setSettings would otherwise clobber the new tab.
+  const openOrphanAsTab = async (path: string, name: string) => {
+    await wrappedSubmit(`cd ${path} --absolute`, setCmd);
+    const latest = getDefaultStore().get(settingsAtom);
+    const tabs = (latest.tabs || []).map(normalizeTab);
+    if (!tabs.some((t) => t.path === path)) {
+      setSettings({ ...latest, tabs: [...tabs, { name, path }] });
+    }
+  };
+
+  const requestRemoveTab = (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => {
     e.stopPropagation();
+    setCloseModalTab(normalizeTab(tab));
+  };
+
+  const dropTabFromSettings = (tab: Tab) => {
     const tabs = (settings.tabs || []).map(normalizeTab).filter((item) => item.path !== tab.path);
     setSettings({ ...settings, tabs });
+  };
+
+  const handleCloseTabOnly = () => {
+    if (!closeModalTab) return;
+    dropTabFromSettings(closeModalTab);
+    setCloseModalTab(null);
+  };
+
+  const handleCloseAll = () => {
+    if (!closeModalTab) return;
+    closeWorkspace({ path: closeModalTab.path, activeDirectory: settings.directory });
+    dropTabFromSettings(closeModalTab);
+    setCloseModalTab(null);
   };
 
   const reorderTabs = (tabs: { name: string; path: string }[]) => {
@@ -371,9 +408,11 @@ function App() {
         }
         statusMessage={gitStatus.message}
         onTabClick={handleTabClick}
-        onTabRemove={removeTab}
+        onTabRemove={requestRemoveTab}
         onTabReorder={reorderTabs}
         onTabColorChange={setTabColor}
+        orphanedWorkspaces={orphanedWorkspaces}
+        onOpenOrphan={openOrphanAsTab}
         cmd={cmd}
         loading={loading}
         onCmdChange={onChange}
@@ -422,6 +461,12 @@ function App() {
         )}
       </div>
       <HintOverlay />
+      <CloseTabModal
+        tab={closeModalTab}
+        onCloseAll={handleCloseAll}
+        onCloseTab={handleCloseTabOnly}
+        onCancel={() => setCloseModalTab(null)}
+      />
     </div>
   );
 }

@@ -75,6 +75,7 @@ contextBridge.exposeInMainWorld("pty", {
   kill: (sessionId) => ipcRenderer.invoke("pty:kill", { sessionId }),
   list: () => ipcRenderer.invoke("pty:list"),
   attach: (sessionId) => ipcRenderer.invoke("pty:attach", { sessionId }),
+  reconcile: (keep) => ipcRenderer.invoke("pty:reconcile", { keep }),
   respawn: (sessionId, cwd, cols, rows) =>
     ipcRenderer.invoke("pty:respawn", { sessionId, cwd, cols, rows }),
   onData: (callback) => {

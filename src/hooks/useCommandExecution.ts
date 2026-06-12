@@ -42,6 +42,7 @@ interface UseCommandExecutionProps {
   ports: { update: () => void };
   setStatus: (status: any) => void;
   getStatus: () => Promise<void>;
+  onError?: (message: string) => void;
 }
 
 export const useCommandExecution = ({
@@ -50,6 +51,7 @@ export const useCommandExecution = ({
   ports,
   setStatus,
   getStatus,
+  onError,
 }: UseCommandExecutionProps) => {
   const [updatedAt, setUpdatedAt] = useState<number>(Date.now());
   const [loading, setLoading] = useState<boolean>(false);
@@ -110,10 +112,34 @@ export const useCommandExecution = ({
 
     setCmd("");
 
+    const reportError = (error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      setResults((prev: any) => {
+        const newObj = { ...prev };
+        const errorItem = {
+          type: "error" as const,
+          key: "",
+          message,
+          id: Date.now(),
+        };
+        newObj[`error-${errorItem.id}`] = errorItem;
+        return newObj;
+      });
+      onError?.(message);
+    };
+
     if (command.startsWith(":")) {
-      await directCommand(context);
-      setCmd("");
-      setLoading(false);
+      // directCommand spawns a PTY; if the daemon is out of pseudo-terminals it
+      // rejects. Without this guard the rejection escaped submit, leaving the
+      // input stuck in `loading` forever (the original "hang" bug).
+      try {
+        await directCommand(context);
+      } catch (error) {
+        reportError(error);
+      } finally {
+        setCmd("");
+        setLoading(false);
+      }
       return;
     }
 
@@ -121,17 +147,7 @@ export const useCommandExecution = ({
     try {
       await executeCommand(command, context, commands);
     } catch (error) {
-      setResults((prev: any) => {
-        const newObj = { ...prev };
-        const errorItem = {
-          type: "error" as const,
-          key: "",
-          message: error instanceof Error ? error.message : String(error),
-          id: Date.now(),
-        };
-        newObj[`error-${errorItem.id}`] = errorItem;
-        return newObj;
-      });
+      reportError(error);
     } finally {
       const store = getDefaultStore();
       const currentDir = store.get(settingsAtom).directory;

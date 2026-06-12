@@ -44,6 +44,10 @@ const sessions = new Map();   // sessionId → { pty, ring, clients: Set<socket>
 const clients = new Set();     // all connected sockets
 let idleTimer = null;
 const IDLE_TIMEOUT = 5 * 60 * 1000; // 5 minutes
+// Backstop against runaway PTY growth. macOS caps pseudo-terminals at
+// kern.tty.ptmx_max (~511 system-wide); leaked sessions exhaust that and make
+// pty.spawn fail intermittently with the opaque "posix_spawnp failed".
+const MAX_SESSIONS = 64;
 
 // --- Helpers ---
 let sessionCounter = 0;
@@ -117,6 +121,39 @@ function cleanup() {
   try { fs.unlinkSync(SOCKET_PATH); } catch {}
 }
 
+// Wire a PTY's data/exit streams to its session. The exit handler is guarded by
+// PTY identity: a respawn replaces the session's pty under the same id, and the
+// old pty's (delayed) exit must NOT evict the live replacement — that orphaned a
+// running shell on every sleep/wake cycle, leaking a pseudo-terminal each time.
+function wireSession(sessionId, ptyProc, ring) {
+  ptyProc.onData((data) => {
+    ring.push(data);
+    broadcast(sessionId, { event: "data", sessionId, data });
+  });
+
+  ptyProc.onExit(({ exitCode, signal }) => {
+    const current = sessions.get(sessionId);
+    if (current && current.pty !== ptyProc) return;
+    broadcast(sessionId, { event: "exit", sessionId, exitCode, signal });
+    sessions.delete(sessionId);
+    resetIdleTimer();
+  });
+}
+
+// Reclaim a pseudo-terminal slot by killing the oldest session no client is
+// attached to. Insertion order in the Map ≈ age, so the first detached hit is
+// the stalest orphan. Never touches a session a client is actively using.
+function evictOldestDetached() {
+  for (const [sessionId, session] of sessions) {
+    if (session.clients.size === 0) {
+      try { session.pty.kill(); } catch {}
+      sessions.delete(sessionId);
+      return sessionId;
+    }
+  }
+  return null;
+}
+
 // --- RPC handlers ---
 
 function handleSpawn(client, id, params) {
@@ -126,6 +163,8 @@ function handleSpawn(client, id, params) {
   const rows = params.rows || 24;
 
   const env = buildShellEnv(params.env);
+
+  if (sessions.size >= MAX_SESSIONS) evictOldestDetached();
 
   const sessionId = newSessionId();
   const ptyProc = safePtySpawn(shell, cols, rows, cwd, env);
@@ -141,17 +180,7 @@ function handleSpawn(client, id, params) {
     rows,
   };
   sessions.set(sessionId, session);
-
-  ptyProc.onData((data) => {
-    ring.push(data);
-    broadcast(sessionId, { event: "data", sessionId, data });
-  });
-
-  ptyProc.onExit(({ exitCode, signal }) => {
-    broadcast(sessionId, { event: "exit", sessionId, exitCode, signal });
-    sessions.delete(sessionId);
-    resetIdleTimer();
-  });
+  wireSession(sessionId, ptyProc, ring);
 
   resetIdleTimer();
   return { sessionId, pid: ptyProc.pid };
@@ -215,17 +244,7 @@ function handleRespawn(client, id, params) {
 
   const session = { pty: ptyProc, ring, clients, cwd, pid: ptyProc.pid, cols, rows };
   sessions.set(sessionId, session);
-
-  ptyProc.onData((data) => {
-    ring.push(data);
-    broadcast(sessionId, { event: "data", sessionId, data });
-  });
-
-  ptyProc.onExit(({ exitCode, signal }) => {
-    broadcast(sessionId, { event: "exit", sessionId, exitCode, signal });
-    sessions.delete(sessionId);
-    resetIdleTimer();
-  });
+  wireSession(sessionId, ptyProc, ring);
 
   return { sessionId, pid: ptyProc.pid };
 }
@@ -268,6 +287,23 @@ function handleDetach(client, id, params) {
   }
 }
 
+// Garbage-collect orphans: the renderer sends the set of sessionIds it still
+// owns after restoring its session; we kill every *detached* session not in
+// that set. Detached-only so a second window's live terminals are never reaped.
+function handleReconcile(_client, id, params) {
+  const keep = new Set(params.keep || []);
+  let killed = 0;
+  for (const [sessionId, session] of sessions) {
+    if (keep.has(sessionId)) continue;
+    if (session.clients.size > 0) continue;
+    try { session.pty.kill(); } catch {}
+    sessions.delete(sessionId);
+    killed++;
+  }
+  resetIdleTimer();
+  return { killed, remaining: sessions.size };
+}
+
 // --- Dispatch ---
 
 const handlers = {
@@ -280,6 +316,7 @@ const handlers = {
   list: handleList,
   attach: handleAttach,
   detach: handleDetach,
+  reconcile: handleReconcile,
 };
 
 function handleMessage(client, msg) {

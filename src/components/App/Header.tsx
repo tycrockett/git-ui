@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { TabBar } from "./TabBar";
+import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 import { ResultsDropdown } from "./ResultsDropdown";
 import type { Tab } from "../../types/app";
 import {
@@ -39,6 +40,8 @@ interface HeaderProps {
   onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => void;
   onTabReorder: (tabs: Tab[]) => void;
   onTabColorChange: (tab: Tab, color: string | null) => void;
+  orphanedWorkspaces: OrphanedWorkspace[];
+  onOpenOrphan: (path: string, name: string) => void;
   cmd: string;
   loading: boolean;
   onCmdChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -70,6 +73,8 @@ export const Header: React.FC<HeaderProps> = ({
   onTabRemove,
   onTabReorder,
   onTabColorChange,
+  orphanedWorkspaces,
+  onOpenOrphan,
   cmd,
   loading,
   onCmdChange,
@@ -149,6 +154,9 @@ export const Header: React.FC<HeaderProps> = ({
             onTabReorder={onTabReorder}
             onTabColorChange={onTabColorChange}
           />
+        </div>
+        <div className="flex-shrink-0">
+          <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} />
         </div>
         <div className="flex-1 min-w-0" />
         <div className="flex-shrink-0 flex items-center relative" ref={branchDropdownRef}>

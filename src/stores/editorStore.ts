@@ -1010,6 +1010,27 @@ export const columnWidthsAtom = atom<Record<string, number>>({});
 const workspacesAtom = atom<Record<string, EditorColumns>>({});
 const workspaceWidthsAtom = atom<Record<string, Record<string, number>>>({});
 
+// Directories that still hold open files/terminals but have no tab in the header
+// and aren't the active directory — i.e. their editor state is currently
+// unreachable. Surfaced by the header so the user can re-open them.
+export const orphanedWorkspacesAtom = atom((get) => {
+  const settings = get(settingsAtom);
+  const activeDir = settings.directory;
+  const tabPaths = new Set(
+    (settings.tabs || []).map((t: any) => (typeof t === "string" ? t : t.path))
+  );
+  const workspaces = get(workspacesAtom);
+
+  const orphans: { path: string; name: string; count: number }[] = [];
+  for (const [path, columns] of Object.entries(workspaces)) {
+    if (path === activeDir || tabPaths.has(path)) continue;
+    const count = columns.groups.reduce((n, g) => n + g.tabs.length, 0);
+    if (count === 0) continue;
+    orphans.push({ path, name: path.split("/").pop() || path, count });
+  }
+  return orphans;
+});
+
 export const switchWorkspaceAtom = atom(
   null,
   (get, set, payload: { from: string; to: string }) => {
@@ -1328,9 +1349,31 @@ async function restoreSession(
   return { groups, activeGroupId: groups[activeIdx].id };
 }
 
+function collectTerminalSessionIds(columns: EditorColumns): string[] {
+  const ids: string[] = [];
+  for (const group of columns.groups) {
+    for (const tab of group.tabs) {
+      if (tab.terminalSessionId) ids.push(tab.terminalSessionId);
+    }
+  }
+  return ids;
+}
+
+// Tell the daemon which sessions we still own so it can kill orphaned PTYs left
+// behind by reloads, crashes, or the old respawn bug. Best-effort: never block
+// or fail session restore over GC.
+async function reconcileDaemonSessions(keep: string[]): Promise<void> {
+  try {
+    await window.pty.reconcile(keep);
+  } catch {
+    // Daemon may be absent or mid-reconnect — nothing to reclaim.
+  }
+}
+
 export const loadSessionAtom = atom(null, async (_get, set) => {
   const raw: SerializedSession | SerializedWorkspaces | null = await window.store.read("session.json");
   if (!raw) {
+    await reconcileDaemonSessions([]);
     sessionReady = true;
     return;
   }
@@ -1354,15 +1397,19 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
     : {};
 
   if (!activeSession?.groups?.length && Object.keys(savedWorkspaces).length === 0) {
+    await reconcileDaemonSessions([]);
     sessionReady = true;
     return;
   }
+
+  const keepIds: string[] = [];
 
   // Restore active workspace
   if (activeSession?.groups?.length) {
     const restored = await restoreSession(activeSession, daemonSessionMap);
     if (restored) {
       set(columnsStateAtom, restored);
+      keepIds.push(...collectTerminalSessionIds(restored));
     }
   }
 
@@ -1370,12 +1417,16 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
   const restoredWorkspaces: Record<string, EditorColumns> = {};
   for (const [dir, ws] of Object.entries(savedWorkspaces)) {
     const restored = await restoreSession(ws, daemonSessionMap);
-    if (restored) restoredWorkspaces[dir] = restored;
+    if (restored) {
+      restoredWorkspaces[dir] = restored;
+      keepIds.push(...collectTerminalSessionIds(restored));
+    }
   }
   if (Object.keys(restoredWorkspaces).length > 0) {
     set(workspacesAtom, restoredWorkspaces);
   }
 
+  await reconcileDaemonSessions(keepIds);
   sessionReady = true;
 });
 
@@ -1415,6 +1466,39 @@ export const closeTabsByPathPrefixAtom = atom(null, (get, set, prefix: string) =
     set(columnsStateAtom, newState);
   }
 });
+
+// Close everything belonging to a tab/directory: kill its terminals and drop
+// its entire editor state. The active directory lives in columnsStateAtom; all
+// other directories live in workspacesAtom.
+export const closeWorkspaceAtom = atom(
+  null,
+  (get, set, payload: { path: string; activeDirectory: string }) => {
+    const { path, activeDirectory } = payload;
+    const isActive = path === activeDirectory;
+
+    const workspaces = get(workspacesAtom);
+    const widths = get(workspaceWidthsAtom);
+    const target = isActive ? get(columnsStateAtom) : workspaces[path];
+
+    if (target) {
+      collectTerminalSessionIds(target).forEach((id) => window.pty.kill(id));
+    }
+
+    if (isActive) {
+      set(columnsStateAtom, { groups: [], activeGroupId: "" });
+      set(columnWidthsAtom, {});
+    }
+
+    if (workspaces[path]) {
+      const { [path]: _omit, ...rest } = workspaces;
+      set(workspacesAtom, rest);
+    }
+    if (widths[path]) {
+      const { [path]: _omitW, ...restW } = widths;
+      set(workspaceWidthsAtom, restW);
+    }
+  }
+);
 
 export const renameTabPathAtom = atom(null, (get, set, payload: { oldPath: string; newPath: string }) => {
   const { oldPath, newPath } = payload;

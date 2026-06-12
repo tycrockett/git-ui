@@ -109,6 +109,11 @@ class PtyDaemonClient extends EventEmitter {
     return this._rpc("attach", { sessionId });
   }
 
+  async reconcile(keep) {
+    if (!this._connected) return { killed: 0 };
+    return this._rpc("reconcile", { keep });
+  }
+
   async detach(sessionId) {
     if (!this._connected) return;
     this._send({ method: "detach", params: { sessionId } });

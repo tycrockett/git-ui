@@ -458,6 +458,14 @@ ipcMain.handle("pty:attach", async (_event, { sessionId }) => {
   return daemonClient.attach(sessionId);
 });
 
+ipcMain.handle("pty:reconcile", async (_event, { keep }) => {
+  try {
+    return await daemonClient.reconcile(keep || []);
+  } catch {
+    return { killed: 0 };
+  }
+});
+
 ipcMain.handle("pty:respawn", async (_event, { sessionId, cwd, cols, rows }) => {
   const resolvedCwd = cwd && cwd.startsWith("/") ? cwd : cwd ? resolveDirectory(cwd) : home;
   return daemonClient.respawn(sessionId, { cwd: resolvedCwd, cols, rows, env: ideEnv() });

@@ -105,6 +105,7 @@ interface Window {
       replay: string;
       pid: number;
     }>;
+    reconcile: (keep: string[]) => Promise<{ killed: number; remaining?: number }>;
     respawn: (
       sessionId: string,
       cwd: string,
