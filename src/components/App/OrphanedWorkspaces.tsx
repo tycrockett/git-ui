@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { StackIcon } from "@phosphor-icons/react";
+import { StackIcon, XIcon } from "@phosphor-icons/react";
 
 export interface OrphanedWorkspace {
   path: string;
@@ -10,9 +10,10 @@ export interface OrphanedWorkspace {
 interface OrphanedWorkspacesProps {
   orphans: OrphanedWorkspace[];
   onOpen: (path: string, name: string) => void;
+  onClose: (path: string, name: string) => void;
 }
 
-export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans, onOpen }) => {
+export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans, onOpen, onClose }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -56,31 +57,48 @@ export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans,
           >
             Hidden directories
           </div>
-          {orphans.map((o) => (
-            <button
-              key={o.path}
-              onClick={() => {
-                onOpen(o.path, o.name);
-                setOpen(false);
-              }}
-              title={o.path}
-              className="flex w-full items-center gap-2 px-2 py-1 text-left cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
-            >
-              <span
-                className="flex h-4 min-w-4 items-center justify-center rounded px-1 text-[10px] font-medium flex-shrink-0"
-                style={{
-                  background: "var(--theme-bg-surface)",
-                  border: "1px solid var(--theme-border)",
-                  color: "var(--theme-fg-muted)",
-                }}
+          <div className="max-h-[60vh] overflow-y-auto">
+            {orphans.map((o) => (
+              <div
+                key={o.path}
+                className="group flex w-full items-center gap-2 px-2 py-1 transition-colors hover:bg-[var(--theme-bg-hover)]"
               >
-                {o.count}
-              </span>
-              <span className="truncate text-sm" style={{ color: "var(--theme-fg)" }}>
-                {o.name}
-              </span>
-            </button>
-          ))}
+                <button
+                  onClick={() => {
+                    onOpen(o.path, o.name);
+                    setOpen(false);
+                  }}
+                  title={o.path}
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                >
+                  <span
+                    className="flex h-4 min-w-4 items-center justify-center rounded px-1 text-[10px] font-medium flex-shrink-0"
+                    style={{
+                      background: "var(--theme-bg-surface)",
+                      border: "1px solid var(--theme-border)",
+                      color: "var(--theme-fg-muted)",
+                    }}
+                  >
+                    {o.count}
+                  </span>
+                  <span className="truncate text-sm" style={{ color: "var(--theme-fg)" }}>
+                    {o.name}
+                  </span>
+                </button>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClose(o.path, o.name);
+                  }}
+                  title={`Close all files & terminals in ${o.name}`}
+                  className="flex-shrink-0 rounded p-0.5 opacity-0 transition-all cursor-pointer group-hover:opacity-100 hover:bg-[var(--theme-bg-surface)]"
+                  style={{ color: "var(--theme-fg-muted)" }}
+                >
+                  <XIcon size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

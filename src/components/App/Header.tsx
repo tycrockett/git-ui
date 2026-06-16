@@ -42,6 +42,7 @@ interface HeaderProps {
   onTabColorChange: (tab: Tab, color: string | null) => void;
   orphanedWorkspaces: OrphanedWorkspace[];
   onOpenOrphan: (path: string, name: string) => void;
+  onCloseOrphan: (path: string, name: string) => void;
   cmd: string;
   loading: boolean;
   onCmdChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -75,6 +76,7 @@ export const Header: React.FC<HeaderProps> = ({
   onTabColorChange,
   orphanedWorkspaces,
   onOpenOrphan,
+  onCloseOrphan,
   cmd,
   loading,
   onCmdChange,
@@ -156,7 +158,7 @@ export const Header: React.FC<HeaderProps> = ({
           />
         </div>
         <div className="flex-shrink-0">
-          <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} />
+          <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
         </div>
         <div className="flex-1 min-w-0" />
         <div className="flex-shrink-0 flex items-center relative" ref={branchDropdownRef}>

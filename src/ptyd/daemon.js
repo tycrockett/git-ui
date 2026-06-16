@@ -49,6 +49,14 @@ const IDLE_TIMEOUT = 5 * 60 * 1000; // 5 minutes
 // pty.spawn fail intermittently with the opaque "posix_spawnp failed".
 const MAX_SESSIONS = 64;
 
+// Every PTY we've spawned and not yet seen exit — keyed by pid so an entry
+// survives even when a respawn drops it from `sessions`. This is the registry
+// shutdown() and reapPty() trust: a shell can leave the session map (respawn,
+// eviction) but it cannot escape cleanup. Before this existed, respawn's lost
+// PTYs piled up as untracked daemon children and exhausted the pty pool.
+const livePtys = new Map(); // pid → ptyProc
+const KILL_GRACE_MS = 500;
+
 // --- Helpers ---
 let sessionCounter = 0;
 
@@ -84,13 +92,34 @@ function resolveSpawnCwd(requested) {
 }
 
 function safePtySpawn(shell, cols, rows, cwd, env) {
+  let proc;
   try {
-    return pty.spawn(shell, [], { name: "xterm-256color", cols, rows, cwd, env });
+    proc = pty.spawn(shell, [], { name: "xterm-256color", cols, rows, cwd, env });
   } catch (err) {
     throw new Error(
       `pty.spawn failed (shell=${shell}, cwd=${cwd}): ${err.message}`
     );
   }
+  livePtys.set(proc.pid, proc);
+  proc.onExit(() => livePtys.delete(proc.pid));
+  return proc;
+}
+
+// Kill a PTY for good. node-pty's own kill() sends a lone SIGHUP to the shell —
+// a busy shell (foreground job, dev server, `claude`) routinely ignores it and
+// survives, which is how PTYs leaked. So we SIGHUP first for a clean exit, then
+// escalate to SIGKILL on the process *group*: forkpty() setsid's each child, so
+// pgid == pid and -pid takes down the shell and everything it launched. The
+// livePtys guard skips escalation if the shell already exited, so we never
+// signal a recycled pid.
+function reapPty(ptyProc) {
+  const pid = ptyProc.pid;
+  try { ptyProc.kill(); } catch {}
+  setTimeout(() => {
+    if (!livePtys.has(pid)) return;
+    try { process.kill(-pid, "SIGKILL"); } catch {}
+    try { process.kill(pid, "SIGKILL"); } catch {}
+  }, KILL_GRACE_MS);
 }
 
 function broadcast(sessionId, msg) {
@@ -107,10 +136,9 @@ function broadcast(sessionId, msg) {
 function resetIdleTimer() {
   if (idleTimer) clearTimeout(idleTimer);
   if (sessions.size === 0 && clients.size === 0) {
-    idleTimer = setTimeout(() => {
-      cleanup();
-      process.exit(0);
-    }, IDLE_TIMEOUT);
+    // Tear down via shutdown() so any straggler PTY in livePtys is SIGKILLed —
+    // a bare exit here would orphan it to launchd.
+    idleTimer = setTimeout(shutdown, IDLE_TIMEOUT);
   } else {
     idleTimer = null;
   }
@@ -146,7 +174,7 @@ function wireSession(sessionId, ptyProc, ring) {
 function evictOldestDetached() {
   for (const [sessionId, session] of sessions) {
     if (session.clients.size === 0) {
-      try { session.pty.kill(); } catch {}
+      reapPty(session.pty);
       sessions.delete(sessionId);
       return sessionId;
     }
@@ -214,7 +242,7 @@ function handlePing(_client, id, params) {
 function handleKill(_client, id, params) {
   const session = sessions.get(params.sessionId);
   if (session) {
-    session.pty.kill();
+    reapPty(session.pty);
     sessions.delete(params.sessionId);
     resetIdleTimer();
   }
@@ -224,10 +252,16 @@ function handleRespawn(client, id, params) {
   const sessionId = params.sessionId;
   const existing = sessions.get(sessionId);
 
-  // Kill old PTY if it exists
+  // Reap the old PTY for good before replacing it under the same id. A plain
+  // kill() left survivors orphaned as untracked daemon children; reapPty
+  // escalates to SIGKILL. Drop it from the map now so the spawn below can't push
+  // us over MAX_SESSIONS counting a session we're replacing.
   if (existing) {
-    try { existing.pty.kill(); } catch {}
+    reapPty(existing.pty);
+    sessions.delete(sessionId);
   }
+
+  if (sessions.size >= MAX_SESSIONS) evictOldestDetached();
 
   const shell = params.shell || process.env.SHELL || "/bin/zsh";
   const cwd = resolveSpawnCwd(params.cwd || (existing ? existing.cwd : null));
@@ -296,7 +330,7 @@ function handleReconcile(_client, id, params) {
   for (const [sessionId, session] of sessions) {
     if (keep.has(sessionId)) continue;
     if (session.clients.size > 0) continue;
-    try { session.pty.kill(); } catch {}
+    reapPty(session.pty);
     sessions.delete(sessionId);
     killed++;
   }
@@ -393,13 +427,22 @@ server.on("error", (err) => {
 // --- Graceful shutdown ---
 
 function shutdown() {
-  for (const [, session] of sessions) {
-    try { session.pty.kill(); } catch {}
+  // SIGKILL every PTY we've ever spawned — not just the ones still in `sessions`.
+  // A graceful kill here let busy shells survive and reparent to launchd, which
+  // is the leak we're closing; on intentional teardown a hard kill is correct.
+  // Group-kill (-pid) so each shell's children die with it.
+  for (const pid of livePtys.keys()) {
+    try { process.kill(-pid, "SIGKILL"); } catch {}
+    try { process.kill(pid, "SIGKILL"); } catch {}
   }
+  livePtys.clear();
   sessions.clear();
-  server.close();
+  try { server.close(); } catch {}
   cleanup();
-  process.exit(0);
+  // SIGKILL is delivered synchronously, but yield a tick so the kernel reaps the
+  // children before we exit — exiting mid-teardown is what wedged the old daemon
+  // in "trying to exit" while still holding pty slots.
+  setTimeout(() => process.exit(0), 50);
 }
 
 process.on("SIGTERM", shutdown);

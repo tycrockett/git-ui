@@ -221,6 +221,10 @@ function App() {
     }
   };
 
+  const closeOrphan = (path: string) => {
+    closeWorkspace({ path, activeDirectory: settings.directory });
+  };
+
   const requestRemoveTab = (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => {
     e.stopPropagation();
     setCloseModalTab(normalizeTab(tab));
@@ -413,6 +417,7 @@ function App() {
         onTabColorChange={setTabColor}
         orphanedWorkspaces={orphanedWorkspaces}
         onOpenOrphan={openOrphanAsTab}
+        onCloseOrphan={closeOrphan}
         cmd={cmd}
         loading={loading}
         onCmdChange={onChange}

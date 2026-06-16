@@ -51,7 +51,7 @@ class PtyDaemonClient extends EventEmitter {
       // On first connect, kill any stale daemon so we always run the latest code
       if (this._freshStart) {
         this._freshStart = false;
-        this._killStaleDaemon();
+        await this._killStaleDaemon();
       }
 
       // Check if a daemon is already running
@@ -136,16 +136,36 @@ class PtyDaemonClient extends EventEmitter {
 
   // --- Private ---
 
-  _killStaleDaemon() {
+  async _killStaleDaemon() {
+    let pid;
     try {
-      const pid = parseInt(fs.readFileSync(this._pidFile, "utf8").trim(), 10);
-      if (!isNaN(pid)) {
-        process.kill(pid, "SIGTERM");
-        // Clean up socket/pid so _spawnDaemon starts fresh
-        try { fs.unlinkSync(this._socketPath); } catch {}
-        try { fs.unlinkSync(this._pidFile); } catch {}
-      }
-    } catch {}
+      pid = parseInt(fs.readFileSync(this._pidFile, "utf8").trim(), 10);
+    } catch {
+      return; // no pid file → nothing to kill
+    }
+    if (isNaN(pid)) return;
+
+    const alive = () => {
+      try { process.kill(pid, 0); return true; } catch { return false; }
+    };
+
+    try { process.kill(pid, "SIGTERM"); } catch { return; /* already gone */ }
+
+    // Wait for the old daemon to finish shutdown — it SIGKILLs its child PTYs on
+    // the way out, so racing ahead and spawning a replacement is what let leaked
+    // shells accumulate across restarts (and let the dying daemon's cleanup()
+    // unlink the new socket). Escalate to SIGKILL if it wedged: a stuck daemon
+    // keeps holding pty slots and starves the next pty.spawn (posix_spawnp).
+    for (let i = 0; i < 20 && alive(); i++) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    if (alive()) {
+      try { process.kill(pid, "SIGKILL"); } catch {}
+    }
+
+    // Clean up socket/pid so _spawnDaemon starts fresh
+    try { fs.unlinkSync(this._socketPath); } catch {}
+    try { fs.unlinkSync(this._pidFile); } catch {}
   }
 
   _isDaemonRunning() {
