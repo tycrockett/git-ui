@@ -11,6 +11,7 @@ import {
 } from "../../stores/editorStore";
 import { toggleSearchPanelAtom } from "../../stores/searchStore";
 import { activateHintsAtom } from "../../stores/hintStore";
+import { pinnedMenuOpenAtom } from "../../stores/directoryStore";
 
 // --- Types ---
 
@@ -131,6 +132,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+shift+r", command: "app.restart" },
   { key: "cmd+enter", command: "hints.activate" },
   { key: "ctrl+enter", command: "hints.activate" },
+  { key: "cmd+0", command: "pinned.toggle" },
+  { key: "ctrl+0", command: "pinned.toggle" },
   { key: "ctrl+c", command: "input.clear", when: "!terminalFocus" },
   ...Array.from({ length: 9 }, (_, i) => [
     {
@@ -232,6 +235,9 @@ export function createCommandHandlers(deps: {
     },
     "hints.activate": () => {
       store.set(activateHintsAtom);
+    },
+    "pinned.toggle": () => {
+      store.set(pinnedMenuOpenAtom, (v) => !v);
     },
     "branch.openRemote": () => {
       void submit("branch -o", setCmd);

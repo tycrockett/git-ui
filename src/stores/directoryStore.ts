@@ -5,6 +5,10 @@ const DEFAULT_SETTINGS: Settings = { directory: "", home: "" };
 
 const settingsBaseAtom = atom<Settings>(DEFAULT_SETTINGS);
 
+// Open/closed state for the pinned-directories dropdown. Lives here (not in the
+// component) so the ⌘0 keybinding handler can toggle it.
+export const pinnedMenuOpenAtom = atom(false);
+
 // load persisted settings once (call this on startup)
 export const loadSettingsAtom = atom(null, async (_get, set) => {
   const stored = await window.store.read("settings.json");

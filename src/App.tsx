@@ -263,6 +263,33 @@ function App() {
     setSettings({ ...settings, tabs });
   };
 
+  const pinnedDirs = useMemo(
+    () => (settings.pinned || []).map(normalizeTab),
+    [settings.pinned],
+  );
+  const pinnedPaths = useMemo(
+    () => new Set(pinnedDirs.map((p) => p.path)),
+    [pinnedDirs],
+  );
+
+  const togglePin = (tab: Tab) => {
+    const current = (settings.pinned || []).map(normalizeTab);
+    const exists = current.some((p) => p.path === tab.path);
+    const next = exists
+      ? current.filter((p) => p.path !== tab.path)
+      : [...current, { name: tab.name, path: tab.path, ...(tab.color ? { color: tab.color } : {}) }];
+    setSettings({ ...settings, pinned: next });
+  };
+
+  const unpinDir = (tab: Tab) => {
+    const pinned = (settings.pinned || []).map(normalizeTab).filter((p) => p.path !== tab.path);
+    setSettings({ ...settings, pinned });
+  };
+
+  const openPinnedDir = (tab: Tab) => {
+    void wrappedSubmit(`cd ${tab.path} --absolute`, setCmd);
+  };
+
   const resultsList = Object.values(results).sort(
     (a: CommandResult, b: CommandResult) => (b.id || 0) - (a.id || 0),
   );
@@ -415,6 +442,11 @@ function App() {
         onTabRemove={requestRemoveTab}
         onTabReorder={reorderTabs}
         onTabColorChange={setTabColor}
+        onTabPinToggle={togglePin}
+        pinned={pinnedDirs}
+        pinnedPaths={pinnedPaths}
+        onOpenPinned={openPinnedDir}
+        onUnpinPinned={unpinDir}
         orphanedWorkspaces={orphanedWorkspaces}
         onOpenOrphan={openOrphanAsTab}
         onCloseOrphan={closeOrphan}

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { XIcon, TreeStructureIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon } from "@phosphor-icons/react";
 import type { Tab } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 
@@ -22,20 +22,24 @@ interface TabBarProps {
   tabs: Tab[];
   currentDirectory: string;
   portsByPath?: Record<string, { port: string }[]>;
+  pinnedPaths?: Set<string>;
   onTabClick: (tab: Tab) => void;
   onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => void;
   onTabReorder: (tabs: Tab[]) => void;
   onTabColorChange: (tab: Tab, color: string | null) => void;
+  onTabPinToggle: (tab: Tab) => void;
 }
 
 export const TabBar: React.FC<TabBarProps> = ({
   tabs,
   currentDirectory,
   portsByPath,
+  pinnedPaths,
   onTabClick,
   onTabRemove,
   onTabReorder,
   onTabColorChange,
+  onTabPinToggle,
 }) => {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
@@ -194,7 +198,7 @@ export const TabBar: React.FC<TabBarProps> = ({
       {colorMenu && (
         <div
           ref={colorMenuRef}
-          className="fixed z-50 rounded-md shadow-lg p-2 dropdown-animate-in"
+          className="fixed z-50 rounded-md shadow-lg py-1 dropdown-animate-in"
           style={{
             left: colorMenu.x,
             top: colorMenu.y,
@@ -202,10 +206,31 @@ export const TabBar: React.FC<TabBarProps> = ({
             border: "1px solid var(--theme-border)",
           }}
         >
-          <div className="text-[10px] mb-1.5 px-1" style={{ color: "var(--theme-fg-faint)" }}>
+          {(() => {
+            const isPinned = pinnedPaths?.has(colorMenu.tab.path);
+            return (
+              <button
+                onClick={() => {
+                  onTabPinToggle(colorMenu.tab);
+                  setColorMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                style={{ color: "var(--theme-fg)" }}
+              >
+                {isPinned ? (
+                  <PushPinSlashIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+                ) : (
+                  <PushPinIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+                )}
+                <span>{isPinned ? "Unpin" : "Pin"}</span>
+              </button>
+            );
+          })()}
+          <div className="my-1" style={{ borderTop: "1px solid var(--theme-border)" }} />
+          <div className="text-[10px] mb-1.5 px-3" style={{ color: "var(--theme-fg-faint)" }}>
             Tab color
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 px-3 pb-1">
             {TAB_COLORS.map((c) => {
               const selected = colorMenu.tab.color === c.value;
               return (

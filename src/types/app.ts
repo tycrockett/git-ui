@@ -9,6 +9,7 @@ export interface Settings {
   home: string;
   verbose?: boolean;
   tabs?: Tab[];
+  pinned?: Tab[];
   bookmarks?: Record<string, string>;
   commands?: Record<string, string>;
   formatOnSave?: boolean;
