@@ -46,6 +46,10 @@ export const TabBar: React.FC<TabBarProps> = ({
   onTabPinToggle,
 }) => {
   const showPinned = useAtomValue(pinnedTabsVisibleAtom);
+  // Keep pinned tabs mounted through their exit animation: `pinnedRendered`
+  // stays true (and `pinnedClosing` flips on) for the duration of the slide-out.
+  const [pinnedRendered, setPinnedRendered] = useState(showPinned);
+  const [pinnedClosing, setPinnedClosing] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
@@ -53,9 +57,23 @@ export const TabBar: React.FC<TabBarProps> = ({
   const [colorMenu, setColorMenu] = useState<{ x: number; y: number; tab: Tab; isPinned: boolean } | null>(null);
   const colorMenuRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    if (showPinned) {
+      setPinnedClosing(false);
+      setPinnedRendered(true);
+    } else if (pinnedRendered) {
+      setPinnedClosing(true);
+      const t = setTimeout(() => {
+        setPinnedRendered(false);
+        setPinnedClosing(false);
+      }, 200);
+      return () => clearTimeout(t);
+    }
+  }, [showPinned]);
+
   // Pinned tabs (when shown) render first, then regular tabs — left to right.
-  const pinnedCount = showPinned ? pinned.length : 0;
-  const visibleTabs = showPinned ? [...pinned, ...tabs] : tabs;
+  const pinnedCount = pinnedRendered ? pinned.length : 0;
+  const visibleTabs = pinnedRendered ? [...pinned, ...tabs] : tabs;
 
   useEffect(() => {
     if (!colorMenu) return;
@@ -149,12 +167,29 @@ export const TabBar: React.FC<TabBarProps> = ({
         const inactiveColor = tabColor || "var(--theme-fg-muted)";
         const activeColor = tabColor || "var(--theme-fg)";
         const showDivider = pinnedCount > 0 && index === pinnedCount;
+        // Pinned tabs slide in from the left (staggered) on show, and back out
+        // on hide. `backwards` fill applies the start frame during the stagger
+        // delay; on enter we avoid `forwards` so the drag-dim opacity still works.
+        const pinnedAnim = isPinned
+          ? {
+              animation: pinnedClosing
+                ? "pinnedTabOut 0.18s ease-in forwards"
+                : "pinnedTabIn 0.22s ease-out backwards",
+              animationDelay: pinnedClosing ? "0s" : `${index * 30}ms`,
+            }
+          : undefined;
         return (
         <React.Fragment key={tab.path}>
         {showDivider && (
           <div
             className="w-1 h-4 mx-1.5 flex-shrink-0 rounded-full [-webkit-app-region:no-drag]"
-            style={{ background: "var(--theme-accent)" }}
+            style={{
+              background: "var(--theme-accent)",
+              animation: pinnedClosing
+                ? "pinnedTabOut 0.18s ease-in forwards"
+                : "pinnedTabIn 0.22s ease-out backwards",
+              animationDelay: pinnedClosing ? "0s" : `${pinnedCount * 30}ms`,
+            }}
           />
         )}
         <div
@@ -176,6 +211,7 @@ export const TabBar: React.FC<TabBarProps> = ({
             opacity: isDragging ? 0.4 : 1,
             borderLeft: isDropTarget && dragIndex !== null && dragIndex > index ? "2px solid var(--theme-accent)" : undefined,
             borderRight: isDropTarget && dragIndex !== null && dragIndex < index ? "2px solid var(--theme-accent)" : undefined,
+            ...(pinnedAnim || {}),
           }}
           onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
           onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}

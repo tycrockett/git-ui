@@ -59,8 +59,10 @@ export const helpGroups: HelpGroup[] = [
         flags: [
           { flag: "-n" },
           { flag: "-d" },
+          { flag: "-v" },
           { flag: "-w" },
           { flag: "-o" },
+          { flag: "--fetch" },
           { flag: "--prune" },
           { flag: "--rename" },
           { flag: "--trace" },

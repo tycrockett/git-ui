@@ -57,6 +57,28 @@ body,
   }
 }
 
+@keyframes pinnedTabIn {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pinnedTabOut {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+
 @keyframes borderPulse {
   0%, 100% { border-color: var(--theme-border); }
   50% { border-color: var(--theme-accent); }

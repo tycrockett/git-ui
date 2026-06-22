@@ -208,6 +208,31 @@ Help.branch = () => {
 
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">
+          Verify no remote, then delete
+        </p>
+        <div className="grid gap-1">
+          <code className="font-mono text-sm text-indigo-400">
+            branch -vd | --verify --delete
+          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
+            <code className="block font-mono text-sm text-neutral-400">
+              git fetch -p
+            </code>
+            <code className="block font-mono text-sm text-neutral-400">
+              git branch -D &lt;current-branch&gt;
+            </code>
+          </div>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Fetches and prunes, then deletes the current branch only if it has
+          no remote origin. Aborts with a warning if a remote still exists.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
           Delete remote branch
         </p>
         <div className="grid gap-1">
@@ -220,6 +245,28 @@ Help.branch = () => {
             </code>
           </div>
         </div>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">
+          Fetch remote status
+        </p>
+        <div className="grid gap-1">
+          <code className="font-mono text-sm text-indigo-400">
+            branch --fetch | -f
+          </code>
+          <div className="rounded bg-neutral-800/50 px-3 py-2">
+            <code className="block font-mono text-sm text-neutral-400">
+              git fetch -p
+            </code>
+          </div>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Fetches and prunes, then reports whether the current branch still
+          has a remote origin. Refreshes the branch list's remote indicator.
+        </p>
       </div>
 
       <div className="h-px bg-neutral-700" />

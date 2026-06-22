@@ -9,7 +9,7 @@ import {
   traceBranches,
 } from "../../git/gitBranchOperations";
 import { getBranches, getCurrentBranch } from "../../git/gitOperations";
-import { hasRemoteBranch } from "../../git/gitRemoteOperations";
+import { hasRemoteBranch, fetch } from "../../git/gitRemoteOperations";
 import { getDefaultBranch } from "../../git/gitRepositoryOperations";
 import {
   branchHasWorktree,
@@ -86,6 +86,22 @@ const deleteBranch = async (context: FullCommandContext): Promise<void> => {
 
   const branchToDelete = await getCurrentBranch(context.directory);
   const defaultBranch = await getDefaultBranch(context.directory);
+
+  const verify =
+    context.args.includes("-v") || context.args.includes("--verify");
+  if (verify) {
+    await fetch(context);
+    if (await hasRemoteBranch(branchToDelete, context.directory)) {
+      if (context.add) {
+        context.add({
+          type: "error",
+          key: "verifyRemote",
+          message: `'${branchToDelete}' still has a remote origin — not deleting. Use 'branch -d' to delete anyway.`,
+        });
+      }
+      return;
+    }
+  }
 
   if (deleteRemote) {
     await exec(context, `git push origin -d ${branchToDelete}`, []);
@@ -178,6 +194,25 @@ const openRemoteCompare = async (context: FullCommandContext): Promise<void> => 
   await exec(context, "open", [`"${compareUrl}"`]);
 };
 
+// Pruning fetch (git fetch -p) drops stale remote-tracking refs, so the
+// follow-up hasRemoteBranch check — and the dropdown's cloud icon, which the
+// post-command refresh rederives from `git branch -r` — reflect the real
+// remote state rather than a deleted upstream we still had cached locally.
+const fetchRemoteStatus = async (context: FullCommandContext): Promise<void> => {
+  const currentBranch = await getCurrentBranch(context.directory);
+  await fetch(context);
+  const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
+  if (context.add) {
+    context.add({
+      type: "message",
+      key: "branchFetch",
+      message: hasRemote
+        ? `'${currentBranch}' still has a remote origin`
+        : `'${currentBranch}' has no remote origin`,
+    });
+  }
+};
+
 export const branchCommand = async (
   context: FullCommandContext
 ): Promise<void> => {
@@ -227,6 +262,8 @@ export const branchCommand = async (
       }
     }
     return;
+  } else if (flags.includes("--fetch") || flags.includes("-f")) {
+    await fetchRemoteStatus(context);
   } else if (flags.includes("--trace")) {
     const currentBranch = await getCurrentBranch(context.directory);
     const trace = await traceBranches(context.directory);
