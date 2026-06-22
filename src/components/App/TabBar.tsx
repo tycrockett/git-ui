@@ -46,10 +46,17 @@ export const TabBar: React.FC<TabBarProps> = ({
   onTabPinToggle,
 }) => {
   const showPinned = useAtomValue(pinnedTabsVisibleAtom);
-  // Keep pinned tabs mounted through their exit animation: `pinnedRendered`
-  // stays true (and `pinnedClosing` flips on) for the duration of the slide-out.
+  // The pinned group animates in two coordinated layers so the regular tabs
+  // glide rather than jump:
+  //   • pinnedWidthOpen drives the group's grid-template-columns (0fr↔1fr) so
+  //     its occupied width — and thus the regular tabs after it — transitions.
+  //   • each pinned tab additionally slides/fades (pinnedTabIn/Out).
+  // pinnedRendered keeps them mounted through the exit; pinnedSettled flips the
+  // group's overflow back to visible once open so hover tooltips aren't clipped.
   const [pinnedRendered, setPinnedRendered] = useState(showPinned);
   const [pinnedClosing, setPinnedClosing] = useState(false);
+  const [pinnedWidthOpen, setPinnedWidthOpen] = useState(showPinned);
+  const [pinnedSettled, setPinnedSettled] = useState(showPinned);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
@@ -61,19 +68,32 @@ export const TabBar: React.FC<TabBarProps> = ({
     if (showPinned) {
       setPinnedClosing(false);
       setPinnedRendered(true);
+      setPinnedSettled(false);
+      setPinnedWidthOpen(false);
+      // Prime the width transition: mount collapsed, expand on the next frame.
+      const raf = requestAnimationFrame(() => setPinnedWidthOpen(true));
+      return () => cancelAnimationFrame(raf);
     } else if (pinnedRendered) {
       setPinnedClosing(true);
+      setPinnedSettled(false);
+      setPinnedWidthOpen(false);
       const t = setTimeout(() => {
         setPinnedRendered(false);
         setPinnedClosing(false);
-      }, 200);
+      }, 240);
       return () => clearTimeout(t);
     }
   }, [showPinned]);
 
-  // Pinned tabs (when shown) render first, then regular tabs — left to right.
+  // Pinned tabs (when shown) are numbered first, then regular tabs — matching
+  // their left-to-right order and the ⌘1–9 handler.
   const pinnedCount = pinnedRendered ? pinned.length : 0;
-  const visibleTabs = pinnedRendered ? [...pinned, ...tabs] : tabs;
+
+  const handlePinnedTransitionEnd = (e: React.TransitionEvent) => {
+    if (e.propertyName === "grid-template-columns" && pinnedWidthOpen) {
+      setPinnedSettled(true);
+    }
+  };
 
   useEffect(() => {
     if (!colorMenu) return;
@@ -153,114 +173,128 @@ export const TabBar: React.FC<TabBarProps> = ({
     setDropIndex(null);
   };
 
+  const renderTab = (tab: Tab, index: number, isPinned: boolean) => {
+    const isActive = currentDirectory === tab.path;
+    const isDragging = dragIndex === index;
+    const isDropTarget = dropIndex === index && dragIndex !== index;
+    const tabColor = tab.color;
+    const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
+    const inactiveColor = tabColor || "var(--theme-fg-muted)";
+    const activeColor = tabColor || "var(--theme-fg)";
+    const pinnedAnim = isPinned
+      ? {
+          animation: pinnedClosing
+            ? "pinnedTabOut 0.18s ease-in forwards"
+            : "pinnedTabIn 0.22s ease-out backwards",
+          animationDelay: pinnedClosing ? "0s" : `${index * 30}ms`,
+        }
+      : undefined;
+    return (
+      <div
+        key={tab.path}
+        draggable
+        onDragStart={(e) => handleDragStart(e, index)}
+        onDragOver={(e) => handleDragOver(e, index)}
+        onDrop={(e) => handleDrop(e, index)}
+        onDragEnd={handleDragEnd}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setColorMenu({ x: e.clientX, y: e.clientY, tab, isPinned });
+        }}
+        className="group relative [-webkit-app-region:no-drag] min-w-max flex items-center justify-between gap-2 rounded-md px-1 py-0.5 cursor-pointer transition-colors"
+        style={{
+          background: isActive ? activeBg : "transparent",
+          color: isActive ? activeColor : inactiveColor,
+          fontWeight: isActive ? 600 : undefined,
+          opacity: isDragging ? 0.4 : 1,
+          borderLeft: isDropTarget && dragIndex !== null && dragIndex > index ? "2px solid var(--theme-accent)" : undefined,
+          borderRight: isDropTarget && dragIndex !== null && dragIndex < index ? "2px solid var(--theme-accent)" : undefined,
+          ...(pinnedAnim || {}),
+        }}
+        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
+        onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
+        onClick={() => onTabClick(tab)}
+      >
+        {portsByPath?.[tab.path]?.length ? (
+          <span
+            aria-label="port active"
+            title={portsByPath[tab.path].map((p) => p.port).join(", ")}
+            className="inline-block rounded-full flex-shrink-0"
+            style={{ width: 8, height: 8, background: "#22c55e" }}
+          />
+        ) : null}
+        {worktreePaths.has(tab.path) && (
+          <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
+        )}
+        <p>{tab.name}</p>
+        {index < 9 && (
+          <span
+            className="text-[10px] opacity-50 ml-1"
+            style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
+          >
+            {"⌘"}{index + 1}
+          </span>
+        )}
+        <button
+          onClick={(e) => onTabRemove(e, tab)}
+          className="p-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+          style={{ borderRadius: 4 }}
+        >
+          <XIcon size={16} style={{ color: isActive ? activeColor : inactiveColor }} />
+        </button>
+        {repoNames[tab.path] && (
+          <div
+            className="pointer-events-none absolute left-1/2 top-full z-50 mt-1 -translate-x-1/2 whitespace-nowrap rounded-md px-2 py-1 text-xs opacity-0 group-hover:opacity-100"
+            style={{
+              background: "var(--theme-bg-widget)",
+              border: "1px solid var(--theme-border)",
+              color: "var(--theme-fg)",
+              fontWeight: 400,
+            }}
+          >
+            {repoNames[tab.path]}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const dividerAnim = {
+    animation: pinnedClosing
+      ? "pinnedTabOut 0.18s ease-in forwards"
+      : "pinnedTabIn 0.22s ease-out backwards",
+    animationDelay: pinnedClosing ? "0s" : `${pinned.length * 30}ms`,
+  };
+
   return (
     <div
       className="flex items-center gap-0.5 flex-wrap py-1"
     >
-      {visibleTabs.map((tab: Tab, index: number) => {
-        const isPinned = index < pinnedCount;
-        const isActive = currentDirectory === tab.path;
-        const isDragging = dragIndex === index;
-        const isDropTarget = dropIndex === index && dragIndex !== index;
-        const tabColor = tab.color;
-        const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
-        const inactiveColor = tabColor || "var(--theme-fg-muted)";
-        const activeColor = tabColor || "var(--theme-fg)";
-        const showDivider = pinnedCount > 0 && index === pinnedCount;
-        // Pinned tabs slide in from the left (staggered) on show, and back out
-        // on hide. `backwards` fill applies the start frame during the stagger
-        // delay; on enter we avoid `forwards` so the drag-dim opacity still works.
-        const pinnedAnim = isPinned
-          ? {
-              animation: pinnedClosing
-                ? "pinnedTabOut 0.18s ease-in forwards"
-                : "pinnedTabIn 0.22s ease-out backwards",
-              animationDelay: pinnedClosing ? "0s" : `${index * 30}ms`,
-            }
-          : undefined;
-        return (
-        <React.Fragment key={tab.path}>
-        {showDivider && (
-          <div
-            className="w-1 h-4 mx-1.5 flex-shrink-0 rounded-full [-webkit-app-region:no-drag]"
-            style={{
-              background: "var(--theme-accent)",
-              animation: pinnedClosing
-                ? "pinnedTabOut 0.18s ease-in forwards"
-                : "pinnedTabIn 0.22s ease-out backwards",
-              animationDelay: pinnedClosing ? "0s" : `${pinnedCount * 30}ms`,
-            }}
-          />
-        )}
+      {pinnedRendered && (
         <div
-          draggable
-          onDragStart={(e) => handleDragStart(e, index)}
-          onDragOver={(e) => handleDragOver(e, index)}
-          onDrop={(e) => handleDrop(e, index)}
-          onDragEnd={handleDragEnd}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setColorMenu({ x: e.clientX, y: e.clientY, tab, isPinned });
-          }}
-          className="group relative [-webkit-app-region:no-drag] min-w-max flex items-center justify-between gap-2 rounded-md px-1 py-0.5 cursor-pointer transition-colors"
+          className="grid [-webkit-app-region:no-drag]"
           style={{
-            background: isActive ? activeBg : "transparent",
-            color: isActive ? activeColor : inactiveColor,
-            fontWeight: isActive ? 600 : undefined,
-            opacity: isDragging ? 0.4 : 1,
-            borderLeft: isDropTarget && dragIndex !== null && dragIndex > index ? "2px solid var(--theme-accent)" : undefined,
-            borderRight: isDropTarget && dragIndex !== null && dragIndex < index ? "2px solid var(--theme-accent)" : undefined,
-            ...(pinnedAnim || {}),
+            gridTemplateColumns: pinnedWidthOpen ? "1fr" : "0fr",
+            transition: "grid-template-columns 0.2s ease",
           }}
-          onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
-          onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
-          onClick={() => onTabClick(tab)}
+          onTransitionEnd={handlePinnedTransitionEnd}
         >
-          {portsByPath?.[tab.path]?.length ? (
-            <span
-              aria-label="port active"
-              title={portsByPath[tab.path].map((p) => p.port).join(", ")}
-              className="inline-block rounded-full flex-shrink-0"
-              style={{ width: 8, height: 8, background: "#22c55e" }}
-            />
-          ) : null}
-          {worktreePaths.has(tab.path) && (
-            <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
-          )}
-          <p>{tab.name}</p>
-          {index < 9 && (
-            <span
-              className="text-[10px] opacity-50 ml-1"
-              style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
-            >
-              {"⌘"}{index + 1}
-            </span>
-          )}
-          <button
-            onClick={(e) => onTabRemove(e, tab)}
-            className="p-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
-            style={{ borderRadius: 4 }}
+          <div
+            className="flex items-center gap-0.5 min-w-0"
+            style={{ overflow: pinnedSettled ? "visible" : "hidden" }}
           >
-            <XIcon size={16} style={{ color: isActive ? activeColor : inactiveColor }} />
-          </button>
-          {repoNames[tab.path] && (
-            <div
-              className="pointer-events-none absolute left-1/2 top-full z-50 mt-1 -translate-x-1/2 whitespace-nowrap rounded-md px-2 py-1 text-xs opacity-0 group-hover:opacity-100"
-              style={{
-                background: "var(--theme-bg-widget)",
-                border: "1px solid var(--theme-border)",
-                color: "var(--theme-fg)",
-                fontWeight: 400,
-              }}
-            >
-              {repoNames[tab.path]}
-            </div>
-          )}
+            {pinned.map((tab, i) => renderTab(tab, i, true))}
+            {pinned.length > 0 && (
+              <div
+                className="w-1 h-4 mx-1.5 flex-shrink-0 rounded-full [-webkit-app-region:no-drag]"
+                style={{ background: "var(--theme-accent)", ...dividerAnim }}
+              />
+            )}
+          </div>
         </div>
-        </React.Fragment>
-        );
-      })}
+      )}
+      {tabs.map((tab, j) => renderTab(tab, pinnedCount + j, false))}
       {colorMenu && (
         <div
           ref={colorMenuRef}
