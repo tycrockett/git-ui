@@ -153,8 +153,8 @@ export const TabBar: React.FC<TabBarProps> = ({
         <React.Fragment key={tab.path}>
         {showDivider && (
           <div
-            className="self-stretch w-px mx-1 flex-shrink-0 [-webkit-app-region:no-drag]"
-            style={{ background: "var(--theme-border)" }}
+            className="w-1 h-4 mx-1.5 flex-shrink-0 rounded-full [-webkit-app-region:no-drag]"
+            style={{ background: "var(--theme-accent)" }}
           />
         )}
         <div
@@ -189,14 +189,6 @@ export const TabBar: React.FC<TabBarProps> = ({
               style={{ width: 8, height: 8, background: "#22c55e" }}
             />
           ) : null}
-          {isPinned && (
-            <PushPinIcon
-              size={11}
-              weight="fill"
-              className="flex-shrink-0"
-              style={{ color: isActive ? activeColor : inactiveColor }}
-            />
-          )}
           {worktreePaths.has(tab.path) && (
             <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
           )}
