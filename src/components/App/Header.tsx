@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { TabBar } from "./TabBar";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
-import { PinnedDirectories } from "./PinnedDirectories";
+import { PinnedToggle } from "./PinnedToggle";
 import { ResultsDropdown } from "./ResultsDropdown";
 import type { Tab } from "../../types/app";
 import {
@@ -43,9 +43,7 @@ interface HeaderProps {
   onTabColorChange: (tab: Tab, color: string | null) => void;
   onTabPinToggle: (tab: Tab) => void;
   pinned: Tab[];
-  pinnedPaths: Set<string>;
-  onOpenPinned: (tab: Tab) => void;
-  onUnpinPinned: (tab: Tab) => void;
+  onPinnedReorder: (pinned: Tab[]) => void;
   orphanedWorkspaces: OrphanedWorkspace[];
   onOpenOrphan: (path: string, name: string) => void;
   onCloseOrphan: (path: string, name: string) => void;
@@ -82,9 +80,7 @@ export const Header: React.FC<HeaderProps> = ({
   onTabColorChange,
   onTabPinToggle,
   pinned,
-  pinnedPaths,
-  onOpenPinned,
-  onUnpinPinned,
+  onPinnedReorder,
   orphanedWorkspaces,
   onOpenOrphan,
   onCloseOrphan,
@@ -158,22 +154,18 @@ export const Header: React.FC<HeaderProps> = ({
     <div className="[-webkit-app-region:drag] sticky top-0 z-10 p-2 rounded-md grid gap-2 relative">
       <div className="flex items-center gap-2">
         <div className="flex-shrink-0">
-          <PinnedDirectories
-            pinned={pinned}
-            currentDirectory={directory}
-            onOpen={onOpenPinned}
-            onUnpin={onUnpinPinned}
-          />
+          <PinnedToggle count={pinned.length} />
         </div>
         <div className="flex-shrink-0">
           <TabBar
             tabs={tabs}
+            pinned={pinned}
             currentDirectory={directory}
             portsByPath={metadata?.ports}
-            pinnedPaths={pinnedPaths}
             onTabClick={onTabClick}
             onTabRemove={onTabRemove}
             onTabReorder={onTabReorder}
+            onPinnedReorder={onPinnedReorder}
             onTabColorChange={onTabColorChange}
             onTabPinToggle={onTabPinToggle}
           />

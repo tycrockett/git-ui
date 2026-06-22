@@ -232,7 +232,8 @@ function App() {
 
   const dropTabFromSettings = (tab: Tab) => {
     const tabs = (settings.tabs || []).map(normalizeTab).filter((item) => item.path !== tab.path);
-    setSettings({ ...settings, tabs });
+    const pinned = (settings.pinned || []).map(normalizeTab).filter((item) => item.path !== tab.path);
+    setSettings({ ...settings, tabs, pinned });
   };
 
   const handleCloseTabOnly = () => {
@@ -267,27 +268,30 @@ function App() {
     () => (settings.pinned || []).map(normalizeTab),
     [settings.pinned],
   );
-  const pinnedPaths = useMemo(
-    () => new Set(pinnedDirs.map((p) => p.path)),
-    [pinnedDirs],
-  );
 
+  // Pinning moves a tab out of the regular strip into `pinned` (hiding it as a
+  // tab); unpinning moves it back. The two lists are mutually exclusive by path.
   const togglePin = (tab: Tab) => {
-    const current = (settings.pinned || []).map(normalizeTab);
-    const exists = current.some((p) => p.path === tab.path);
-    const next = exists
-      ? current.filter((p) => p.path !== tab.path)
-      : [...current, { name: tab.name, path: tab.path, ...(tab.color ? { color: tab.color } : {}) }];
-    setSettings({ ...settings, pinned: next });
+    const tabs = (settings.tabs || []).map(normalizeTab);
+    const pinned = (settings.pinned || []).map(normalizeTab);
+    const isPinned = pinned.some((p) => p.path === tab.path);
+    if (isPinned) {
+      setSettings({
+        ...settings,
+        pinned: pinned.filter((p) => p.path !== tab.path),
+        tabs: tabs.some((t) => t.path === tab.path) ? tabs : [...tabs, tab],
+      });
+    } else {
+      setSettings({
+        ...settings,
+        tabs: tabs.filter((t) => t.path !== tab.path),
+        pinned: pinned.some((p) => p.path === tab.path) ? pinned : [...pinned, tab],
+      });
+    }
   };
 
-  const unpinDir = (tab: Tab) => {
-    const pinned = (settings.pinned || []).map(normalizeTab).filter((p) => p.path !== tab.path);
+  const reorderPinned = (pinned: Tab[]) => {
     setSettings({ ...settings, pinned });
-  };
-
-  const openPinnedDir = (tab: Tab) => {
-    void wrappedSubmit(`cd ${tab.path} --absolute`, setCmd);
   };
 
   const resultsList = Object.values(results).sort(
@@ -444,9 +448,7 @@ function App() {
         onTabColorChange={setTabColor}
         onTabPinToggle={togglePin}
         pinned={pinnedDirs}
-        pinnedPaths={pinnedPaths}
-        onOpenPinned={openPinnedDir}
-        onUnpinPinned={unpinDir}
+        onPinnedReorder={reorderPinned}
         orphanedWorkspaces={orphanedWorkspaces}
         onOpenOrphan={openOrphanAsTab}
         onCloseOrphan={closeOrphan}

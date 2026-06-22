@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useAtomValue } from "jotai";
 import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon } from "@phosphor-icons/react";
 import type { Tab } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
+import { pinnedTabsVisibleAtom } from "../../stores/directoryStore";
 
 const TAB_COLORS = [
   { name: "Blue", value: "#60a5fa" },
@@ -20,33 +22,40 @@ const withAlpha = (hex: string, alpha: number): string => {
 
 interface TabBarProps {
   tabs: Tab[];
+  pinned: Tab[];
   currentDirectory: string;
   portsByPath?: Record<string, { port: string }[]>;
-  pinnedPaths?: Set<string>;
   onTabClick: (tab: Tab) => void;
   onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => void;
   onTabReorder: (tabs: Tab[]) => void;
+  onPinnedReorder: (pinned: Tab[]) => void;
   onTabColorChange: (tab: Tab, color: string | null) => void;
   onTabPinToggle: (tab: Tab) => void;
 }
 
 export const TabBar: React.FC<TabBarProps> = ({
   tabs,
+  pinned,
   currentDirectory,
   portsByPath,
-  pinnedPaths,
   onTabClick,
   onTabRemove,
   onTabReorder,
+  onPinnedReorder,
   onTabColorChange,
   onTabPinToggle,
 }) => {
+  const showPinned = useAtomValue(pinnedTabsVisibleAtom);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
   const [repoNames, setRepoNames] = useState<Record<string, string>>({});
-  const [colorMenu, setColorMenu] = useState<{ x: number; y: number; tab: Tab } | null>(null);
+  const [colorMenu, setColorMenu] = useState<{ x: number; y: number; tab: Tab; isPinned: boolean } | null>(null);
   const colorMenuRef = useRef<HTMLDivElement>(null);
+
+  // Pinned tabs (when shown) render first, then regular tabs — left to right.
+  const pinnedCount = showPinned ? pinned.length : 0;
+  const visibleTabs = showPinned ? [...pinned, ...tabs] : tabs;
 
   useEffect(() => {
     if (!colorMenu) return;
@@ -72,7 +81,7 @@ export const TabBar: React.FC<TabBarProps> = ({
       const results = new Set<string>();
       const names: Record<string, string> = {};
       await Promise.all(
-        tabs.map(async (tab) => {
+        [...tabs, ...pinned].map(async (tab) => {
           try {
             const ctx = await getWorktreeContext(tab.path);
             if (ctx.isWorktree) results.add(tab.path);
@@ -87,7 +96,7 @@ export const TabBar: React.FC<TabBarProps> = ({
     };
     check();
     return () => { cancelled = true; };
-  }, [tabs]);
+  }, [tabs, pinned]);
 
   const handleDragStart = (e: React.DragEvent, index: number) => {
     setDragIndex(index);
@@ -100,13 +109,25 @@ export const TabBar: React.FC<TabBarProps> = ({
     setDropIndex(index);
   };
 
+  // Reorder only within a group (pinned ↔ pinned, regular ↔ regular). Indices
+  // are positions in the combined visible strip; map back to the source array.
   const handleDrop = (e: React.DragEvent, index: number) => {
     e.preventDefault();
     if (dragIndex === null || dragIndex === index) return;
-    const reordered = [...tabs];
-    const [moved] = reordered.splice(dragIndex, 1);
-    reordered.splice(index, 0, moved);
-    onTabReorder(reordered);
+    const dragIsPinned = dragIndex < pinnedCount;
+    const dropIsPinned = index < pinnedCount;
+    if (dragIsPinned !== dropIsPinned) return;
+    if (dragIsPinned) {
+      const reordered = [...pinned];
+      const [moved] = reordered.splice(dragIndex, 1);
+      reordered.splice(index, 0, moved);
+      onPinnedReorder(reordered);
+    } else {
+      const reordered = [...tabs];
+      const [moved] = reordered.splice(dragIndex - pinnedCount, 1);
+      reordered.splice(index - pinnedCount, 0, moved);
+      onTabReorder(reordered);
+    }
   };
 
   const handleDragEnd = () => {
@@ -118,7 +139,8 @@ export const TabBar: React.FC<TabBarProps> = ({
     <div
       className="flex items-center gap-0.5 flex-wrap py-1"
     >
-      {tabs?.map((tab: Tab, index: number) => {
+      {visibleTabs.map((tab: Tab, index: number) => {
+        const isPinned = index < pinnedCount;
         const isActive = currentDirectory === tab.path;
         const isDragging = dragIndex === index;
         const isDropTarget = dropIndex === index && dragIndex !== index;
@@ -126,9 +148,16 @@ export const TabBar: React.FC<TabBarProps> = ({
         const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
         const inactiveColor = tabColor || "var(--theme-fg-muted)";
         const activeColor = tabColor || "var(--theme-fg)";
+        const showDivider = pinnedCount > 0 && index === pinnedCount;
         return (
+        <React.Fragment key={tab.path}>
+        {showDivider && (
+          <div
+            className="self-stretch w-px mx-1 flex-shrink-0 [-webkit-app-region:no-drag]"
+            style={{ background: "var(--theme-border)" }}
+          />
+        )}
         <div
-          key={tab.path}
           draggable
           onDragStart={(e) => handleDragStart(e, index)}
           onDragOver={(e) => handleDragOver(e, index)}
@@ -137,7 +166,7 @@ export const TabBar: React.FC<TabBarProps> = ({
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            setColorMenu({ x: e.clientX, y: e.clientY, tab });
+            setColorMenu({ x: e.clientX, y: e.clientY, tab, isPinned });
           }}
           className="group relative [-webkit-app-region:no-drag] min-w-max flex items-center justify-between gap-2 rounded-md px-1 py-0.5 cursor-pointer transition-colors"
           style={{
@@ -160,6 +189,14 @@ export const TabBar: React.FC<TabBarProps> = ({
               style={{ width: 8, height: 8, background: "#22c55e" }}
             />
           ) : null}
+          {isPinned && (
+            <PushPinIcon
+              size={11}
+              weight="fill"
+              className="flex-shrink-0"
+              style={{ color: isActive ? activeColor : inactiveColor }}
+            />
+          )}
           {worktreePaths.has(tab.path) && (
             <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
           )}
@@ -169,7 +206,7 @@ export const TabBar: React.FC<TabBarProps> = ({
               className="text-[10px] opacity-50 ml-1"
               style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
             >
-              {"\u2318"}{index + 1}
+              {"⌘"}{index + 1}
             </span>
           )}
           <button
@@ -193,6 +230,7 @@ export const TabBar: React.FC<TabBarProps> = ({
             </div>
           )}
         </div>
+        </React.Fragment>
         );
       })}
       {colorMenu && (
@@ -206,26 +244,21 @@ export const TabBar: React.FC<TabBarProps> = ({
             border: "1px solid var(--theme-border)",
           }}
         >
-          {(() => {
-            const isPinned = pinnedPaths?.has(colorMenu.tab.path);
-            return (
-              <button
-                onClick={() => {
-                  onTabPinToggle(colorMenu.tab);
-                  setColorMenu(null);
-                }}
-                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-                style={{ color: "var(--theme-fg)" }}
-              >
-                {isPinned ? (
-                  <PushPinSlashIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
-                ) : (
-                  <PushPinIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
-                )}
-                <span>{isPinned ? "Unpin" : "Pin"}</span>
-              </button>
-            );
-          })()}
+          <button
+            onClick={() => {
+              onTabPinToggle(colorMenu.tab);
+              setColorMenu(null);
+            }}
+            className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+            style={{ color: "var(--theme-fg)" }}
+          >
+            {colorMenu.isPinned ? (
+              <PushPinSlashIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+            ) : (
+              <PushPinIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+            )}
+            <span>{colorMenu.isPinned ? "Unpin" : "Pin"}</span>
+          </button>
           <div className="my-1" style={{ borderTop: "1px solid var(--theme-border)" }} />
           <div className="text-[10px] mb-1.5 px-3" style={{ color: "var(--theme-fg-faint)" }}>
             Tab color

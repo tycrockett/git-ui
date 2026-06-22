@@ -5,9 +5,10 @@ const DEFAULT_SETTINGS: Settings = { directory: "", home: "" };
 
 const settingsBaseAtom = atom<Settings>(DEFAULT_SETTINGS);
 
-// Open/closed state for the pinned-directories dropdown. Lives here (not in the
-// component) so the ⌘0 keybinding handler can toggle it.
-export const pinnedMenuOpenAtom = atom(false);
+// Whether pinned tabs are currently shown in the tab strip (to the left of the
+// regular tabs). Lives here (not in the component) so the ⌘0 keybinding handler
+// can toggle it. When hidden, pinned tabs are excluded from ⌘1–9 numbering.
+export const pinnedTabsVisibleAtom = atom(false);
 
 // load persisted settings once (call this on startup)
 export const loadSettingsAtom = atom(null, async (_get, set) => {

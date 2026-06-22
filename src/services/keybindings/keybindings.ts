@@ -11,7 +11,7 @@ import {
 } from "../../stores/editorStore";
 import { toggleSearchPanelAtom } from "../../stores/searchStore";
 import { activateHintsAtom } from "../../stores/hintStore";
-import { pinnedMenuOpenAtom } from "../../stores/directoryStore";
+import { pinnedTabsVisibleAtom } from "../../stores/directoryStore";
 
 // --- Types ---
 
@@ -237,18 +237,22 @@ export function createCommandHandlers(deps: {
       store.set(activateHintsAtom);
     },
     "pinned.toggle": () => {
-      store.set(pinnedMenuOpenAtom, (v) => !v);
+      store.set(pinnedTabsVisibleAtom, (v) => !v);
     },
     "branch.openRemote": () => {
       void submit("branch -o", setCmd);
     },
     "workspace.switchTab": (args?: { index: number }) => {
       if (args === undefined) return;
-      const tabs = (settingsRef.current?.tabs || []).map((t: any) =>
-        typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t
-      );
-      if (tabs[args.index]) {
-        void submit(`cd ${tabs[args.index].path} --absolute`, setCmd);
+      const norm = (t: any) =>
+        typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
+      const tabs = (settingsRef.current?.tabs || []).map(norm);
+      const pinned = (settingsRef.current?.pinned || []).map(norm);
+      // ⌘1–9 index into the visible strip: pinned (when shown) come first, then
+      // regular tabs — matching their left-to-right order in the TabBar.
+      const visible = store.get(pinnedTabsVisibleAtom) ? [...pinned, ...tabs] : tabs;
+      if (visible[args.index]) {
+        void submit(`cd ${visible[args.index].path} --absolute`, setCmd);
       }
     },
   };

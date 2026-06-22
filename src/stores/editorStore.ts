@@ -1016,8 +1016,11 @@ const workspaceWidthsAtom = atom<Record<string, Record<string, number>>>({});
 export const orphanedWorkspacesAtom = atom((get) => {
   const settings = get(settingsAtom);
   const activeDir = settings.directory;
+  // Pinned dirs are reachable via the pin toggle, so they aren't orphans either.
   const tabPaths = new Set(
-    (settings.tabs || []).map((t: any) => (typeof t === "string" ? t : t.path))
+    [...(settings.tabs || []), ...(settings.pinned || [])].map((t: any) =>
+      typeof t === "string" ? t : t.path
+    )
   );
   const workspaces = get(workspacesAtom);
 
