@@ -295,9 +295,15 @@ export const branchCommand = async (
     const tabs = [...(context.settings.tabs || [])].map((t: any) =>
       typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t
     );
-    // Inherit the repo directory's tab color so a repo's worktrees read as one family.
+    // Inherit the repo directory's tab color so a repo's worktrees read as one
+    // family — the parent may live in tabs or in the pinned list.
     const { mainRepoPath } = await getWorktreeContext(context.directory);
-    const repoColor = tabs.find((t) => t.path === mainRepoPath)?.color;
+    const pinned = (context.settings.pinned || []).map((t: any) =>
+      typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t
+    );
+    const repoColor =
+      tabs.find((t) => t.path === mainRepoPath)?.color ??
+      pinned.find((t: any) => t.path === mainRepoPath)?.color;
     tabs.push({
       name: worktreePath.split("/").pop() || targetBranch,
       path: worktreePath,
