@@ -268,6 +268,10 @@ function App() {
     () => (settings.pinned || []).map(normalizeTab),
     [settings.pinned],
   );
+  const pinnedPathSet = useMemo(
+    () => new Set(pinnedDirs.map((p) => p.path)),
+    [pinnedDirs],
+  );
 
   // Pinning moves a tab out of the regular strip into `pinned` (hiding it as a
   // tab); unpinning moves it back. The two lists are mutually exclusive by path.
@@ -299,10 +303,12 @@ function App() {
   );
 
   // Stable identity so TabBar's per-tab worktree effect doesn't re-run (and
-  // re-spawn git for every tab) on every unrelated App re-render.
+  // re-spawn git for every tab) on every unrelated App re-render. Pinned dirs
+  // are filtered out so a pinned directory never also appears as a regular tab
+  // (pinned is authoritative; also guards against stale tabs/pinned overlap).
   const normalizedTabs = useMemo(
-    () => (settings.tabs || []).map(normalizeTab),
-    [settings.tabs],
+    () => (settings.tabs || []).map(normalizeTab).filter((t) => !pinnedPathSet.has(t.path)),
+    [settings.tabs, pinnedPathSet],
   );
 
   // Re-focus input when loading finishes (unless a terminal has focus)

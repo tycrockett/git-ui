@@ -18,9 +18,22 @@ export const loadSettingsAtom = atom(null, async (_get, set) => {
 
   const directory = stored?.directory || homeDirectory;
 
+  // A directory is either pinned or a regular tab, never both. Drop any overlap
+  // from tabs (pinned wins) so it can't render twice in the strip — this also
+  // heals state left over from earlier versions where pinning didn't move tabs.
+  const pinnedPaths = new Set(
+    (Array.isArray(stored?.pinned) ? stored.pinned : []).map((t: any) =>
+      typeof t === "string" ? t : t.path
+    )
+  );
+  const cleanedTabs = Array.isArray(stored?.tabs)
+    ? stored.tabs.filter((t: any) => !pinnedPaths.has(typeof t === "string" ? t : t.path))
+    : stored?.tabs;
+
   const data = {
     ...DEFAULT_SETTINGS,
     ...stored,
+    tabs: cleanedTabs,
     directory,
     home: homeDirectory,
   };

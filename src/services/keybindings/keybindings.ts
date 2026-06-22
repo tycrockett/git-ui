@@ -248,9 +248,11 @@ export function createCommandHandlers(deps: {
         typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
       const tabs = (settingsRef.current?.tabs || []).map(norm);
       const pinned = (settingsRef.current?.pinned || []).map(norm);
+      const pinnedPaths = new Set(pinned.map((p: any) => p.path));
+      const regular = tabs.filter((t: any) => !pinnedPaths.has(t.path));
       // ⌘1–9 index into the visible strip: pinned (when shown) come first, then
       // regular tabs — matching their left-to-right order in the TabBar.
-      const visible = store.get(pinnedTabsVisibleAtom) ? [...pinned, ...tabs] : tabs;
+      const visible = store.get(pinnedTabsVisibleAtom) ? [...pinned, ...regular] : regular;
       if (visible[args.index]) {
         void submit(`cd ${visible[args.index].path} --absolute`, setCmd);
       }
