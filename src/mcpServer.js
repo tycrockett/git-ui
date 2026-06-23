@@ -44,7 +44,13 @@ class McpServer {
     this._cleanStaleLocks();
 
     return new Promise((resolve, reject) => {
-      this._wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+      this._wss = new WebSocketServer({
+        host: "127.0.0.1",
+        port: 0,
+        // The Claude Code CLI requests the "mcp" subprotocol; echo it back so
+        // the handshake negotiates cleanly.
+        handleProtocols: (protocols) => (protocols.has("mcp") ? "mcp" : false),
+      });
 
       this._wss.on("listening", () => {
         this._port = this._wss.address().port;
@@ -149,9 +155,12 @@ class McpServer {
   // --- WebSocket connection handling ---
 
   _handleConnection(ws, req) {
-    // Validate auth token from query string
+    // The Claude Code CLI sends the auth token in the
+    // X-Claude-Code-Ide-Authorization header; accept a ?token= query param as a
+    // fallback for other clients.
     const url = new URL(req.url, `http://127.0.0.1:${this._port}`);
-    const token = url.searchParams.get("token");
+    const token =
+      req.headers["x-claude-code-ide-authorization"] || url.searchParams.get("token");
     if (token !== this._authToken) {
       console.warn("[mcp] Connection rejected: invalid auth token");
       ws.close(4001, "Invalid auth token");
