@@ -56,6 +56,12 @@ const MAX_SESSIONS = 64;
 // PTYs piled up as untracked daemon children and exhausted the pty pool.
 const livePtys = new Map(); // pid → ptyProc
 const KILL_GRACE_MS = 500;
+// How often to reconcile livePtys against `sessions` and reap PTYs no session
+// owns anymore. This is what actually makes livePtys a safety net rather than a
+// passive registry: without a periodic sweep, a shell that fell out of the
+// session map kept running as an untracked daemon child until shutdown, and
+// they accumulated until the system pty pool was exhausted.
+const ORPHAN_SWEEP_MS = 60 * 1000;
 
 // --- Helpers ---
 let sessionCounter = 0;
@@ -182,6 +188,24 @@ function evictOldestDetached() {
   return null;
 }
 
+// Reap every PTY we spawned that no live session still references. A shell can
+// fall out of `sessions` (respawn replacing it, eviction, a kill that didn't
+// land, a reconcile race) while its process keeps running; reapPty on removal
+// is best-effort, so this is the catch-all that guarantees an orphaned shell is
+// eventually killed instead of lingering as an untracked daemon child forever.
+function reapOrphanedPtys() {
+  if (livePtys.size === 0) return 0;
+  const owned = new Set();
+  for (const session of sessions.values()) owned.add(session.pty);
+  let reaped = 0;
+  for (const ptyProc of livePtys.values()) {
+    if (owned.has(ptyProc)) continue;
+    reapPty(ptyProc);
+    reaped++;
+  }
+  return reaped;
+}
+
 // --- RPC handlers ---
 
 function handleSpawn(client, id, params) {
@@ -192,7 +216,7 @@ function handleSpawn(client, id, params) {
 
   const env = buildShellEnv(params.env);
 
-  if (sessions.size >= MAX_SESSIONS) evictOldestDetached();
+  while (sessions.size >= MAX_SESSIONS && evictOldestDetached()) {}
 
   const sessionId = newSessionId();
   const ptyProc = safePtySpawn(shell, cols, rows, cwd, env);
@@ -261,7 +285,7 @@ function handleRespawn(client, id, params) {
     sessions.delete(sessionId);
   }
 
-  if (sessions.size >= MAX_SESSIONS) evictOldestDetached();
+  while (sessions.size >= MAX_SESSIONS && evictOldestDetached()) {}
 
   const shell = params.shell || process.env.SHELL || "/bin/zsh";
   const cwd = resolveSpawnCwd(params.cwd || (existing ? existing.cwd : null));
@@ -334,6 +358,10 @@ function handleReconcile(_client, id, params) {
     sessions.delete(sessionId);
     killed++;
   }
+  // Also sweep PTYs that already fell out of the session map — reconcile only
+  // sees what's still tracked, so this is the renderer's chance to reclaim true
+  // orphans on every load, not just detached-but-tracked sessions.
+  reapOrphanedPtys();
   resetIdleTimer();
   return { killed, remaining: sessions.size };
 }
@@ -417,6 +445,10 @@ server.listen(SOCKET_PATH, () => {
   }
   resetIdleTimer();
 });
+
+// Periodic safety net: reclaim orphaned PTYs even when no reconcile/spawn comes
+// through. unref() so this timer never keeps the daemon alive past idle-shutdown.
+setInterval(reapOrphanedPtys, ORPHAN_SWEEP_MS).unref();
 
 server.on("error", (err) => {
   process.stderr.write(`Daemon server error: ${err.message}\n`);
