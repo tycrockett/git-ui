@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 import { PinnedToggle } from "./PinnedToggle";
+import { EditorTabsStrip } from "./EditorTabsStrip";
 import { ResultsDropdown } from "./ResultsDropdown";
 import type { Tab } from "../../types/app";
 import {
@@ -141,6 +142,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex-shrink-0">
           <PinnedToggle count={pinned.length} />
         </div>
+        <EditorTabsStrip />
         <div className="flex-shrink-0">
           <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
         </div>
