@@ -5,6 +5,7 @@ export interface Tab {
 }
 
 export interface BranchStatus {
+  exists: boolean;       // false → directory is gone (git couldn't run there)
   inGit: boolean;        // false → not a git repo (render nothing)
   branch: string | null; // null when detached
   detached: boolean;

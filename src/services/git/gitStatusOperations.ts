@@ -1,6 +1,7 @@
 import type { BranchStatus } from "../../types/app";
 
 const empty = (): BranchStatus => ({
+  exists: true,
   inGit: false,
   branch: null,
   detached: false,
@@ -30,9 +31,12 @@ export const getBranchStatus = async (
       directory
     );
   } catch {
-    return empty();
+    return { ...empty(), exists: false };
   }
-  if (!res || res.__cliError || res.notGitRepo) return empty();
+  // `__cliError` means git couldn't run here at all (cwd gone); `notGitRepo`
+  // means the directory exists but isn't a repo.
+  if (!res || res.__cliError) return { ...empty(), exists: false };
+  if (res.notGitRepo) return empty();
 
   const status: BranchStatus = { ...empty(), inGit: true, hasCommits: true };
 

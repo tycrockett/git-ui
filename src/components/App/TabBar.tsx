@@ -249,13 +249,15 @@ export const TabBar: React.FC<TabBarProps> = ({
             <BroadcastIcon size={13} weight="fill" style={{ color: "#22c55e" }} />
           </span>
         ) : null}
-        <button
-          onClick={(e) => onTabRemove(e, tab)}
-          className="p-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
-          style={{ borderRadius: 4 }}
-        >
-          <XIcon size={16} style={{ color: isActive ? activeColor : inactiveColor }} />
-        </button>
+        {(isActive || statuses?.[tab.path]?.exists === false) && (
+          <button
+            onClick={(e) => onTabRemove(e, tab)}
+            className="p-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+            style={{ borderRadius: 4 }}
+          >
+            <XIcon size={16} style={{ color: isActive ? activeColor : inactiveColor }} />
+          </button>
+        )}
         {repoNames[tab.path] && (
           <div
             className="pointer-events-none absolute left-1/2 top-full z-50 mt-1 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs opacity-0 group-hover:opacity-100"
