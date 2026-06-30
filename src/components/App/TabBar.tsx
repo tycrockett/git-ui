@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, BroadcastIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { pinnedTabsVisibleAtom } from "../../stores/directoryStore";
@@ -178,6 +178,7 @@ export const TabBar: React.FC<TabBarProps> = ({
 
   const renderTab = (tab: Tab, index: number, isPinned: boolean) => {
     const isActive = currentDirectory === tab.path;
+    const hasPort = !!portsByPath?.[tab.path]?.length;
     const isDragging = dragIndex === index;
     const isDropTarget = dropIndex === index && dragIndex !== index;
     const dropBefore = isDropTarget && dragIndex !== null && dragIndex > index;
@@ -213,6 +214,7 @@ export const TabBar: React.FC<TabBarProps> = ({
           color: isActive ? activeColor : inactiveColor,
           fontWeight: isActive ? 600 : undefined,
           opacity: isDragging ? 0.4 : 1,
+          borderBottom: `2px solid ${hasPort ? "#22c55e" : "transparent"}`,
           ...(pinnedAnim || {}),
         }}
         onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
@@ -240,15 +242,6 @@ export const TabBar: React.FC<TabBarProps> = ({
             {"⌘"}{index + 1}
           </span>
         )}
-        {portsByPath?.[tab.path]?.length ? (
-          <span
-            aria-label="port active"
-            title={portsByPath[tab.path].map((p) => p.port).join(", ")}
-            className="inline-flex items-center flex-shrink-0"
-          >
-            <BroadcastIcon size={13} weight="fill" style={{ color: "#22c55e" }} />
-          </span>
-        ) : null}
         {(isActive || statuses?.[tab.path]?.exists === false) && (
           <button
             onClick={(e) => onTabRemove(e, tab)}
