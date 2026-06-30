@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, BroadcastIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { pinnedTabsVisibleAtom } from "../../stores/directoryStore";
@@ -230,14 +230,6 @@ export const TabBar: React.FC<TabBarProps> = ({
             }}
           />
         )}
-        {portsByPath?.[tab.path]?.length ? (
-          <span
-            aria-label="port active"
-            title={portsByPath[tab.path].map((p) => p.port).join(", ")}
-            className="inline-block rounded-full flex-shrink-0"
-            style={{ width: 8, height: 8, background: "#22c55e" }}
-          />
-        ) : null}
         <BranchStatusIndicator status={statuses?.[tab.path]} />
         <p>{tab.name}</p>
         {index < 9 && (
@@ -248,6 +240,15 @@ export const TabBar: React.FC<TabBarProps> = ({
             {"⌘"}{index + 1}
           </span>
         )}
+        {portsByPath?.[tab.path]?.length ? (
+          <span
+            aria-label="port active"
+            title={portsByPath[tab.path].map((p) => p.port).join(", ")}
+            className="inline-flex items-center flex-shrink-0"
+          >
+            <BroadcastIcon size={13} weight="fill" style={{ color: "#22c55e" }} />
+          </span>
+        ) : null}
         <button
           onClick={(e) => onTabRemove(e, tab)}
           className="p-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
