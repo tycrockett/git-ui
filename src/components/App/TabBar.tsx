@@ -214,8 +214,6 @@ export const TabBar: React.FC<TabBarProps> = ({
           color: isActive ? activeColor : inactiveColor,
           fontWeight: isActive ? 600 : undefined,
           opacity: isDragging ? 0.4 : 1,
-          borderBottom: `2px solid ${hasPort ? "#22c55e" : "transparent"}`,
-          borderRadius: isActive ? 0 : undefined,
           ...(pinnedAnim || {}),
         }}
         onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
@@ -231,6 +229,13 @@ export const TabBar: React.FC<TabBarProps> = ({
               left: dropBefore ? -3 : undefined,
               right: dropAfter ? -3 : undefined,
             }}
+          />
+        )}
+        {hasPort && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2"
+            style={{ width: "60%", height: 2, background: "#22c55e" }}
           />
         )}
         <BranchStatusIndicator status={statuses?.[tab.path]} />

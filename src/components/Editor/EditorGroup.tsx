@@ -190,19 +190,24 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                   onDragStart={(e) => handleDragStart(e, index)}
                   onDragOver={(e) => handleTabDragOver(e, index)}
                   onClick={() => handleTabClick(index)}
-                  className="flex items-center gap-1.5 px-3 py-1 my-0.5 mx-0.5 cursor-pointer flex-shrink-0 select-none"
+                  className="relative flex items-center gap-1.5 px-3 py-1 my-0.5 mx-0.5 cursor-pointer flex-shrink-0 select-none"
                   style={isTabActive ? {
                     borderRadius: 4,
                     background: "var(--theme-bg)",
                     color: "var(--theme-fg)",
-                    borderBottom: "1px solid var(--theme-accent)",
                   } : {
                     borderRadius: 4,
                     background: "transparent",
                     color: "var(--theme-fg-faint)",
-                    borderBottom: "2px solid transparent",
                   }}
                 >
+                  {isTabActive && (
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2"
+                      style={{ width: "60%", height: 2, background: "var(--theme-accent)" }}
+                    />
+                  )}
                   {tab.mode === "terminal" && (
                     <Terminal size={12} className="flex-shrink-0" />
                   )}
