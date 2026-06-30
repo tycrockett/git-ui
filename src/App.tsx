@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { loadSettingsAtom, settingsAtom } from "./stores/directoryStore";
 import { loadThemeAtom } from "./stores/themeStore";
 import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
@@ -469,7 +469,7 @@ function App() {
   const [, switchWorkspace] = useAtom(switchWorkspaceAtom);
 
   const prevDirectoryRef = useRef(settings.directory);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const prev = prevDirectoryRef.current;
     const next = settings.directory;
     if (prev && next && prev !== next) {

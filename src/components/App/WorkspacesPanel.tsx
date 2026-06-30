@@ -183,14 +183,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           e.stopPropagation();
           setColorMenu({ x: e.clientX, y: e.clientY, tab, isPinned });
         }}
-        className="relative flex items-center gap-1.5 pl-2 pr-1 py-1 cursor-pointer"
+        className="relative flex items-center gap-1.5 pl-2 pr-1 py-1"
         style={{
           color: isActive ? activeColor : inactiveColor,
           fontWeight: isActive ? 600 : undefined,
           opacity: isDragging ? 0.4 : 1,
         }}
-        onClick={() => onTabClick(tab)}
-        title={tab.path}
       >
         {(dropBefore || dropAfter) && (
           <span
@@ -275,10 +273,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     return (
       <div
         key={tab.path}
-        className="group rounded-md transition-colors"
+        className="group rounded-md transition-colors cursor-pointer"
         style={{ background: isActive ? activeBg : "transparent" }}
         onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
+        onClick={() => onTabClick(tab)}
+        title={tab.path}
       >
         {renderRow(tab, index, isPinned)}
         {terms.length > 0 && (
