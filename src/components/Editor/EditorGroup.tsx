@@ -204,7 +204,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                   {isTabActive && (
                     <span
                       aria-hidden
-                      className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2"
+                      className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 rounded-full"
                       style={{ width: "calc(100% - 6px)", height: 2, background: "var(--theme-accent)" }}
                     />
                   )}

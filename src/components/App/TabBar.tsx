@@ -234,7 +234,7 @@ export const TabBar: React.FC<TabBarProps> = ({
         {hasPort && (
           <span
             aria-hidden
-            className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2"
+            className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 rounded-full"
             style={{ width: "calc(100% - 6px)", height: 2, background: "#22c55e" }}
           />
         )}
