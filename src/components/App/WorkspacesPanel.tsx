@@ -167,7 +167,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const isGone = statuses?.[tab.path]?.exists === false;
     const isWorktree = worktreePaths.has(tab.path);
     const tabColor = tab.color;
-    const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
     const inactiveColor = tabColor || "var(--theme-fg-muted)";
     const activeColor = tabColor || "var(--theme-fg)";
     const showClose = isActive || isGone;
@@ -184,15 +183,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           e.stopPropagation();
           setColorMenu({ x: e.clientX, y: e.clientY, tab, isPinned });
         }}
-        className="group relative flex items-center gap-1.5 rounded-md pl-2 pr-1 py-1 cursor-pointer transition-colors"
+        className="relative flex items-center gap-1.5 pl-2 pr-1 py-1 cursor-pointer"
         style={{
-          background: isActive ? activeBg : "transparent",
           color: isActive ? activeColor : inactiveColor,
           fontWeight: isActive ? 600 : undefined,
           opacity: isDragging ? 0.4 : 1,
         }}
-        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
-        onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
         onClick={() => onTabClick(tab)}
         title={tab.path}
       >
@@ -217,9 +213,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         )}
         <BranchStatusIndicator status={statuses?.[tab.path]} />
         <span className="truncate flex-1 text-sm">{tab.name}</span>
-        {isWorktree && (
-          <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
-        )}
         {hasPort && (
           <span
             aria-hidden
@@ -227,21 +220,26 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             style={{ background: "#22c55e" }}
           />
         )}
-        {index < 9 && (
-          <span
-            className="text-[10px] opacity-50 flex-shrink-0"
-            style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
-          >
-            {"⌘"}{index + 1}
-          </span>
+        {isWorktree && (
+          <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
         )}
-        <button
-          onClick={(e) => onTabRemove(e, tab)}
-          className={`flex-shrink-0 p-0.5 cursor-pointer transition-opacity hover:bg-[var(--theme-bg-hover)] ${showClose ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
-          style={{ borderRadius: 4 }}
-        >
-          <XIcon size={14} style={{ color: isActive ? activeColor : inactiveColor }} />
-        </button>
+        <span className="relative flex-shrink-0 flex items-center justify-center" style={{ width: 18, height: 18 }}>
+          {index < 9 && (
+            <span
+              className={`pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] transition-opacity ${showClose ? "opacity-0" : "opacity-50 group-hover:opacity-0"}`}
+              style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
+            >
+              {"⌘"}{index + 1}
+            </span>
+          )}
+          <button
+            onClick={(e) => onTabRemove(e, tab)}
+            className={`absolute inset-0 flex items-center justify-center cursor-pointer transition-opacity hover:bg-[var(--theme-bg-hover)] ${showClose ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+            style={{ borderRadius: 4 }}
+          >
+            <XIcon size={14} style={{ color: isActive ? activeColor : inactiveColor }} />
+          </button>
+        </span>
       </div>
     );
   };
@@ -271,8 +269,17 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
 
   const renderWorkspace = (tab: Tab, index: number, isPinned: boolean) => {
     const terms = terminalsByWs[tab.path] || [];
+    const isActive = currentDirectory === tab.path;
+    const tabColor = tab.color;
+    const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
     return (
-      <div key={tab.path}>
+      <div
+        key={tab.path}
+        className="group rounded-md transition-colors"
+        style={{ background: isActive ? activeBg : "transparent" }}
+        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
+        onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
+      >
         {renderRow(tab, index, isPinned)}
         {terms.length > 0 && (
           <div className="flex flex-wrap gap-1 pl-7 pr-2 pt-0.5 pb-1.5">
