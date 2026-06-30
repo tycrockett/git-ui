@@ -9,7 +9,7 @@ import {
   prevTabAtom,
   nextTabAtom,
 } from "../../stores/editorStore";
-import { toggleSearchPanelAtom, togglePinnedCollapsedAtom } from "../../stores/searchStore";
+import { toggleSearchPanelAtom, togglePinnedCollapsedAtom, pinnedCollapsedAtom } from "../../stores/searchStore";
 import { activateHintsAtom } from "../../stores/hintStore";
 import type { Tab } from "../../types/app";
 
@@ -264,8 +264,10 @@ export function createCommandHandlers(deps: {
       const pinnedPaths = new Set(pinned.map((p: any) => p.path));
       const regular = tabs.filter((t: any) => !pinnedPaths.has(t.path));
       // ⌘1–9 index into the workspaces list: pinned come first, then regular —
-      // matching their top-to-bottom order in the WorkspacesPanel.
-      const visible = [...pinned, ...regular];
+      // matching their top-to-bottom order in the WorkspacesPanel. When pinned
+      // are collapsed (hidden) they drop out of the numbering entirely.
+      const pinnedHidden = store.get(pinnedCollapsedAtom);
+      const visible = pinnedHidden ? regular : [...pinned, ...regular];
       if (visible[args.index]) {
         void submit(`cd ${visible[args.index].path} --absolute`, setCmd);
       }

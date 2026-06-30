@@ -82,6 +82,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   }, [hasTerminals]);
 
   // Pinned dirs are numbered first, then regular tabs — matching the ⌘1–9 handler.
+  // When pinned are collapsed (hidden) they drop out of the numbering, so regular
+  // tabs start at ⌘1 to stay in sync with the handler.
   const pinnedCount = pinned.length;
 
   useEffect(() => {
@@ -321,7 +323,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         {pinned.length > 0 && tabs.length > 0 && (
           <div className="mx-2 my-1 h-px" style={{ background: "var(--theme-border)" }} />
         )}
-        {tabs.map((tab, j) => renderWorkspace(tab, pinnedCount + j, false))}
+        {tabs.map((tab, j) => renderWorkspace(tab, (pinnedCollapsed ? 0 : pinnedCount) + j, false))}
         {pinned.length === 0 && tabs.length === 0 && (
           <div className="px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>
             No workspaces
