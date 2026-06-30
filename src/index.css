@@ -79,14 +79,14 @@ body,
   }
 }
 
-@keyframes terminalWorkingPulse {
+@keyframes terminalPulse {
   0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--theme-success, #98c379) 50%, transparent); }
   70%  { box-shadow: 0 0 0 5px transparent; }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 
-.terminal-working {
-  animation: terminalWorkingPulse 1.5s ease-out infinite;
+.terminal-pulse {
+  animation: terminalPulse 1.5s ease-out infinite;
 }
 
 @keyframes borderPulse {

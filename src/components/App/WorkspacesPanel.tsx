@@ -7,6 +7,12 @@ import { terminalsByWorkspaceAtom, type WorkspaceTerminal } from "../../stores/e
 import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 
+// Per-terminal indicator state, as reported by window.pty.status():
+//   idle    — no foreground job (cyan dot)
+//   working — a command is running (solid green dot)
+//   claude  — Claude is actively producing output (green dot + pulse)
+type TermStatus = "idle" | "working" | "claude";
+
 const TAB_COLORS = [
   { name: "Blue", value: "#60a5fa" },
   { name: "Purple", value: "#c084fc" },
@@ -59,21 +65,21 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [pinnedCollapsed, setPinnedCollapsed] = useAtom(pinnedCollapsedAtom);
 
   const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
-  const [working, setWorking] = useState<Record<string, boolean>>({});
+  const [termStatus, setTermStatus] = useState<Record<string, TermStatus>>({});
   const hasTerminals = Object.keys(terminalsByWs).length > 0;
 
-  // Poll each terminal's "working" status while the panel is open and there are
-  // terminals to report on. The main process reads it from the live PTYs.
+  // Poll each terminal's status while the panel is open and there are terminals
+  // to report on. The main process derives it from the live PTYs.
   useEffect(() => {
     if (!hasTerminals) {
-      setWorking({});
+      setTermStatus({});
       return;
     }
     let cancelled = false;
     const poll = async () => {
       try {
         const status = await window.pty.status();
-        if (!cancelled) setWorking(status);
+        if (!cancelled) setTermStatus(status);
       } catch {}
     };
     poll();
@@ -245,7 +251,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   };
 
   const renderTerminal = (workspacePath: string, term: WorkspaceTerminal, i: number) => {
-    const isWorking = !!working[term.sessionId];
+    const status = termStatus[term.sessionId] ?? "idle";
+    const isWorking = status === "working" || status === "claude";
+    const isClaude = status === "claude";
     return (
       <button
         key={term.sessionId}
@@ -253,8 +261,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           e.stopPropagation();
           onTerminalClick?.(workspacePath, term.sessionId, term.cwd);
         }}
-        title={`Terminal ${i + 1} — ${term.cwd} (${isWorking ? "working" : "idle"})`}
-        className={`flex items-center justify-center flex-shrink-0 rounded-[3px] cursor-pointer transition-[filter] hover:brightness-110 ${isWorking ? "terminal-working" : ""}`}
+        title={`Terminal ${i + 1} — ${term.cwd} (${isClaude ? "claude working" : status})`}
+        className={`flex items-center justify-center flex-shrink-0 rounded-[3px] cursor-pointer transition-[filter] hover:brightness-110 ${isClaude ? "terminal-pulse" : ""}`}
         style={{
           width: 12,
           height: 12,

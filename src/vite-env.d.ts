@@ -100,7 +100,7 @@ interface Window {
         alive: boolean;
       }>;
     }>;
-    status: () => Promise<Record<string, boolean>>;
+    status: () => Promise<Record<string, "idle" | "working" | "claude">>;
     attach: (sessionId: string) => Promise<{
       sessionId: string;
       replay: string;

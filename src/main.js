@@ -44,14 +44,22 @@ const daemonClient = new PtyDaemonClient({
   nodePtyPath: NODE_PTY_PATH,
 });
 
+// Per-session timestamp of the last PTY output byte. Drives the "Claude is
+// actively working" pulse without any extra polling — every output chunk passes
+// through this forwarder exactly once.
+const lastOutputAt = new Map();
+const ACTIVITY_WINDOW_MS = 1200;
+
 // Forward daemon events to renderer
 daemonClient.on("data", ({ sessionId, data }) => {
+  lastOutputAt.set(sessionId, Date.now());
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send("pty:data", { sessionId, data });
   }
 });
 
 daemonClient.on("exit", ({ sessionId, exitCode, signal }) => {
+  lastOutputAt.delete(sessionId);
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send("pty:exit", { sessionId, exitCode, signal });
   }
@@ -454,36 +462,52 @@ ipcMain.handle("pty:list", async () => {
   }
 });
 
-// Report which terminals are "working" (a command is running in the foreground)
-// vs idle at the prompt. A pty shell is its own process-group leader, so when the
-// tty's foreground process group (tpgid) differs from the shell's pid, something
-// is running in front of it. Returns { [sessionId]: boolean }.
+// Report each terminal's status for the workspace indicator:
+//   "idle"    — nothing running in the foreground (sitting at the shell prompt)
+//   "working" — a command holds the tty foreground (solid green dot)
+//   "claude"  — the foreground process is Claude and it's actively producing
+//               output right now (green dot + pulse)
+// A pty shell is its own process-group leader, so the tty's foreground process
+// group (tpgid) differs from the shell's pid whenever something runs in front of
+// it. We read every process's (pid, tpgid, args) once to find that foreground
+// process and recognize Claude. "Actively working" is decided by recent PTY
+// output, since Claude stays the foreground process even while idle at its prompt.
 ipcMain.handle("pty:status", async () => {
   try {
     const { sessions } = await daemonClient.list();
     const live = (sessions || []).filter((s) => s.alive && s.pid);
     if (live.length === 0) return {};
     const { execFile } = require("child_process");
-    // List all processes' (pid, tpgid) once and filter to our shells. Avoids the
-    // unreliable `-p <comma-list>` form across BSD/GNU ps.
+    // `args=` must come last — it can contain spaces. Avoids the unreliable
+    // `-p <comma-list>` form across BSD/GNU ps.
     const stdout = await new Promise((resolve) => {
-      execFile("ps", ["-A", "-o", "pid=", "-o", "tpgid="], { maxBuffer: 8 * 1024 * 1024 }, (err, out) => {
+      execFile("ps", ["-A", "-o", "pid=", "-o", "tpgid=", "-o", "args="], { maxBuffer: 8 * 1024 * 1024 }, (err, out) => {
         resolve(err ? "" : out);
       });
     });
-    const tpgidByPid = new Map();
+    const procByPid = new Map();
     for (const line of String(stdout).split("\n")) {
       const parts = line.trim().split(/\s+/);
       if (parts.length >= 2) {
         const pid = Number(parts[0]);
         const tpgid = Number(parts[1]);
-        if (pid) tpgidByPid.set(pid, tpgid);
+        const args = parts.slice(2).join(" ");
+        if (pid) procByPid.set(pid, { tpgid, args });
       }
     }
+    const now = Date.now();
     const status = {};
     for (const s of live) {
-      const tpgid = tpgidByPid.get(s.pid);
-      status[s.sessionId] = tpgid !== undefined && tpgid > 0 && tpgid !== s.pid;
+      const tpgid = procByPid.get(s.pid)?.tpgid;
+      const hasForegroundJob = tpgid !== undefined && tpgid > 0 && tpgid !== s.pid;
+      if (!hasForegroundJob) {
+        status[s.sessionId] = "idle";
+        continue;
+      }
+      const foreground = procByPid.get(tpgid);
+      const isClaude = !!foreground && /claude/i.test(foreground.args);
+      const active = now - (lastOutputAt.get(s.sessionId) ?? 0) <= ACTIVITY_WINDOW_MS;
+      status[s.sessionId] = isClaude && active ? "claude" : "working";
     }
     return status;
   } catch {
