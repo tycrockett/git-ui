@@ -1,4 +1,6 @@
+import { getDefaultStore } from "jotai";
 import type { FullCommandContext } from "../../../types/commands";
+import { gitStatusRefreshTriggerAtom } from "../../../stores/gitStatusTriggerStore";
 import { getFlags, getFlag } from "../../git/gitUtils";
 import { exec } from "../../git/gitUtils";
 import {
@@ -112,36 +114,63 @@ const deleteBranch = async (context: FullCommandContext): Promise<void> => {
   const worktreeInfo = await branchHasWorktree(branchToDelete, context.directory);
 
   if (worktreeInfo.hasWorktree && worktreeInfo.path) {
-    const tabs = (context.settings.tabs || []).map((t: any) =>
-      typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t
-    ).filter(
-      (tab: { path: string }) => tab.path !== worktreeInfo.path
-    );
-    context.setSettings({ ...context.settings, tabs });
-
+    const worktreePath = worktreeInfo.path;
     const wtContext = await getWorktreeContext(context.directory);
     const mainDir = wtContext.mainRepoPath;
-    const mainContext = { ...context, directory: mainDir };
+    const inWorktree = wtContext.isWorktree;
 
-    if (wtContext.isWorktree) {
-      context.setDirectory(mainDir);
+    // Remove the worktree and delete the branch. Switches to the main repo
+    // first when we're standing inside the worktree being removed. Reports its
+    // own outcome and never throws, so it can be safely deferred behind a modal.
+    const performDeletion = async () => {
+      const mainContext = { ...context, directory: mainDir };
+      try {
+        if (inWorktree) {
+          context.setDirectory(mainDir);
+        }
+        try {
+          await removeWorktree(mainContext, worktreePath, true);
+        } catch {
+          await exec(mainContext, "git worktree prune", []);
+        }
+        await exec(mainContext, `git branch -D ${branchToDelete}`, []);
+        if (context.add) {
+          context.add({
+            type: "message",
+            key: "removeWorktree",
+            message: `Removed worktree at ${worktreePath} and deleted branch ${branchToDelete}`,
+          });
+        }
+      } catch (error) {
+        if (context.add) {
+          context.add({
+            type: "error",
+            key: "removeWorktree",
+            message: error instanceof Error ? error.message : String(error),
+          });
+        }
+      } finally {
+        // When gated behind the modal this runs after the command's post-run
+        // git refresh, so refresh the branch list explicitly.
+        getDefaultStore().set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
+      }
+    };
+
+    // Defer to the CloseTabModal so the user chooses how the worktree tab
+    // closes: "Close all" tears down the workspace, "Close tab" leaves it as an
+    // orphan, "Cancel" aborts the deletion entirely.
+    if (context.requestCloseTab) {
+      const tabName = worktreePath.split("/").pop() || branchToDelete;
+      context.requestCloseTab({ name: tabName, path: worktreePath }, performDeletion);
+      return;
     }
 
-    try {
-      await removeWorktree(mainContext, worktreeInfo.path, true);
-    } catch {
-      await exec(mainContext, "git worktree prune", []);
-    }
-
-    if (context.add) {
-      context.add({
-        type: "message",
-        key: "removeWorktree",
-        message: `Removed worktree at ${worktreeInfo.path}`,
-      });
-    }
-
-    await exec(mainContext, `git branch -D ${branchToDelete}`, []);
+    // No UI bridge (e.g. outside the app) — fall back to immediate deletion.
+    const tabs = (context.settings.tabs || []).map((t: any) =>
+      typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t
+    ).filter((tab: { path: string }) => tab.path !== worktreePath);
+    context.setSettings({ ...context.settings, tabs });
+    await performDeletion();
     return;
   }
 

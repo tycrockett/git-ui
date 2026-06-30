@@ -1,4 +1,5 @@
 import type { CommandContext } from "../services/git/gitUtils";
+import type { Tab } from "./app";
 
 export type CommandResult = {
   type:
@@ -34,6 +35,10 @@ export type FullCommandContext = CommandContext & {
   setStatus: (status: any) => void;
   setSettings: (settings: any) => void;
   setCmd?: (cmd: string) => void;
+  // Opens the CloseTabModal for `tab`. When `onConfirm` is provided, it runs
+  // (once) for both "Close all" and "Close tab"; "Cancel" skips it. Used by
+  // `branch -d` to defer the worktree+branch deletion behind the modal.
+  requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<void>) => void;
   command: string;
   cmd: string;
   settings: any;

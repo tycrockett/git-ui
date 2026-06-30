@@ -12,6 +12,7 @@ import {
 import { toggleSearchPanelAtom } from "../../stores/searchStore";
 import { activateHintsAtom } from "../../stores/hintStore";
 import { pinnedTabsVisibleAtom } from "../../stores/directoryStore";
+import type { Tab } from "../../types/app";
 
 // --- Types ---
 
@@ -134,6 +135,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+enter", command: "hints.activate" },
   { key: "cmd+0", command: "pinned.toggle" },
   { key: "ctrl+0", command: "pinned.toggle" },
+  { key: "cmd+shift+x", command: "workspace.closeTab" },
+  { key: "ctrl+shift+x", command: "workspace.closeTab" },
   { key: "ctrl+c", command: "input.clear", when: "!terminalFocus" },
   ...Array.from({ length: 9 }, (_, i) => [
     {
@@ -191,8 +194,9 @@ export function createCommandHandlers(deps: {
   inputRef: React.RefObject<HTMLInputElement>;
   settingsRef: React.MutableRefObject<any>;
   openPalette: () => void;
+  requestCloseTab: (tab: Tab) => void;
 }): Record<string, CommandHandler> {
-  const { setCmd, submit, inputRef, settingsRef, openPalette } = deps;
+  const { setCmd, submit, inputRef, settingsRef, openPalette, requestCloseTab } = deps;
   const store = getDefaultStore();
 
   return {
@@ -241,6 +245,16 @@ export function createCommandHandlers(deps: {
     },
     "branch.openRemote": () => {
       void submit("branch -o", setCmd);
+    },
+    "workspace.closeTab": () => {
+      const norm = (t: any) =>
+        typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
+      const directory = settingsRef.current?.directory;
+      if (!directory) return;
+      const tabs = (settingsRef.current?.tabs || []).map(norm);
+      const pinned = (settingsRef.current?.pinned || []).map(norm);
+      const active = [...pinned, ...tabs].find((t: any) => t.path === directory);
+      if (active) requestCloseTab(active);
     },
     "workspace.switchTab": (args?: { index: number }) => {
       if (args === undefined) return;

@@ -1,4 +1,5 @@
 import type { FullCommandContext } from "../../types/commands";
+import type { Tab } from "../../types/app";
 
 /**
  * Creates a command context from app state
@@ -14,6 +15,7 @@ export const createCommandContext = (
     setStatus: (status: any) => void;
     setSettings: (settings: any) => void;
     setCmd?: (cmd: string) => void;
+    requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<void>) => void;
   },
   command: string,
   cmd: string
@@ -28,6 +30,7 @@ export const createCommandContext = (
     setStatus: callbacks.setStatus,
     setSettings: callbacks.setSettings,
     setCmd: callbacks.setCmd,
+    requestCloseTab: callbacks.requestCloseTab,
     command,
     cmd,
     settings,

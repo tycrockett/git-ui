@@ -60,7 +60,21 @@ function App() {
   const [settings, setSettings] = useAtom(settingsAtom);
   const [, closeWorkspace] = useAtom(closeWorkspaceAtom);
   const orphanedWorkspaces = useAtomValue(orphanedWorkspacesAtom);
-  const [closeModalTab, setCloseModalTab] = useState<Tab | null>(null);
+  const [closeModal, setCloseModal] = useState<{
+    tab: Tab;
+    onConfirm?: () => Promise<void>;
+  } | null>(null);
+
+  // Single entry point for opening the CloseTabModal — used by the tab's X
+  // button, the cmd+shift+x shortcut, and commands (e.g. `branch -d`). When
+  // `onConfirm` is supplied it runs for both "Close all" and "Close tab"; only
+  // "Cancel" skips it.
+  const requestCloseTab = useCallback(
+    (tab: Tab, onConfirm?: () => Promise<void>) => {
+      setCloseModal({ tab: normalizeTab(tab), onConfirm });
+    },
+    [],
+  );
   const [cmd, setCmd] = useState<string>("");
   const inputRef = useRef<HTMLInputElement>(null);
   const [resultsOpen, setResultsOpen] = useState<boolean>(false);
@@ -148,6 +162,7 @@ function App() {
     // Surface command/PTY-spawn failures even for commands that normally keep
     // the results panel closed (terminal, :cmd).
     onError: () => setResultsOpen(true),
+    requestCloseTab,
   });
 
   const commands = createCommandRegistry();
@@ -194,6 +209,7 @@ function App() {
     submit: (cmd: string) => wrappedSubmit(cmd, setCmd),
     inputRef,
     openPalette: () => setResultsOpen(true),
+    requestCloseTab,
   });
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -227,26 +243,37 @@ function App() {
 
   const requestRemoveTab = (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => {
     e.stopPropagation();
-    setCloseModalTab(normalizeTab(tab));
+    requestCloseTab(tab);
   };
 
+  // Read the freshest settings: a confirm step (e.g. `branch -d`'s worktree
+  // deletion) may have switched the active directory before we drop the tab, so
+  // spreading the captured `settings` here would revert it.
   const dropTabFromSettings = (tab: Tab) => {
-    const tabs = (settings.tabs || []).map(normalizeTab).filter((item) => item.path !== tab.path);
-    const pinned = (settings.pinned || []).map(normalizeTab).filter((item) => item.path !== tab.path);
-    setSettings({ ...settings, tabs, pinned });
+    const latest = getDefaultStore().get(settingsAtom);
+    const tabs = (latest.tabs || []).map(normalizeTab).filter((item) => item.path !== tab.path);
+    const pinned = (latest.pinned || []).map(normalizeTab).filter((item) => item.path !== tab.path);
+    setSettings({ ...latest, tabs, pinned });
   };
 
-  const handleCloseTabOnly = () => {
-    if (!closeModalTab) return;
-    dropTabFromSettings(closeModalTab);
-    setCloseModalTab(null);
+  const handleCloseTabOnly = async () => {
+    const m = closeModal;
+    if (!m) return;
+    setCloseModal(null);
+    if (m.onConfirm) await m.onConfirm();
+    dropTabFromSettings(m.tab);
   };
 
-  const handleCloseAll = () => {
-    if (!closeModalTab) return;
-    closeWorkspace({ path: closeModalTab.path, activeDirectory: settings.directory });
-    dropTabFromSettings(closeModalTab);
-    setCloseModalTab(null);
+  const handleCloseAll = async () => {
+    const m = closeModal;
+    if (!m) return;
+    setCloseModal(null);
+    // Tear down the workspace while still in it (kills its live terminals)
+    // before onConfirm switches the active directory away.
+    const activeDirectory = getDefaultStore().get(settingsAtom).directory;
+    closeWorkspace({ path: m.tab.path, activeDirectory });
+    if (m.onConfirm) await m.onConfirm();
+    dropTabFromSettings(m.tab);
   };
 
   const reorderTabs = (tabs: { name: string; path: string }[]) => {
@@ -507,10 +534,10 @@ function App() {
       </div>
       <HintOverlay />
       <CloseTabModal
-        tab={closeModalTab}
+        tab={closeModal?.tab ?? null}
         onCloseAll={handleCloseAll}
         onCloseTab={handleCloseTabOnly}
-        onCancel={() => setCloseModalTab(null)}
+        onCancel={() => setCloseModal(null)}
       />
     </div>
   );

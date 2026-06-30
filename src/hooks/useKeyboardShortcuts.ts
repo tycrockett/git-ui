@@ -8,6 +8,7 @@ import {
   createCommandHandlers,
 } from "../services/keybindings/keybindings";
 import { hintModeActiveAtom } from "../stores/hintStore";
+import type { Tab } from "../types/app";
 
 interface UseKeyboardShortcutsProps {
   cmd: string;
@@ -18,6 +19,7 @@ interface UseKeyboardShortcutsProps {
   submit: (cmd: string, setCmd: (cmd: string) => void) => Promise<void>;
   inputRef: React.RefObject<HTMLInputElement>;
   openPalette: () => void;
+  requestCloseTab: (tab: Tab) => void;
 }
 
 export const useKeyboardShortcuts = ({
@@ -29,6 +31,7 @@ export const useKeyboardShortcuts = ({
   submit,
   inputRef,
   openPalette,
+  requestCloseTab,
 }: UseKeyboardShortcutsProps) => {
   const cmdRef = useRef(cmd);
   const statusRef = useRef(status);
@@ -49,8 +52,8 @@ export const useKeyboardShortcuts = ({
   const parsedKeybindings = useAtomValue(keybindingsAtom);
 
   const commandHandlers = useMemo(
-    () => createCommandHandlers({ setCmd, submit, inputRef, settingsRef, openPalette }),
-    [setCmd, submit, inputRef, openPalette]
+    () => createCommandHandlers({ setCmd, submit, inputRef, settingsRef, openPalette, requestCloseTab }),
+    [setCmd, submit, inputRef, openPalette, requestCloseTab]
   );
 
   useEffect(() => {

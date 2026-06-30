@@ -13,6 +13,7 @@ import { loadChangedFilesAtom } from "../stores/changesStore";
 import { refreshExpandedAtom } from "../stores/fileTreeStore";
 import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
 import type { CommandResult } from "../types/commands";
+import type { Tab } from "../types/app";
 
 const directCommand = async (context: any) => {
   const command = context.command.replace(":", "");
@@ -43,6 +44,7 @@ interface UseCommandExecutionProps {
   setStatus: (status: any) => void;
   getStatus: () => Promise<void>;
   onError?: (message: string) => void;
+  requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<void>) => void;
 }
 
 export const useCommandExecution = ({
@@ -52,6 +54,7 @@ export const useCommandExecution = ({
   setStatus,
   getStatus,
   onError,
+  requestCloseTab,
 }: UseCommandExecutionProps) => {
   const [updatedAt, setUpdatedAt] = useState<number>(Date.now());
   const [loading, setLoading] = useState<boolean>(false);
@@ -105,6 +108,7 @@ export const useCommandExecution = ({
         setStatus,
         setSettings,
         setCmd,
+        requestCloseTab,
       },
       command,
       cmd.trim()
