@@ -3,7 +3,7 @@ import type { BranchStatus } from "../../types/app";
 
 const CONFLICT = "#ef4444";
 const DIRTY = "#fbbf24";
-const CLEAN = "var(--theme-fg-faint)";
+const CLEAN = "#5a9e72"; // dimmed green
 
 const buildTitle = (s: BranchStatus): string => {
   const parts: string[] = [];
@@ -26,7 +26,7 @@ const buildTitle = (s: BranchStatus): string => {
 
 /**
  * Compact per-tab branch status: a dot whose colour reflects the working tree
- * (red conflict / amber dirty / faint clean), filled when an upstream exists
+ * (red conflict / amber dirty / dimmed-green clean), filled when an upstream exists
  * and hollow when not, dashed before the first commit — plus a tiny ↑/↓ badge
  * for ahead/behind. Renders nothing for non-git tabs.
  */
