@@ -7,7 +7,7 @@ import { useLspDiagnostics } from "./hooks/useLspDiagnostics";
 import { useMcpBridge } from "./hooks/useMcpBridge";
 import { useAtom, useAtomValue } from "jotai";
 import { usePorts } from "./common/usePorts";
-import { Header, CloseTabModal } from "./components/App";
+import { Header, CloseTabModal, WorkspacesPanel } from "./components/App";
 import {
   useCommandExecution,
   useKeyboardShortcuts,
@@ -471,7 +471,6 @@ function App() {
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
       <Header
         directory={settings.directory}
-        tabs={normalizedTabs}
         defaultBranch={gitStatus.branches?.defaultBranch}
         currentBranch={gitStatus.branches?.current}
         branches={gitStatus.branches?.list || []}
@@ -482,13 +481,7 @@ function App() {
           wrappedSubmit(`branch ${branch}`, setCmd)
         }
         statusMessage={gitStatus.message}
-        onTabClick={handleTabClick}
-        onTabRemove={requestRemoveTab}
-        onTabReorder={reorderTabs}
-        onTabColorChange={setTabColor}
-        onTabPinToggle={togglePin}
         pinned={pinnedDirs}
-        onPinnedReorder={reorderPinned}
         orphanedWorkspaces={orphanedWorkspaces}
         onOpenOrphan={openOrphanAsTab}
         onCloseOrphan={closeOrphan}
@@ -519,7 +512,25 @@ function App() {
             style={{ width: leftPaneWidth }}
           >
             <div className="flex-1 overflow-y-auto">
-              {sidebarMode === "files" ? <FileTree /> : <SearchPanel />}
+              {sidebarMode === "workspaces" ? (
+                <WorkspacesPanel
+                  tabs={normalizedTabs}
+                  pinned={pinnedDirs}
+                  currentDirectory={settings.directory}
+                  portsByPath={ports.data}
+                  onTabClick={handleTabClick}
+                  onTabRemove={requestRemoveTab}
+                  onTabReorder={reorderTabs}
+                  onPinnedReorder={reorderPinned}
+                  onTabColorChange={setTabColor}
+                  onTabPinToggle={togglePin}
+                  statuses={tabStatuses}
+                />
+              ) : sidebarMode === "search" ? (
+                <SearchPanel />
+              ) : (
+                <FileTree />
+              )}
             </div>
           </div>
         )}

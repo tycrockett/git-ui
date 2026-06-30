@@ -20,7 +20,7 @@ export type SearchFileResult = {
 
 // --- Sidebar mode ---
 
-export const sidebarModeAtom = atom<"files" | "search">("files");
+export const sidebarModeAtom = atom<"files" | "search" | "workspaces">("files");
 
 export const toggleSearchPanelAtom = atom(null, (get, set) => {
   const mode = get(sidebarModeAtom);
@@ -29,6 +29,21 @@ export const toggleSearchPanelAtom = atom(null, (get, set) => {
   } else {
     set(sidebarModeAtom, "search");
     // Ensure sidebar is visible
+    if (!get(sidebarVisibleAtom)) {
+      set(sidebarVisibleAtom, true);
+    }
+  }
+});
+
+// The pin toggle swaps the sidebar to the workspaces list (pinned + un-pinned
+// directories) in place of the file tree. Toggling again returns to files. If
+// the sidebar is hidden, it's revealed in workspaces mode.
+export const toggleWorkspacesPanelAtom = atom(null, (get, set) => {
+  const showing = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
+  if (showing) {
+    set(sidebarModeAtom, "files");
+  } else {
+    set(sidebarModeAtom, "workspaces");
     if (!get(sidebarVisibleAtom)) {
       set(sidebarVisibleAtom, true);
     }

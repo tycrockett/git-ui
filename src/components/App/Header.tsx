@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { TabBar } from "./TabBar";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 import { PinnedToggle } from "./PinnedToggle";
 import { ResultsDropdown } from "./ResultsDropdown";
-import type { Tab, BranchStatus } from "../../types/app";
+import type { Tab } from "../../types/app";
 import {
   CaretDownIcon,
   CloudArrowUpIcon,
@@ -28,7 +27,6 @@ interface BranchInfo {
 
 interface HeaderProps {
   directory: string;
-  tabs: Tab[];
   currentBranch?: string;
   defaultBranch?: string;
   branches: BranchInfo[];
@@ -37,13 +35,7 @@ interface HeaderProps {
   locStats?: LocStats;
   onBranchSelect: (branch: string) => void;
   statusMessage?: string;
-  onTabClick: (tab: Tab) => void;
-  onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => void;
-  onTabReorder: (tabs: Tab[]) => void;
-  onTabColorChange: (tab: Tab, color: string | null) => void;
-  onTabPinToggle: (tab: Tab) => void;
   pinned: Tab[];
-  onPinnedReorder: (pinned: Tab[]) => void;
   orphanedWorkspaces: OrphanedWorkspace[];
   onOpenOrphan: (path: string, name: string) => void;
   onCloseOrphan: (path: string, name: string) => void;
@@ -61,12 +53,10 @@ interface HeaderProps {
   settings: any;
   status: any;
   metadata: any;
-  tabStatuses?: Record<string, BranchStatus>;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   directory,
-  tabs,
   currentBranch,
   defaultBranch,
   branches,
@@ -75,13 +65,7 @@ export const Header: React.FC<HeaderProps> = ({
   locStats,
   onBranchSelect,
   statusMessage: _statusMessage,
-  onTabClick,
-  onTabRemove,
-  onTabReorder,
-  onTabColorChange,
-  onTabPinToggle,
   pinned,
-  onPinnedReorder,
   orphanedWorkspaces,
   onOpenOrphan,
   onCloseOrphan,
@@ -99,7 +83,6 @@ export const Header: React.FC<HeaderProps> = ({
   settings,
   status,
   metadata,
-  tabStatuses,
 }) => {
   const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
   const [branchFilter, setBranchFilter] = useState("");
@@ -157,21 +140,6 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="flex items-center gap-2">
         <div className="flex-shrink-0">
           <PinnedToggle count={pinned.length} />
-        </div>
-        <div className="flex-shrink-0">
-          <TabBar
-            tabs={tabs}
-            pinned={pinned}
-            currentDirectory={directory}
-            portsByPath={metadata?.ports}
-            onTabClick={onTabClick}
-            onTabRemove={onTabRemove}
-            onTabReorder={onTabReorder}
-            onPinnedReorder={onPinnedReorder}
-            onTabColorChange={onTabColorChange}
-            onTabPinToggle={onTabPinToggle}
-            statuses={tabStatuses}
-          />
         </div>
         <div className="flex-shrink-0">
           <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />

@@ -9,9 +9,8 @@ import {
   prevTabAtom,
   nextTabAtom,
 } from "../../stores/editorStore";
-import { toggleSearchPanelAtom } from "../../stores/searchStore";
+import { toggleSearchPanelAtom, toggleWorkspacesPanelAtom } from "../../stores/searchStore";
 import { activateHintsAtom } from "../../stores/hintStore";
-import { pinnedTabsVisibleAtom } from "../../stores/directoryStore";
 import type { Tab } from "../../types/app";
 
 // --- Types ---
@@ -241,7 +240,7 @@ export function createCommandHandlers(deps: {
       store.set(activateHintsAtom);
     },
     "pinned.toggle": () => {
-      store.set(pinnedTabsVisibleAtom, (v) => !v);
+      store.set(toggleWorkspacesPanelAtom);
     },
     "branch.openRemote": () => {
       void submit("branch -o", setCmd);
@@ -264,9 +263,9 @@ export function createCommandHandlers(deps: {
       const pinned = (settingsRef.current?.pinned || []).map(norm);
       const pinnedPaths = new Set(pinned.map((p: any) => p.path));
       const regular = tabs.filter((t: any) => !pinnedPaths.has(t.path));
-      // ⌘1–9 index into the visible strip: pinned (when shown) come first, then
-      // regular tabs — matching their left-to-right order in the TabBar.
-      const visible = store.get(pinnedTabsVisibleAtom) ? [...pinned, ...regular] : regular;
+      // ⌘1–9 index into the workspaces list: pinned come first, then regular —
+      // matching their top-to-bottom order in the WorkspacesPanel.
+      const visible = [...pinned, ...regular];
       if (visible[args.index]) {
         void submit(`cd ${visible[args.index].path} --absolute`, setCmd);
       }
