@@ -187,10 +187,6 @@ export const editorVisibleAtom = atom((get) => {
   return state.groups.length > 0 && state.groups.some((g) => g.tabs.length > 0);
 });
 
-// True when the editor is split into more than one group. Drives where the tab
-// bar lives: in the header for a single editor, per-pane once split.
-export const isEditorSplitAtom = atom((get) => get(columnsStateAtom).groups.length > 1);
-
 export const editorStateAtom = atom<EditorState>((get) => {
   const group = get(activeGroupAtom);
   if (!group || group.activeIndex < 0 || group.activeIndex >= group.tabs.length)

@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 import { PinnedToggle } from "./PinnedToggle";
-import { EditorTabBar } from "../Editor/EditorTabBar";
 import { ResultsDropdown } from "./ResultsDropdown";
 import type { Tab } from "../../types/app";
 import {
@@ -15,8 +14,8 @@ import {
   SpinnerIcon,
   TerminalIcon,
 } from "@phosphor-icons/react";
-import { useSetAtom, useAtomValue } from "jotai";
-import { openSettingsAtom, openChangesAtom, isEditorSplitAtom } from "../../stores/editorStore";
+import { useSetAtom } from "jotai";
+import { openSettingsAtom, openChangesAtom } from "../../stores/editorStore";
 import { changesCommitAtom, loadChangedFilesAtom } from "../../stores/changesStore";
 import type { LocStats } from "../../hooks/useGitStatus";
 
@@ -99,10 +98,6 @@ export const Header: React.FC<HeaderProps> = ({
   const loadChangedFiles = useSetAtom(loadChangedFilesAtom);
   const commandTriggerRef = useRef<HTMLButtonElement>(null);
 
-  // A single editor's tabs live here in the header; once split, each pane gets
-  // its own tab bar (rendered in EditorGroup) so the header bar steps aside.
-  const isEditorSplit = useAtomValue(isEditorSplitAtom);
-
   // Close branch dropdown on outside click
   useEffect(() => {
     if (!branchDropdownOpen) return;
@@ -146,7 +141,6 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex-shrink-0">
           <PinnedToggle count={pinned.length} />
         </div>
-        {!isEditorSplit && <EditorTabBar inHeader />}
         <div className="flex-shrink-0">
           <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
         </div>

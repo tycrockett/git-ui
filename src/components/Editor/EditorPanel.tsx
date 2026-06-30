@@ -217,7 +217,6 @@ export function EditorPanel() {
               <EditorGroup
                 group={group}
                 isActive={group.id === columns.activeGroupId}
-                isSplit={isSplit}
               />
             </div>
           </div>
