@@ -5,5 +5,4 @@ export * from "./WorkspacesPanel";
 export * from "./CloseTabModal";
 export * from "./OrphanedWorkspaces";
 export * from "./PinnedToggle";
-export * from "./EditorTabsStrip";
 export * from "./StatusBar";
