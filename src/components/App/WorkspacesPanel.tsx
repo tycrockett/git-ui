@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon } from "@phosphor-icons/react";
+import { useAtom, useAtomValue } from "jotai";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, CaretRightIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
+import { terminalsByWorkspaceAtom, type WorkspaceTerminal } from "../../stores/editorStore";
+import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 
 const TAB_COLORS = [
@@ -30,6 +33,7 @@ interface WorkspacesPanelProps {
   onPinnedReorder: (pinned: Tab[]) => void;
   onTabColorChange: (tab: Tab, color: string | null) => void;
   onTabPinToggle: (tab: Tab) => void;
+  onTerminalClick?: (workspacePath: string, sessionId: string, cwd: string) => void;
   statuses?: Record<string, BranchStatus>;
 }
 
@@ -44,6 +48,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   onPinnedReorder,
   onTabColorChange,
   onTabPinToggle,
+  onTerminalClick,
   statuses,
 }) => {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -51,6 +56,30 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
   const [colorMenu, setColorMenu] = useState<{ x: number; y: number; tab: Tab; isPinned: boolean } | null>(null);
   const colorMenuRef = useRef<HTMLDivElement>(null);
+  const [pinnedCollapsed, setPinnedCollapsed] = useAtom(pinnedCollapsedAtom);
+
+  const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
+  const [working, setWorking] = useState<Record<string, boolean>>({});
+  const hasTerminals = Object.keys(terminalsByWs).length > 0;
+
+  // Poll each terminal's "working" status while the panel is open and there are
+  // terminals to report on. The main process reads it from the live PTYs.
+  useEffect(() => {
+    if (!hasTerminals) {
+      setWorking({});
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const status = await window.pty.status();
+        if (!cancelled) setWorking(status);
+      } catch {}
+    };
+    poll();
+    const id = setInterval(poll, 1500);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [hasTerminals]);
 
   // Pinned dirs are numbered first, then regular tabs — matching the ⌘1–9 handler.
   const pinnedCount = pinned.length;
@@ -217,22 +246,79 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     );
   };
 
+  const renderTerminal = (workspacePath: string, term: WorkspaceTerminal, i: number) => {
+    const isWorking = !!working[term.sessionId];
+    return (
+      <button
+        key={term.sessionId}
+        onClick={(e) => {
+          e.stopPropagation();
+          onTerminalClick?.(workspacePath, term.sessionId, term.cwd);
+        }}
+        title={`${term.cwd} — ${isWorking ? "working" : "idle"}`}
+        className="flex items-center gap-1.5 w-full rounded-md pl-7 pr-2 py-0.5 text-xs cursor-pointer transition-colors"
+        style={{ color: "var(--theme-fg-muted)" }}
+        onMouseEnter={(e) => { e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
+        onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+      >
+        <TerminalIcon size={11} className="flex-shrink-0" />
+        <span className="truncate flex-1 text-left">Terminal {i + 1}</span>
+        <span
+          aria-hidden
+          title={isWorking ? "Working" : "Idle"}
+          className={`flex-shrink-0 w-1.5 h-1.5 rounded-full ${isWorking ? "terminal-working" : ""}`}
+          style={{ background: isWorking ? "#22c55e" : "var(--theme-fg-faint)" }}
+        />
+      </button>
+    );
+  };
+
+  const renderWorkspace = (tab: Tab, index: number, isPinned: boolean) => {
+    const terms = terminalsByWs[tab.path] || [];
+    return (
+      <div key={tab.path}>
+        {renderRow(tab, index, isPinned)}
+        {terms.length > 0 && (
+          <div className="flex flex-col">
+            {terms.map((t, i) => renderTerminal(tab.path, t, i))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="flex flex-col h-full">
-      <div className="px-2 py-1.5">
-        <span
-          className="text-[10px] font-medium uppercase tracking-wide"
-          style={{ color: "var(--theme-fg-faint)" }}
-        >
-          Workspaces
-        </span>
-      </div>
-      <div className="flex-1 overflow-y-auto px-1">
-        {pinned.map((tab, i) => renderRow(tab, i, true))}
+      <div className="flex-1 overflow-y-auto px-1 pt-1">
+        {pinned.length > 0 && (
+          <>
+            <button
+              onClick={() => setPinnedCollapsed((v) => !v)}
+              title="Toggle pinned (⌘0)"
+              className="flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+              style={{ color: "var(--theme-fg-faint)" }}
+            >
+              <CaretRightIcon
+                size={10}
+                weight="bold"
+                className={`flex-shrink-0 transition-transform ${pinnedCollapsed ? "" : "rotate-90"}`}
+              />
+              <span className="text-[10px] font-medium uppercase tracking-wide">Pinned</span>
+              <span className="text-[10px] tabular-nums">{pinned.length}</span>
+            </button>
+            <div
+              className={`grid transition-[grid-template-rows] duration-200 ease-out ${pinnedCollapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+            >
+              <div className="overflow-hidden">
+                {pinned.map((tab, i) => renderWorkspace(tab, i, true))}
+              </div>
+            </div>
+          </>
+        )}
         {pinned.length > 0 && tabs.length > 0 && (
           <div className="mx-2 my-1 h-px" style={{ background: "var(--theme-border)" }} />
         )}
-        {tabs.map((tab, j) => renderRow(tab, pinnedCount + j, false))}
+        {tabs.map((tab, j) => renderWorkspace(tab, pinnedCount + j, false))}
         {pinned.length === 0 && tabs.length === 0 && (
           <div className="px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>
             No workspaces

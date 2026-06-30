@@ -1007,7 +1007,7 @@ export const splitWithTabAtom = atom(
 
 export const columnWidthsAtom = atom<Record<string, number>>({});
 
-const workspacesAtom = atom<Record<string, EditorColumns>>({});
+export const workspacesAtom = atom<Record<string, EditorColumns>>({});
 const workspaceWidthsAtom = atom<Record<string, Record<string, number>>>({});
 
 // Directories that still hold open files/terminals but have no tab in the header
@@ -1032,6 +1032,34 @@ export const orphanedWorkspacesAtom = atom((get) => {
     orphans.push({ path, name: path.split("/").pop() || path, count });
   }
   return orphans;
+});
+
+export type WorkspaceTerminal = { sessionId: string; cwd: string; id: string };
+
+// Open terminals grouped by their workspace directory. The active directory's
+// terminals come from the live columnsStateAtom; every other directory's come
+// from the saved workspacesAtom snapshot. Keyed by directory path; directories
+// with no terminals are omitted.
+export const terminalsByWorkspaceAtom = atom((get) => {
+  const activeDir = get(settingsAtom).directory;
+  const activeCols = get(columnsStateAtom);
+  const others = get(workspacesAtom);
+
+  const collect = (cols: EditorColumns): WorkspaceTerminal[] =>
+    cols.groups
+      .flatMap((g) => g.tabs)
+      .filter((t) => t.mode === "terminal" && t.terminalSessionId)
+      .map((t) => ({ sessionId: t.terminalSessionId as string, cwd: t.filePath, id: t.id }));
+
+  const map: Record<string, WorkspaceTerminal[]> = {};
+  for (const [path, cols] of Object.entries(others)) {
+    if (path === activeDir) continue; // active dir is authoritative from columnsState
+    const terms = collect(cols);
+    if (terms.length) map[path] = terms;
+  }
+  const activeTerms = collect(activeCols);
+  if (activeTerms.length) map[activeDir] = activeTerms;
+  return map;
 });
 
 export const switchWorkspaceAtom = atom(

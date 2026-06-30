@@ -7,7 +7,7 @@ import { useLspDiagnostics } from "./hooks/useLspDiagnostics";
 import { useMcpBridge } from "./hooks/useMcpBridge";
 import { useAtom, useAtomValue } from "jotai";
 import { usePorts } from "./common/usePorts";
-import { Header, CloseTabModal, WorkspacesPanel } from "./components/App";
+import { CloseTabModal, WorkspacesPanel, SidebarTabs, SidebarFooter, ResultsDropdown } from "./components/App";
 import {
   useCommandExecution,
   useKeyboardShortcuts,
@@ -31,6 +31,7 @@ import {
   switchWorkspaceAtom,
   closeWorkspaceAtom,
   orphanedWorkspacesAtom,
+  attachExistingTerminalAtom,
 } from "./stores/editorStore";
 import { EditorPanel } from "./components/Editor";
 import { respawnAllTerminals } from "./components/Editor/TerminalTab";
@@ -78,6 +79,7 @@ function App() {
   );
   const [cmd, setCmd] = useState<string>("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const commandTriggerRef = useRef<HTMLButtonElement>(null);
   const [resultsOpen, setResultsOpen] = useState<boolean>(false);
   const fileListCacheRef = useRef<{
     dir: string;
@@ -224,6 +226,16 @@ function App() {
 
   const handleTabClick = (tab: { name: string; path: string }) => {
     void wrappedSubmit(`cd ${tab.path} --absolute`, setCmd);
+  };
+
+  // Clicking a terminal under a workspace focuses it if we're already in that
+  // workspace; otherwise switch to the workspace (its terminals come back with it).
+  const handleTerminalClick = (workspacePath: string, sessionId: string, cwd: string) => {
+    if (workspacePath === settings.directory) {
+      void getDefaultStore().set(attachExistingTerminalAtom, { sessionId, cwd });
+    } else {
+      void wrappedSubmit(`cd ${workspacePath} --absolute`, setCmd);
+    }
   };
 
   // Re-open a hidden directory (one with editor state but no tab): cd into it so
@@ -469,49 +481,15 @@ function App() {
 
   return (
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
-      <Header
-        directory={settings.directory}
-        defaultBranch={gitStatus.branches?.defaultBranch}
-        currentBranch={gitStatus.branches?.current}
-        branches={gitStatus.branches?.list || []}
-        branchesLoading={branchesLoading}
-        hasChanges={gitStatus.hasChanges}
-        locStats={gitStatus.locStats}
-        onBranchSelect={(branch: string) =>
-          wrappedSubmit(`branch ${branch}`, setCmd)
-        }
-        statusMessage={gitStatus.message}
-        pinned={pinnedDirs}
-        orphanedWorkspaces={orphanedWorkspaces}
-        onOpenOrphan={openOrphanAsTab}
-        onCloseOrphan={closeOrphan}
-        cmd={cmd}
-        loading={loading}
-        onCmdChange={onChange}
-        onCmdSubmit={handleSubmit}
-        onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
-        inputRef={inputRef}
-        resultsOpen={resultsOpen}
-        onResultsOpen={() => setResultsOpen(true)}
-        onResultsClose={() => {
-          setResultsOpen(false);
-          setCmd("");
-        }}
-        results={resultsList}
-        query={cmd}
-        settings={settings}
-        status={gitStatus}
-        metadata={{ ports: ports.data }}
-        tabStatuses={tabStatuses}
-      />
       <div className="flex-1 flex overflow-hidden">
-        {/* Left pane */}
+        {/* Left pane: tabs (top) · mode content (scrolls) · footer (bottom) */}
         {sidebarVisible && (
           <div
             className="flex flex-col overflow-hidden"
             style={{ width: leftPaneWidth }}
           >
-            <div className="flex-1 overflow-y-auto">
+            <SidebarTabs />
+            <div className="flex-1 min-h-0">
               {sidebarMode === "workspaces" ? (
                 <WorkspacesPanel
                   tabs={normalizedTabs}
@@ -524,6 +502,7 @@ function App() {
                   onPinnedReorder={reorderPinned}
                   onTabColorChange={setTabColor}
                   onTabPinToggle={togglePin}
+                  onTerminalClick={handleTerminalClick}
                   statuses={tabStatuses}
                 />
               ) : sidebarMode === "search" ? (
@@ -532,6 +511,27 @@ function App() {
                 <FileTree />
               )}
             </div>
+            <SidebarFooter
+              currentBranch={gitStatus.branches?.current}
+              branches={gitStatus.branches?.list || []}
+              branchesLoading={branchesLoading}
+              hasChanges={gitStatus.hasChanges}
+              locStats={gitStatus.locStats}
+              onBranchSelect={(branch: string) =>
+                wrappedSubmit(`branch ${branch}`, setCmd)
+              }
+              orphanedWorkspaces={orphanedWorkspaces}
+              onOpenOrphan={openOrphanAsTab}
+              onCloseOrphan={closeOrphan}
+              onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
+              resultsOpen={resultsOpen}
+              onResultsOpen={() => setResultsOpen(true)}
+              onResultsClose={() => {
+                setResultsOpen(false);
+                setCmd("");
+              }}
+              commandTriggerRef={commandTriggerRef}
+            />
           </div>
         )}
 
@@ -551,6 +551,27 @@ function App() {
           </>
         )}
       </div>
+      <ResultsDropdown
+        open={resultsOpen}
+        onClose={() => {
+          setResultsOpen(false);
+          setCmd("");
+          inputRef.current?.blur();
+        }}
+        triggerRef={commandTriggerRef}
+        cmd={cmd}
+        loading={loading}
+        directory={settings.directory}
+        onChange={onChange}
+        onSubmit={handleSubmit}
+        inputRef={inputRef}
+        query={cmd}
+        settings={settings}
+        status={gitStatus}
+        results={resultsList}
+        metadata={{ ports: ports.data }}
+        onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
+      />
       <HintOverlay />
       <CloseTabModal
         tab={closeModal?.tab ?? null}

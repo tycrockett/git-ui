@@ -79,6 +79,15 @@ body,
   }
 }
 
+@keyframes workingPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.terminal-working {
+  animation: workingPulse 1.2s ease-in-out infinite;
+}
+
 @keyframes borderPulse {
   0%, 100% { border-color: var(--theme-border); }
   50% { border-color: var(--theme-accent); }

@@ -454,6 +454,43 @@ ipcMain.handle("pty:list", async () => {
   }
 });
 
+// Report which terminals are "working" (a command is running in the foreground)
+// vs idle at the prompt. A pty shell is its own process-group leader, so when the
+// tty's foreground process group (tpgid) differs from the shell's pid, something
+// is running in front of it. Returns { [sessionId]: boolean }.
+ipcMain.handle("pty:status", async () => {
+  try {
+    const { sessions } = await daemonClient.list();
+    const live = (sessions || []).filter((s) => s.alive && s.pid);
+    if (live.length === 0) return {};
+    const { execFile } = require("child_process");
+    // List all processes' (pid, tpgid) once and filter to our shells. Avoids the
+    // unreliable `-p <comma-list>` form across BSD/GNU ps.
+    const stdout = await new Promise((resolve) => {
+      execFile("ps", ["-A", "-o", "pid=", "-o", "tpgid="], { maxBuffer: 8 * 1024 * 1024 }, (err, out) => {
+        resolve(err ? "" : out);
+      });
+    });
+    const tpgidByPid = new Map();
+    for (const line of String(stdout).split("\n")) {
+      const parts = line.trim().split(/\s+/);
+      if (parts.length >= 2) {
+        const pid = Number(parts[0]);
+        const tpgid = Number(parts[1]);
+        if (pid) tpgidByPid.set(pid, tpgid);
+      }
+    }
+    const status = {};
+    for (const s of live) {
+      const tpgid = tpgidByPid.get(s.pid);
+      status[s.sessionId] = tpgid !== undefined && tpgid > 0 && tpgid !== s.pid;
+    }
+    return status;
+  } catch {
+    return {};
+  }
+});
+
 ipcMain.handle("pty:attach", async (_event, { sessionId }) => {
   return daemonClient.attach(sessionId);
 });

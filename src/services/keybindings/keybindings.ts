@@ -9,7 +9,7 @@ import {
   prevTabAtom,
   nextTabAtom,
 } from "../../stores/editorStore";
-import { toggleSearchPanelAtom, toggleWorkspacesPanelAtom } from "../../stores/searchStore";
+import { toggleSearchPanelAtom, togglePinnedCollapsedAtom } from "../../stores/searchStore";
 import { activateHintsAtom } from "../../stores/hintStore";
 import type { Tab } from "../../types/app";
 
@@ -240,7 +240,7 @@ export function createCommandHandlers(deps: {
       store.set(activateHintsAtom);
     },
     "pinned.toggle": () => {
-      store.set(toggleWorkspacesPanelAtom);
+      store.set(togglePinnedCollapsedAtom);
     },
     "branch.openRemote": () => {
       void submit("branch -o", setCmd);

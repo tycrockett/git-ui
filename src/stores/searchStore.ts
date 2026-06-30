@@ -35,18 +35,20 @@ export const toggleSearchPanelAtom = atom(null, (get, set) => {
   }
 });
 
-// The pin toggle swaps the sidebar to the workspaces list (pinned + un-pinned
-// directories) in place of the file tree. Toggling again returns to files. If
-// the sidebar is hidden, it's revealed in workspaces mode.
-export const toggleWorkspacesPanelAtom = atom(null, (get, set) => {
-  const showing = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
-  if (showing) {
-    set(sidebarModeAtom, "files");
+// Whether the pinned-workspaces section in the WorkspacesPanel is collapsed.
+export const pinnedCollapsedAtom = atom(false);
+
+// ⌘0 collapses/expands the pinned-workspaces section. If the workspaces aren't
+// on screen (sidebar hidden or another tab active), reveal them expanded
+// instead of toggling a section the user can't see.
+export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
+  const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
+  if (onWorkspaces) {
+    set(pinnedCollapsedAtom, (v) => !v);
   } else {
     set(sidebarModeAtom, "workspaces");
-    if (!get(sidebarVisibleAtom)) {
-      set(sidebarVisibleAtom, true);
-    }
+    set(sidebarVisibleAtom, true);
+    set(pinnedCollapsedAtom, false);
   }
 });
 

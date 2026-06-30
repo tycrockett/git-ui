@@ -74,6 +74,7 @@ contextBridge.exposeInMainWorld("pty", {
   ping: (sessionId) => ipcRenderer.invoke("pty:ping", { sessionId }),
   kill: (sessionId) => ipcRenderer.invoke("pty:kill", { sessionId }),
   list: () => ipcRenderer.invoke("pty:list"),
+  status: () => ipcRenderer.invoke("pty:status"),
   attach: (sessionId) => ipcRenderer.invoke("pty:attach", { sessionId }),
   reconcile: (keep) => ipcRenderer.invoke("pty:reconcile", { keep }),
   respawn: (sessionId, cwd, cols, rows) =>

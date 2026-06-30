@@ -15,7 +15,20 @@ interface OrphanedWorkspacesProps {
 
 export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans, onOpen, onClose }) => {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+
+  // Opens upward via fixed positioning: it lives in the left-pane footer, whose
+  // overflow clip would otherwise hide an absolutely-positioned menu.
+  const toggle = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setPos({ left: r.left, bottom: window.innerHeight - r.top + 6 });
+    setOpen(true);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -38,7 +51,7 @@ export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans,
   return (
     <div className="relative [-webkit-app-region:no-drag]" ref={ref}>
       <button
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggle}
         title={`${orphans.length} hidden ${orphans.length === 1 ? "directory" : "directories"} with open files or terminals`}
         className="flex items-center gap-1 rounded-md px-1.5 py-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
         style={{ color: "var(--theme-fg-muted)" }}
@@ -46,10 +59,10 @@ export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans,
         <StackIcon size={16} />
         <span className="text-[11px]">{orphans.length}</span>
       </button>
-      {open && (
+      {open && pos && (
         <div
-          className="absolute left-0 top-full z-50 mt-1 min-w-[200px] max-w-[340px] rounded-md shadow-lg py-1 dropdown-animate-in"
-          style={{ background: "var(--theme-bg-widget)", border: "1px solid var(--theme-border)" }}
+          className="fixed z-50 min-w-[200px] max-w-[340px] rounded-md shadow-lg py-1 dropdown-animate-in"
+          style={{ left: pos.left, bottom: pos.bottom, background: "var(--theme-bg-widget)", border: "1px solid var(--theme-border)" }}
         >
           <div
             className="px-2 py-1 text-[10px] uppercase tracking-wide"
