@@ -463,14 +463,14 @@ ipcMain.handle("pty:list", async () => {
 });
 
 // Report each terminal's status for the workspace indicator:
-//   "idle"    — nothing running in the foreground (sitting at the shell prompt)
-//   "working" — a command holds the tty foreground (solid green dot)
-//   "claude"  — the foreground process is Claude and it's actively producing
-//               output right now (green dot + pulse)
+//   "idle"   — the resting state (cyan dot); covers the shell prompt and any
+//              plain command that happens to be running
+//   "claude" — the foreground process is Claude and it's actively producing
+//              output right now (green dot + pulse)
 // A pty shell is its own process-group leader, so the tty's foreground process
 // group (tpgid) differs from the shell's pid whenever something runs in front of
 // it. We read every process's (pid, tpgid, args) once to find that foreground
-// process and recognize Claude. "Actively working" is decided by recent PTY
+// process and recognize Claude; "actively streaming" is decided by recent PTY
 // output, since Claude stays the foreground process even while idle at its prompt.
 ipcMain.handle("pty:status", async () => {
   try {
@@ -500,14 +500,10 @@ ipcMain.handle("pty:status", async () => {
     for (const s of live) {
       const tpgid = procByPid.get(s.pid)?.tpgid;
       const hasForegroundJob = tpgid !== undefined && tpgid > 0 && tpgid !== s.pid;
-      if (!hasForegroundJob) {
-        status[s.sessionId] = "idle";
-        continue;
-      }
-      const foreground = procByPid.get(tpgid);
+      const foreground = hasForegroundJob ? procByPid.get(tpgid) : null;
       const isClaude = !!foreground && /claude/i.test(foreground.args);
       const active = now - (lastOutputAt.get(s.sessionId) ?? 0) <= ACTIVITY_WINDOW_MS;
-      status[s.sessionId] = isClaude && active ? "claude" : "working";
+      status[s.sessionId] = isClaude && active ? "claude" : "idle";
     }
     return status;
   } catch {

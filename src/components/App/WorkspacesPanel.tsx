@@ -8,10 +8,9 @@ import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 
 // Per-terminal indicator state, as reported by window.pty.status():
-//   idle    — no foreground job (cyan dot)
-//   working — a command is running (solid green dot)
-//   claude  — Claude is actively producing output (green dot + pulse)
-type TermStatus = "idle" | "working" | "claude";
+//   idle   — resting (cyan dot); covers the prompt and any plain running command
+//   claude — Claude is actively producing output (green dot + pulse)
+type TermStatus = "idle" | "claude";
 
 const TAB_COLORS = [
   { name: "Blue", value: "#60a5fa" },
@@ -251,9 +250,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   };
 
   const renderTerminal = (workspacePath: string, term: WorkspaceTerminal, i: number) => {
-    const status = termStatus[term.sessionId] ?? "idle";
-    const isWorking = status === "working" || status === "claude";
-    const isClaude = status === "claude";
+    const isClaude = (termStatus[term.sessionId] ?? "idle") === "claude";
     return (
       <button
         key={term.sessionId}
@@ -261,12 +258,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           e.stopPropagation();
           onTerminalClick?.(workspacePath, term.sessionId, term.cwd);
         }}
-        title={`Terminal ${i + 1} — ${term.cwd} (${isClaude ? "claude working" : status})`}
+        title={`Terminal ${i + 1} — ${term.cwd} (${isClaude ? "claude working" : "idle"})`}
         className={`flex items-center justify-center flex-shrink-0 rounded-[3px] cursor-pointer transition-[filter] hover:brightness-110 ${isClaude ? "terminal-pulse" : ""}`}
         style={{
           width: 12,
           height: 12,
-          background: isWorking ? "var(--theme-success, #98c379)" : "var(--theme-accent)",
+          background: isClaude ? "var(--theme-success, #98c379)" : "var(--theme-accent)",
           color: "var(--theme-bg)",
         }}
       >
