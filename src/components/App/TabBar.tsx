@@ -208,7 +208,7 @@ export const TabBar: React.FC<TabBarProps> = ({
           e.stopPropagation();
           setColorMenu({ x: e.clientX, y: e.clientY, tab, isPinned });
         }}
-        className="group relative [-webkit-app-region:no-drag] min-w-max flex items-center justify-between gap-2 rounded-md px-2 py-0.5 cursor-pointer transition-colors"
+        className="group relative [-webkit-app-region:no-drag] min-w-max flex items-center justify-between gap-2 rounded-md px-2 pt-0.5 pb-1 cursor-pointer transition-colors"
         style={{
           background: isActive ? activeBg : "transparent",
           color: isActive ? activeColor : inactiveColor,

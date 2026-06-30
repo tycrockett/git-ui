@@ -190,7 +190,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                   onDragStart={(e) => handleDragStart(e, index)}
                   onDragOver={(e) => handleTabDragOver(e, index)}
                   onClick={() => handleTabClick(index)}
-                  className="relative flex items-center gap-1.5 px-3 py-1 my-0.5 mx-0.5 cursor-pointer flex-shrink-0 select-none"
+                  className="relative flex items-center gap-1.5 px-3 pt-1 pb-1.5 my-0.5 mx-0.5 cursor-pointer flex-shrink-0 select-none"
                   style={isTabActive ? {
                     borderRadius: 4,
                     background: "var(--theme-bg)",
