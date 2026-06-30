@@ -1,0 +1,73 @@
+import React from "react";
+import type { BranchStatus } from "../../types/app";
+
+const CONFLICT = "#ef4444";
+const DIRTY = "#fbbf24";
+const CLEAN = "var(--theme-fg-faint)";
+
+const buildTitle = (s: BranchStatus): string => {
+  const parts: string[] = [];
+  if (s.detached) parts.push("detached HEAD");
+  else if (s.branch) parts.push(s.branch);
+
+  if (!s.hasCommits) parts.push("no commits yet");
+  else if (s.conflicted) parts.push("merge conflicts");
+  else if (s.dirty) parts.push("uncommitted changes");
+  else parts.push("clean");
+
+  if (!s.hasRemote) parts.push("no upstream");
+  else if (s.ahead > 0 || s.behind > 0) {
+    if (s.ahead > 0) parts.push(`${s.ahead} ahead`);
+    if (s.behind > 0) parts.push(`${s.behind} behind`);
+  } else parts.push("up to date");
+
+  return parts.join(" · ");
+};
+
+/**
+ * Compact per-tab branch status: a dot whose colour reflects the working tree
+ * (red conflict / amber dirty / faint clean), filled when an upstream exists
+ * and hollow when not, dashed before the first commit — plus a tiny ↑/↓ badge
+ * for ahead/behind. Renders nothing for non-git tabs.
+ */
+export const BranchStatusIndicator: React.FC<{ status?: BranchStatus }> = ({
+  status,
+}) => {
+  if (!status || !status.inGit) return null;
+
+  const color = status.conflicted
+    ? CONFLICT
+    : status.dirty
+      ? DIRTY
+      : CLEAN;
+  const filled = status.hasRemote && status.hasCommits;
+  const showAheadBehind =
+    status.hasRemote && (status.ahead > 0 || status.behind > 0);
+
+  return (
+    <span
+      className="inline-flex items-center gap-0.5 flex-shrink-0"
+      title={buildTitle(status)}
+    >
+      <span
+        className="inline-block rounded-full"
+        style={{
+          width: 8,
+          height: 8,
+          boxSizing: "border-box",
+          background: filled ? color : "transparent",
+          border: `1.5px ${status.hasCommits ? "solid" : "dashed"} ${color}`,
+        }}
+      />
+      {showAheadBehind && (
+        <span
+          className="text-[9px] leading-none"
+          style={{ color: "var(--theme-fg-muted)" }}
+        >
+          {status.ahead > 0 ? `↑${status.ahead}` : ""}
+          {status.behind > 0 ? `↓${status.behind}` : ""}
+        </span>
+      )}
+    </span>
+  );
+};

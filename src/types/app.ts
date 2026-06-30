@@ -4,6 +4,20 @@ export interface Tab {
   color?: string;
 }
 
+export interface BranchStatus {
+  inGit: boolean;        // false → not a git repo (render nothing)
+  branch: string | null; // null when detached
+  detached: boolean;
+  hasCommits: boolean;   // false → unborn branch (no commits yet)
+  dirty: boolean;        // any uncommitted change (modified/staged/untracked)
+  staged: boolean;
+  untracked: boolean;
+  conflicted: boolean;   // unmerged paths present
+  hasRemote: boolean;    // upstream tracking branch exists
+  ahead: number;         // commits ahead of upstream (as of last fetch)
+  behind: number;        // commits behind upstream (as of last fetch)
+}
+
 export interface Settings {
   directory: string;
   home: string;

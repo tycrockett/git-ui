@@ -12,6 +12,7 @@ import {
   useCommandExecution,
   useKeyboardShortcuts,
   useGitStatus,
+  useTabBranchStatuses,
 } from "./hooks";
 import { createCommandRegistry } from "./services/commands";
 import type { CommandResult } from "./types/commands";
@@ -338,6 +339,12 @@ function App() {
     [settings.tabs, pinnedPathSet],
   );
 
+  const allTabPaths = useMemo(
+    () => [...pinnedDirs, ...normalizedTabs].map((t) => t.path),
+    [pinnedDirs, normalizedTabs],
+  );
+  const tabStatuses = useTabBranchStatuses(allTabPaths, settings.directory);
+
   // Re-focus input when loading finishes (unless a terminal has focus)
   useEffect(() => {
     if (!loading && !document.activeElement?.closest(".xterm")) {
@@ -502,6 +509,7 @@ function App() {
         settings={settings}
         status={gitStatus}
         metadata={{ ports: ports.data }}
+        tabStatuses={tabStatuses}
       />
       <div className="flex-1 flex overflow-hidden">
         {/* Left pane */}

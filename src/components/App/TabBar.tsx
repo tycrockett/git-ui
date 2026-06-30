@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
 import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon } from "@phosphor-icons/react";
-import type { Tab } from "../../types/app";
+import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { pinnedTabsVisibleAtom } from "../../stores/directoryStore";
+import { BranchStatusIndicator } from "./BranchStatusIndicator";
 
 const TAB_COLORS = [
   { name: "Blue", value: "#60a5fa" },
@@ -31,6 +32,7 @@ interface TabBarProps {
   onPinnedReorder: (pinned: Tab[]) => void;
   onTabColorChange: (tab: Tab, color: string | null) => void;
   onTabPinToggle: (tab: Tab) => void;
+  statuses?: Record<string, BranchStatus>;
 }
 
 export const TabBar: React.FC<TabBarProps> = ({
@@ -44,6 +46,7 @@ export const TabBar: React.FC<TabBarProps> = ({
   onPinnedReorder,
   onTabColorChange,
   onTabPinToggle,
+  statuses,
 }) => {
   const showPinned = useAtomValue(pinnedTabsVisibleAtom);
   // The pinned group animates in two coordinated layers so the regular tabs
@@ -177,6 +180,8 @@ export const TabBar: React.FC<TabBarProps> = ({
     const isActive = currentDirectory === tab.path;
     const isDragging = dragIndex === index;
     const isDropTarget = dropIndex === index && dragIndex !== index;
+    const dropBefore = isDropTarget && dragIndex !== null && dragIndex > index;
+    const dropAfter = isDropTarget && dragIndex !== null && dragIndex < index;
     const tabColor = tab.color;
     const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
     const inactiveColor = tabColor || "var(--theme-fg-muted)";
@@ -208,14 +213,23 @@ export const TabBar: React.FC<TabBarProps> = ({
           color: isActive ? activeColor : inactiveColor,
           fontWeight: isActive ? 600 : undefined,
           opacity: isDragging ? 0.4 : 1,
-          borderLeft: isDropTarget && dragIndex !== null && dragIndex > index ? "2px solid var(--theme-accent)" : undefined,
-          borderRight: isDropTarget && dragIndex !== null && dragIndex < index ? "2px solid var(--theme-accent)" : undefined,
           ...(pinnedAnim || {}),
         }}
         onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
         onClick={() => onTabClick(tab)}
       >
+        {(dropBefore || dropAfter) && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 -translate-y-1/2 w-1 h-4 rounded-full"
+            style={{
+              background: "var(--theme-accent)",
+              left: dropBefore ? -3 : undefined,
+              right: dropAfter ? -3 : undefined,
+            }}
+          />
+        )}
         {portsByPath?.[tab.path]?.length ? (
           <span
             aria-label="port active"
@@ -224,9 +238,7 @@ export const TabBar: React.FC<TabBarProps> = ({
             style={{ width: 8, height: 8, background: "#22c55e" }}
           />
         ) : null}
-        {worktreePaths.has(tab.path) && (
-          <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
-        )}
+        <BranchStatusIndicator status={statuses?.[tab.path]} />
         <p>{tab.name}</p>
         {index < 9 && (
           <span
@@ -245,7 +257,7 @@ export const TabBar: React.FC<TabBarProps> = ({
         </button>
         {repoNames[tab.path] && (
           <div
-            className="pointer-events-none absolute left-1/2 top-full z-50 mt-1 -translate-x-1/2 whitespace-nowrap rounded-md px-2 py-1 text-xs opacity-0 group-hover:opacity-100"
+            className="pointer-events-none absolute left-1/2 top-full z-50 mt-1 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs opacity-0 group-hover:opacity-100"
             style={{
               background: "var(--theme-bg-widget)",
               border: "1px solid var(--theme-border)",
@@ -253,6 +265,9 @@ export const TabBar: React.FC<TabBarProps> = ({
               fontWeight: 400,
             }}
           >
+            {worktreePaths.has(tab.path) && (
+              <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
+            )}
             {repoNames[tab.path]}
           </div>
         )}

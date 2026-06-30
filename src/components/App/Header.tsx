@@ -3,7 +3,7 @@ import { TabBar } from "./TabBar";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 import { PinnedToggle } from "./PinnedToggle";
 import { ResultsDropdown } from "./ResultsDropdown";
-import type { Tab } from "../../types/app";
+import type { Tab, BranchStatus } from "../../types/app";
 import {
   CaretDownIcon,
   CloudArrowUpIcon,
@@ -61,6 +61,7 @@ interface HeaderProps {
   settings: any;
   status: any;
   metadata: any;
+  tabStatuses?: Record<string, BranchStatus>;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -98,6 +99,7 @@ export const Header: React.FC<HeaderProps> = ({
   settings,
   status,
   metadata,
+  tabStatuses,
 }) => {
   const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
   const [branchFilter, setBranchFilter] = useState("");
@@ -168,6 +170,7 @@ export const Header: React.FC<HeaderProps> = ({
             onPinnedReorder={onPinnedReorder}
             onTabColorChange={onTabColorChange}
             onTabPinToggle={onTabPinToggle}
+            statuses={tabStatuses}
           />
         </div>
         <div className="flex-shrink-0">
