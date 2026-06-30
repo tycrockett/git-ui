@@ -260,7 +260,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         style={{
           width: 12,
           height: 12,
-          background: "var(--theme-accent)",
+          background: isWorking ? "var(--theme-success, #98c379)" : "var(--theme-accent)",
           color: "var(--theme-bg)",
         }}
       >
