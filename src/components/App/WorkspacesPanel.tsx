@@ -256,18 +256,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           onTerminalClick?.(workspacePath, term.sessionId, term.cwd);
         }}
         title={`Terminal ${i + 1} — ${term.cwd} (${isWorking ? "working" : "idle"})`}
-        className={`flex items-center justify-center flex-shrink-0 rounded-md cursor-pointer transition-colors ${isWorking ? "terminal-working" : ""}`}
+        className={`flex items-center justify-center flex-shrink-0 rounded-md cursor-pointer transition-[filter] hover:brightness-110 ${isWorking ? "terminal-working" : ""}`}
         style={{
-          width: 26,
-          height: 26,
-          border: "1px solid var(--theme-accent)",
-          color: "var(--theme-accent)",
-          background: "transparent",
+          width: 22,
+          height: 22,
+          background: "var(--theme-accent)",
+          color: "var(--theme-bg)",
         }}
-        onMouseEnter={(e) => { e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
-        onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
       >
-        <TerminalIcon size={15} />
+        <TerminalIcon size={14} weight="bold" />
       </button>
     );
   };
