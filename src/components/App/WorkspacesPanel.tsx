@@ -258,13 +258,13 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         title={`Terminal ${i + 1} — ${term.cwd} (${isWorking ? "working" : "idle"})`}
         className={`flex items-center justify-center flex-shrink-0 rounded-[3px] cursor-pointer transition-[filter] hover:brightness-110 ${isWorking ? "terminal-working" : ""}`}
         style={{
-          width: 8,
-          height: 8,
+          width: 12,
+          height: 12,
           background: "var(--theme-accent)",
           color: "var(--theme-bg)",
         }}
       >
-        <TerminalIcon size={6} weight="bold" />
+        <TerminalIcon size={9} weight="bold" />
       </button>
     );
   };
