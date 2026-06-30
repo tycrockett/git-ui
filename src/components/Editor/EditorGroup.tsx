@@ -205,7 +205,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                     <span
                       aria-hidden
                       className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2"
-                      style={{ width: "60%", height: 2, background: "var(--theme-accent)" }}
+                      style={{ width: "calc(100% - 6px)", height: 2, background: "var(--theme-accent)" }}
                     />
                   )}
                   {tab.mode === "terminal" && (
