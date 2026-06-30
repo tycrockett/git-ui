@@ -255,20 +255,19 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           e.stopPropagation();
           onTerminalClick?.(workspacePath, term.sessionId, term.cwd);
         }}
-        title={`${term.cwd} — ${isWorking ? "working" : "idle"}`}
-        className="flex items-center gap-1.5 w-full rounded-md pl-7 pr-2 py-0.5 text-xs cursor-pointer transition-colors"
-        style={{ color: "var(--theme-fg-muted)" }}
+        title={`Terminal ${i + 1} — ${term.cwd} (${isWorking ? "working" : "idle"})`}
+        className={`flex items-center justify-center flex-shrink-0 rounded-md cursor-pointer transition-colors ${isWorking ? "terminal-working" : ""}`}
+        style={{
+          width: 26,
+          height: 26,
+          border: "1px solid var(--theme-accent)",
+          color: "var(--theme-accent)",
+          background: "transparent",
+        }}
         onMouseEnter={(e) => { e.currentTarget.style.background = "var(--theme-bg-hover)"; }}
         onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
       >
-        <TerminalIcon size={11} className="flex-shrink-0" />
-        <span className="truncate flex-1 text-left">Terminal {i + 1}</span>
-        <span
-          aria-hidden
-          title={isWorking ? "Working" : "Idle"}
-          className={`flex-shrink-0 w-1.5 h-1.5 rounded-full ${isWorking ? "terminal-working" : ""}`}
-          style={{ background: isWorking ? "#22c55e" : "var(--theme-fg-faint)" }}
-        />
+        <TerminalIcon size={15} />
       </button>
     );
   };
@@ -279,7 +278,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       <div key={tab.path}>
         {renderRow(tab, index, isPinned)}
         {terms.length > 0 && (
-          <div className="flex flex-col">
+          <div className="flex flex-wrap gap-1.5 pl-7 pr-2 pt-0.5 pb-1.5">
             {terms.map((t, i) => renderTerminal(tab.path, t, i))}
           </div>
         )}
