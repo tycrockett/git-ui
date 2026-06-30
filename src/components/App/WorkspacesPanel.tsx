@@ -256,15 +256,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           onTerminalClick?.(workspacePath, term.sessionId, term.cwd);
         }}
         title={`Terminal ${i + 1} — ${term.cwd} (${isWorking ? "working" : "idle"})`}
-        className={`flex items-center justify-center flex-shrink-0 rounded-md cursor-pointer transition-[filter] hover:brightness-110 ${isWorking ? "terminal-working" : ""}`}
+        className={`flex items-center justify-center flex-shrink-0 rounded-[3px] cursor-pointer transition-[filter] hover:brightness-110 ${isWorking ? "terminal-working" : ""}`}
         style={{
-          width: 22,
-          height: 22,
+          width: 8,
+          height: 8,
           background: "var(--theme-accent)",
           color: "var(--theme-bg)",
         }}
       >
-        <TerminalIcon size={14} weight="bold" />
+        <TerminalIcon size={6} weight="bold" />
       </button>
     );
   };
@@ -275,7 +275,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       <div key={tab.path}>
         {renderRow(tab, index, isPinned)}
         {terms.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 pl-7 pr-2 pt-0.5 pb-1.5">
+          <div className="flex flex-wrap gap-1 pl-7 pr-2 pt-0.5 pb-1.5">
             {terms.map((t, i) => renderTerminal(tab.path, t, i))}
           </div>
         )}

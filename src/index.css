@@ -80,8 +80,8 @@ body,
 }
 
 @keyframes terminalWorkingPulse {
-  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--theme-accent) 45%, transparent); }
-  70%  { box-shadow: 0 0 0 5px transparent; }
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--theme-accent) 50%, transparent); }
+  70%  { box-shadow: 0 0 0 3px transparent; }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 
