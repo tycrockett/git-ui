@@ -8,9 +8,10 @@ import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 
 // Per-terminal indicator state, as reported by window.pty.status():
-//   idle   — resting (cyan dot); covers the prompt and any plain running command
-//   claude — Claude is actively producing output (green dot + pulse)
-type TermStatus = "idle" | "claude";
+//   idle    — resting (cyan); shell prompt, or Claude idle at its own prompt
+//   working — a non-Claude command is running in the foreground (amber, no pulse)
+//   claude  — Claude is actively producing output (green + pulse)
+type TermStatus = "idle" | "working" | "claude";
 
 const TAB_COLORS = [
   { name: "Blue", value: "#60a5fa" },
@@ -250,7 +251,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   };
 
   const renderTerminal = (workspacePath: string, term: WorkspaceTerminal, i: number) => {
-    const isClaude = (termStatus[term.sessionId] ?? "idle") === "claude";
+    const status = termStatus[term.sessionId] ?? "idle";
+    const isClaude = status === "claude";
+    const background =
+      status === "claude"
+        ? "var(--theme-success, #98c379)"
+        : status === "working"
+          ? "var(--theme-warning, #e5c07b)"
+          : "var(--theme-accent)";
+    const label = status === "claude" ? "claude working" : status === "working" ? "working" : "idle";
     return (
       <button
         key={term.sessionId}
@@ -258,12 +267,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           e.stopPropagation();
           onTerminalClick?.(workspacePath, term.sessionId, term.cwd);
         }}
-        title={`Terminal ${i + 1} — ${term.cwd} (${isClaude ? "claude working" : "idle"})`}
+        title={`Terminal ${i + 1} — ${term.cwd} (${label})`}
         className={`flex items-center justify-center flex-shrink-0 rounded-[3px] cursor-pointer transition-[filter] hover:brightness-110 ${isClaude ? "terminal-pulse" : ""}`}
         style={{
           width: 12,
           height: 12,
-          background: isClaude ? "var(--theme-success, #98c379)" : "var(--theme-accent)",
+          background,
           color: "var(--theme-bg)",
         }}
       >
