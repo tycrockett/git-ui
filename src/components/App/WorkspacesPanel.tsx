@@ -8,8 +8,8 @@ import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 
 // Per-terminal indicator state, as reported by window.pty.status():
-//   idle    — resting (cyan); shell prompt, or Claude idle at its own prompt
-//   working — a non-Claude command is running in the foreground (amber, no pulse)
+//   idle    — resting (amber); shell prompt, or Claude idle at its own prompt
+//   working — a non-Claude command is running in the foreground (cyan, no pulse)
 //   claude  — Claude is actively producing output (green + pulse)
 type TermStatus = "idle" | "working" | "claude";
 
@@ -257,8 +257,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       status === "claude"
         ? "var(--theme-success, #98c379)"
         : status === "working"
-          ? "var(--theme-warning, #e5c07b)"
-          : "var(--theme-accent)";
+          ? "var(--theme-accent)"
+          : "var(--theme-warning, #e5c07b)";
     const label = status === "claude" ? "claude working" : status === "working" ? "working" : "idle";
     return (
       <button

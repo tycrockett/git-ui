@@ -463,9 +463,9 @@ ipcMain.handle("pty:list", async () => {
 });
 
 // Report each terminal's status for the workspace indicator:
-//   "idle"    — the resting state (cyan dot); shell sitting at its prompt, or
+//   "idle"    — the resting state (amber dot); shell sitting at its prompt, or
 //               Claude waiting at its own prompt without producing output
-//   "working" — a non-Claude command is running in the foreground (amber dot,
+//   "working" — a non-Claude command is running in the foreground (cyan dot,
 //               no pulse); e.g. a build, install, dev server, or editor
 //   "claude"  — the foreground process is Claude and it's actively producing
 //               output right now (green dot + pulse)
