@@ -156,7 +156,12 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
           <button
             onClick={() => onRunCommand?.("branch -o")}
             className="flex-shrink-0 flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-            style={{ color: "var(--theme-accent)", borderRadius: 4 }}
+            style={{
+              color: "var(--theme-accent)",
+              background: "var(--theme-bg-surface)",
+              border: "1px solid var(--theme-border)",
+              borderRadius: 6,
+            }}
             title="Open origin (⌘⇧O)"
           >
             <CloudArrowUpIcon size={16} weight="bold" />
@@ -166,12 +171,62 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
           ref={commandTriggerRef}
           onClick={() => (resultsOpen ? onResultsClose() : onResultsOpen())}
           className="flex-shrink-0 flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-          style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
+          style={{
+            color: "var(--theme-fg-muted)",
+            background: "var(--theme-bg-surface)",
+            border: "1px solid var(--theme-border)",
+            borderRadius: 6,
+          }}
           title="Open command palette (⌘T)"
         >
           <TerminalIcon size={16} weight="bold" />
         </button>
         <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
+
+        {currentBranch &&
+          (hasChanges || (locStats && (locStats.all.add > 0 || locStats.all.del > 0))) && (
+          <div className="flex items-center gap-1.5 ml-auto">
+            {hasChanges && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setChangesCommit(null);
+                  openChanges();
+                  loadChangedFiles();
+                }}
+                className="flex-shrink-0 p-1 rounded-full"
+                style={{ cursor: "pointer" }}
+                title="Uncommitted changes"
+              >
+                <div className="w-2 h-2 rounded-full" style={{ background: "var(--theme-accent)" }} />
+              </button>
+            )}
+            {locStats && (locStats.all.add > 0 || locStats.all.del > 0) && (
+              <div
+                className="flex items-center gap-1 text-xs font-mono tabular-nums"
+                title={
+                  locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0
+                    ? `Total: +${locStats.all.add} / -${locStats.all.del} (uncommitted in parens)`
+                    : `+${locStats.all.add} / -${locStats.all.del} since default branch`
+                }
+              >
+                <span style={{ color: "var(--theme-success, #98c379)" }}>
+                  +{locStats.all.add}
+                  {(locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0) && (
+                    <span style={{ color: "var(--theme-fg-faint)" }}> (+{locStats.uncommitted.add})</span>
+                  )}
+                </span>
+                <span style={{ color: "var(--theme-fg-faint)" }}>/</span>
+                <span style={{ color: "var(--theme-error, #e06c75)" }}>
+                  -{locStats.all.del}
+                  {(locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0) && (
+                    <span style={{ color: "var(--theme-fg-faint)" }}> (-{locStats.uncommitted.del})</span>
+                  )}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-1.5">
@@ -217,51 +272,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
           <DotsThreeVerticalIcon size={16} weight="bold" />
         </button>
       </div>
-
-      {currentBranch &&
-        (hasChanges || (locStats && (locStats.all.add > 0 || locStats.all.del > 0))) && (
-        <div className="flex items-center gap-1.5 px-1">
-          {hasChanges && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setChangesCommit(null);
-                openChanges();
-                loadChangedFiles();
-              }}
-              className="flex-shrink-0 p-1 rounded-full"
-              style={{ cursor: "pointer" }}
-              title="Uncommitted changes"
-            >
-              <div className="w-2 h-2 rounded-full" style={{ background: "var(--theme-accent)" }} />
-            </button>
-          )}
-          {locStats && (locStats.all.add > 0 || locStats.all.del > 0) && (
-            <div
-              className="flex items-center gap-1 text-xs font-mono tabular-nums"
-              title={
-                locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0
-                  ? `Total: +${locStats.all.add} / -${locStats.all.del} (uncommitted in parens)`
-                  : `+${locStats.all.add} / -${locStats.all.del} since default branch`
-              }
-            >
-              <span style={{ color: "var(--theme-success, #98c379)" }}>
-                +{locStats.all.add}
-                {(locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0) && (
-                  <span style={{ color: "var(--theme-fg-faint)" }}> (+{locStats.uncommitted.add})</span>
-                )}
-              </span>
-              <span style={{ color: "var(--theme-fg-faint)" }}>/</span>
-              <span style={{ color: "var(--theme-error, #e06c75)" }}>
-                -{locStats.all.del}
-                {(locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0) && (
-                  <span style={{ color: "var(--theme-fg-faint)" }}> (-{locStats.uncommitted.del})</span>
-                )}
-              </span>
-            </div>
-          )}
-        </div>
-      )}
 
       {/* Branch dropdown — fixed, opens upward from the branch button */}
       {branchDropdownOpen && branchPos && (

@@ -54,7 +54,11 @@ export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans,
         onClick={toggle}
         title={`${orphans.length} hidden ${orphans.length === 1 ? "directory" : "directories"} with open files or terminals`}
         className="flex items-center gap-1 rounded-md px-1.5 py-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
-        style={{ color: "var(--theme-fg-muted)" }}
+        style={{
+          color: "var(--theme-fg-muted)",
+          background: "var(--theme-bg-surface)",
+          border: "1px solid var(--theme-border)",
+        }}
       >
         <StackIcon size={16} />
         <span className="text-[11px]">{orphans.length}</span>
