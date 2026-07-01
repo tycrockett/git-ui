@@ -151,61 +151,17 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
       className="flex flex-col gap-1.5 px-2 py-2"
       style={{ borderTop: "1px solid var(--theme-border)" }}
     >
-      <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
-
       <div className="flex items-center gap-1.5">
-        <div className="flex items-center gap-1.5 flex-1 min-w-0">
-          {currentBranch && (
-            <div
-              className="flex items-center flex-shrink-0"
-              style={{
-                background: "var(--theme-bg-surface)",
-                border: "1px solid var(--theme-border)",
-                borderRadius: 6,
-                padding: 2,
-              }}
-            >
-              <button
-                onClick={() => onRunCommand?.("branch -o")}
-                className="flex items-center justify-center w-5 h-5 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-                style={{ color: "var(--theme-accent)", borderRadius: 4 }}
-                title="Open origin (⌘⇧O)"
-              >
-                <CloudArrowUpIcon size={14} weight="bold" />
-              </button>
-            </div>
-          )}
-          {branchesLoading && !currentBranch ? (
-            <div
-              className="flex items-center gap-1 px-2 py-0.5"
-              style={{ color: "var(--theme-fg-muted)" }}
-            >
-              <SpinnerIcon size={12} className="animate-spin" />
-            </div>
-          ) : currentBranch ? (
-            <button
-              ref={branchBtnRef}
-              onClick={toggleBranchDropdown}
-              className="flex items-center gap-1 min-w-0 flex-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
-              style={{ color: "var(--theme-accent)", border: "1px solid var(--theme-border)" }}
-            >
-              {currentBranchInfo?.hasRemote ? (
-                <CloudCheckIcon size={10} className="flex-shrink-0" style={{ color: "var(--theme-accent)" }} />
-              ) : (
-                <CloudSlashIcon size={10} className="flex-shrink-0 text-pink-500" />
-              )}
-              {currentBranchInfo?.isWorktree && (
-                <TreeStructureIcon size={10} className="flex-shrink-0 text-amber-400" />
-              )}
-              <span className="truncate">{currentBranch}</span>
-              <CaretDownIcon
-                size={10}
-                className={`flex-shrink-0 ml-auto transition-transform ${branchDropdownOpen ? "rotate-180" : ""}`}
-              />
-            </button>
-          ) : null}
-        </div>
-
+        {currentBranch && (
+          <button
+            onClick={() => onRunCommand?.("branch -o")}
+            className="flex-shrink-0 flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+            style={{ color: "var(--theme-accent)", borderRadius: 4 }}
+            title="Open origin (⌘⇧O)"
+          >
+            <CloudArrowUpIcon size={16} weight="bold" />
+          </button>
+        )}
         <button
           ref={commandTriggerRef}
           onClick={() => (resultsOpen ? onResultsClose() : onResultsOpen())}
@@ -215,6 +171,41 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         >
           <TerminalIcon size={16} weight="bold" />
         </button>
+        <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
+      </div>
+
+      <div className="flex items-center gap-1.5">
+        {branchesLoading && !currentBranch ? (
+          <div
+            className="flex items-center gap-1 flex-1 px-2 py-0.5"
+            style={{ color: "var(--theme-fg-muted)" }}
+          >
+            <SpinnerIcon size={12} className="animate-spin" />
+          </div>
+        ) : currentBranch ? (
+          <button
+            ref={branchBtnRef}
+            onClick={toggleBranchDropdown}
+            className="flex items-center gap-1 min-w-0 flex-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+            style={{ color: "var(--theme-accent)", border: "1px solid var(--theme-border)" }}
+          >
+            {currentBranchInfo?.hasRemote ? (
+              <CloudCheckIcon size={10} className="flex-shrink-0" style={{ color: "var(--theme-accent)" }} />
+            ) : (
+              <CloudSlashIcon size={10} className="flex-shrink-0 text-pink-500" />
+            )}
+            {currentBranchInfo?.isWorktree && (
+              <TreeStructureIcon size={10} className="flex-shrink-0 text-amber-400" />
+            )}
+            <span className="truncate">{currentBranch}</span>
+            <CaretDownIcon
+              size={10}
+              className={`flex-shrink-0 ml-auto transition-transform ${branchDropdownOpen ? "rotate-180" : ""}`}
+            />
+          </button>
+        ) : (
+          <div className="flex-1" />
+        )}
 
         <button
           ref={menuBtnRef}
