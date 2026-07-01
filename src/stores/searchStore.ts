@@ -20,12 +20,12 @@ export type SearchFileResult = {
 
 // --- Sidebar mode ---
 
-export const sidebarModeAtom = atom<"files" | "search" | "workspaces">("files");
+export const sidebarModeAtom = atom<"files" | "search" | "workspaces">("workspaces");
 
 export const toggleSearchPanelAtom = atom(null, (get, set) => {
   const mode = get(sidebarModeAtom);
   if (mode === "search") {
-    set(sidebarModeAtom, "files");
+    set(sidebarModeAtom, "workspaces");
   } else {
     set(sidebarModeAtom, "search");
     // Ensure sidebar is visible

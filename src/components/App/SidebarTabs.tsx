@@ -7,8 +7,8 @@ import { sidebarVisibleAtom } from "../../stores/editorStore";
 type Mode = "files" | "workspaces" | "search";
 
 const TABS: { mode: Mode; Icon: React.ComponentType<any>; label: string }[] = [
-  { mode: "files", Icon: FolderIcon, label: "Directory" },
   { mode: "workspaces", Icon: StackIcon, label: "Workspaces" },
+  { mode: "files", Icon: FolderIcon, label: "Directory" },
   { mode: "search", Icon: MagnifyingGlassIcon, label: "Search (⌘⇧F)" },
 ];
 
