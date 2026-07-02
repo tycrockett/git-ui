@@ -201,30 +201,38 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
                 <div className="w-2 h-2 rounded-full" style={{ background: "var(--theme-accent)" }} />
               </button>
             )}
-            {locStats && (locStats.all.add > 0 || locStats.all.del > 0) && (
-              <div
-                className="flex items-center gap-1 text-xs font-mono tabular-nums"
-                title={
-                  locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0
-                    ? `Total: +${locStats.all.add} / -${locStats.all.del} (uncommitted in parens)`
-                    : `+${locStats.all.add} / -${locStats.all.del} since default branch`
-                }
-              >
-                <span style={{ color: "var(--theme-success, #98c379)" }}>
-                  +{locStats.all.add}
-                  {(locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0) && (
-                    <span style={{ color: "var(--theme-fg-faint)" }}> (+{locStats.uncommitted.add})</span>
-                  )}
-                </span>
-                <span style={{ color: "var(--theme-fg-faint)" }}>/</span>
-                <span style={{ color: "var(--theme-error, #e06c75)" }}>
-                  -{locStats.all.del}
-                  {(locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0) && (
-                    <span style={{ color: "var(--theme-fg-faint)" }}> (-{locStats.uncommitted.del})</span>
-                  )}
-                </span>
-              </div>
-            )}
+            {locStats && (locStats.all.add > 0 || locStats.all.del > 0) && (() => {
+              const hasCommitted = locStats.committed.add > 0 || locStats.committed.del > 0;
+              const hasUncommitted = locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0;
+              const main = hasCommitted ? locStats.committed : locStats.uncommitted;
+              const showParen = hasCommitted && hasUncommitted;
+              return (
+                <div
+                  className="flex items-center gap-1 text-xs font-mono tabular-nums"
+                  title={
+                    showParen
+                      ? `Since default: +${locStats.committed.add} / -${locStats.committed.del} · Uncommitted: +${locStats.uncommitted.add} / -${locStats.uncommitted.del}`
+                      : hasCommitted
+                        ? `+${locStats.committed.add} / -${locStats.committed.del} since default branch`
+                        : `Uncommitted: +${locStats.uncommitted.add} / -${locStats.uncommitted.del}`
+                  }
+                >
+                  <span style={{ color: "var(--theme-success, #98c379)" }}>
+                    +{main.add}
+                    {showParen && (
+                      <span style={{ color: "var(--theme-fg-faint)" }}> (+{locStats.uncommitted.add})</span>
+                    )}
+                  </span>
+                  <span style={{ color: "var(--theme-fg-faint)" }}>/</span>
+                  <span style={{ color: "var(--theme-error, #e06c75)" }}>
+                    -{main.del}
+                    {showParen && (
+                      <span style={{ color: "var(--theme-fg-faint)" }}> (-{locStats.uncommitted.del})</span>
+                    )}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>

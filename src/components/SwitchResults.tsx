@@ -139,8 +139,12 @@ const GitStatus = ({ data, locStats, directory }: { data: any; locStats?: any; d
   );
 
   const showLoc = locStats && (locStats.all.add > 0 || locStats.all.del > 0);
+  const hasCommitted =
+    showLoc && (locStats.committed.add > 0 || locStats.committed.del > 0);
   const hasUncommitted =
     showLoc && (locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0);
+  const main = showLoc ? (hasCommitted ? locStats.committed : locStats.uncommitted) : null;
+  const showParen = hasCommitted && hasUncommitted;
 
   return (
     <div className="grid gap-1">
@@ -148,14 +152,16 @@ const GitStatus = ({ data, locStats, directory }: { data: any; locStats?: any; d
         <div
           className="flex items-center gap-1 text-xs font-mono tabular-nums mb-1"
           title={
-            hasUncommitted
-              ? `Total: +${locStats.all.add} / -${locStats.all.del} (uncommitted in parens)`
-              : `+${locStats.all.add} / -${locStats.all.del} since default branch`
+            showParen
+              ? `Since default: +${locStats.committed.add} / -${locStats.committed.del} · Uncommitted: +${locStats.uncommitted.add} / -${locStats.uncommitted.del}`
+              : hasCommitted
+                ? `+${locStats.committed.add} / -${locStats.committed.del} since default branch`
+                : `Uncommitted: +${locStats.uncommitted.add} / -${locStats.uncommitted.del}`
           }
         >
           <span style={{ color: "var(--theme-success, #98c379)" }}>
-            +{locStats.all.add}
-            {hasUncommitted && (
+            +{main.add}
+            {showParen && (
               <span style={{ color: "var(--theme-fg-faint)" }}>
                 {" "}(+{locStats.uncommitted.add})
               </span>
@@ -163,8 +169,8 @@ const GitStatus = ({ data, locStats, directory }: { data: any; locStats?: any; d
           </span>
           <span style={{ color: "var(--theme-fg-faint)" }}>/</span>
           <span style={{ color: "var(--theme-error, #e06c75)" }}>
-            -{locStats.all.del}
-            {hasUncommitted && (
+            -{main.del}
+            {showParen && (
               <span style={{ color: "var(--theme-fg-faint)" }}>
                 {" "}(-{locStats.uncommitted.del})
               </span>

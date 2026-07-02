@@ -129,12 +129,7 @@ export const useGitStatus = (directory: string) => {
       const current: string | undefined = branches?.current;
       let baseRef: string | undefined;
       if (defaultBranch && current && current !== defaultBranch) {
-        const originRef = `origin/${defaultBranch}`;
-        const originExists = await window.cli
-          .run(`git rev-parse --verify --quiet ${originRef}`, [], dir)
-          .then(() => true)
-          .catch(() => false);
-        baseRef = originExists ? originRef : defaultBranch;
+        baseRef = defaultBranch;
       }
       const committedTask = baseRef
         ? safeShortstat(`git diff --shortstat ${baseRef}...HEAD`, dir)
