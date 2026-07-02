@@ -152,10 +152,54 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
       style={{ borderTop: "1px solid var(--theme-border)" }}
     >
       <div className="flex items-center gap-1.5">
+        {branchesLoading && !currentBranch ? (
+          <div
+            className="flex items-center gap-1 flex-1 px-2 py-0.5"
+            style={{ color: "var(--theme-fg-muted)" }}
+          >
+            <SpinnerIcon size={12} className="animate-spin" />
+          </div>
+        ) : currentBranch ? (
+          <button
+            ref={branchBtnRef}
+            onClick={toggleBranchDropdown}
+            className="flex items-center gap-1 min-w-0 flex-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+            style={{ color: "var(--theme-accent)", border: "1px solid var(--theme-border)" }}
+          >
+            {currentBranchInfo?.hasRemote ? (
+              <CloudCheckIcon size={10} className="flex-shrink-0" style={{ color: "var(--theme-accent)" }} />
+            ) : (
+              <CloudSlashIcon size={10} className="flex-shrink-0 text-pink-500" />
+            )}
+            {currentBranchInfo?.isWorktree && (
+              <TreeStructureIcon size={10} className="flex-shrink-0 text-amber-400" />
+            )}
+            <span className="truncate">{currentBranch}</span>
+            <CaretDownIcon
+              size={10}
+              className={`flex-shrink-0 ml-auto transition-transform ${branchDropdownOpen ? "rotate-180" : ""}`}
+            />
+          </button>
+        ) : (
+          <div className="flex-1" />
+        )}
+
+        <button
+          ref={menuBtnRef}
+          onClick={toggleMenu}
+          className="flex-shrink-0 flex items-center justify-center w-5 h-5 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+          style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
+          title="More"
+        >
+          <DotsThreeVerticalIcon size={14} weight="bold" />
+        </button>
+      </div>
+
+      <div className="flex items-center gap-1.5">
         {currentBranch && (
           <button
             onClick={() => onRunCommand?.("branch -o")}
-            className="flex-shrink-0 flex items-center justify-center p-1.5 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+            className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
             style={{
               color: "var(--theme-accent)",
               background: "var(--theme-bg-surface)",
@@ -164,13 +208,13 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
             }}
             title="Open origin (⌘⇧O)"
           >
-            <CloudArrowUpIcon size={16} weight="bold" />
+            <CloudArrowUpIcon size={14} weight="bold" />
           </button>
         )}
         <button
           ref={commandTriggerRef}
           onClick={() => (resultsOpen ? onResultsClose() : onResultsOpen())}
-          className="flex-shrink-0 flex items-center justify-center p-1.5 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+          className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
           style={{
             color: "var(--theme-fg-muted)",
             background: "var(--theme-bg-surface)",
@@ -179,7 +223,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
           }}
           title="Open command palette (⌘T)"
         >
-          <TerminalIcon size={16} weight="bold" />
+          <TerminalIcon size={14} weight="bold" />
         </button>
         <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
 
@@ -235,50 +279,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
             })()}
           </div>
         )}
-      </div>
-
-      <div className="flex items-center gap-1.5">
-        {branchesLoading && !currentBranch ? (
-          <div
-            className="flex items-center gap-1 flex-1 px-2 py-0.5"
-            style={{ color: "var(--theme-fg-muted)" }}
-          >
-            <SpinnerIcon size={12} className="animate-spin" />
-          </div>
-        ) : currentBranch ? (
-          <button
-            ref={branchBtnRef}
-            onClick={toggleBranchDropdown}
-            className="flex items-center gap-1 min-w-0 flex-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
-            style={{ color: "var(--theme-accent)", border: "1px solid var(--theme-border)" }}
-          >
-            {currentBranchInfo?.hasRemote ? (
-              <CloudCheckIcon size={10} className="flex-shrink-0" style={{ color: "var(--theme-accent)" }} />
-            ) : (
-              <CloudSlashIcon size={10} className="flex-shrink-0 text-pink-500" />
-            )}
-            {currentBranchInfo?.isWorktree && (
-              <TreeStructureIcon size={10} className="flex-shrink-0 text-amber-400" />
-            )}
-            <span className="truncate">{currentBranch}</span>
-            <CaretDownIcon
-              size={10}
-              className={`flex-shrink-0 ml-auto transition-transform ${branchDropdownOpen ? "rotate-180" : ""}`}
-            />
-          </button>
-        ) : (
-          <div className="flex-1" />
-        )}
-
-        <button
-          ref={menuBtnRef}
-          onClick={toggleMenu}
-          className="flex-shrink-0 flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-          style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
-          title="More"
-        >
-          <DotsThreeVerticalIcon size={16} weight="bold" />
-        </button>
       </div>
 
       {/* Branch dropdown — fixed, opens upward from the branch button */}
