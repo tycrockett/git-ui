@@ -53,7 +53,7 @@ export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans,
       <button
         onClick={toggle}
         title={`${orphans.length} hidden ${orphans.length === 1 ? "directory" : "directories"} with open files or terminals`}
-        className="flex items-center gap-1 rounded-md px-1.5 py-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+        className="flex items-center gap-1 rounded-md p-1.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
         style={{
           color: "var(--theme-fg-muted)",
           background: "var(--theme-bg-surface)",

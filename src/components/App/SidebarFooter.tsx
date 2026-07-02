@@ -155,7 +155,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         {currentBranch && (
           <button
             onClick={() => onRunCommand?.("branch -o")}
-            className="flex-shrink-0 flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+            className="flex-shrink-0 flex items-center justify-center p-1.5 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
             style={{
               color: "var(--theme-accent)",
               background: "var(--theme-bg-surface)",
@@ -170,7 +170,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         <button
           ref={commandTriggerRef}
           onClick={() => (resultsOpen ? onResultsClose() : onResultsOpen())}
-          className="flex-shrink-0 flex items-center justify-center w-6 h-6 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+          className="flex-shrink-0 flex items-center justify-center p-1.5 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
           style={{
             color: "var(--theme-fg-muted)",
             background: "var(--theme-bg-surface)",

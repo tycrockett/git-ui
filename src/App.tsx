@@ -477,7 +477,7 @@ function App() {
     }
     prevDirectoryRef.current = next;
   }, [settings.directory, switchWorkspace]);
-  const { leftPaneWidth, handleDividerMouseDown } = useSplitPane(250);
+  const { leftPaneWidth, handleDividerMouseDown } = useSplitPane(300);
 
   return (
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
