@@ -151,7 +151,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       />
       {/* Tab bar */}
       <div
-        className="flex items-center min-h-[26px]"
+        className="flex items-center min-h-[34px]"
         style={{ background: "var(--theme-bg-lighter)", borderBottom: "1px solid var(--theme-border)" }}
         onDragOver={handleBarDragOver}
         onDragLeave={handleDragLeave}
@@ -190,7 +190,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                   onDragStart={(e) => handleDragStart(e, index)}
                   onDragOver={(e) => handleTabDragOver(e, index)}
                   onClick={() => handleTabClick(index)}
-                  className="relative flex items-center gap-1.5 px-3 pt-1 pb-1.5 my-0.5 mx-0.5 cursor-pointer flex-shrink-0 select-none"
+                  className="relative flex items-center gap-1.5 px-3 pt-2 pb-2.5 my-0.5 mx-0.5 cursor-pointer flex-shrink-0 select-none"
                   style={isTabActive ? {
                     borderRadius: 4,
                     background: "var(--theme-bg)",
