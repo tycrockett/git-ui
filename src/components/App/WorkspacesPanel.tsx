@@ -62,6 +62,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
   const [colorMenu, setColorMenu] = useState<{ x: number; y: number; tab: Tab; isPinned: boolean } | null>(null);
   const colorMenuRef = useRef<HTMLDivElement>(null);
+  const [portTip, setPortTip] = useState<{ x: number; y: number; text: string } | null>(null);
   const [pinnedCollapsed, setPinnedCollapsed] = useAtom(pinnedCollapsedAtom);
 
   const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
@@ -222,7 +223,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         <span className="truncate flex-1 text-sm">{tab.name}</span>
         {hasPort && (
           <span
-            title={`${ports.length === 1 ? "Port" : "Ports"} ${ports.map((p) => p.port).join(", ")}`}
+            onMouseEnter={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setPortTip({
+                x: r.left + r.width / 2,
+                y: r.bottom + 4,
+                text: `${ports.length === 1 ? "Port" : "Ports"} ${ports.map((p) => p.port).join(", ")}`,
+              });
+            }}
+            onMouseLeave={() => setPortTip(null)}
             className="flex-shrink-0 w-1.5 h-1.5 rounded-full"
             style={{ background: "#22c55e" }}
           />
@@ -345,6 +354,22 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           </div>
         )}
       </div>
+      {portTip && (
+        <div
+          className="fixed z-50 rounded px-2 py-1 text-xs pointer-events-none shadow-lg [-webkit-app-region:no-drag]"
+          style={{
+            left: portTip.x,
+            top: portTip.y,
+            transform: "translateX(-50%)",
+            background: "var(--theme-bg-widget)",
+            border: "1px solid var(--theme-border)",
+            color: "var(--theme-fg)",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {portTip.text}
+        </div>
+      )}
       {colorMenu && (
         <div
           ref={colorMenuRef}
