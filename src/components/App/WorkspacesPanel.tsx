@@ -227,7 +227,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               const r = e.currentTarget.getBoundingClientRect();
               setPortTip({
                 x: r.left + r.width / 2,
-                y: r.bottom + 4,
+                y: r.top - 4,
                 text: `${ports.length === 1 ? "Port" : "Ports"} ${ports.map((p) => p.port).join(", ")}`,
               });
             }}
@@ -360,7 +360,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           style={{
             left: portTip.x,
             top: portTip.y,
-            transform: "translateX(-50%)",
+            transform: "translate(-50%, -100%)",
             background: "var(--theme-bg-widget)",
             border: "1px solid var(--theme-border)",
             color: "var(--theme-fg)",

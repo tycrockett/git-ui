@@ -60,12 +60,20 @@ export const useCommandExecution = ({
   const [loading, setLoading] = useState<boolean>(false);
   const [results, setResults] = useState<Record<string, CommandResult>>({});
   const settingsRef = useRef(settings);
+  const runIdRef = useRef(0);
 
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
 
   const submit = async (cmd: string, setCmd: (cmd: string) => void) => {
+    // Switching directories (tab clicks) and every command all funnel through
+    // submit, so a newer submit bumps this run id and any in-flight command
+    // becomes stale. Deferred writes gate on isStale() so a slow command can't
+    // yank the directory or clear loading out from under the command the user
+    // actually cares about now.
+    const myRun = ++runIdRef.current;
+    const isStale = () => myRun !== runIdRef.current;
     setLoading(true);
 
     // Rewrite @path/to-file → edit path/to-file
@@ -77,6 +85,7 @@ export const useCommandExecution = ({
     let dir = settings.directory;
     const _setDirectory = (newDirectory: string) => {
       dir = newDirectory;
+      if (isStale()) return;
       setSettings({ ...settingsRef.current, directory: newDirectory });
     };
 
@@ -142,7 +151,7 @@ export const useCommandExecution = ({
         reportError(error);
       } finally {
         setCmd("");
-        setLoading(false);
+        if (!isStale()) setLoading(false);
       }
       return;
     }
@@ -153,6 +162,9 @@ export const useCommandExecution = ({
     } catch (error) {
       reportError(error);
     } finally {
+      // A newer submit superseded this one — let it own the post-command
+      // refresh, loading, and input so we don't stomp its state.
+      if (isStale()) return;
       const store = getDefaultStore();
       const currentDir = store.get(settingsAtom).directory;
       const inGit = await isInGit(currentDir);
