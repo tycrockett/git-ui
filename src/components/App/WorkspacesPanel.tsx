@@ -193,7 +193,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           e.stopPropagation();
           setColorMenu({ x: e.clientX, y: e.clientY, tab, isPinned });
         }}
-        className="relative flex items-center gap-1.5 pl-2 pr-1 py-1"
+        className="relative flex items-center gap-2 pl-2 pr-1 py-1.5"
         style={{
           color: isActive ? activeColor : inactiveColor,
           fontWeight: isActive ? 600 : undefined,
@@ -318,7 +318,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto px-1 pt-1">
+      <div className="flex-1 overflow-y-auto px-1 py-1">
         {pinned.length > 0 && (
           <>
             <button
