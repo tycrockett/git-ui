@@ -167,7 +167,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
 
   const renderRow = (tab: Tab, index: number, isPinned: boolean) => {
     const isActive = currentDirectory === tab.path;
-    const hasPort = !!portsByPath?.[tab.path]?.length;
+    const ports = portsByPath?.[tab.path] ?? [];
+    const hasPort = ports.length > 0;
     const isDragging = dragIndex === index;
     const isDropTarget = dropIndex === index && dragIndex !== index;
     const dropBefore = isDropTarget && dragIndex !== null && dragIndex > index;
@@ -221,7 +222,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         <span className="truncate flex-1 text-sm">{tab.name}</span>
         {hasPort && (
           <span
-            aria-hidden
+            title={`${ports.length === 1 ? "Port" : "Ports"} ${ports.map((p) => p.port).join(", ")}`}
             className="flex-shrink-0 w-1.5 h-1.5 rounded-full"
             style={{ background: "#22c55e" }}
           />

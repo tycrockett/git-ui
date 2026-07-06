@@ -3,8 +3,6 @@ import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces
 import {
   CaretDownIcon,
   CloudArrowUpIcon,
-  CloudCheckIcon,
-  CloudSlashIcon,
   TreeStructureIcon,
   DotsThreeVerticalIcon,
   GearIcon,
@@ -166,11 +164,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
             className="flex items-center gap-1 min-w-0 flex-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
             style={{ color: "var(--theme-accent)", border: "1px solid var(--theme-border)" }}
           >
-            {currentBranchInfo?.hasRemote ? (
-              <CloudCheckIcon size={10} className="flex-shrink-0" style={{ color: "var(--theme-accent)" }} />
-            ) : (
-              <CloudSlashIcon size={10} className="flex-shrink-0 text-pink-500" />
-            )}
             {currentBranchInfo?.isWorktree && (
               <TreeStructureIcon size={10} className="flex-shrink-0 text-amber-400" />
             )}
@@ -338,13 +331,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
                   onMouseEnter={(e) => (e.currentTarget.style.background = "var(--theme-bg-hover)")}
                   onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                 >
-                  <div className="flex items-center leading-none" style={{ width: 12 }}>
-                    {branch.hasRemote ? (
-                      <CloudCheckIcon size={9} style={{ color: "var(--theme-accent)" }} />
-                    ) : (
-                      <CloudSlashIcon size={9} className="text-pink-500" />
-                    )}
-                  </div>
                   <span className="truncate grow">{branch.name}</span>
                   {branch.isWorktree && <TreeStructureIcon size={9} className="text-amber-400" />}
                 </button>
