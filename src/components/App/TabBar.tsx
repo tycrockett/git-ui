@@ -47,6 +47,7 @@ export const TabBar: React.FC<TabBarProps> = ({
   useEffect(() => {
     if (!colorMenu) return;
     const handler = (e: MouseEvent) => {
+      console.log("[tabcolor] document mousedown", { target: e.target, insidePopup: colorMenuRef.current?.contains(e.target as Node) });
       if (colorMenuRef.current && !colorMenuRef.current.contains(e.target as Node)) {
         setColorMenu(null);
       }
@@ -128,6 +129,7 @@ export const TabBar: React.FC<TabBarProps> = ({
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            console.log("[tabcolor] onContextMenu open", { x: e.clientX, y: e.clientY, tab: tab.path });
             setColorMenu({ x: e.clientX, y: e.clientY, tab });
           }}
           className="[-webkit-app-region:no-drag] min-w-max flex items-center justify-between gap-2 rounded-md px-1 py-0.5 cursor-pointer transition-colors"
@@ -193,7 +195,9 @@ export const TabBar: React.FC<TabBarProps> = ({
               return (
                 <button
                   key={c.value}
+                  onMouseDown={() => console.log("[tabcolor] swatch mousedown", c.value)}
                   onClick={() => {
+                    console.log("[tabcolor] swatch click -> apply", c.value);
                     onTabColorChange(colorMenu.tab, c.value);
                     setColorMenu(null);
                   }}
