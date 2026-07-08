@@ -1228,27 +1228,85 @@ ipcMain.handle("search:cancel", async (_event, { sessionId }) => {
 
 // ---- File watch handlers ----------------------------------------
 
-const fileWatchers = new Map(); // directory -> FSWatcher
+const fileWatchers = new Map(); // root directory -> { watchers: Map<dir, FSWatcher>, closed: boolean }
+
+// Node's built-in `{ recursive: true }` watch creates an OS-level inotify
+// watch for EVERY subdirectory (including node_modules/.git), which exhausts
+// the system watcher limit and crashes the main process with ENOSPC. Instead
+// we walk the tree ourselves, skipping SKIP_DIRS at watch-creation time and
+// watching each directory non-recursively.
+async function watchDir(root, manager, dir) {
+  if (manager.closed || manager.watchers.has(dir)) return;
+
+  let watcher;
+  try {
+    watcher = fsSync.watch(dir, (event, filename) => {
+      onWatchEvent(root, manager, dir, event, filename);
+    });
+  } catch (err) {
+    // EACCES / ENOENT / ENOSPC — skip this directory, never throw.
+    return;
+  }
+  // A bare watcher emits 'error' (e.g. when the dir is removed or the limit is
+  // hit). Without a handler this becomes an uncaught exception and crashes the
+  // main process — exactly the ENOSPC crash we're fixing.
+  watcher.on("error", () => {
+    try {
+      watcher.close();
+    } catch {}
+    manager.watchers.delete(dir);
+  });
+  manager.watchers.set(dir, watcher);
+
+  let entries;
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (manager.closed) return;
+    if (!entry.isDirectory()) continue;
+    if (SKIP_DIRS.has(entry.name)) continue;
+    await watchDir(root, manager, path.join(dir, entry.name));
+  }
+}
+
+function onWatchEvent(root, manager, dir, event, filename) {
+  if (!filename) return;
+  const fullPath = path.join(dir, filename);
+  const relativePath = path.relative(root, fullPath);
+
+  const segments = relativePath.split(path.sep);
+  if (segments.some((seg) => SKIP_DIRS.has(seg))) return;
+
+  // A rename may have created a new subdirectory we need to start watching.
+  if (event === "rename") {
+    fs.stat(fullPath)
+      .then((stat) => {
+        if (stat.isDirectory() && !manager.watchers.has(fullPath)) {
+          watchDir(root, manager, fullPath);
+        }
+      })
+      .catch(() => {});
+  }
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("watch:changed", {
+      directory: root,
+      event,
+      path: fullPath,
+      relativePath,
+    });
+  }
+}
 
 ipcMain.handle("watch:start", async (_event, directory) => {
   if (fileWatchers.has(directory)) return true;
+  const manager = { watchers: new Map(), closed: false };
+  fileWatchers.set(directory, manager);
   try {
-    const watcher = fsSync.watch(directory, { recursive: true }, (event, filename) => {
-      if (!filename) return;
-      // Drop events under noisy/irrelevant dirs (esp. .git, which git itself
-      // churns constantly and would otherwise re-trigger status refreshes).
-      const segments = filename.split(path.sep);
-      if (segments.some((seg) => SKIP_DIRS.has(seg))) return;
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send("watch:changed", {
-          directory,
-          event,
-          path: require("path").join(directory, filename),
-          relativePath: filename,
-        });
-      }
-    });
-    fileWatchers.set(directory, watcher);
+    await watchDir(directory, manager, directory);
     return true;
   } catch (err) {
     console.error("[watch] failed to start:", err);
@@ -1257,9 +1315,15 @@ ipcMain.handle("watch:start", async (_event, directory) => {
 });
 
 ipcMain.handle("watch:stop", async (_event, directory) => {
-  const watcher = fileWatchers.get(directory);
-  if (watcher) {
-    watcher.close();
+  const manager = fileWatchers.get(directory);
+  if (manager) {
+    manager.closed = true;
+    for (const watcher of manager.watchers.values()) {
+      try {
+        watcher.close();
+      } catch {}
+    }
+    manager.watchers.clear();
     fileWatchers.delete(directory);
   }
   return true;
