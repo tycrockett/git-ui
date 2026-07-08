@@ -294,14 +294,17 @@ function App() {
   };
 
   const setTabColor = (tab: Tab, color: string | null) => {
-    const tabs = (settings.tabs || []).map(normalizeTab).map((t) =>
+    // A tab lives in either `tabs` or `pinned` (pinning moves it between them),
+    // so apply the color change to both lists to cover the pinned case.
+    const applyColor = (t: Tab): Tab =>
       t.path === tab.path
         ? color
           ? { ...t, color }
           : (() => { const { color: _omit, ...rest } = t; return rest as Tab; })()
-        : t
-    );
-    setSettings({ ...settings, tabs });
+        : t;
+    const tabs = (settings.tabs || []).map(normalizeTab).map(applyColor);
+    const pinned = (settings.pinned || []).map(normalizeTab).map(applyColor);
+    setSettings({ ...settings, tabs, pinned });
   };
 
   const pinnedDirs = useMemo(
