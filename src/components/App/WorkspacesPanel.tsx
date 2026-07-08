@@ -296,19 +296,20 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const isActive = currentDirectory === tab.path;
     const tabColor = tab.color;
     const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
+    const inactiveBg = "rgba(0, 0, 0, 0.22)";
     return (
       <div
         key={tab.path}
-        className="group rounded-md transition-colors cursor-pointer"
-        style={{ background: isActive ? activeBg : "transparent" }}
+        className="group rounded-md transition-colors cursor-pointer mb-2 mx-1 p-2"
+        style={{ background: isActive ? activeBg : inactiveBg }}
         onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
-        onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
+        onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = inactiveBg; }}
         onClick={() => onTabClick(tab)}
         title={tab.path}
       >
         {renderRow(tab, index, isPinned)}
         {terms.length > 0 && (
-          <div className="flex flex-wrap gap-1 pl-7 pr-2 pt-0.5 pb-1.5">
+          <div className="flex flex-wrap gap-1 pl-2 pr-2 pt-0.5 pb-1.5">
             {terms.map((t, i) => renderTerminal(tab.path, t, i))}
           </div>
         )}
@@ -345,7 +346,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           </>
         )}
         {pinned.length > 0 && tabs.length > 0 && (
-          <div className="mx-2 my-1 h-px" style={{ background: "var(--theme-border)" }} />
+          <div className="mx-2 mt-0 mb-2 h-px" style={{ background: "var(--theme-border)" }} />
         )}
         {tabs.map((tab, j) => renderWorkspace(tab, (pinnedCollapsed ? 0 : pinnedCount) + j, false))}
         {pinned.length === 0 && tabs.length === 0 && (
