@@ -175,7 +175,7 @@ export const TabBar: React.FC<TabBarProps> = ({
       {colorMenu && (
         <div
           ref={colorMenuRef}
-          className="fixed z-50 rounded-md shadow-lg p-2 dropdown-animate-in"
+          className="[-webkit-app-region:no-drag] fixed z-50 rounded-md shadow-lg p-2 dropdown-animate-in"
           style={{
             left: colorMenu.x,
             top: colorMenu.y,
