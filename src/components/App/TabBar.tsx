@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { XIcon, TreeStructureIcon } from "@phosphor-icons/react";
 import type { Tab } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
@@ -172,7 +173,7 @@ export const TabBar: React.FC<TabBarProps> = ({
         </div>
         );
       })}
-      {colorMenu && (
+      {colorMenu && createPortal(
         <div
           ref={colorMenuRef}
           className="[-webkit-app-region:no-drag] fixed z-50 rounded-md shadow-lg p-2 dropdown-animate-in"
@@ -225,7 +226,8 @@ export const TabBar: React.FC<TabBarProps> = ({
               <XIcon size={10} />
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
