@@ -28,6 +28,13 @@ const withAlpha = (hex: string, alpha: number): string => {
   return `${hex}${a}`;
 };
 
+const termBg = (status: TermStatus): string =>
+  status === "claude"
+    ? "var(--theme-success, #98c379)"
+    : status === "working"
+      ? "var(--theme-accent)"
+      : "var(--theme-warning, #e5c07b)";
+
 interface WorkspacesPanelProps {
   tabs: Tab[];
   pinned: Tab[];
@@ -93,6 +100,18 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   // tabs start at ⌘1 to stay in sync with the handler.
   const pinnedCount = pinned.length;
 
+  // Aggregate terminal state across pinned workspaces, for the indicator shown
+  // on the collapsed "Pinned" button. Priority: claude > working > idle.
+  const pinnedTerms = pinned.flatMap((p) => terminalsByWs[p.path] ?? []);
+  const pinnedTermStatus: TermStatus | null =
+    pinnedTerms.length === 0
+      ? null
+      : pinnedTerms.some((t) => termStatus[t.sessionId] === "claude")
+        ? "claude"
+        : pinnedTerms.some((t) => termStatus[t.sessionId] === "working")
+          ? "working"
+          : "idle";
+
   useEffect(() => {
     if (!colorMenu) return;
     const handler = (e: MouseEvent) => {
@@ -145,6 +164,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const handleDrop = (e: React.DragEvent, index: number) => {
     e.preventDefault();
     if (dragIndex === null || dragIndex === index) return;
+    // When pinned is collapsed its rows are height-0 (not grabbable) and regular
+    // tabs are numbered from 0, so every drag here is a regular-tab reorder.
+    if (pinnedCollapsed) {
+      const reordered = [...tabs];
+      const [moved] = reordered.splice(dragIndex, 1);
+      reordered.splice(index, 0, moved);
+      onTabReorder(reordered);
+      return;
+    }
     const dragIsPinned = dragIndex < pinnedCount;
     const dropIsPinned = index < pinnedCount;
     if (dragIsPinned !== dropIsPinned) return;
@@ -263,12 +291,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const renderTerminal = (workspacePath: string, term: WorkspaceTerminal, i: number) => {
     const status = termStatus[term.sessionId] ?? "idle";
     const isClaude = status === "claude";
-    const background =
-      status === "claude"
-        ? "var(--theme-success, #98c379)"
-        : status === "working"
-          ? "var(--theme-accent)"
-          : "var(--theme-warning, #e5c07b)";
+    const background = termBg(status);
     const label = status === "claude" ? "claude working" : status === "working" ? "working" : "idle";
     return (
       <button
@@ -334,6 +357,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               />
               <span className="text-[10px] font-medium uppercase tracking-wide">Pinned</span>
               <span className="text-[10px] tabular-nums">{pinned.length}</span>
+              {pinnedCollapsed && pinnedTermStatus && (
+                <span
+                  className={`ml-auto flex items-center justify-center flex-shrink-0 rounded-[3px] ${pinnedTermStatus === "claude" ? "terminal-pulse" : ""}`}
+                  style={{ width: 12, height: 12, background: termBg(pinnedTermStatus), color: "var(--theme-bg)" }}
+                  title={`${pinnedTerms.length} terminal${pinnedTerms.length === 1 ? "" : "s"} in pinned workspaces`}
+                >
+                  <TerminalIcon size={9} weight="bold" />
+                </span>
+              )}
             </button>
             <div
               className={`grid transition-[grid-template-rows] duration-200 ease-out ${pinnedCollapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
