@@ -97,10 +97,11 @@ interface Window {
         cwd: string;
         cols: number;
         rows: number;
+        lastCommand: string | null;
         alive: boolean;
       }>;
     }>;
-    status: () => Promise<Record<string, "idle" | "claude">>;
+    status: () => Promise<Record<string, { status: "idle" | "working" | "claude"; label: string }>>;
     attach: (sessionId: string) => Promise<{
       sessionId: string;
       replay: string;

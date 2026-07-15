@@ -13,6 +13,11 @@ import { BranchStatusIndicator } from "./BranchStatusIndicator";
 //   claude  — Claude is actively producing output (green + pulse)
 type TermStatus = "idle" | "working" | "claude";
 
+// window.pty.status() returns per-terminal status plus a label: the last Claude
+// prompt for claude terminals, or the last shell command (via shell integration)
+// for plain shells. Empty label → fall back to the status word.
+type TermInfo = { status: TermStatus; label: string };
+
 const TAB_COLORS = [
   { name: "Blue", value: "#60a5fa" },
   { name: "Purple", value: "#c084fc" },
@@ -73,7 +78,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [pinnedCollapsed, setPinnedCollapsed] = useAtom(pinnedCollapsedAtom);
 
   const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
-  const [termStatus, setTermStatus] = useState<Record<string, TermStatus>>({});
+  const [termStatus, setTermStatus] = useState<Record<string, TermInfo>>({});
   const hasTerminals = Object.keys(terminalsByWs).length > 0;
 
   // Poll each terminal's status while the panel is open and there are terminals
@@ -106,9 +111,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const pinnedTermStatus: TermStatus | null =
     pinnedTerms.length === 0
       ? null
-      : pinnedTerms.some((t) => termStatus[t.sessionId] === "claude")
+      : pinnedTerms.some((t) => termStatus[t.sessionId]?.status === "claude")
         ? "claude"
-        : pinnedTerms.some((t) => termStatus[t.sessionId] === "working")
+        : pinnedTerms.some((t) => termStatus[t.sessionId]?.status === "working")
           ? "working"
           : "idle";
 
@@ -289,10 +294,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   };
 
   const renderTerminal = (workspacePath: string, term: WorkspaceTerminal, i: number) => {
-    const status = termStatus[term.sessionId] ?? "idle";
+    const info = termStatus[term.sessionId];
+    const status = info?.status ?? "idle";
     const isClaude = status === "claude";
     const background = termBg(status);
-    const label = status === "claude" ? "claude working" : status === "working" ? "working" : "idle";
+    const fallback = status === "claude" ? "claude working" : status === "working" ? "working" : "idle";
+    const label = info?.label?.trim() || fallback;
     return (
       <button
         key={term.sessionId}
@@ -301,15 +308,17 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           onTerminalClick?.(workspacePath, term.sessionId, term.cwd);
         }}
         title={`Terminal ${i + 1} — ${term.cwd} (${label})`}
-        className={`flex items-center justify-center flex-shrink-0 rounded-[3px] cursor-pointer transition-[filter] hover:brightness-110 ${isClaude ? "terminal-pulse" : ""}`}
-        style={{
-          width: 12,
-          height: 12,
-          background,
-          color: "var(--theme-bg)",
-        }}
+        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
       >
-        <TerminalIcon size={9} weight="bold" />
+        <span
+          className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${isClaude ? "terminal-pulse" : ""}`}
+          style={{ width: 12, height: 12, background, color: "var(--theme-bg)" }}
+        >
+          <TerminalIcon size={9} weight="bold" />
+        </span>
+        <span className="truncate text-xs" style={{ color: "var(--theme-fg-muted)" }}>
+          {label}
+        </span>
       </button>
     );
   };
@@ -332,7 +341,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       >
         {renderRow(tab, index, isPinned)}
         {terms.length > 0 && (
-          <div className="flex flex-wrap gap-1 pl-2 pr-2 pt-0.5 pb-1.5">
+          <div className="flex flex-col gap-0.5 pl-7 pr-2 pt-0.5 pb-1.5">
+
             {terms.map((t, i) => renderTerminal(tab.path, t, i))}
           </div>
         )}
