@@ -17,6 +17,9 @@ const { spawn } = require("child_process");
 const started = require("electron-squirrel-startup");
 const fs = require("fs/promises");
 const fsSync = require("fs");
+// Isolation knob for running a second dev instance without disturbing a primary
+// one: a separate userData dir gives it its own session/settings. Unset in normal runs.
+if (process.env.GROVE_USER_DATA_DIR) app.setPath("userData", process.env.GROVE_USER_DATA_DIR);
 const DATA_DIR = app.getPath("userData");
 const os = require("os");
 
@@ -27,7 +30,9 @@ import { McpServer } from "./mcpServer.js";
 
 // ---- PTY daemon client ---------------------------------------------
 
-const SOCKET_PATH = path.join(os.tmpdir(), "grove-ptyd.sock");
+// Separate socket → separate PTY daemon, so a second dev instance never
+// attaches to (or reconciles/reaps) the primary instance's live terminals.
+const SOCKET_PATH = process.env.GROVE_PTYD_SOCKET || path.join(os.tmpdir(), "grove-ptyd.sock");
 const PID_FILE = path.join(DATA_DIR, "grove-ptyd.pid");
 const DAEMON_SCRIPT = app.isPackaged
   ? path.join(process.resourcesPath, "grove-ptyd.js")
@@ -474,6 +479,46 @@ ipcMain.handle("pty:list", async () => {
 // it. We read every process's (pid, tpgid, args) once to find that foreground
 // process and recognize Claude; "actively streaming" is decided by recent PTY
 // output, since Claude stays the foreground process even while idle at its prompt.
+// Claude writes a "last-prompt" record into its per-project transcript at
+// ~/.claude/projects/<cwd with every non-alphanumeric dashed>/<session>.jsonl.
+// For claude terminals the workspace label is that record's lastPrompt. Cached
+// per cwd and re-read only when the newest transcript's mtime changes, so the
+// 1.5s status poll stays cheap for idle terminals.
+// ponytail: full-file read on mtime change; add a reverse tail scan only if
+// transcripts grow big enough to lag the poll.
+const lastPromptCache = new Map(); // cwd → { file, mtimeMs, prompt }
+async function lastClaudePrompt(cwd) {
+  if (!cwd) return null;
+  const dir = path.join(os.homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"));
+  let newest = null;
+  try {
+    for (const name of await fs.readdir(dir)) {
+      if (!name.endsWith(".jsonl")) continue;
+      const file = path.join(dir, name);
+      const st = await fs.stat(file);
+      if (!newest || st.mtimeMs > newest.mtimeMs) newest = { file, mtimeMs: st.mtimeMs };
+    }
+  } catch {
+    return null; // no transcript dir → this terminal never ran claude here
+  }
+  if (!newest) return null;
+  const cached = lastPromptCache.get(cwd);
+  if (cached && cached.file === newest.file && cached.mtimeMs === newest.mtimeMs) return cached.prompt;
+  let prompt = cached?.prompt ?? null;
+  try {
+    const content = await fs.readFile(newest.file, "utf8");
+    const idx = content.lastIndexOf('"type":"last-prompt"');
+    if (idx !== -1) {
+      const start = content.lastIndexOf("\n", idx) + 1;
+      const nl = content.indexOf("\n", idx);
+      const rec = JSON.parse(content.slice(start, nl === -1 ? content.length : nl));
+      if (typeof rec.lastPrompt === "string") prompt = rec.lastPrompt;
+    }
+  } catch {}
+  lastPromptCache.set(cwd, { file: newest.file, mtimeMs: newest.mtimeMs, prompt });
+  return prompt;
+}
+
 ipcMain.handle("pty:status", async () => {
   try {
     const { sessions } = await daemonClient.list();
@@ -498,18 +543,19 @@ ipcMain.handle("pty:status", async () => {
       }
     }
     const now = Date.now();
-    const status = {};
-    for (const s of live) {
+    const entries = await Promise.all(live.map(async (s) => {
       const tpgid = procByPid.get(s.pid)?.tpgid;
       const hasForegroundJob = tpgid !== undefined && tpgid > 0 && tpgid !== s.pid;
       const foreground = hasForegroundJob ? procByPid.get(tpgid) : null;
       const isClaude = !!foreground && /claude/i.test(foreground.args);
       const active = now - (lastOutputAt.get(s.sessionId) ?? 0) <= ACTIVITY_WINDOW_MS;
-      if (isClaude && active) status[s.sessionId] = "claude";
-      else if (hasForegroundJob && !isClaude) status[s.sessionId] = "working";
-      else status[s.sessionId] = "idle";
-    }
-    return status;
+      const status = isClaude && active ? "claude" : hasForegroundJob && !isClaude ? "working" : "idle";
+      // Claude's foreground command is just "claude"; its real intent lives in
+      // the transcript prompt, so prefer that whenever Claude is foreground.
+      const label = isClaude ? await lastClaudePrompt(s.cwd) : s.lastCommand;
+      return [s.sessionId, { status, label: label || "" }];
+    }));
+    return Object.fromEntries(entries);
   } catch {
     return {};
   }

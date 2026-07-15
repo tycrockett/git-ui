@@ -83,6 +83,63 @@ function buildShellEnv(extra) {
   return extra ? { ...cleaned, ...extra } : cleaned;
 }
 
+// zsh shell integration. We point ZDOTDIR at a shim dir whose .zshenv restores
+// the user's real ZDOTDIR (so their normal .zprofile/.zshrc/.zlogin still run
+// untouched), sources their real .zshenv, then registers a preexec hook that
+// reports each command to us as an OSC 6973 sequence. xterm ignores the unknown
+// OSC so nothing is drawn — we just read it off the output stream (captureCommand)
+// to give plain shells a "last command" label.
+// ponytail: zsh-only — bash/fish get no command label and fall back to the status word.
+const ZSH_INTEGRATION_DIR = path.join(path.dirname(PID_FILE), "zsh-integration");
+const ZSHENV = [
+  "# Grove shell integration (zsh). Injected via ZDOTDIR.",
+  'if [[ -n "$GROVE_USER_ZDOTDIR" ]]; then ZDOTDIR="$GROVE_USER_ZDOTDIR"; else ZDOTDIR="$HOME"; fi',
+  "unset GROVE_USER_ZDOTDIR",
+  '[[ -f "$ZDOTDIR/.zshenv" ]] && builtin source "$ZDOTDIR/.zshenv"',
+  "_grove_report_cmd() { builtin printf '\\e]6973;%s\\a' \"${1//$'\\n'/ }\"; }",
+  "autoload -Uz add-zsh-hook 2>/dev/null",
+  "if (( $+functions[add-zsh-hook] )); then add-zsh-hook preexec _grove_report_cmd; else preexec_functions+=(_grove_report_cmd); fi",
+  "",
+].join("\n");
+
+let zshReady = false;
+try {
+  fs.mkdirSync(ZSH_INTEGRATION_DIR, { recursive: true });
+  fs.writeFileSync(path.join(ZSH_INTEGRATION_DIR, ".zshenv"), ZSHENV, "utf8");
+  zshReady = true;
+} catch {}
+
+function integrationEnv(shell, env) {
+  if (!zshReady || !/(^|\/)zsh$/.test(shell || "")) return env;
+  return { ...env, GROVE_USER_ZDOTDIR: env.ZDOTDIR || "", ZDOTDIR: ZSH_INTEGRATION_DIR };
+}
+
+// Pull the last command out of the raw output stream by matching the OSC our
+// preexec hook emits. The sequence is small and printf'd in one write, so it
+// normally arrives whole; if a marker starts without terminating in this chunk
+// we hold the remainder for the next one.
+// ponytail: 4KB reassembly cap; a marker prefix split across the exact chunk
+// boundary is rarely dropped — fine for a label.
+const OSC_CMD_PREFIX = "\x1b]6973;";
+const OSC_CMD_RE = /\x1b\]6973;([^\x07\x1b]*)\x07/g;
+function captureCommand(session, data) {
+  let buf = data;
+  if (session.oscPending) {
+    buf = session.oscPending + data;
+    session.oscPending = "";
+  } else if (data.indexOf(OSC_CMD_PREFIX) === -1) {
+    return;
+  }
+  OSC_CMD_RE.lastIndex = 0;
+  let m, last;
+  while ((m = OSC_CMD_RE.exec(buf))) last = m[1];
+  if (last !== undefined) session.lastCommand = last;
+  const start = buf.lastIndexOf(OSC_CMD_PREFIX);
+  if (start !== -1 && buf.indexOf("\x07", start) === -1) {
+    session.oscPending = buf.slice(start).slice(-4096);
+  }
+}
+
 // posix_spawnp fails opaquely if cwd does not exist or is not a directory.
 // Fall back to $HOME, then "/", so a stale path never blocks opening a terminal.
 function resolveSpawnCwd(requested) {
@@ -162,6 +219,8 @@ function cleanup() {
 function wireSession(sessionId, ptyProc, ring) {
   ptyProc.onData((data) => {
     ring.push(data);
+    const session = sessions.get(sessionId);
+    if (session) captureCommand(session, data);
     broadcast(sessionId, { event: "data", sessionId, data });
   });
 
@@ -214,7 +273,7 @@ function handleSpawn(client, id, params) {
   const cols = params.cols || 80;
   const rows = params.rows || 24;
 
-  const env = buildShellEnv(params.env);
+  const env = integrationEnv(shell, buildShellEnv(params.env));
 
   while (sessions.size >= MAX_SESSIONS && evictOldestDetached()) {}
 
@@ -292,7 +351,7 @@ function handleRespawn(client, id, params) {
   const cols = params.cols || (existing ? existing.cols : 80);
   const rows = params.rows || (existing ? existing.rows : 24);
 
-  const env = buildShellEnv(params.env);
+  const env = integrationEnv(shell, buildShellEnv(params.env));
 
   const ptyProc = safePtySpawn(shell, cols, rows, cwd, env);
 
@@ -321,6 +380,7 @@ function handleList() {
       cwd: session.cwd,
       cols: session.cols,
       rows: session.rows,
+      lastCommand: session.lastCommand || null,
       alive,
     });
   }
