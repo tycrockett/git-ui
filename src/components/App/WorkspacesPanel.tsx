@@ -301,14 +301,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const fallback = status === "claude" ? "claude working" : status === "working" ? "working" : "idle";
     const label = info?.label?.trim() || fallback;
     return (
-      <button
+      <div
         key={term.sessionId}
-        onClick={(e) => {
-          e.stopPropagation();
-          onTerminalClick?.(workspacePath, term.sessionId, term.cwd);
-        }}
         title={`Terminal ${i + 1} — ${term.cwd} (${label})`}
-        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px]"
       >
         <span
           className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${isClaude ? "terminal-pulse" : ""}`}
@@ -319,7 +315,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         <span className="truncate text-xs" style={{ color: "var(--theme-fg-muted)" }}>
           {label}
         </span>
-      </button>
+      </div>
     );
   };
 

@@ -479,13 +479,41 @@ ipcMain.handle("pty:list", async () => {
 // it. We read every process's (pid, tpgid, args) once to find that foreground
 // process and recognize Claude; "actively streaming" is decided by recent PTY
 // output, since Claude stays the foreground process even while idle at its prompt.
-// Claude writes a "last-prompt" record into its per-project transcript at
+// The workspace label for a claude terminal is the user's last typed prompt,
+// read from claude's per-project transcript at
 // ~/.claude/projects/<cwd with every non-alphanumeric dashed>/<session>.jsonl.
-// For claude terminals the workspace label is that record's lastPrompt. Cached
-// per cwd and re-read only when the newest transcript's mtime changes, so the
-// 1.5s status poll stays cheap for idle terminals.
-// ponytail: full-file read on mtime change; add a reverse tail scan only if
-// transcripts grow big enough to lag the poll.
+// Newer claude writes its `last-prompt` record as a bare leafUuid pointer with
+// no inline text, so rather than trust one record shape we scan for the most
+// recent `user` message carrying human-typed text — version-independent, and
+// it skips tool_result carriers and system/meta blocks (<command-name>, etc.).
+// Cached per cwd, re-read only when the newest transcript's mtime changes.
+// ponytail: reverse full-file scan on mtime change; add a tail cap only if a
+// long autonomous session (last human prompt far back) measurably lags the poll.
+function promptFromUserRecord(rec) {
+  if (!rec || rec.isMeta) return null; // isMeta = the slash-command expansion, not the input
+  const msg = rec.message;
+  if (!msg || msg.role !== "user") return null;
+  const c = msg.content;
+  let text = null;
+  if (typeof c === "string") text = c;
+  else if (Array.isArray(c)) {
+    if (c.some((b) => b && b.type === "tool_result")) return null;
+    const block = c.find((b) => b && b.type === "text");
+    if (block) text = block.text;
+  }
+  if (typeof text !== "string") return null;
+  // A slash command is stored as <command-name>/foo</command-name>; show the
+  // command (plus any args) instead of the surrounding tag soup.
+  const name = text.match(/<command-name>([^<]+)<\/command-name>/);
+  if (name) {
+    const args = text.match(/<command-args>([^<]*)<\/command-args>/);
+    return (name[1] + (args && args[1].trim() ? " " + args[1].trim() : "")).trim();
+  }
+  const t = text.trim();
+  if (!t || t.startsWith("<") || t.startsWith("Caveat:")) return null;
+  return t;
+}
+
 const lastPromptCache = new Map(); // cwd → { file, mtimeMs, prompt }
 async function lastClaudePrompt(cwd) {
   if (!cwd) return null;
@@ -506,13 +534,14 @@ async function lastClaudePrompt(cwd) {
   if (cached && cached.file === newest.file && cached.mtimeMs === newest.mtimeMs) return cached.prompt;
   let prompt = cached?.prompt ?? null;
   try {
-    const content = await fs.readFile(newest.file, "utf8");
-    const idx = content.lastIndexOf('"type":"last-prompt"');
-    if (idx !== -1) {
-      const start = content.lastIndexOf("\n", idx) + 1;
-      const nl = content.indexOf("\n", idx);
-      const rec = JSON.parse(content.slice(start, nl === -1 ? content.length : nl));
-      if (typeof rec.lastPrompt === "string") prompt = rec.lastPrompt;
+    const lines = (await fs.readFile(newest.file, "utf8")).split("\n");
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i];
+      if (!line || !line.includes('"user"')) continue; // cheap pre-filter
+      let rec;
+      try { rec = JSON.parse(line); } catch { continue; }
+      const p = promptFromUserRecord(rec);
+      if (p) { prompt = p; break; }
     }
   } catch {}
   lastPromptCache.set(cwd, { file: newest.file, mtimeMs: newest.mtimeMs, prompt });
@@ -549,7 +578,9 @@ ipcMain.handle("pty:status", async () => {
       const foreground = hasForegroundJob ? procByPid.get(tpgid) : null;
       const isClaude = !!foreground && /claude/i.test(foreground.args);
       const active = now - (lastOutputAt.get(s.sessionId) ?? 0) <= ACTIVITY_WINDOW_MS;
-      const status = isClaude && active ? "claude" : hasForegroundJob && !isClaude ? "working" : "idle";
+      // claude streaming → "claude" (green pulse); claude idle at its prompt or
+      // any other foreground job → "working" (blue); bare shell → "idle" (amber).
+      const status = isClaude ? (active ? "claude" : "working") : hasForegroundJob ? "working" : "idle";
       // Claude's foreground command is just "claude"; its real intent lives in
       // the transcript prompt, so prefer that whenever Claude is foreground.
       const label = isClaude ? await lastClaudePrompt(s.cwd) : s.lastCommand;
@@ -1280,17 +1311,21 @@ ipcMain.handle("search:cancel", async (_event, { sessionId }) => {
 
 const fileWatchers = new Map(); // root directory -> { watchers: Map<dir, FSWatcher>, closed: boolean }
 
-// Node's built-in `{ recursive: true }` watch creates an OS-level inotify
-// watch for EVERY subdirectory (including node_modules/.git), which exhausts
-// the system watcher limit and crashes the main process with ENOSPC. Instead
-// we walk the tree ourselves, skipping SKIP_DIRS at watch-creation time and
-// watching each directory non-recursively.
+// macOS FSEvents supports a single recursive stream for the whole tree — one
+// handle to create and, critically, one to close. On Linux `{ recursive: true }`
+// falls back to an inotify watch per subdirectory, exhausting the system limit
+// and crashing with ENOSPC, so there we walk the tree ourselves and watch each
+// directory non-recursively. The per-directory walk on macOS created thousands
+// of FSEvents handles; closing them in a loop serializes on libuv's shared
+// FSEvents thread and hangs the main thread (beach ball) on workspace switch.
+const IS_MAC = process.platform === "darwin";
+
 async function watchDir(root, manager, dir) {
   if (manager.closed || manager.watchers.has(dir)) return;
 
   let watcher;
   try {
-    watcher = fsSync.watch(dir, (event, filename) => {
+    watcher = fsSync.watch(dir, { recursive: IS_MAC }, (event, filename) => {
       onWatchEvent(root, manager, dir, event, filename);
     });
   } catch (err) {
@@ -1307,6 +1342,9 @@ async function watchDir(root, manager, dir) {
     manager.watchers.delete(dir);
   });
   manager.watchers.set(dir, watcher);
+
+  // macOS: the recursive stream already covers every subdirectory.
+  if (IS_MAC) return;
 
   let entries;
   try {
@@ -1331,7 +1369,9 @@ function onWatchEvent(root, manager, dir, event, filename) {
   if (segments.some((seg) => SKIP_DIRS.has(seg))) return;
 
   // A rename may have created a new subdirectory we need to start watching.
-  if (event === "rename") {
+  // Only on Linux — macOS's recursive stream already covers new subdirectories,
+  // and re-adding one would rebuild the handle storm this fix removes.
+  if (!IS_MAC && event === "rename") {
     fs.stat(fullPath)
       .then((stat) => {
         if (stat.isDirectory() && !manager.watchers.has(fullPath)) {
