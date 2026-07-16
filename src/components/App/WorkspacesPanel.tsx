@@ -41,6 +41,83 @@ const termBg = (status: TermStatus): string =>
       ? "var(--theme-accent)"
       : "var(--theme-warning, #e5c07b)";
 
+// A terminal row is "enter" from mount until it's flipped open on the next
+// frame, "shown" at rest, and "exit" once its session disappears from the
+// derived list — exiting rows stay mounted so their height can collapse before
+// they unmount. Uses the same grid 0fr↔1fr trick as the pinned section.
+type TermPhase = "enter" | "shown" | "exit";
+interface AnimTerm { term: WorkspaceTerminal; phase: TermPhase; }
+
+const AnimatedTerminalList: React.FC<{
+  terms: WorkspaceTerminal[];
+  renderTerminal: (term: WorkspaceTerminal, i: number) => React.ReactNode;
+}> = ({ terms, renderTerminal }) => {
+  // Seed pre-existing terminals as "shown" so nothing animates on first mount
+  // (e.g. switching the sidebar to workspaces, or app resume).
+  const [items, setItems] = useState<AnimTerm[]>(() => terms.map((term) => ({ term, phase: "shown" })));
+
+  // Reconcile the incoming session list against what's displayed. Keyed on the
+  // session signature, not the array ref, so status-poll re-renders don't refire
+  // and a workspace switch that yields the same sessions animates nothing.
+  const sig = terms.map((t) => t.sessionId).join("|");
+  useEffect(() => {
+    setItems((prev) => {
+      const incoming = new Map(terms.map((t) => [t.sessionId, t]));
+      const prevIds = new Set(prev.map((it) => it.term.sessionId));
+      const next: AnimTerm[] = prev.map((it) =>
+        incoming.has(it.term.sessionId)
+          ? { term: incoming.get(it.term.sessionId)!, phase: it.phase === "exit" ? "enter" : it.phase }
+          : { term: it.term, phase: "exit" }
+      );
+      for (const t of terms) {
+        if (!prevIds.has(t.sessionId)) next.push({ term: t, phase: "enter" });
+      }
+      return next;
+    });
+  }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Flip freshly-entered rows open one frame after they mount at 0fr, so the
+  // 0fr→1fr transition actually runs.
+  useEffect(() => {
+    if (!items.some((it) => it.phase === "enter")) return;
+    const id = requestAnimationFrame(() =>
+      setItems((prev) => prev.map((it) => (it.phase === "enter" ? { ...it, phase: "shown" } : it)))
+    );
+    return () => cancelAnimationFrame(id);
+  }, [items]);
+
+  if (items.length === 0) return null;
+
+  // Outer collapse tracks whether any row is live, so the padding collapses in
+  // sync with the last row's exit instead of popping after it.
+  const hasLive = items.some((it) => it.phase !== "exit");
+  return (
+    <div
+      className="grid transition-[grid-template-rows] duration-200 ease-out"
+      style={{ gridTemplateRows: hasLive ? "1fr" : "0fr" }}
+    >
+      <div className="overflow-hidden">
+        <div className="flex flex-col gap-0.5 pl-7 pr-2 pt-0.5 pb-1.5">
+          {items.map((it, i) => (
+            <div
+              key={it.term.sessionId}
+              className="grid transition-[grid-template-rows] duration-200 ease-out"
+              style={{ gridTemplateRows: it.phase === "shown" ? "1fr" : "0fr" }}
+              onTransitionEnd={(e) => {
+                if (e.propertyName === "grid-template-rows" && it.phase === "exit") {
+                  setItems((prev) => prev.filter((p) => p.term.sessionId !== it.term.sessionId));
+                }
+              }}
+            >
+              <div className="overflow-hidden">{renderTerminal(it.term, i)}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 interface WorkspacesPanelProps {
   tabs: Tab[];
   pinned: Tab[];
@@ -356,12 +433,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         title={tab.path}
       >
         {renderRow(tab, index, isPinned)}
-        {terms.length > 0 && (
-          <div className="flex flex-col gap-0.5 pl-7 pr-2 pt-0.5 pb-1.5">
-
-            {terms.map((t, i) => renderTerminal(tab.path, t, i))}
-          </div>
-        )}
+        <AnimatedTerminalList terms={terms} renderTerminal={(t, i) => renderTerminal(tab.path, t, i)} />
       </div>
     );
   };
