@@ -84,6 +84,19 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [portTip, setPortTip] = useState<{ x: number; y: number; text: string } | null>(null);
   const [pinnedCollapsed, setPinnedCollapsed] = useAtom(pinnedCollapsedAtom);
 
+  // The grid-rows transition below is only meant to animate the collapse toggle.
+  // Left on permanently it also animates incidental height changes (switching
+  // tabs momentarily scrambles terminal counts, add/remove a terminal), so only
+  // arm it briefly around an actual pinnedCollapsed change.
+  const [animatePinned, setAnimatePinned] = useState(false);
+  const pinnedMounted = useRef(false);
+  useEffect(() => {
+    if (!pinnedMounted.current) { pinnedMounted.current = true; return; }
+    setAnimatePinned(true);
+    const id = setTimeout(() => setAnimatePinned(false), 250);
+    return () => clearTimeout(id);
+  }, [pinnedCollapsed]);
+
   const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
   const [termStatus, setTermStatus] = useState<Record<string, TermInfo>>({});
   const hasTerminals = Object.keys(terminalsByWs).length > 0;
@@ -382,7 +395,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               )}
             </button>
             <div
-              className={`grid transition-[grid-template-rows] duration-200 ease-out ${pinnedCollapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+              className={`grid ${animatePinned ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${pinnedCollapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
             >
               <div className="overflow-hidden">
                 {pinned.map((tab, i) => renderWorkspace(tab, i, true))}
