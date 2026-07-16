@@ -103,7 +103,7 @@ const AnimatedTerminalList: React.FC<{
   const hasLive = items.some((it) => it.phase !== "exit");
   return (
     <div
-      className="grid transition-[grid-template-rows] duration-200 ease-out"
+      className="grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-200 ease-out"
       style={{ gridTemplateRows: hasLive ? "1fr" : "0fr" }}
     >
       <div className={animating ? "overflow-hidden" : ""}>
@@ -111,7 +111,7 @@ const AnimatedTerminalList: React.FC<{
           {items.map((it, i) => (
             <div
               key={it.term.sessionId}
-              className="grid transition-[grid-template-rows] duration-200 ease-out"
+              className="grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-200 ease-out"
               style={{ gridTemplateRows: it.phase === "shown" ? "1fr" : "0fr" }}
               onTransitionEnd={(e) => {
                 if (e.propertyName === "grid-template-rows" && it.phase === "exit") {

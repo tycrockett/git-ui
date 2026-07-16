@@ -175,6 +175,13 @@ export const columnsStateAtom = atom<EditorColumns>({
   activeGroupId: "",
 });
 
+// The workspace path that columnsStateAtom currently holds. Tracked apart from
+// settingsAtom.directory because the directory pointer advances one render
+// before the columns are swapped on a workspace switch; keying terminal grouping
+// off this keeps the outgoing dir's terminals from being attributed to the
+// incoming dir mid-switch.
+export const liveColumnsDirAtom = atom<string>("");
+
 // --- Derived atoms ---
 
 export const activeGroupAtom = atom((get) => {
@@ -1041,7 +1048,7 @@ export type WorkspaceTerminal = { sessionId: string; cwd: string; id: string };
 // from the saved workspacesAtom snapshot. Keyed by directory path; directories
 // with no terminals are omitted.
 export const terminalsByWorkspaceAtom = atom((get) => {
-  const activeDir = get(settingsAtom).directory;
+  const activeDir = get(liveColumnsDirAtom) || get(settingsAtom).directory;
   const activeCols = get(columnsStateAtom);
   const others = get(workspacesAtom);
 
@@ -1068,18 +1075,22 @@ export const switchWorkspaceAtom = atom(
     const { from, to } = payload;
     if (from === to) return;
 
-    // Save current editor state under the old directory
+    // Save the outgoing directory's live state; drop the incoming directory from
+    // the snapshots since it's about to become live in columnsStateAtom. Leaving
+    // a stale copy behind makes its terminals show under two directories.
     const current = get(columnsStateAtom);
     const currentWidths = get(columnWidthsAtom);
-    const workspaces = get(workspacesAtom);
-    const allWidths = get(workspaceWidthsAtom);
-    set(workspacesAtom, { ...workspaces, [from]: current });
-    set(workspaceWidthsAtom, { ...allWidths, [from]: currentWidths });
+    const { [to]: savedCols, ...restWorkspaces } = get(workspacesAtom);
+    const { [to]: savedWidths, ...restWidths } = get(workspaceWidthsAtom);
+    set(workspacesAtom, { ...restWorkspaces, [from]: current });
+    set(workspaceWidthsAtom, { ...restWidths, [from]: currentWidths });
 
-    // Restore saved state for the new directory (or start empty)
-    const saved = workspaces[to];
-    set(columnsStateAtom, saved || { groups: [], activeGroupId: "" });
-    set(columnWidthsAtom, allWidths[to] || {});
+    // Restore the new directory's saved state (or start empty), and record that
+    // columnsStateAtom now represents `to` — terminalsByWorkspaceAtom reads this
+    // so grouping stays correct even before settingsAtom.directory catches up.
+    set(columnsStateAtom, savedCols || { groups: [], activeGroupId: "" });
+    set(columnWidthsAtom, savedWidths || {});
+    set(liveColumnsDirAtom, to);
   }
 );
 
@@ -1440,6 +1451,7 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
     const restored = await restoreSession(activeSession, daemonSessionMap);
     if (restored) {
       set(columnsStateAtom, restored);
+      if (isNewFormat) set(liveColumnsDirAtom, (raw as SerializedWorkspaces).activeDirectory);
       keepIds.push(...collectTerminalSessionIds(restored));
     }
   }
