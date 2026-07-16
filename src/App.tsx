@@ -507,6 +507,9 @@ function App() {
                   onTabPinToggle={togglePin}
                   onTerminalClick={handleTerminalClick}
                   statuses={tabStatuses}
+                  orphanedWorkspaces={orphanedWorkspaces}
+                  onOpenOrphan={openOrphanAsTab}
+                  onCloseOrphan={closeOrphan}
                 />
               ) : sidebarMode === "search" ? (
                 <SearchPanel />
@@ -523,9 +526,6 @@ function App() {
               onBranchSelect={(branch: string) =>
                 wrappedSubmit(`branch ${branch}`, setCmd)
               }
-              orphanedWorkspaces={orphanedWorkspaces}
-              onOpenOrphan={openOrphanAsTab}
-              onCloseOrphan={closeOrphan}
               onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
               resultsOpen={resultsOpen}
               onResultsOpen={() => setResultsOpen(true)}

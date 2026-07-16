@@ -6,6 +6,7 @@ import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { terminalsByWorkspaceAtom, type WorkspaceTerminal } from "../../stores/editorStore";
 import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
+import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 
 // Per-terminal indicator state, as reported by window.pty.status():
 //   idle    — resting (amber); shell prompt, or Claude idle at its own prompt
@@ -53,6 +54,9 @@ interface WorkspacesPanelProps {
   onTabPinToggle: (tab: Tab) => void;
   onTerminalClick?: (workspacePath: string, sessionId: string, cwd: string) => void;
   statuses?: Record<string, BranchStatus>;
+  orphanedWorkspaces: OrphanedWorkspace[];
+  onOpenOrphan: (path: string, name: string) => void;
+  onCloseOrphan: (path: string, name: string) => void;
 }
 
 export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
@@ -68,6 +72,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   onTabPinToggle,
   onTerminalClick,
   statuses,
+  orphanedWorkspaces,
+  onOpenOrphan,
+  onCloseOrphan,
 }) => {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
@@ -386,6 +393,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         {pinned.length > 0 && tabs.length > 0 && (
           <div className="mx-2 mt-0 mb-2 h-px" style={{ background: "var(--theme-border)" }} />
         )}
+        <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
         {tabs.map((tab, j) => renderWorkspace(tab, (pinnedCollapsed ? 0 : pinnedCount) + j, false))}
         {pinned.length === 0 && tabs.length === 0 && (
           <div className="px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>

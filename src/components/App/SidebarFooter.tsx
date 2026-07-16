@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from "react";
-import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 import {
   CaretDownIcon,
   CloudArrowUpIcon,
@@ -26,9 +25,6 @@ interface SidebarFooterProps {
   hasChanges?: boolean;
   locStats?: LocStats;
   onBranchSelect: (branch: string) => void;
-  orphanedWorkspaces: OrphanedWorkspace[];
-  onOpenOrphan: (path: string, name: string) => void;
-  onCloseOrphan: (path: string, name: string) => void;
   onRunCommand?: (cmd: string) => void;
   resultsOpen: boolean;
   onResultsOpen: () => void;
@@ -40,7 +36,6 @@ interface SidebarFooterProps {
 }
 
 const BRANCH_MENU_WIDTH = 256;
-const SETTINGS_MENU_WIDTH = 176;
 
 type MenuPos = { left: number; bottom: number };
 
@@ -63,9 +58,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
   hasChanges,
   locStats,
   onBranchSelect,
-  orphanedWorkspaces,
-  onOpenOrphan,
-  onCloseOrphan,
   onRunCommand,
   resultsOpen,
   onResultsOpen,
@@ -78,11 +70,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
   const branchBtnRef = useRef<HTMLButtonElement>(null);
   const branchMenuRef = useRef<HTMLDivElement>(null);
   const branchFilterRef = useRef<HTMLInputElement>(null);
-
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState<MenuPos | null>(null);
-  const menuBtnRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
 
   const openSettings = useSetAtom(openSettingsAtom);
   const openChanges = useSetAtom(openChangesAtom);
@@ -107,17 +94,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
     if (branchDropdownOpen) branchFilterRef.current?.focus();
   }, [branchDropdownOpen]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const handler = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (menuRef.current?.contains(t) || menuBtnRef.current?.contains(t)) return;
-      setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [menuOpen]);
-
   const toggleBranchDropdown = () => {
     if (branchDropdownOpen) {
       setBranchDropdownOpen(false);
@@ -126,15 +102,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
       setBranchPos(posAbove(branchBtnRef.current, BRANCH_MENU_WIDTH));
       setBranchDropdownOpen(true);
       setBranchFilter("");
-    }
-  };
-
-  const toggleMenu = () => {
-    if (menuOpen) {
-      setMenuOpen(false);
-    } else {
-      setMenuPos(posAbove(menuBtnRef.current, SETTINGS_MENU_WIDTH));
-      setMenuOpen(true);
     }
   };
 
@@ -179,8 +146,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
 
       <div className="flex items-center gap-1.5">
         <button
-          ref={menuBtnRef}
-          onClick={toggleMenu}
+          onClick={() => openSettings()}
           className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
           style={{
             color: "var(--theme-fg-muted)",
@@ -188,7 +154,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
             border: "1px solid var(--theme-border)",
             borderRadius: 6,
           }}
-          title="More"
+          title="Settings"
         >
           <GearIcon size={14} weight="bold" />
         </button>
@@ -221,7 +187,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         >
           <TerminalIcon size={14} weight="bold" />
         </button>
-        <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
 
         {currentBranch &&
           (hasChanges || (locStats && (locStats.all.add > 0 || locStats.all.del > 0))) && (
@@ -343,31 +308,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         </div>
       )}
 
-      {/* Overflow menu — fixed, opens upward from the dots button */}
-      {menuOpen && menuPos && (
-        <div
-          ref={menuRef}
-          className="fixed rounded-md shadow-xl z-50 overflow-hidden"
-          style={{
-            left: menuPos.left,
-            bottom: menuPos.bottom,
-            width: SETTINGS_MENU_WIDTH,
-            background: "var(--theme-bg-widget)",
-            border: "1px solid var(--theme-border)",
-          }}
-        >
-          <button
-            onClick={() => {
-              openSettings();
-              setMenuOpen(false);
-            }}
-            className="theme-menu-item w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer"
-          >
-            <GearIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
-            <span className="flex-1" style={{ color: "var(--theme-fg)" }}>Settings</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 };
