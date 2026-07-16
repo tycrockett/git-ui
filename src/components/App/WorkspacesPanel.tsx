@@ -59,6 +59,12 @@ const AnimatedTerminalList: React.FC<{
   // Reconcile the incoming session list against what's displayed. Keyed on the
   // session signature, not the array ref, so status-poll re-renders don't refire
   // and a workspace switch that yields the same sessions animates nothing.
+  // Clip row overflow only while rows are collapsing/expanding. At rest the
+  // Claude pulse's box-shadow has to spill past the row, which overflow-hidden
+  // would crop to only the right (same brief-arming idea as the pinned section).
+  const [animating, setAnimating] = useState(false);
+  const mounted = useRef(false);
+
   const sig = terms.map((t) => t.sessionId).join("|");
   useEffect(() => {
     setItems((prev) => {
@@ -74,6 +80,10 @@ const AnimatedTerminalList: React.FC<{
       }
       return next;
     });
+    if (!mounted.current) { mounted.current = true; return; }
+    setAnimating(true);
+    const id = setTimeout(() => setAnimating(false), 250);
+    return () => clearTimeout(id);
   }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Flip freshly-entered rows open one frame after they mount at 0fr, so the
@@ -96,8 +106,8 @@ const AnimatedTerminalList: React.FC<{
       className="grid transition-[grid-template-rows] duration-200 ease-out"
       style={{ gridTemplateRows: hasLive ? "1fr" : "0fr" }}
     >
-      <div className="overflow-hidden">
-        <div className="flex flex-col gap-0.5 pl-7 pr-2 pt-0.5 pb-1.5">
+      <div className={animating ? "overflow-hidden" : ""}>
+        <div className="flex flex-col gap-0.5 pl-2 pr-2 pt-0.5 pb-1.5">
           {items.map((it, i) => (
             <div
               key={it.term.sessionId}
@@ -109,7 +119,7 @@ const AnimatedTerminalList: React.FC<{
                 }
               }}
             >
-              <div className="overflow-hidden">{renderTerminal(it.term, i)}</div>
+              <div className={animating ? "overflow-hidden" : ""}>{renderTerminal(it.term, i)}</div>
             </div>
           ))}
         </div>
