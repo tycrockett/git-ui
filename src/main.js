@@ -53,11 +53,20 @@ const daemonClient = new PtyDaemonClient({
 // actively working" pulse without any extra polling — every output chunk passes
 // through this forwarder exactly once.
 const lastOutputAt = new Map();
+// When the current uninterrupted output streak began. A gap longer than the
+// activity window starts a new streak; the pulse only shows once a streak has
+// lasted PULSE_DELAY_MS, so a momentary blip doesn't flash it.
+const claudeActiveSince = new Map();
 const ACTIVITY_WINDOW_MS = 1200;
+const PULSE_DELAY_MS = 1000;
 
 // Forward daemon events to renderer
 daemonClient.on("data", ({ sessionId, data }) => {
-  lastOutputAt.set(sessionId, Date.now());
+  const now = Date.now();
+  if (now - (lastOutputAt.get(sessionId) ?? 0) > ACTIVITY_WINDOW_MS) {
+    claudeActiveSince.set(sessionId, now);
+  }
+  lastOutputAt.set(sessionId, now);
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send("pty:data", { sessionId, data });
   }
@@ -65,6 +74,7 @@ daemonClient.on("data", ({ sessionId, data }) => {
 
 daemonClient.on("exit", ({ sessionId, exitCode, signal }) => {
   lastOutputAt.delete(sessionId);
+  claudeActiveSince.delete(sessionId);
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send("pty:exit", { sessionId, exitCode, signal });
   }
@@ -593,9 +603,11 @@ ipcMain.handle("pty:status", async () => {
       const foreground = hasForegroundJob ? procByPid.get(tpgid) : null;
       const isClaude = !!foreground && /claude/i.test(foreground.args);
       const active = now - (lastOutputAt.get(s.sessionId) ?? 0) <= ACTIVITY_WINDOW_MS;
-      // claude streaming → "claude" (green pulse); claude idle at its prompt or
-      // any other foreground job → "working" (blue); bare shell → "idle" (amber).
-      const status = isClaude ? (active ? "claude" : "working") : hasForegroundJob ? "working" : "idle";
+      const sustained = active && now - (claudeActiveSince.get(s.sessionId) ?? now) >= PULSE_DELAY_MS;
+      // claude streaming for ≥1s → "claude" (green pulse); claude idle at its
+      // prompt, briefly active, or any other foreground job → "working" (blue);
+      // bare shell → "idle" (amber).
+      const status = isClaude ? (sustained ? "claude" : "working") : hasForegroundJob ? "working" : "idle";
       // Claude's foreground command is just "claude"; its real intent lives in
       // the transcript prompt, so prefer that whenever Claude is foreground.
       const label = isClaude ? await claudeLabel(tpgid) : s.lastCommand;
