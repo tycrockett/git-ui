@@ -514,12 +514,14 @@ function promptFromUserRecord(rec) {
   return t;
 }
 
-const lastPromptCache = new Map(); // sessionId → { mtimeMs, prompt }
-// Map a terminal's foreground claude PID → its own transcript via
-// ~/.claude/sessions/<pid>.json ({ pid, sessionId, cwd }). Keying on the PID
-// (not just cwd) is what keeps two claude terminals in the same directory from
-// sharing a label: each claude has its own sessionId → its own transcript file.
-async function lastClaudePrompt(claudePid) {
+const claudeLabelCache = new Map(); // sessionId → { mtimeMs, label }
+// A claude terminal's label: the AI-generated session title (the human-readable
+// name claude shows in its own session list), with the last prompt appended
+// when it fits — falling back to prompt-only, then null, before a title exists.
+// Resolved per foreground claude PID via ~/.claude/sessions/<pid>.json
+// ({ pid, sessionId, cwd }), so two claude terminals in the same cwd never share
+// a label: each claude has its own sessionId → its own transcript file.
+async function claudeLabel(claudePid) {
   if (!claudePid) return null;
   let sessionId, cwd;
   try {
@@ -535,22 +537,30 @@ async function lastClaudePrompt(claudePid) {
   );
   let st;
   try { st = await fs.stat(file); } catch { return null; }
-  const cached = lastPromptCache.get(sessionId);
-  if (cached && cached.mtimeMs === st.mtimeMs) return cached.prompt;
-  let prompt = cached?.prompt ?? null;
+  const cached = claudeLabelCache.get(sessionId);
+  if (cached && cached.mtimeMs === st.mtimeMs) return cached.label;
+  let title = null, prompt = null;
   try {
     const lines = (await fs.readFile(file, "utf8")).split("\n");
-    for (let i = lines.length - 1; i >= 0; i--) {
+    for (let i = lines.length - 1; i >= 0 && !(title && prompt); i--) {
       const line = lines[i];
-      if (!line || !line.includes('"user"')) continue; // cheap pre-filter
+      if (!line) continue;
+      const isTitle = !title && line.includes('"ai-title"');
+      const isUser = !prompt && line.includes('"user"');
+      if (!isTitle && !isUser) continue; // cheap pre-filter
       let rec;
       try { rec = JSON.parse(line); } catch { continue; }
-      const p = promptFromUserRecord(rec);
-      if (p) { prompt = p; break; }
+      if (isTitle) {
+        if (typeof rec.aiTitle === "string" && rec.aiTitle.trim()) title = rec.aiTitle.trim();
+      } else {
+        const p = promptFromUserRecord(rec);
+        if (p) prompt = p;
+      }
     }
   } catch {}
-  lastPromptCache.set(sessionId, { mtimeMs: st.mtimeMs, prompt });
-  return prompt;
+  const label = title ? (prompt ? `${title} · ${prompt}` : title) : prompt;
+  claudeLabelCache.set(sessionId, { mtimeMs: st.mtimeMs, label });
+  return label;
 }
 
 ipcMain.handle("pty:status", async () => {
@@ -588,7 +598,7 @@ ipcMain.handle("pty:status", async () => {
       const status = isClaude ? (active ? "claude" : "working") : hasForegroundJob ? "working" : "idle";
       // Claude's foreground command is just "claude"; its real intent lives in
       // the transcript prompt, so prefer that whenever Claude is foreground.
-      const label = isClaude ? await lastClaudePrompt(tpgid) : s.lastCommand;
+      const label = isClaude ? await claudeLabel(tpgid) : s.lastCommand;
       return [s.sessionId, { status, label: label || "" }];
     }));
     return Object.fromEntries(entries);
