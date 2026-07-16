@@ -4,7 +4,6 @@ import {
   CaretDownIcon,
   CloudArrowUpIcon,
   TreeStructureIcon,
-  DotsThreeVerticalIcon,
   GearIcon,
   SpinnerIcon,
   TerminalIcon,
@@ -149,46 +148,50 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
       className="flex flex-col gap-1.5 px-2 py-2"
       style={{ borderTop: "1px solid var(--theme-border)" }}
     >
-      <div className="flex items-center gap-1.5">
-        {branchesLoading && !currentBranch ? (
-          <div
-            className="flex items-center gap-1 flex-1 px-2 py-0.5"
-            style={{ color: "var(--theme-fg-muted)" }}
-          >
-            <SpinnerIcon size={12} className="animate-spin" />
-          </div>
-        ) : currentBranch ? (
-          <button
-            ref={branchBtnRef}
-            onClick={toggleBranchDropdown}
-            className="flex items-center gap-1 min-w-0 flex-1 my-1 px-3 py-2.5 rounded-md transition-colors cursor-pointer"
-            style={{ color: "var(--theme-accent)", border: "1px solid var(--theme-border)" }}
-          >
-            {currentBranchInfo?.isWorktree && (
-              <TreeStructureIcon size={10} className="flex-shrink-0 text-amber-400" />
-            )}
-            <span className="truncate">{currentBranch}</span>
-            <CaretDownIcon
-              size={10}
-              className={`flex-shrink-0 ml-auto transition-transform ${branchDropdownOpen ? "rotate-180" : ""}`}
-            />
-          </button>
-        ) : (
-          <div className="flex-1" />
-        )}
+      {(branchesLoading || currentBranch) && (
+        <div className="flex items-center gap-1.5">
+          {branchesLoading && !currentBranch ? (
+            <div
+              className="flex items-center gap-1 flex-1 px-2 py-0.5"
+              style={{ color: "var(--theme-fg-muted)" }}
+            >
+              <SpinnerIcon size={12} className="animate-spin" />
+            </div>
+          ) : (
+            <button
+              ref={branchBtnRef}
+              onClick={toggleBranchDropdown}
+              className="flex items-center gap-1 min-w-0 flex-1 my-1 px-3 py-2.5 rounded-md transition-colors cursor-pointer"
+              style={{ color: "var(--theme-accent)", border: "1px solid var(--theme-border)" }}
+            >
+              {currentBranchInfo?.isWorktree && (
+                <TreeStructureIcon size={10} className="flex-shrink-0 text-amber-400" />
+              )}
+              <span className="truncate">{currentBranch}</span>
+              <CaretDownIcon
+                size={10}
+                className={`flex-shrink-0 ml-auto transition-transform ${branchDropdownOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+          )}
+        </div>
+      )}
 
+      <div className="flex items-center gap-1.5">
         <button
           ref={menuBtnRef}
           onClick={toggleMenu}
-          className="flex-shrink-0 flex items-center justify-center w-5 h-5 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-          style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
+          className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+          style={{
+            color: "var(--theme-fg-muted)",
+            background: "var(--theme-bg-surface)",
+            border: "1px solid var(--theme-border)",
+            borderRadius: 6,
+          }}
           title="More"
         >
-          <DotsThreeVerticalIcon size={14} weight="bold" />
+          <GearIcon size={14} weight="bold" />
         </button>
-      </div>
-
-      <div className="flex items-center gap-1.5">
         {currentBranch && (
           <button
             onClick={() => onRunCommand?.("branch -o")}

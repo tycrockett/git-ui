@@ -71,12 +71,13 @@ export const useGitStatus = (directory: string) => {
     }
   }, [directory]);
 
-  // Clear loading once branches arrive
+  // Clear loading once branches arrive — or once we know it's not a git repo.
+  // Non-git dirs never set branches, so without the inGit check the loader hangs.
   useEffect(() => {
-    if (branchesLoading && status.branches !== undefined) {
+    if (branchesLoading && (status.branches !== undefined || status.inGit === false)) {
       setBranchesLoading(false);
     }
-  }, [status.branches, branchesLoading]);
+  }, [status.branches, status.inGit, branchesLoading]);
 
   const getStatus = async () => {
     const dir = directory;
@@ -101,14 +102,14 @@ export const useGitStatus = (directory: string) => {
       ]);
     } catch {
       // Directory gone or git unavailable — treat as not-a-repo.
-      setStatus((prev) => ({ ...prev, message: "", inGit: false }));
+      setStatus((prev) => ({ ...prev, message: "", inGit: false, branches: undefined, hasChanges: false, locStats: undefined }));
       return;
     }
     mark("diff+status+branches (parallel)");
     if (currentDirRef.current !== dir) return;
 
     if (porcelain.notGitRepo) {
-      setStatus((prev) => ({ ...prev, message: "", inGit: false }));
+      setStatus((prev) => ({ ...prev, message: "", inGit: false, branches: undefined, hasChanges: false, locStats: undefined }));
       return;
     }
     const hasChanges = porcelain.stdout.trim().length > 0;
