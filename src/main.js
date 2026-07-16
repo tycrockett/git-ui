@@ -514,27 +514,32 @@ function promptFromUserRecord(rec) {
   return t;
 }
 
-const lastPromptCache = new Map(); // cwd → { file, mtimeMs, prompt }
-async function lastClaudePrompt(cwd) {
-  if (!cwd) return null;
-  const dir = path.join(os.homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"));
-  let newest = null;
+const lastPromptCache = new Map(); // sessionId → { mtimeMs, prompt }
+// Map a terminal's foreground claude PID → its own transcript via
+// ~/.claude/sessions/<pid>.json ({ pid, sessionId, cwd }). Keying on the PID
+// (not just cwd) is what keeps two claude terminals in the same directory from
+// sharing a label: each claude has its own sessionId → its own transcript file.
+async function lastClaudePrompt(claudePid) {
+  if (!claudePid) return null;
+  let sessionId, cwd;
   try {
-    for (const name of await fs.readdir(dir)) {
-      if (!name.endsWith(".jsonl")) continue;
-      const file = path.join(dir, name);
-      const st = await fs.stat(file);
-      if (!newest || st.mtimeMs > newest.mtimeMs) newest = { file, mtimeMs: st.mtimeMs };
-    }
+    ({ sessionId, cwd } = JSON.parse(
+      await fs.readFile(path.join(os.homedir(), ".claude", "sessions", `${claudePid}.json`), "utf8")
+    ));
   } catch {
-    return null; // no transcript dir → this terminal never ran claude here
+    return null; // no session registry for this pid (older claude, or not claude)
   }
-  if (!newest) return null;
-  const cached = lastPromptCache.get(cwd);
-  if (cached && cached.file === newest.file && cached.mtimeMs === newest.mtimeMs) return cached.prompt;
+  if (!sessionId || !cwd) return null;
+  const file = path.join(
+    os.homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${sessionId}.jsonl`
+  );
+  let st;
+  try { st = await fs.stat(file); } catch { return null; }
+  const cached = lastPromptCache.get(sessionId);
+  if (cached && cached.mtimeMs === st.mtimeMs) return cached.prompt;
   let prompt = cached?.prompt ?? null;
   try {
-    const lines = (await fs.readFile(newest.file, "utf8")).split("\n");
+    const lines = (await fs.readFile(file, "utf8")).split("\n");
     for (let i = lines.length - 1; i >= 0; i--) {
       const line = lines[i];
       if (!line || !line.includes('"user"')) continue; // cheap pre-filter
@@ -544,7 +549,7 @@ async function lastClaudePrompt(cwd) {
       if (p) { prompt = p; break; }
     }
   } catch {}
-  lastPromptCache.set(cwd, { file: newest.file, mtimeMs: newest.mtimeMs, prompt });
+  lastPromptCache.set(sessionId, { mtimeMs: st.mtimeMs, prompt });
   return prompt;
 }
 
@@ -583,7 +588,7 @@ ipcMain.handle("pty:status", async () => {
       const status = isClaude ? (active ? "claude" : "working") : hasForegroundJob ? "working" : "idle";
       // Claude's foreground command is just "claude"; its real intent lives in
       // the transcript prompt, so prefer that whenever Claude is foreground.
-      const label = isClaude ? await lastClaudePrompt(s.cwd) : s.lastCommand;
+      const label = isClaude ? await lastClaudePrompt(tpgid) : s.lastCommand;
       return [s.sessionId, { status, label: label || "" }];
     }));
     return Object.fromEntries(entries);
