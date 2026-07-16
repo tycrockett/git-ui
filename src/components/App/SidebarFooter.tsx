@@ -161,7 +161,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
           <button
             ref={branchBtnRef}
             onClick={toggleBranchDropdown}
-            className="flex items-center gap-1 min-w-0 flex-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+            className="flex items-center gap-1 min-w-0 flex-1 my-1 px-3 py-2.5 rounded-md transition-colors cursor-pointer"
             style={{ color: "var(--theme-accent)", border: "1px solid var(--theme-border)" }}
           >
             {currentBranchInfo?.isWorktree && (
@@ -278,7 +278,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
       {branchDropdownOpen && branchPos && (
         <div
           ref={branchMenuRef}
-          className="fixed rounded-md shadow-xl z-50 overflow-hidden"
+          className="fixed rounded-md shadow-xl z-50 overflow-hidden p-1.5"
           style={{
             left: branchPos.left,
             bottom: branchPos.bottom,
@@ -288,7 +288,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
             animation: "branchSlideIn 0.15s ease-out",
           }}
         >
-          <div className="p-1.5" style={{ borderBottom: "1px solid var(--theme-border)" }}>
+          <div className="p-2" style={{ borderBottom: "1px solid var(--theme-border)" }}>
             <input
               ref={branchFilterRef}
               type="text"
@@ -305,11 +305,11 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
                 }
               }}
               placeholder="Filter branches..."
-              className="w-full text-xs px-2 py-1 rounded outline-none"
+              className="w-full text-xs px-2.5 py-1.5 rounded outline-none"
               style={{ background: "var(--theme-bg-input)", color: "var(--theme-fg)" }}
             />
           </div>
-          <div className="max-h-64 overflow-y-auto overflow-x-hidden">
+          <div className="max-h-64 overflow-y-auto overflow-x-hidden py-1.5">
             {branchesLoading ? (
               <div className="flex items-center gap-2 px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>
                 <SpinnerIcon size={12} className="animate-spin" />
@@ -326,7 +326,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
                     setBranchDropdownOpen(false);
                     setBranchFilter("");
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer"
+                  className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-left transition-colors cursor-pointer"
                   style={{ color: "var(--theme-fg)", animation: `branchSlideIn 0.18s ease-out both`, animationDelay: `${Math.min(i, 15) * 20}ms` }}
                   onMouseEnter={(e) => (e.currentTarget.style.background = "var(--theme-bg-hover)")}
                   onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
