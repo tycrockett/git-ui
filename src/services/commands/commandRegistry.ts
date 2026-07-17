@@ -23,6 +23,7 @@ import { notesCommand } from "./commandHandlers/notesCommand";
 import { snippetsCommand } from "./commandHandlers/snippetsCommand";
 import { changesCommand } from "./commandHandlers/changesCommand";
 import { visualizeCommand } from "./commandHandlers/visualizeCommand";
+import { callgraphCommand } from "./commandHandlers/callgraphCommand";
 
 export const createCommandRegistry = (): Record<string, CommandHandler> => {
   const main: Record<string, CommandHandler> = {
@@ -144,6 +145,12 @@ edit: {
       type: "built-in",
       execute: async (context) => {
         await visualizeCommand(context);
+      },
+    },
+    callgraph: {
+      type: "built-in",
+      execute: async (context) => {
+        await callgraphCommand(context);
       },
     },
     pwd: {
