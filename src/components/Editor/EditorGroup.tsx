@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import {
   setActiveGroupAtom,
   switchTabAtom,
@@ -11,6 +11,8 @@ import {
   reloadExternalChangeAtom,
   dismissExternalChangeAtom,
   diffExternalChangeAtom,
+  terminalStatusAtom,
+  termBg,
 } from "../../stores/editorStore";
 import type { EditorGroup as EditorGroupData } from "../../stores/editorStore";
 import { MonacoEditor } from "./MonacoEditor";
@@ -22,6 +24,28 @@ import { ChangesTab } from "./ChangesTab";
 import { VisualizeTab } from "./VisualizeTab";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, TreeStructure } from "@phosphor-icons/react";
+
+// Status-colored icon + live label for a terminal tab. Subscribes to the status
+// atom itself so the 1.5s poll re-renders only this label, not the whole group
+// (which holds the Monaco editors).
+function TerminalTabInfo({ sessionId, cwd }: { sessionId: string; cwd: string }) {
+  const info = useAtomValue(terminalStatusAtom)[sessionId];
+  const status = info?.status ?? "idle";
+  const label = info?.label?.trim() || `Terminal: ${cwd.split("/").pop() || ""}`;
+  return (
+    <>
+      <span
+        className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${status === "claude" ? "terminal-pulse" : ""}`}
+        style={{ width: 14, height: 14, background: termBg(status), color: "var(--theme-bg)" }}
+      >
+        <Terminal size={10} weight="bold" />
+      </span>
+      <span className="text-sm truncate max-w-[160px]" title={cwd}>
+        {label}
+      </span>
+    </>
+  );
+}
 
 interface EditorGroupProps {
   group: EditorGroupData;
@@ -208,33 +232,36 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                       style={{ width: "calc(100% - 6px)", height: 2, background: "var(--theme-accent)" }}
                     />
                   )}
-                  {tab.mode === "terminal" && (
-                    <Terminal size={12} className="flex-shrink-0" />
+                  {tab.mode === "terminal" ? (
+                    <TerminalTabInfo sessionId={tab.terminalSessionId || ""} cwd={tab.filePath} />
+                  ) : (
+                    <>
+                      {tab.mode === "settings" && (
+                        <GearSix size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "debug" && (
+                        <Bug size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "image" && (
+                        <FileImage size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "changes" && (
+                        <GitDiffIcon size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "visualize" && (
+                        <TreeStructure size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.isDirty && (
+                        <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
+                      )}
+                      {tab.externallyChanged && (
+                        <ArrowClockwise size={12} className="flex-shrink-0" style={{ color: "#f59e0b" }} />
+                      )}
+                      <span className="text-sm truncate max-w-[120px]" title={tab.filePath}>
+                        {label}
+                      </span>
+                    </>
                   )}
-                  {tab.mode === "settings" && (
-                    <GearSix size={12} className="flex-shrink-0" />
-                  )}
-                  {tab.mode === "debug" && (
-                    <Bug size={12} className="flex-shrink-0" />
-                  )}
-                  {tab.mode === "image" && (
-                    <FileImage size={12} className="flex-shrink-0" />
-                  )}
-                  {tab.mode === "changes" && (
-                    <GitDiffIcon size={12} className="flex-shrink-0" />
-                  )}
-                  {tab.mode === "visualize" && (
-                    <TreeStructure size={12} className="flex-shrink-0" />
-                  )}
-                  {tab.isDirty && (
-                    <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
-                  )}
-                  {tab.externallyChanged && (
-                    <ArrowClockwise size={12} className="flex-shrink-0" style={{ color: "#f59e0b" }} />
-                  )}
-                  <span className="text-sm truncate max-w-[120px]" title={tab.filePath}>
-                    {label}
-                  </span>
                   <button
                     onClick={(e) => handleTabClose(e, index)}
                     className="ml-1 p-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"

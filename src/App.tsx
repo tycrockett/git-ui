@@ -5,7 +5,7 @@ import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
 import { loadSnippetsAtom } from "./services/snippets/snippetStore";
 import { useLspDiagnostics } from "./hooks/useLspDiagnostics";
 import { useMcpBridge } from "./hooks/useMcpBridge";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { usePorts } from "./common/usePorts";
 import { CloseTabModal, WorkspacesPanel, SidebarTabs, SidebarFooter, ResultsDropdown } from "./components/App";
 import {
@@ -32,6 +32,8 @@ import {
   closeWorkspaceAtom,
   orphanedWorkspacesAtom,
   attachExistingTerminalAtom,
+  terminalsByWorkspaceAtom,
+  terminalStatusAtom,
 } from "./stores/editorStore";
 import { EditorPanel } from "./components/Editor";
 import { respawnAllTerminals } from "./components/Editor/TerminalTab";
@@ -148,6 +150,28 @@ function App() {
       unsubResume();
     };
   }, []);
+
+  // Poll live terminal status/label while any terminal exists; both the
+  // workspaces sidebar and the editor terminal tabs read terminalStatusAtom.
+  const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
+  const setTerminalStatus = useSetAtom(terminalStatusAtom);
+  const hasTerminals = Object.keys(terminalsByWs).length > 0;
+  useEffect(() => {
+    if (!hasTerminals) {
+      setTerminalStatus({});
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const status = await window.pty.status();
+        if (!cancelled) setTerminalStatus(status);
+      } catch {}
+    };
+    poll();
+    const id = setInterval(poll, 1500);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [hasTerminals, setTerminalStatus]);
 
   const ports = usePorts(settings.directory);
   const {

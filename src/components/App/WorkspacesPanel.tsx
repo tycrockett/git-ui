@@ -3,21 +3,10 @@ import { useAtom, useAtomValue } from "jotai";
 import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, CaretRightIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
-import { terminalsByWorkspaceAtom, type WorkspaceTerminal } from "../../stores/editorStore";
+import { terminalsByWorkspaceAtom, terminalStatusAtom, termBg, type WorkspaceTerminal, type TermStatus } from "../../stores/editorStore";
 import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
-
-// Per-terminal indicator state, as reported by window.pty.status():
-//   idle    — resting (amber); shell prompt, or Claude idle at its own prompt
-//   working — a non-Claude command is running in the foreground (cyan, no pulse)
-//   claude  — Claude is actively producing output (green + pulse)
-type TermStatus = "idle" | "working" | "claude";
-
-// window.pty.status() returns per-terminal status plus a label: the last Claude
-// prompt for claude terminals, or the last shell command (via shell integration)
-// for plain shells. Empty label → fall back to the status word.
-type TermInfo = { status: TermStatus; label: string };
 
 const TAB_COLORS = [
   { name: "Blue", value: "#60a5fa" },
@@ -33,13 +22,6 @@ const withAlpha = (hex: string, alpha: number): string => {
     .padStart(2, "0");
   return `${hex}${a}`;
 };
-
-const termBg = (status: TermStatus): string =>
-  status === "claude"
-    ? "var(--theme-success, #98c379)"
-    : status === "working"
-      ? "var(--theme-accent)"
-      : "var(--theme-warning, #e5c07b)";
 
 // A terminal row is "enter" from mount until it's flipped open on the next
 // frame, "shown" at rest, and "exit" once its session disappears from the
@@ -185,27 +167,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   }, [pinnedCollapsed]);
 
   const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
-  const [termStatus, setTermStatus] = useState<Record<string, TermInfo>>({});
-  const hasTerminals = Object.keys(terminalsByWs).length > 0;
-
-  // Poll each terminal's status while the panel is open and there are terminals
-  // to report on. The main process derives it from the live PTYs.
-  useEffect(() => {
-    if (!hasTerminals) {
-      setTermStatus({});
-      return;
-    }
-    let cancelled = false;
-    const poll = async () => {
-      try {
-        const status = await window.pty.status();
-        if (!cancelled) setTermStatus(status);
-      } catch {}
-    };
-    poll();
-    const id = setInterval(poll, 1500);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [hasTerminals]);
+  const termStatus = useAtomValue(terminalStatusAtom);
 
   // Pinned dirs are numbered first, then regular tabs — matching the ⌘1–9 handler.
   // When pinned are collapsed (hidden) they drop out of the numbering, so regular

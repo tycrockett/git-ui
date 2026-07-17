@@ -1043,6 +1043,26 @@ export const orphanedWorkspacesAtom = atom((get) => {
 
 export type WorkspaceTerminal = { sessionId: string; cwd: string; id: string };
 
+// Per-terminal indicator state, as reported by window.pty.status():
+//   idle    — resting (amber); shell prompt, or Claude idle at its own prompt
+//   working — a non-Claude command is running in the foreground (cyan, no pulse)
+//   claude  — Claude is actively producing output (green + pulse)
+export type TermStatus = "idle" | "working" | "claude";
+// The label is the last Claude prompt for claude terminals, or the last shell
+// command (via shell integration) for plain shells; empty → use the status word.
+export type TermInfo = { status: TermStatus; label: string };
+
+// Live per-terminal status/label. Polled once in App (gated on any terminal
+// existing) and read by both the workspaces sidebar and the editor terminal tabs.
+export const terminalStatusAtom = atom<Record<string, TermInfo>>({});
+
+export const termBg = (status: TermStatus): string =>
+  status === "claude"
+    ? "var(--theme-success, #98c379)"
+    : status === "working"
+      ? "var(--theme-accent)"
+      : "var(--theme-warning, #e5c07b)";
+
 // Open terminals grouped by their workspace directory. The active directory's
 // terminals come from the live columnsStateAtom; every other directory's come
 // from the saved workspacesAtom snapshot. Keyed by directory path; directories
