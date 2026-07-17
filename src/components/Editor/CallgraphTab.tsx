@@ -26,6 +26,11 @@ import {
   filteredNodeIdsAtom,
   selectedNodeIdsAtom,
   callgraphSearchQueryAtom,
+  searchModeAtom,
+  claudeSearchLoadingAtom,
+  claudeSearchErrorAtom,
+  runClaudeSearchAtom,
+  clearClaudeSearchAtom,
   layoutModeAtom,
   exclusiveRootAtom,
   callgraphSidebarVisibleAtom,
@@ -44,6 +49,8 @@ import {
   TreeStructure,
   Graph,
   Sidebar,
+  Sparkle,
+  CircleNotch,
   X,
 } from "@phosphor-icons/react";
 import "./VisualizeTab.css";
@@ -66,6 +73,11 @@ function CallgraphTabInner() {
   const [filteredIds] = useAtom(filteredNodeIdsAtom);
   const [selectedIds] = useAtom(selectedNodeIdsAtom);
   const [searchQuery, setSearchQuery] = useAtom(callgraphSearchQueryAtom);
+  const [searchMode, setSearchMode] = useAtom(searchModeAtom);
+  const [claudeLoading] = useAtom(claudeSearchLoadingAtom);
+  const [claudeError] = useAtom(claudeSearchErrorAtom);
+  const [, runClaudeSearch] = useAtom(runClaudeSearchAtom);
+  const [, clearClaudeSearch] = useAtom(clearClaudeSearchAtom);
   const [layoutMode, setLayoutMode] = useAtom(layoutModeAtom);
   const [exclusiveRoot] = useAtom(exclusiveRootAtom);
   const [sidebarVisible, setSidebarVisible] = useAtom(callgraphSidebarVisibleAtom);
@@ -84,13 +96,20 @@ function CallgraphTabInner() {
   const [localSearch, setLocalSearch] = useState(searchQuery);
 
   const handleSearchSubmit = useCallback(() => {
-    setSearchQuery(localSearch);
-  }, [localSearch, setSearchQuery]);
+    if (searchMode === "claude") runClaudeSearch(localSearch);
+    else setSearchQuery(localSearch);
+  }, [searchMode, localSearch, setSearchQuery, runClaudeSearch]);
 
   const handleSearchClear = useCallback(() => {
     setLocalSearch("");
     setSearchQuery("");
-  }, [setSearchQuery]);
+    clearClaudeSearch();
+  }, [setSearchQuery, clearClaudeSearch]);
+
+  const toggleSearchMode = useCallback(() => {
+    setSearchMode(searchMode === "claude" ? "filter" : "claude");
+    clearClaudeSearch();
+  }, [searchMode, setSearchMode, clearClaudeSearch]);
 
   const handleRebuild = useCallback(() => {
     if (directory) buildCallGraph(directory);
@@ -248,11 +267,29 @@ function CallgraphTabInner() {
           className="flex items-center gap-2 px-3 py-1.5 flex-shrink-0"
           style={{ borderBottom: "1px solid var(--theme-border)" }}
         >
+          <button
+            onClick={toggleSearchMode}
+            className="flex items-center gap-1 text-[11px] px-2 py-1 rounded cursor-pointer flex-shrink-0 transition-colors"
+            style={{
+              background: searchMode === "claude" ? "var(--theme-accent)" : "var(--theme-bg-surface)",
+              color: searchMode === "claude" ? "var(--theme-bg)" : "var(--theme-fg-muted)",
+              border: "1px solid var(--theme-border)",
+            }}
+            title={searchMode === "claude" ? "Claude search (click for plain filter)" : "Plain filter (click for Claude search)"}
+          >
+            {searchMode === "claude" ? <Sparkle size={12} weight="fill" /> : <MagnifyingGlass size={12} />}
+            {searchMode === "claude" ? "Claude" : "Filter"}
+          </button>
+
           <div
             className="flex items-center gap-1 flex-1 px-2 py-1 rounded"
-            style={{ background: "var(--theme-bg-input)", maxWidth: 300 }}
+            style={{ background: "var(--theme-bg-input)", maxWidth: 340 }}
           >
-            <MagnifyingGlass size={12} style={{ color: "var(--theme-fg-faint)" }} />
+            {claudeLoading ? (
+              <CircleNotch size={12} className="animate-spin" style={{ color: "var(--theme-accent)" }} />
+            ) : (
+              <MagnifyingGlass size={12} style={{ color: "var(--theme-fg-faint)" }} />
+            )}
             <input
               ref={searchInputRef}
               type="text"
@@ -261,7 +298,11 @@ function CallgraphTabInner() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleSearchSubmit();
               }}
-              placeholder="Filter files, functions, components (Enter to apply)…"
+              placeholder={
+                searchMode === "claude"
+                  ? "Ask Claude to find files & functions (Enter)…"
+                  : "Filter files, functions, components (Enter to apply)…"
+              }
               className="flex-1 bg-transparent text-xs outline-none"
               style={{ color: "var(--theme-fg)" }}
             />
@@ -275,6 +316,12 @@ function CallgraphTabInner() {
               </button>
             )}
           </div>
+
+          {claudeError && (
+            <span className="text-[10px] flex-shrink-0" style={{ color: "var(--theme-gutter-deleted)" }}>
+              {claudeError}
+            </span>
+          )}
 
           {exclusiveRoot && (
             <button
