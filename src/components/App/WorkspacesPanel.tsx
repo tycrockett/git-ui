@@ -310,10 +310,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const isActive = currentDirectory === tab.path;
     const ports = portsByPath?.[tab.path] ?? [];
     const hasPort = ports.length > 0;
-    const isDragging = dragIndex === index;
-    const isDropTarget = dropIndex === index && dragIndex !== index;
-    const dropBefore = isDropTarget && dragIndex !== null && dragIndex > index;
-    const dropAfter = isDropTarget && dragIndex !== null && dragIndex < index;
     const isGone = statuses?.[tab.path]?.exists === false;
     const isWorktree = worktreePaths.has(tab.path);
     const tabColor = tab.color;
@@ -322,35 +318,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const showClose = isActive || isGone;
     return (
       <div
-        key={tab.path}
-        draggable
-        onDragStart={(e) => handleDragStart(e, index)}
-        onDragOver={(e) => handleDragOver(e, index)}
-        onDrop={(e) => handleDrop(e, index)}
-        onDragEnd={handleDragEnd}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setColorMenu({ x: e.clientX, y: e.clientY, tab, isPinned });
-        }}
         className="relative flex items-center gap-2 pl-2 pr-1 py-1.5"
         style={{
           color: isActive ? activeColor : inactiveColor,
           fontWeight: isActive ? 600 : undefined,
-          opacity: isDragging ? 0.4 : 1,
         }}
       >
-        {(dropBefore || dropAfter) && (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute left-1 right-1 h-0.5 rounded-full"
-            style={{
-              background: "var(--theme-accent)",
-              top: dropBefore ? -1 : undefined,
-              bottom: dropAfter ? -1 : undefined,
-            }}
-          />
-        )}
         {isPinned && (
           <PushPinIcon
             size={11}
@@ -429,19 +402,44 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const renderWorkspace = (tab: Tab, index: number, isPinned: boolean) => {
     const terms = terminalsByWs[tab.path] || [];
     const isActive = currentDirectory === tab.path;
+    const isDragging = dragIndex === index;
+    const isDropTarget = dropIndex === index && dragIndex !== index;
+    const dropBefore = isDropTarget && dragIndex !== null && dragIndex > index;
+    const dropAfter = isDropTarget && dragIndex !== null && dragIndex < index;
     const tabColor = tab.color;
     const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
     const inactiveBg = "rgba(0, 0, 0, 0.22)";
     return (
       <div
         key={tab.path}
-        className="group rounded-md transition-colors cursor-pointer mb-2 mx-1 p-2"
-        style={{ background: isActive ? activeBg : inactiveBg }}
+        draggable
+        onDragStart={(e) => handleDragStart(e, index)}
+        onDragOver={(e) => handleDragOver(e, index)}
+        onDrop={(e) => handleDrop(e, index)}
+        onDragEnd={handleDragEnd}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setColorMenu({ x: e.clientX, y: e.clientY, tab, isPinned });
+        }}
+        className="group relative rounded-md transition-colors cursor-pointer mb-2 mx-1 p-2"
+        style={{ background: isActive ? activeBg : inactiveBg, opacity: isDragging ? 0.4 : 1 }}
         onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = inactiveBg; }}
         onClick={() => onTabClick(tab)}
         title={tab.path}
       >
+        {(dropBefore || dropAfter) && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute left-1 right-1 h-0.5 rounded-full"
+            style={{
+              background: "var(--theme-accent)",
+              top: dropBefore ? -1 : undefined,
+              bottom: dropAfter ? -1 : undefined,
+            }}
+          />
+        )}
         {renderRow(tab, index, isPinned)}
         <AnimatedTerminalList terms={terms} renderTerminal={(t, i) => renderTerminal(tab.path, t, i)} />
       </div>
