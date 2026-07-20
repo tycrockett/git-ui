@@ -12,8 +12,6 @@ import {
   removeCollectedAtom,
   clearCollectedAtom,
   collectedPromptAtom,
-  searchModeAtom,
-  claudeResultsAtom,
   setExclusiveViewAtom,
   clearExclusiveViewAtom,
   exclusiveRootAtom,
@@ -27,7 +25,7 @@ import {
   type VizGraph,
   type VizNode,
 } from "../../services/vizGraph";
-import { isComponentSymbol, type ClaudeResult } from "../../services/callGraph";
+import { isComponentSymbol } from "../../services/callGraph";
 import type { ImportGraph } from "../../services/importGraph";
 import {
   X,
@@ -53,8 +51,6 @@ export function CallgraphSidebar() {
   const [, removeCollected] = useAtom(removeCollectedAtom);
   const [, clearCollected] = useAtom(clearCollectedAtom);
   const [prompt] = useAtom(collectedPromptAtom);
-  const [searchMode] = useAtom(searchModeAtom);
-  const [claudeResults] = useAtom(claudeResultsAtom);
   const [, setExclusive] = useAtom(setExclusiveViewAtom);
   const [, clearExclusive] = useAtom(clearExclusiveViewAtom);
   const [exclusiveRoot] = useAtom(exclusiveRootAtom);
@@ -136,26 +132,11 @@ export function CallgraphSidebar() {
         <div className="flex-shrink-0" style={{ borderTop: "1px solid var(--theme-border)" }} />
 
         <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 flex flex-col gap-3">
-          {searchMode === "claude" && claudeResults && claudeResults.length > 0 && (
-            <ClaudeResultsPanel
-              results={claudeResults}
-              collected={collected}
-              onToggle={toggleCollected}
-              onCollectAll={() =>
-                collectMany([
-                  ...claudeResults.map((r) => r.fileId),
-                  ...claudeResults.flatMap((r) => r.symbols),
-                ])
-              }
-            />
-          )}
           {selectedNodes.length === 0 ? (
-            searchMode === "claude" && claudeResults ? null : (
-              <div className="text-[11px]" style={{ color: "var(--theme-fg-faint)" }}>
-                Click a file to inspect it. Cmd-click or drag to select several. Click a file
-                or symbol below to add it to the collection.
-              </div>
-            )
+            <div className="text-[11px]" style={{ color: "var(--theme-fg-faint)" }}>
+              Click a file to inspect it. Cmd-click or drag to select several. Click a file
+              or symbol below to add it to the collection.
+            </div>
           ) : selectedNodes.length === 1 && graph && importGraph ? (
             <SingleNodeDetails
               node={selectedNodes[0]}
@@ -262,69 +243,6 @@ function CollectedPanel({
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-function baseName(p: string): string {
-  const i = p.lastIndexOf("/");
-  return i === -1 ? p : p.slice(i + 1);
-}
-
-function ClaudeResultsPanel({
-  results,
-  collected,
-  onToggle,
-  onCollectAll,
-}: {
-  results: ClaudeResult[];
-  collected: Set<string>;
-  onToggle: (token: string) => void;
-  onCollectAll: () => void;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <span className="text-[11px] font-medium" style={{ color: "var(--theme-fg-muted)" }}>
-          Claude results ({results.length})
-        </span>
-        <button
-          onClick={onCollectAll}
-          className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
-          style={{
-            background: "var(--theme-bg-surface)",
-            color: "var(--theme-fg-muted)",
-            border: "1px solid var(--theme-border)",
-          }}
-        >
-          <Plus size={11} />
-          Collect all
-        </button>
-      </div>
-      <div className="flex flex-col gap-1">
-        {results.map((r) => (
-          <div key={r.fileId} className="flex flex-col">
-            <CollectRow
-              label={baseName(r.fileId)}
-              sub="file"
-              collected={collected.has(r.fileId)}
-              onToggle={() => onToggle(r.fileId)}
-            />
-            {r.symbols.length > 0 && (
-              <div className="flex flex-col pl-4">
-                {r.symbols.map((s) => (
-                  <CollectRow
-                    key={s}
-                    label={s}
-                    collected={collected.has(s)}
-                    onToggle={() => onToggle(s)}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
