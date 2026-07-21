@@ -529,6 +529,7 @@ function App() {
                   onPinnedReorder={reorderPinned}
                   onTabColorChange={setTabColor}
                   onTabPinToggle={togglePin}
+                  onTabHide={dropTabFromSettings}
                   onTerminalClick={handleTerminalClick}
                   statuses={tabStatuses}
                   orphanedWorkspaces={orphanedWorkspaces}

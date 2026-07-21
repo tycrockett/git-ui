@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, CaretRightIcon, EyeSlashIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { terminalsByWorkspaceAtom, terminalStatusAtom, termBg, type WorkspaceTerminal, type TermStatus } from "../../stores/editorStore";
@@ -121,6 +121,7 @@ interface WorkspacesPanelProps {
   onPinnedReorder: (pinned: Tab[]) => void;
   onTabColorChange: (tab: Tab, color: string | null) => void;
   onTabPinToggle: (tab: Tab) => void;
+  onTabHide: (tab: Tab) => void;
   onTerminalClick?: (workspacePath: string, sessionId: string, cwd: string) => void;
   statuses?: Record<string, BranchStatus>;
   orphanedWorkspaces: OrphanedWorkspace[];
@@ -139,6 +140,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   onPinnedReorder,
   onTabColorChange,
   onTabPinToggle,
+  onTabHide,
   onTerminalClick,
   statuses,
   orphanedWorkspaces,
@@ -497,6 +499,17 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               <PushPinIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
             )}
             <span>{colorMenu.isPinned ? "Unpin" : "Pin"}</span>
+          </button>
+          <button
+            onClick={() => {
+              onTabHide(colorMenu.tab);
+              setColorMenu(null);
+            }}
+            className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+            style={{ color: "var(--theme-fg)" }}
+          >
+            <EyeSlashIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+            <span>Hide Tab</span>
           </button>
           <div className="my-1" style={{ borderTop: "1px solid var(--theme-border)" }} />
           <div className="text-[10px] mb-1.5 px-3" style={{ color: "var(--theme-fg-faint)" }}>
