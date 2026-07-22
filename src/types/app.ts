@@ -2,6 +2,7 @@ export interface Tab {
   name: string;
   path: string;
   color?: string;
+  hidden?: boolean;
 }
 
 export interface BranchStatus {

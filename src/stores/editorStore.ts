@@ -1059,13 +1059,14 @@ const workspaceWidthsAtom = atom<Record<string, Record<string, number>>>({});
 export const orphanedWorkspacesAtom = atom((get) => {
   const settings = get(settingsAtom);
   const activeDir = settings.directory;
+  const allTabs = [...(settings.tabs || []), ...(settings.pinned || [])];
   // Pinned dirs are reachable via the pin toggle, so they aren't orphans either.
   const tabPaths = new Set(
-    [...(settings.tabs || []), ...(settings.pinned || [])].map((t: any) =>
-      typeof t === "string" ? t : t.path
-    )
+    allTabs.map((t: any) => (typeof t === "string" ? t : t.path))
   );
   const workspaces = get(workspacesAtom);
+  const countFor = (path: string) =>
+    (workspaces[path]?.groups || []).reduce((n, g) => n + g.tabs.length, 0);
 
   const orphans: { path: string; name: string; count: number }[] = [];
   for (const [path, columns] of Object.entries(workspaces)) {
@@ -1073,6 +1074,15 @@ export const orphanedWorkspacesAtom = atom((get) => {
     const count = columns.groups.reduce((n, g) => n + g.tabs.length, 0);
     if (count === 0) continue;
     orphans.push({ path, name: path.split("/").pop() || path, count });
+  }
+  // Explicitly hidden tabs surface here too — even with no open editor state —
+  // so a hidden tab is always restorable. They live in tabs/pinned, so the loop
+  // above already skipped them via tabPaths.
+  const seen = new Set(orphans.map((o) => o.path));
+  for (const t of allTabs) {
+    if (typeof t === "string" || !t.hidden || t.path === activeDir || seen.has(t.path)) continue;
+    seen.add(t.path);
+    orphans.push({ path: t.path, name: t.name || t.path.split("/").pop() || t.path, count: countFor(t.path) });
   }
   return orphans;
 });
