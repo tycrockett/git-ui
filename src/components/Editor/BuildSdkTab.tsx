@@ -21,6 +21,7 @@ import {
 import { settingsAtom } from "../../stores/directoryStore";
 import type { AgentBlock, DiscoveredBlocks } from "../../services/agentBlocks";
 import { ArrowClockwise, CheckSquare, Square, Hammer } from "@phosphor-icons/react";
+import { ForgeCrest, ForgeDivider } from "./forgeArt";
 
 const GROUPS: { key: keyof DiscoveredBlocks; label: string }[] = [
   { key: "skills", label: "Skills" },
@@ -51,7 +52,7 @@ function CheckRow({
       {checked ? (
         <CheckSquare size={14} className="flex-shrink-0 self-center" style={{ color: "var(--theme-accent)" }} />
       ) : (
-        <Square size={14} className="flex-shrink-0 self-center" style={{ color: "var(--theme-fg-faint)" }} />
+        <Square size={14} className="flex-shrink-0 self-center" style={labelStyle} />
       )}
       <span className="font-medium">{label}</span>
       {tag && (
@@ -76,6 +77,11 @@ const fieldStyle = {
   color: "var(--theme-fg)",
   borderColor: "var(--theme-border)",
 };
+
+// Medieval display font, scoped to Forge titles + section labels (not body text).
+const FORGE_FONT = "'Cinzel', serif";
+const labelStyle = { color: "var(--theme-fg-faint)", fontFamily: FORGE_FONT };
+const titleStyle = { fontFamily: FORGE_FONT, letterSpacing: "0.08em" };
 
 export function BuildSdkTab() {
   const blocks = useAtomValue(discoveredBlocksAtom);
@@ -107,13 +113,16 @@ export function BuildSdkTab() {
       style={{ background: "var(--theme-bg)", color: "var(--theme-fg)" }}
     >
       <div
-        className="flex items-center justify-between px-4 py-3 border-b flex-shrink-0 gap-3"
-        style={{ borderColor: "var(--theme-border)" }}
+        className="flex items-center justify-between px-4 py-3 flex-shrink-0 gap-3"
+        style={{ background: "var(--theme-bg-surface)" }}
       >
-        <div className="min-w-0">
-          <div className="text-lg font-semibold tracking-wide">The Forge</div>
-          <div className="text-xs" style={{ color: "var(--theme-fg-faint)" }}>
-            Compose a Claude agent from your tools, skills, and subagents.
+        <div className="min-w-0 flex items-center gap-2.5">
+          <ForgeCrest />
+          <div className="min-w-0">
+            <div className="text-lg font-semibold" style={titleStyle}>The Forge</div>
+            <div className="text-xs" style={labelStyle}>
+              Compose a Claude agent from your tools, skills, and subagents.
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
@@ -148,11 +157,12 @@ export function BuildSdkTab() {
           </button>
         </div>
       </div>
+      <ForgeDivider />
 
       <div className="flex flex-1 min-h-0">
         {/* Config form */}
         <div className="w-1/2 overflow-auto px-4 py-3 border-r" style={{ borderColor: "var(--theme-border)" }}>
-          <label className="block text-xs uppercase tracking-wider mb-1" style={{ color: "var(--theme-fg-faint)" }}>
+          <label className="block text-xs uppercase tracking-wider mb-1" style={labelStyle}>
             Name
           </label>
           <input
@@ -163,7 +173,7 @@ export function BuildSdkTab() {
             style={fieldStyle}
           />
 
-          <label className="block text-xs uppercase tracking-wider mb-1" style={{ color: "var(--theme-fg-faint)" }}>
+          <label className="block text-xs uppercase tracking-wider mb-1" style={labelStyle}>
             System Prompt
           </label>
           <textarea
@@ -175,7 +185,7 @@ export function BuildSdkTab() {
             style={fieldStyle}
           />
 
-          <label className="block text-xs uppercase tracking-wider mb-1" style={{ color: "var(--theme-fg-faint)" }}>
+          <label className="block text-xs uppercase tracking-wider mb-1" style={labelStyle}>
             Model
           </label>
           <select
@@ -189,7 +199,7 @@ export function BuildSdkTab() {
             ))}
           </select>
 
-          <label className="block text-xs uppercase tracking-wider mb-1" style={{ color: "var(--theme-fg-faint)" }}>
+          <label className="block text-xs uppercase tracking-wider mb-1" style={labelStyle}>
             Permission Mode
           </label>
           <select
@@ -211,7 +221,7 @@ export function BuildSdkTab() {
         {/* Palette */}
         <div className="w-1/2 overflow-auto px-4 py-3">
           <div className="mb-5">
-            <div className="text-xs uppercase tracking-wider mb-1" style={{ color: "var(--theme-fg-faint)" }}>
+            <div className="text-xs uppercase tracking-wider mb-1" style={labelStyle}>
               Built-in Tools
             </div>
             {BUILTIN_TOOLS.map((tool) => (
@@ -245,7 +255,7 @@ export function BuildSdkTab() {
               if (items.length === 0) return null;
               return (
                 <div key={g.key} className="mb-5">
-                  <div className="text-xs uppercase tracking-wider mb-1" style={{ color: "var(--theme-fg-faint)" }}>
+                  <div className="text-xs uppercase tracking-wider mb-1" style={labelStyle}>
                     {g.label} ({items.length})
                   </div>
                   {items.map((b) => (
