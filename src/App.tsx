@@ -269,13 +269,24 @@ function App() {
     await wrappedSubmit(`cd ${path} --absolute`, setCmd);
     const latest = getDefaultStore().get(settingsAtom);
     const tabs = (latest.tabs || []).map(normalizeTab);
-    if (!tabs.some((t) => t.path === path)) {
+    const pinned = (latest.pinned || []).map(normalizeTab);
+    if ([...tabs, ...pinned].some((t) => t.path === path)) {
+      // Existing (hidden) tab: un-hide in place so its name/color/pin survive.
+      const unhide = (t: Tab): Tab => {
+        if (t.path !== path || !t.hidden) return t;
+        const { hidden: _omit, ...rest } = t;
+        return rest as Tab;
+      };
+      setSettings({ ...latest, tabs: tabs.map(unhide), pinned: pinned.map(unhide) });
+    } else {
       setSettings({ ...latest, tabs: [...tabs, { name, path }] });
     }
   };
 
   const closeOrphan = (path: string) => {
     closeWorkspace({ path, activeDirectory: settings.directory });
+    // Permanently drop the tab too (no-op for genuine untabbed orphans).
+    dropTabFromSettings({ path } as Tab);
   };
 
   const requestRemoveTab = (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => {
@@ -290,6 +301,16 @@ function App() {
     const latest = getDefaultStore().get(settingsAtom);
     const tabs = (latest.tabs || []).map(normalizeTab).filter((item) => item.path !== tab.path);
     const pinned = (latest.pinned || []).map(normalizeTab).filter((item) => item.path !== tab.path);
+    setSettings({ ...latest, tabs, pinned });
+  };
+
+  // Hide a tab: flag it in place instead of removing it, so it persists and
+  // surfaces in "Open Directories" for restore even with no open editor state.
+  const hideTab = (tab: Tab) => {
+    const latest = getDefaultStore().get(settingsAtom);
+    const flag = (t: Tab): Tab => (t.path === tab.path ? { ...t, hidden: true } : t);
+    const tabs = (latest.tabs || []).map(normalizeTab).map(flag);
+    const pinned = (latest.pinned || []).map(normalizeTab).map(flag);
     setSettings({ ...latest, tabs, pinned });
   };
 
@@ -313,8 +334,11 @@ function App() {
     dropTabFromSettings(m.tab);
   };
 
-  const reorderTabs = (tabs: { name: string; path: string }[]) => {
-    setSettings({ ...settings, tabs });
+  // The panel only reorders visible tabs; re-append the hidden ones so a drag
+  // doesn't silently drop them from settings.
+  const reorderTabs = (tabs: Tab[]) => {
+    const hidden = (settings.tabs || []).map(normalizeTab).filter((t) => t.hidden);
+    setSettings({ ...settings, tabs: [...tabs, ...hidden] });
   };
 
   const setTabColor = (tab: Tab, color: string | null) => {
@@ -332,7 +356,7 @@ function App() {
   };
 
   const pinnedDirs = useMemo(
-    () => (settings.pinned || []).map(normalizeTab),
+    () => (settings.pinned || []).map(normalizeTab).filter((t) => !t.hidden),
     [settings.pinned],
   );
   const pinnedPathSet = useMemo(
@@ -362,7 +386,8 @@ function App() {
   };
 
   const reorderPinned = (pinned: Tab[]) => {
-    setSettings({ ...settings, pinned });
+    const hidden = (settings.pinned || []).map(normalizeTab).filter((t) => t.hidden);
+    setSettings({ ...settings, pinned: [...pinned, ...hidden] });
   };
 
   const resultsList = Object.values(results).sort(
@@ -374,7 +399,7 @@ function App() {
   // are filtered out so a pinned directory never also appears as a regular tab
   // (pinned is authoritative; also guards against stale tabs/pinned overlap).
   const normalizedTabs = useMemo(
-    () => (settings.tabs || []).map(normalizeTab).filter((t) => !pinnedPathSet.has(t.path)),
+    () => (settings.tabs || []).map(normalizeTab).filter((t) => !t.hidden && !pinnedPathSet.has(t.path)),
     [settings.tabs, pinnedPathSet],
   );
 
@@ -529,7 +554,7 @@ function App() {
                   onPinnedReorder={reorderPinned}
                   onTabColorChange={setTabColor}
                   onTabPinToggle={togglePin}
-                  onTabHide={dropTabFromSettings}
+                  onTabHide={hideTab}
                   onTerminalClick={handleTerminalClick}
                   statuses={tabStatuses}
                   orphanedWorkspaces={orphanedWorkspaces}

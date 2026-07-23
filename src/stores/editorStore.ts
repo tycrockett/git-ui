@@ -5,7 +5,7 @@ import { getTerminalBuffer, pendingScrollback } from "../services/terminalBuffer
 import { addToMruAtom } from "./mruStore";
 import { gitStatusRefreshTriggerAtom } from "./gitStatusTriggerStore";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "callgraph" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "callgraph" | "buildsdk" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -636,6 +636,42 @@ export const openCallgraphAtom = atom(null, (get, set) => {
   );
 });
 
+export const openBuildSdkAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const buildSdkId = "buildsdk:panel";
+
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === buildSdkId);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id: buildSdkId,
+    mode: "buildsdk",
+    filePath: "",
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
 export const switchTabAtom = atom(null, (get, set, index: number) => {
   const state = get(columnsStateAtom);
   const group = getActiveGroup(state);
@@ -1059,13 +1095,14 @@ const workspaceWidthsAtom = atom<Record<string, Record<string, number>>>({});
 export const orphanedWorkspacesAtom = atom((get) => {
   const settings = get(settingsAtom);
   const activeDir = settings.directory;
+  const allTabs = [...(settings.tabs || []), ...(settings.pinned || [])];
   // Pinned dirs are reachable via the pin toggle, so they aren't orphans either.
   const tabPaths = new Set(
-    [...(settings.tabs || []), ...(settings.pinned || [])].map((t: any) =>
-      typeof t === "string" ? t : t.path
-    )
+    allTabs.map((t: any) => (typeof t === "string" ? t : t.path))
   );
   const workspaces = get(workspacesAtom);
+  const countFor = (path: string) =>
+    (workspaces[path]?.groups || []).reduce((n, g) => n + g.tabs.length, 0);
 
   const orphans: { path: string; name: string; count: number }[] = [];
   for (const [path, columns] of Object.entries(workspaces)) {
@@ -1073,6 +1110,15 @@ export const orphanedWorkspacesAtom = atom((get) => {
     const count = columns.groups.reduce((n, g) => n + g.tabs.length, 0);
     if (count === 0) continue;
     orphans.push({ path, name: path.split("/").pop() || path, count });
+  }
+  // Explicitly hidden tabs surface here too — even with no open editor state —
+  // so a hidden tab is always restorable. They live in tabs/pinned, so the loop
+  // above already skipped them via tabPaths.
+  const seen = new Set(orphans.map((o) => o.path));
+  for (const t of allTabs) {
+    if (typeof t === "string" || !t.hidden || t.path === activeDir || seen.has(t.path)) continue;
+    seen.add(t.path);
+    orphans.push({ path: t.path, name: t.name || t.path.split("/").pop() || t.path, count: countFor(t.path) });
   }
   return orphans;
 });

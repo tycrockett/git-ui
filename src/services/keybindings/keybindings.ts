@@ -259,8 +259,9 @@ export function createCommandHandlers(deps: {
       if (args === undefined) return;
       const norm = (t: any) =>
         typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
-      const tabs = (settingsRef.current?.tabs || []).map(norm);
-      const pinned = (settingsRef.current?.pinned || []).map(norm);
+      // Hidden tabs leave the strip, so they drop out of ⌘1–9 numbering too.
+      const tabs = (settingsRef.current?.tabs || []).map(norm).filter((t: any) => !t.hidden);
+      const pinned = (settingsRef.current?.pinned || []).map(norm).filter((t: any) => !t.hidden);
       const pinnedPaths = new Set(pinned.map((p: any) => p.path));
       const regular = tabs.filter((t: any) => !pinnedPaths.has(t.path));
       // ⌘1–9 index into the workspaces list: pinned come first, then regular —

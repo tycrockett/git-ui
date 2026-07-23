@@ -23,8 +23,9 @@ import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
 import { VisualizeTab } from "./VisualizeTab";
 import { CallgraphTab } from "./CallgraphTab";
+import { BuildSdkTab } from "./BuildSdkTab";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, TreeStructure, Graph as GraphIcon } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, TreeStructure, Graph as GraphIcon, Hammer as HammerIcon } from "@phosphor-icons/react";
 
 // Status-colored icon + live label for a terminal tab. Subscribes to the status
 // atom itself so the 1.5s poll re-renders only this label, not the whole group
@@ -201,9 +202,11 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                           ? "Visualize"
                           : tab.mode === "callgraph"
                             ? "Call Graph"
-                            : tab.mode === "image"
-                              ? fileName
-                              : fileName;
+                            : tab.mode === "buildsdk"
+                              ? "Forge"
+                              : tab.mode === "image"
+                                ? fileName
+                                : fileName;
 
             return (
               <div key={tab.id} className="flex items-center relative flex-shrink-0">
@@ -256,6 +259,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                       )}
                       {tab.mode === "callgraph" && (
                         <GraphIcon size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "buildsdk" && (
+                        <HammerIcon size={12} className="flex-shrink-0" />
                       )}
                       {tab.isDirty && (
                         <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
@@ -377,6 +383,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         {activeTab?.mode === "changes" && <ChangesTab />}
         {activeTab?.mode === "visualize" && <VisualizeTab />}
         {activeTab?.mode === "callgraph" && <CallgraphTab />}
+        {activeTab?.mode === "buildsdk" && <BuildSdkTab />}
         {activeTab?.mode === "image" && <ImageTab tab={activeTab} />}
         {group.tabs
           .filter((tab) => tab.mode === "file" || tab.mode === "diff")
