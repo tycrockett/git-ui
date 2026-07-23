@@ -39,11 +39,21 @@ function OrchestratorNodeComponent({ data, selected, type }: NodeProps<FlowNode>
         className="text-xs font-medium truncate"
         style={{ color: "var(--theme-fg)", fontFamily: FORGE_FONT, letterSpacing: "0.04em" }}
       >
-        {data.label}
+        {type === "loop" ? `${data.label} ×${data.count}` : data.label}
       </div>
-      {!isControl && attached > 0 && (
+      {type === "step" && data.prompt.trim() && (
+        <div className="text-[10px] mt-0.5 line-clamp-2" style={{ color: "var(--theme-fg-muted)" }}>
+          {data.prompt.trim()}
+        </div>
+      )}
+      {type === "step" && attached > 0 && (
         <div className="text-[10px] mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>
           {attached} attached
+        </div>
+      )}
+      {isControl && data.condition.trim() && (
+        <div className="text-[10px] mt-0.5 truncate italic" style={{ color: "var(--theme-fg-faint)" }}>
+          {data.condition.trim()}
         </div>
       )}
       <Handle

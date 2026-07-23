@@ -24,6 +24,14 @@ export type DiscoveredBlocks = {
   mcp: AgentBlock[];
 };
 
+// Display grouping for discovered blocks, in palette/inspector render order.
+export const BLOCK_GROUPS: { key: keyof DiscoveredBlocks; label: string }[] = [
+  { key: "skills", label: "Skills" },
+  { key: "subagents", label: "Subagents" },
+  { key: "commands", label: "Commands" },
+  { key: "mcp", label: "MCP Servers" },
+];
+
 export const join = (...parts: string[]) => parts.join("/").replace(/\/+/g, "/");
 
 // Minimal `---`-delimited `key: value` frontmatter parser: single-line values

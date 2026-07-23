@@ -6,18 +6,11 @@ import {
   addNodeAtom,
   type NodeSeed,
 } from "../../stores/orchestratorStore";
-import type { DiscoveredBlocks } from "../../services/agentBlocks";
+import { BLOCK_GROUPS } from "../../services/agentBlocks";
 import { ArrowsClockwise, Wrench, ArrowsCounterClockwise } from "@phosphor-icons/react";
 
 const FORGE_FONT = "'Cinzel', serif";
 const labelStyle = { color: "var(--theme-fg-faint)", fontFamily: FORGE_FONT };
-
-const BLOCK_GROUPS: { key: keyof DiscoveredBlocks; label: string }[] = [
-  { key: "skills", label: "Skills" },
-  { key: "subagents", label: "Subagents" },
-  { key: "commands", label: "Commands" },
-  { key: "mcp", label: "MCP Servers" },
-];
 
 const CONTROL_SEEDS: { seed: NodeSeed; icon: React.ReactNode }[] = [
   { seed: { type: "loop", label: "Loop" }, icon: <ArrowsClockwise size={13} /> },

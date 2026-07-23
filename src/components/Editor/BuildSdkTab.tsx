@@ -23,6 +23,7 @@ import {
 } from "../../stores/orchestratorStore";
 import { OrchestratorNode } from "./OrchestratorNode";
 import { OrchestratorPalette } from "./OrchestratorPalette";
+import { OrchestratorInspector } from "./OrchestratorInspector";
 import { Plus } from "@phosphor-icons/react";
 import { ForgeCrest, ForgeDivider } from "./forgeArt";
 
@@ -126,6 +127,7 @@ function BuildSdkTabInner() {
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--theme-border-subtle)" />
           </ReactFlow>
         </div>
+        <OrchestratorInspector />
       </div>
     </div>
   );

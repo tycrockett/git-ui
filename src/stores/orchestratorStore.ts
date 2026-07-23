@@ -15,10 +15,17 @@ import {
 // carries the seed + (sub-plan 03) config. Kept plain/serializable for export.
 export type NodeKind = "step" | "loop" | "branch";
 
+// Final, serializable per-node config the exporter (04) consumes. Superset over
+// the three kinds — the exporter/inspector read only the fields relevant to a
+// node's `type`. ponytail: one flat shape beats a union that needs narrowing at
+// every read; unused fields carry harmless defaults.
 export type OrchestratorNodeData = {
   label: string;
-  blockIds: string[]; // step: attached discovered-block ids (seeded at drop)
-  tools: string[]; // step: attached built-in tool names (seeded at drop)
+  prompt: string; // step: the agent-turn prompt
+  blockIds: string[]; // step: attached discovered-block ids
+  tools: string[]; // step: attached built-in tool names
+  count: number; // loop: iteration count
+  condition: string; // loop: until-condition label / branch: condition label
   [key: string]: unknown;
 };
 
@@ -73,10 +80,29 @@ export const addNodeAtom = atom(
       position: arg.position ?? cascade(nodes.length),
       data: {
         label: seed.label ?? `Step ${seq}`,
+        prompt: "",
         blockIds: seed.blockId ? [seed.blockId] : [],
         tools: seed.tool ? [seed.tool] : [],
+        count: 3,
+        condition: "",
       },
     };
     set(nodesAtom, [...nodes, node]);
+  },
+);
+
+// The single selected node (React Flow tracks `selected` through the change
+// handlers), or null. Drives the inspector.
+export const selectedNodeAtom = atom((get) => get(nodesAtom).find((n) => n.selected) ?? null);
+
+export const patchNodeDataAtom = atom(
+  null,
+  (get, set, arg: { id: string; patch: Partial<OrchestratorNodeData> }) => {
+    set(
+      nodesAtom,
+      get(nodesAtom).map((n) =>
+        n.id === arg.id ? { ...n, data: { ...n.data, ...arg.patch } } : n,
+      ),
+    );
   },
 );
