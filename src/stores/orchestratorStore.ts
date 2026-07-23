@@ -9,6 +9,8 @@ import {
   type EdgeChange,
   type Connection,
 } from "@xyflow/react";
+import { renderOrchestration } from "../services/orchestrationCodegen";
+import { join } from "../services/agentBlocks";
 
 // A step runs an agent turn (prompt + attached skills/tools/subagents); loop and
 // branch are control nodes. The kind lives on the React Flow `node.type`; `data`
@@ -106,3 +108,32 @@ export const patchNodeDataAtom = atom(
     );
   },
 );
+
+// ---- Export: graph -> runnable Python orchestration script ----
+
+// Live preview, recomputed from the graph.
+export const exportPreviewAtom = atom((get) => renderOrchestration(get(nodesAtom), get(edgesAtom)));
+
+// Export needs at least one step that actually prompts the agent.
+export const canExportAtom = atom((get) =>
+  get(nodesAtom).some((n) => n.type === "step" && n.data.prompt.trim().length > 0),
+);
+
+export type ExportStatus = { state: "idle" | "ok" | "error"; message?: string };
+export const exportStatusAtom = atom<ExportStatus>({ state: "idle" });
+
+export const exportAtom = atom(null, async (get, set, projectDir: string) => {
+  if (!projectDir) {
+    set(exportStatusAtom, { state: "error", message: "Open a project directory first." });
+    return;
+  }
+  const script = get(exportPreviewAtom);
+  const outPath = join(projectDir, "orchestrate.py");
+  try {
+    // ponytail: plain overwrite, no confirm — add confirm-on-overwrite if it bites.
+    await window.file.write(outPath, script);
+    set(exportStatusAtom, { state: "ok", message: `Wrote ${outPath}` });
+  } catch (err: any) {
+    set(exportStatusAtom, { state: "error", message: err?.message || "Failed to write orchestrate.py" });
+  }
+});
