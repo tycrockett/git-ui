@@ -27,7 +27,7 @@ const buildTitle = (s: BranchStatus): string => {
 /**
  * Compact per-tab branch status: a dot whose colour reflects remote tracking
  * (dimmed-green = has upstream / amber = local-only, red overrides for merge
- * conflicts), filled when the working tree is dirty and hollow when clean,
+ * conflicts), filled when the working tree is clean and hollow when dirty,
  * dashed before the first commit — plus a tiny ↑/↓ badge for ahead/behind.
  * Renders nothing for non-git tabs.
  */
@@ -41,7 +41,7 @@ export const BranchStatusIndicator: React.FC<{ status?: BranchStatus }> = ({
     : status.hasRemote
       ? REMOTE
       : LOCAL;
-  const filled = status.dirty;
+  const filled = !status.dirty;
   const showAheadBehind =
     status.hasRemote && (status.ahead > 0 || status.behind > 0);
 
