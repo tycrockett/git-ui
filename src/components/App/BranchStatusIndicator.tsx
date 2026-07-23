@@ -1,9 +1,9 @@
 import React from "react";
 import type { BranchStatus } from "../../types/app";
 
-const CONFLICT = "#ef4444";
-const DIRTY = "#fbbf24";
-const CLEAN = "#5a9e72"; // dimmed green
+const CONFLICT = "#ef4444"; // red — merge conflicts (overrides remote colour)
+const LOCAL = "#fbbf24"; // amber — no upstream (local-only)
+const REMOTE = "#5a9e72"; // dimmed green — has upstream
 
 const buildTitle = (s: BranchStatus): string => {
   const parts: string[] = [];
@@ -25,10 +25,11 @@ const buildTitle = (s: BranchStatus): string => {
 };
 
 /**
- * Compact per-tab branch status: a dot whose colour reflects the working tree
- * (red conflict / amber dirty / dimmed-green clean), filled when an upstream exists
- * and hollow when not, dashed before the first commit — plus a tiny ↑/↓ badge
- * for ahead/behind. Renders nothing for non-git tabs.
+ * Compact per-tab branch status: a dot whose colour reflects remote tracking
+ * (dimmed-green = has upstream / amber = local-only, red overrides for merge
+ * conflicts), filled when the working tree is dirty and hollow when clean,
+ * dashed before the first commit — plus a tiny ↑/↓ badge for ahead/behind.
+ * Renders nothing for non-git tabs.
  */
 export const BranchStatusIndicator: React.FC<{ status?: BranchStatus }> = ({
   status,
@@ -37,10 +38,10 @@ export const BranchStatusIndicator: React.FC<{ status?: BranchStatus }> = ({
 
   const color = status.conflicted
     ? CONFLICT
-    : status.dirty
-      ? DIRTY
-      : CLEAN;
-  const filled = status.hasRemote && status.hasCommits;
+    : status.hasRemote
+      ? REMOTE
+      : LOCAL;
+  const filled = status.dirty;
   const showAheadBehind =
     status.hasRemote && (status.ahead > 0 || status.behind > 0);
 
