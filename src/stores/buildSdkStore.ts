@@ -1,5 +1,14 @@
 import { atom } from "jotai";
-import { discoverBlocks, type DiscoveredBlocks } from "../services/agentBlocks";
+import {
+  discoverBlocks,
+  join,
+  type AgentBlock,
+  type DiscoveredBlocks,
+} from "../services/agentBlocks";
+import { renderAgentPy, renderAgentMd, safeAgentName } from "../services/agentCodegen";
+
+// Re-exported so the panel keeps importing it from the store.
+export { safeAgentName };
 
 // null = not yet loaded (distinct from loaded-but-empty).
 export const discoveredBlocksAtom = atom<DiscoveredBlocks | null>(null);
@@ -77,3 +86,48 @@ export const toggleBlockAtom = atom(null, (get, set, blockId: string) => {
 });
 
 export const resetDraftAtom = atom(null, (_get, set) => set(agentDraftAtom, makeDefaultDraft()));
+
+// ---- Generation: draft -> agent.py + native .claude/agents/<name>.md ----
+
+const selectedBlocksFrom = (
+  blocks: DiscoveredBlocks | null,
+  ids: string[]
+): AgentBlock[] => {
+  if (!blocks) return [];
+  const all = [...blocks.skills, ...blocks.subagents, ...blocks.commands, ...blocks.mcp];
+  const set = new Set(ids);
+  return all.filter((b) => set.has(b.id));
+};
+
+// Live preview — recomputed as the draft changes.
+export const agentArtifactsAtom = atom((get) => {
+  const draft = get(agentDraftAtom);
+  const selected = selectedBlocksFrom(get(discoveredBlocksAtom), draft.selectedBlockIds);
+  return { py: renderAgentPy(draft, selected), md: renderAgentMd(draft, selected) };
+});
+
+export type BuildStatus = { state: "idle" | "ok" | "error"; message?: string };
+export const buildStatusAtom = atom<BuildStatus>({ state: "idle" });
+
+export const buildAgentAtom = atom(null, async (get, set, projectDir: string) => {
+  const draft = get(agentDraftAtom);
+  const name = safeAgentName(draft.name);
+  if (!name) {
+    set(buildStatusAtom, { state: "error", message: "Agent needs a name." });
+    return;
+  }
+  const { py, md } = get(agentArtifactsAtom);
+  try {
+    const agentsDir = join(projectDir, ".claude", "agents");
+    await window.file.mkdir(agentsDir);
+    // ponytail: plain overwrite, no confirm — add confirm-on-overwrite if it bites.
+    await window.file.write(join(projectDir, "agent.py"), py);
+    await window.file.write(join(agentsDir, `${name}.md`), md);
+    set(buildStatusAtom, {
+      state: "ok",
+      message: `Wrote agent.py and .claude/agents/${name}.md`,
+    });
+  } catch (err: any) {
+    set(buildStatusAtom, { state: "error", message: err?.message || "Failed to write files" });
+  }
+});

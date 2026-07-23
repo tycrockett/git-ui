@@ -24,7 +24,7 @@ export type DiscoveredBlocks = {
   mcp: AgentBlock[];
 };
 
-const join = (...parts: string[]) => parts.join("/").replace(/\/+/g, "/");
+export const join = (...parts: string[]) => parts.join("/").replace(/\/+/g, "/");
 
 // Minimal `---`-delimited `key: value` frontmatter parser: single-line values
 // only, surrounding quotes stripped.

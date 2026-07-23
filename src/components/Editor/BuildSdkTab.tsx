@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   discoveredBlocksAtom,
@@ -8,6 +9,10 @@ import {
   updateDraftAtom,
   toggleToolAtom,
   toggleBlockAtom,
+  agentArtifactsAtom,
+  buildAgentAtom,
+  buildStatusAtom,
+  safeAgentName,
   BUILTIN_TOOLS,
   MODEL_OPTIONS,
   PERMISSION_MODES,
@@ -15,7 +20,7 @@ import {
 } from "../../stores/buildSdkStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import type { AgentBlock, DiscoveredBlocks } from "../../services/agentBlocks";
-import { ArrowClockwise, CheckSquare, Square } from "@phosphor-icons/react";
+import { ArrowClockwise, CheckSquare, Square, Hammer } from "@phosphor-icons/react";
 
 const GROUPS: { key: keyof DiscoveredBlocks; label: string }[] = [
   { key: "skills", label: "Skills" },
@@ -84,12 +89,17 @@ export function BuildSdkTab() {
   const toggleTool = useSetAtom(toggleToolAtom);
   const toggleBlock = useSetAtom(toggleBlockAtom);
 
-  const allBlocks: AgentBlock[] = blocks
-    ? GROUPS.flatMap((g) => blocks[g.key])
-    : [];
-  const selectedBlockCount = allBlocks.filter((b) =>
-    draft.selectedBlockIds.includes(b.id)
-  ).length;
+  const artifacts = useAtomValue(agentArtifactsAtom);
+  const buildAgent = useSetAtom(buildAgentAtom);
+  const buildStatus = useAtomValue(buildStatusAtom);
+
+  const [previewTab, setPreviewTab] = useState<"py" | "md">("py");
+
+  const allBlocks: AgentBlock[] = blocks ? GROUPS.flatMap((g) => blocks[g.key]) : [];
+  const selectedBlockCount = allBlocks.filter((b) => draft.selectedBlockIds.includes(b.id)).length;
+
+  const name = safeAgentName(draft.name);
+  const canBuild = name.length > 0;
 
   return (
     <div
@@ -97,24 +107,46 @@ export function BuildSdkTab() {
       style={{ background: "var(--theme-bg)", color: "var(--theme-fg)" }}
     >
       <div
-        className="flex items-center justify-between px-4 py-3 border-b flex-shrink-0"
+        className="flex items-center justify-between px-4 py-3 border-b flex-shrink-0 gap-3"
         style={{ borderColor: "var(--theme-border)" }}
       >
-        <div>
+        <div className="min-w-0">
           <div className="text-lg font-semibold tracking-wide">The Forge</div>
           <div className="text-xs" style={{ color: "var(--theme-fg-faint)" }}>
             Compose a Claude agent from your tools, skills, and subagents.
           </div>
         </div>
-        <button
-          onClick={() => settings.directory && loadBlocks(settings.directory)}
-          disabled={loading}
-          className="flex items-center gap-1.5 text-xs px-2 py-1 rounded disabled:opacity-50"
-          style={{ background: "var(--theme-bg-widget)", color: "var(--theme-fg)" }}
-        >
-          <ArrowClockwise size={12} className={loading ? "animate-spin" : ""} />
-          Reload
-        </button>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {buildStatus.state !== "idle" && (
+            <span
+              className="text-xs max-w-xs truncate"
+              style={{
+                color: buildStatus.state === "error" ? "var(--theme-gutter-deleted)" : "var(--theme-fg-muted)",
+              }}
+            >
+              {buildStatus.message}
+            </span>
+          )}
+          <button
+            onClick={() => settings.directory && loadBlocks(settings.directory)}
+            disabled={loading}
+            className="flex items-center gap-1.5 text-xs px-2 py-1 rounded disabled:opacity-50"
+            style={{ background: "var(--theme-bg-widget)", color: "var(--theme-fg)" }}
+          >
+            <ArrowClockwise size={12} className={loading ? "animate-spin" : ""} />
+            Reload
+          </button>
+          <button
+            onClick={() => settings.directory && buildAgent(settings.directory)}
+            disabled={!canBuild || !settings.directory}
+            className="flex items-center gap-1.5 text-xs px-3 py-1 rounded disabled:opacity-50"
+            style={{ background: "var(--theme-accent)", color: "var(--theme-bg)" }}
+            title={canBuild ? "Write agent.py and .claude/agents/<name>.md" : "Enter a name first"}
+          >
+            <Hammer size={12} />
+            Build
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-1 min-h-0">
@@ -230,6 +262,35 @@ export function BuildSdkTab() {
               );
             })}
         </div>
+      </div>
+
+      {/* Live preview of the generated artifacts */}
+      <div className="flex flex-col flex-shrink-0 border-t" style={{ height: "38%", borderColor: "var(--theme-border)" }}>
+        <div className="flex items-center gap-1 px-2 pt-1 flex-shrink-0">
+          {([
+            ["py", "agent.py"],
+            ["md", `.claude/agents/${name || "my-agent"}.md`],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setPreviewTab(key)}
+              className="text-xs px-2 py-1 rounded"
+              style={
+                previewTab === key
+                  ? { background: "var(--theme-bg-widget)", color: "var(--theme-fg)" }
+                  : { background: "transparent", color: "var(--theme-fg-faint)" }
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <pre
+          className="flex-1 overflow-auto text-xs font-mono px-3 py-2 m-0"
+          style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
+        >
+          {previewTab === "py" ? artifacts.py : artifacts.md}
+        </pre>
       </div>
     </div>
   );
