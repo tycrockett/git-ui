@@ -29,7 +29,7 @@ Dot rendering (`BranchStatusIndicator.tsx`):
   - `REMOTE = "#5a9e72"` (dimmed green) — has an upstream
   - `LOCAL = "#fbbf24"` (amber) — no upstream (local-only)
   - Hardcoded hex literals via inline `style`, **not** theme CSS vars.
-- `:43` `filled = status.dirty` → solid-filled dot when the working tree is dirty (any modified/staged/untracked/conflicted entry); hollow (`background: transparent`) when clean.
+- `:43` `filled = !status.dirty` → solid-filled dot when the working tree is clean; hollow (`background: transparent`) when dirty (any modified/staged/untracked/conflicted entry).
 - `:59` border `dashed` before the first commit, else `solid`.
 - `:62-70` optional tiny `↑ahead`/`↓behind` badge (colored `var(--theme-fg-muted)`) when `hasRemote` and ahead/behind > 0.
 - `:8-25` `buildTitle` → tooltip text, e.g. `main · uncommitted changes · 2 ahead`.
