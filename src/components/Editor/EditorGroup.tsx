@@ -345,10 +345,20 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         className="flex-1 overflow-hidden relative outline-none"
         onClick={(e) => {
           if (!isActive) setActiveGroup(group.id);
+          const el = e.target as HTMLElement;
           // Monaco (EditContext mode) and xterm focus their own surface on click.
           // Re-grabbing focus here lands on Monaco's IME textarea instead of its
           // .native-edit-context surface, which blurs the editor and drops the caret.
-          if ((e.target as HTMLElement).closest(".monaco-editor, .xterm")) return;
+          if (el.closest(".monaco-editor, .xterm")) return;
+          // Don't yank focus off a control the user actually clicked — doing so
+          // closes native <select> dropdowns and drops focus from toggles/inputs
+          // in non-editor tabs (Settings, Forge, Changes).
+          if (
+            el.closest(
+              "input, select, textarea, button, a, label, [contenteditable], [role='button'], [role='checkbox'], [role='switch'], [role='menuitem'], [role='tab'], [role='combobox'], [role='listbox']",
+            )
+          )
+            return;
           const container = e.currentTarget;
           const target = container.querySelector<HTMLElement>(
             ".monaco-editor .native-edit-context, .monaco-editor textarea, .xterm textarea, textarea, input"
