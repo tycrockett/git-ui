@@ -5,7 +5,7 @@ import { getTerminalBuffer, pendingScrollback } from "../services/terminalBuffer
 import { addToMruAtom } from "./mruStore";
 import { gitStatusRefreshTriggerAtom } from "./gitStatusTriggerStore";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "callgraph" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "callgraph" | "buildsdk" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -618,6 +618,42 @@ export const openCallgraphAtom = atom(null, (get, set) => {
   const newTab: Tab = {
     id: callgraphId,
     mode: "callgraph",
+    filePath: "",
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
+export const openBuildSdkAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const buildSdkId = "buildsdk:panel";
+
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === buildSdkId);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id: buildSdkId,
+    mode: "buildsdk",
     filePath: "",
     content: "",
     language: "",

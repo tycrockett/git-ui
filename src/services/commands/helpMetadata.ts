@@ -20,6 +20,7 @@ import {
   NotepadIcon,
   GitDiffIcon,
   GraphIcon,
+  HammerIcon,
 } from "@phosphor-icons/react";
 
 export interface HelpFlag {
@@ -190,6 +191,12 @@ export const helpGroups: HelpGroup[] = [
         name: "callgraph",
         description: "Map files, functions & components; collect for a prompt",
         icon: GraphIcon,
+        flags: [],
+      },
+      {
+        name: "forge",
+        description: "Build a Claude agent from your tools, skills & subagents",
+        icon: HammerIcon,
         flags: [],
       },
       {
