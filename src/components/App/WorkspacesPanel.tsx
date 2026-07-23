@@ -372,7 +372,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const dropAfter = isDropTarget && dragIndex !== null && dragIndex < index;
     const tabColor = tab.color;
     const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
-    const inactiveBg = "rgba(0, 0, 0, 0.22)";
+    const inactiveBg = "rgba(255, 255, 255, 0.035)";
     return (
       <div
         key={tab.path}
