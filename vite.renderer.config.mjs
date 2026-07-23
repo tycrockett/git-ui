@@ -6,8 +6,8 @@ export default defineConfig({
   plugins: [react()],
   // Pin a fixed dev-server port for a second isolated instance, so it never
   // falls back off an in-use port (the fallback races the renderer load). Unset normally.
-  server: process.env.GROVE_VITE_PORT
-    ? { port: Number(process.env.GROVE_VITE_PORT), strictPort: true }
+  server: process.env.BOLT_VITE_PORT
+    ? { port: Number(process.env.BOLT_VITE_PORT), strictPort: true }
     : undefined,
   optimizeDeps: {
     include: ["monaco-editor"],

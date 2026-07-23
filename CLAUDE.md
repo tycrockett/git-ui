@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**Grove** — A git-native IDE built with Electron + React + Monaco Editor. Features a command-driven interface, integrated terminal (xterm.js + node-pty), file tree, global search (ripgrep with Node.js fallback), and session persistence.
+**Bolt** — A git-native IDE built with Electron + React + Monaco Editor. Features a command-driven interface, integrated terminal (xterm.js + node-pty), file tree, global search (ripgrep with Node.js fallback), and session persistence.
 
 ## Development Commands
 

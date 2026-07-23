@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * grove-ptyd — Persistent PTY daemon.
+ * bolt-ptyd — Persistent PTY daemon.
  *
  * Owns all PTY sessions via node-pty. Communicates with the Electron main
  * process over a Unix domain socket using a length-prefixed JSON protocol.
@@ -22,7 +22,7 @@ const PID_FILE = process.argv[3];
 const NODE_PTY_PATH = process.argv[4]; // optional override for node-pty resolve path
 
 if (!SOCKET_PATH || !PID_FILE) {
-  process.stderr.write("Usage: grove-ptyd <socketPath> <pidFile> [nodePtyPath]\n");
+  process.stderr.write("Usage: bolt-ptyd <socketPath> <pidFile> [nodePtyPath]\n");
   process.exit(1);
 }
 
@@ -71,7 +71,7 @@ function newSessionId() {
 }
 
 // Scrub vars that Electron/npm leak into our process from the dev launcher.
-// Without this, every terminal Grove spawns inherits NODE_ENV=development and
+// Without this, every terminal Bolt spawns inherits NODE_ENV=development and
 // the npm_* lifecycle vars, which break `next build`, `pnpm`, etc. inside the shell.
 function buildShellEnv(extra) {
   const cleaned = { ...process.env };
@@ -92,13 +92,13 @@ function buildShellEnv(extra) {
 // ponytail: zsh-only — bash/fish get no command label and fall back to the status word.
 const ZSH_INTEGRATION_DIR = path.join(path.dirname(PID_FILE), "zsh-integration");
 const ZSHENV = [
-  "# Grove shell integration (zsh). Injected via ZDOTDIR.",
-  'if [[ -n "$GROVE_USER_ZDOTDIR" ]]; then ZDOTDIR="$GROVE_USER_ZDOTDIR"; else ZDOTDIR="$HOME"; fi',
-  "unset GROVE_USER_ZDOTDIR",
+  "# Bolt shell integration (zsh). Injected via ZDOTDIR.",
+  'if [[ -n "$BOLT_USER_ZDOTDIR" ]]; then ZDOTDIR="$BOLT_USER_ZDOTDIR"; else ZDOTDIR="$HOME"; fi',
+  "unset BOLT_USER_ZDOTDIR",
   '[[ -f "$ZDOTDIR/.zshenv" ]] && builtin source "$ZDOTDIR/.zshenv"',
-  "_grove_report_cmd() { builtin printf '\\e]6973;%s\\a' \"${1//$'\\n'/ }\"; }",
+  "_bolt_report_cmd() { builtin printf '\\e]6973;%s\\a' \"${1//$'\\n'/ }\"; }",
   "autoload -Uz add-zsh-hook 2>/dev/null",
-  "if (( $+functions[add-zsh-hook] )); then add-zsh-hook preexec _grove_report_cmd; else preexec_functions+=(_grove_report_cmd); fi",
+  "if (( $+functions[add-zsh-hook] )); then add-zsh-hook preexec _bolt_report_cmd; else preexec_functions+=(_bolt_report_cmd); fi",
   "",
 ].join("\n");
 
@@ -111,7 +111,7 @@ try {
 
 function integrationEnv(shell, env) {
   if (!zshReady || !/(^|\/)zsh$/.test(shell || "")) return env;
-  return { ...env, GROVE_USER_ZDOTDIR: env.ZDOTDIR || "", ZDOTDIR: ZSH_INTEGRATION_DIR };
+  return { ...env, BOLT_USER_ZDOTDIR: env.ZDOTDIR || "", ZDOTDIR: ZSH_INTEGRATION_DIR };
 }
 
 // Pull the last command out of the raw output stream by matching the OSC our

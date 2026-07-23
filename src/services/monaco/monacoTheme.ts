@@ -1,6 +1,6 @@
 import type { editor } from "monaco-editor";
 
-export const groveDarkTheme: editor.IStandaloneThemeData = {
+export const boltDarkTheme: editor.IStandaloneThemeData = {
   base: "vs-dark",
   inherit: true,
   rules: [

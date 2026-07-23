@@ -1,5 +1,5 @@
 /**
- * Length-prefixed JSON wire protocol for grove-ptyd.
+ * Length-prefixed JSON wire protocol for bolt-ptyd.
  *
  * Each message on the wire is:
  *   [4-byte BE uint32 length][JSON payload of that length]

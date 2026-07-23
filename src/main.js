@@ -19,7 +19,7 @@ const fs = require("fs/promises");
 const fsSync = require("fs");
 // Isolation knob for running a second dev instance without disturbing a primary
 // one: a separate userData dir gives it its own session/settings. Unset in normal runs.
-if (process.env.GROVE_USER_DATA_DIR) app.setPath("userData", process.env.GROVE_USER_DATA_DIR);
+if (process.env.BOLT_USER_DATA_DIR) app.setPath("userData", process.env.BOLT_USER_DATA_DIR);
 const DATA_DIR = app.getPath("userData");
 const os = require("os");
 
@@ -32,10 +32,10 @@ import { McpServer } from "./mcpServer.js";
 
 // Separate socket → separate PTY daemon, so a second dev instance never
 // attaches to (or reconciles/reaps) the primary instance's live terminals.
-const SOCKET_PATH = process.env.GROVE_PTYD_SOCKET || path.join(os.tmpdir(), "grove-ptyd.sock");
-const PID_FILE = path.join(DATA_DIR, "grove-ptyd.pid");
+const SOCKET_PATH = process.env.BOLT_PTYD_SOCKET || path.join(os.tmpdir(), "bolt-ptyd.sock");
+const PID_FILE = path.join(DATA_DIR, "bolt-ptyd.pid");
 const DAEMON_SCRIPT = app.isPackaged
-  ? path.join(process.resourcesPath, "grove-ptyd.js")
+  ? path.join(process.resourcesPath, "bolt-ptyd.js")
   : path.join(app.getAppPath(), "src", "ptyd", "daemon.js");
 // In packaged builds, node-pty lives next to the daemon bundle
 const NODE_PTY_PATH = app.isPackaged
@@ -788,17 +788,17 @@ async function formatWithNative(formatter, content) {
   });
 }
 
-ipcMain.handle("format:prettier", async (_evt, { filePath, content, cwd, language, groveConfig }) => {
+ipcMain.handle("format:prettier", async (_evt, { filePath, content, cwd, language, boltConfig }) => {
   // Try prettier first
   try {
     const prettier = require("prettier");
     const info = await prettier.getFileInfo(filePath);
     if (info.inferredParser) {
       // Build config layers (lowest → highest priority)
-      const groveDefaults = {};
-      if (groveConfig) {
-        if (groveConfig.tabSize != null) groveDefaults.tabWidth = groveConfig.tabSize;
-        if (groveConfig.insertSpaces != null) groveDefaults.useTabs = !groveConfig.insertSpaces;
+      const boltDefaults = {};
+      if (boltConfig) {
+        if (boltConfig.tabSize != null) boltDefaults.tabWidth = boltConfig.tabSize;
+        if (boltConfig.insertSpaces != null) boltDefaults.useTabs = !boltConfig.insertSpaces;
       }
 
       let vscodeConfig = {};
@@ -813,7 +813,7 @@ ipcMain.handle("format:prettier", async (_evt, { filePath, content, cwd, languag
 
       const prettierConfig = (await prettier.resolveConfig(filePath, { editorconfig: true })) || {};
 
-      const merged = { ...groveDefaults, ...vscodeConfig, ...vscodeLanguageOverrides, ...prettierConfig, filepath: filePath };
+      const merged = { ...boltDefaults, ...vscodeConfig, ...vscodeLanguageOverrides, ...prettierConfig, filepath: filePath };
       const formatted = await prettier.format(content, merged);
       return { success: true, formatted };
     }
@@ -1457,7 +1457,7 @@ function createWindow() {
     minWidth: 450,
     minHeight: 400,
 
-    title: "Grove",
+    title: "Bolt",
     frame: false,
 
     webPreferences: {

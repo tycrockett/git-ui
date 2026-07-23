@@ -1,11 +1,11 @@
 {
-  "name": "grove",
-  "productName": "Grove",
+  "name": "bolt",
+  "productName": "Bolt",
   "version": "1.0.0",
   "description": "A git-native IDE",
   "main": ".vite/build/main.js",
   "scripts": {
-    "build:daemon": "node -e \"require('fs').mkdirSync('resources',{recursive:true})\" && npx esbuild src/ptyd/daemon.js --bundle --platform=node --external:node-pty --outfile=resources/grove-ptyd.js",
+    "build:daemon": "node -e \"require('fs').mkdirSync('resources',{recursive:true})\" && npx esbuild src/ptyd/daemon.js --bundle --platform=node --external:node-pty --outfile=resources/bolt-ptyd.js",
     "start": "electron-forge start",
     "package": "npm run build:daemon && electron-forge package",
     "make": "npm run build:daemon && electron-forge make",
