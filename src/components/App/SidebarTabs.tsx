@@ -33,49 +33,49 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
   const dirName = directory.split("/").filter(Boolean).pop() || directory;
 
   return (
-    <div className="[-webkit-app-region:drag] flex flex-col">
-      <div className="flex items-center gap-1 px-2 py-1.5">
-        {TABS.map(({ mode: m, Icon, label }) => {
-          const active = mode === m;
-          return (
-            <button
-              key={m}
-              onClick={() => {
-                setMode(m);
-                setVisible(true);
-              }}
-              title={label}
-              className="[-webkit-app-region:no-drag] flex items-center justify-center w-7 h-7 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
-              style={{
-                color: active ? "var(--theme-accent)" : "var(--theme-fg-muted)",
-                background: active ? "var(--theme-bg-surface)" : "transparent",
-              }}
-            >
-              <Icon size={16} weight={active ? "fill" : "regular"} />
-            </button>
-          );
-        })}
-      </div>
+    <div className="[-webkit-app-region:drag] flex items-center gap-1 px-2 py-1.5">
+      {TABS.map(({ mode: m, Icon, label }) => {
+        const active = mode === m;
+        return (
+          <button
+            key={m}
+            onClick={() => {
+              setMode(m);
+              setVisible(true);
+            }}
+            title={label}
+            className="[-webkit-app-region:no-drag] flex-shrink-0 flex items-center justify-center w-7 h-7 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+            style={{
+              color: active ? "var(--theme-accent)" : "var(--theme-fg-muted)",
+              background: active ? "var(--theme-bg-surface)" : "transparent",
+            }}
+          >
+            <Icon size={16} weight={active ? "fill" : "regular"} />
+          </button>
+        );
+      })}
 
       {dirName && (
         <div
-          className="flex items-center gap-1.5 min-w-0 overflow-hidden px-2 pb-1.5 text-xs"
+          className="flex items-center gap-1.5 min-w-0 overflow-hidden ml-1 text-xs"
           title={directory}
         >
-          <span className="truncate" style={{ color: "var(--theme-fg-muted)" }}>
-            {dirName}
-          </span>
           {currentBranch && (
             <>
-              <span style={{ color: "var(--theme-fg-faint)" }}>·</span>
               {isWorktree && (
                 <TreeStructureIcon size={10} className="flex-shrink-0 text-amber-400" />
               )}
               <span className="truncate" style={{ color: "var(--theme-accent)" }}>
                 {currentBranch}
               </span>
+              <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
+                ·
+              </span>
             </>
           )}
+          <span className="truncate" style={{ color: "var(--theme-fg-muted)" }}>
+            {dirName}
+          </span>
         </div>
       )}
     </div>
