@@ -31,6 +31,8 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
   // filter(Boolean) because `cd src/` stores a trailing slash verbatim, and a
   // bare .pop() would then render the whole absolute path as the "name".
   const dirName = directory.split("/").filter(Boolean).pop() || directory;
+  // Worktree dirs are usually named after their branch, so showing both is noise.
+  const sameName = !!currentBranch && currentBranch === dirName;
 
   return (
     <div className="[-webkit-app-region:drag] flex items-center gap-1 px-2 py-1.5">
@@ -57,7 +59,7 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
 
       {dirName && (
         <div
-          className="flex items-center gap-1.5 min-w-0 overflow-hidden ml-1 text-xs"
+          className="flex items-center gap-1.5 min-w-0 overflow-hidden ml-auto text-xs"
           title={directory}
         >
           {currentBranch && (
@@ -65,17 +67,26 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
               {isWorktree && (
                 <TreeStructureIcon size={10} className="flex-shrink-0 text-amber-400" />
               )}
-              <span className="truncate" style={{ color: "var(--theme-accent)" }}>
+              <span
+                className={`truncate ${sameName ? "font-medium" : ""}`}
+                style={{ color: "var(--theme-accent)" }}
+              >
                 {currentBranch}
-              </span>
-              <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
-                ·
               </span>
             </>
           )}
-          <span className="truncate" style={{ color: "var(--theme-fg-muted)" }}>
-            {dirName}
-          </span>
+          {!sameName && (
+            <>
+              {currentBranch && (
+                <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
+                  ·
+                </span>
+              )}
+              <span className="truncate" style={{ color: "var(--theme-fg-muted)" }}>
+                {dirName}
+              </span>
+            </>
+          )}
         </div>
       )}
     </div>
