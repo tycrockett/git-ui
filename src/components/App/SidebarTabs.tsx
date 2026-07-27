@@ -44,21 +44,26 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
   const [converging, setConverging] = useState(false);
   const [travel, setTravel] = useState(0);
   const wasSameRef = useRef(sameName);
-  const branchRef = useRef<HTMLSpanElement>(null);
+  const branchGroupRef = useRef<HTMLSpanElement>(null);
   const dirRef = useRef<HTMLSpanElement>(null);
   const travelRef = useRef(0);
 
   // Keep the branch→directory gap measured while both are on screen. By the time
   // the edge fires the directory is already unmounting, so it can't be measured
-  // then — and the distance has to be exact or the branch visibly snaps when the
+  // then — and the distance has to be exact or the group visibly snaps when the
   // collapsed layout takes over.
+  //
+  // Right edges, not left: the travelling group includes the worktree icon, so
+  // it is wider than the directory and their left offsets don't correspond. Both
+  // right edges land on the container's right edge (the wrapper is `ml-auto`),
+  // which is what makes this the distance to the collapsed position.
   useEffect(() => {
     if (sameName) return;
-    const branch = branchRef.current;
+    const group = branchGroupRef.current;
     const dir = dirRef.current;
-    if (!branch || !dir) return;
+    if (!group || !dir) return;
     travelRef.current =
-      dir.getBoundingClientRect().left - branch.getBoundingClientRect().left;
+      dir.getBoundingClientRect().right - group.getBoundingClientRect().right;
   }, [sameName, currentBranch, dirName]);
 
   useEffect(() => {
@@ -102,27 +107,25 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
           title={directory}
         >
           {currentBranch && (
-            <>
+            // The worktree icon travels with the name, so the animation goes on
+            // the group rather than the branch span.
+            <span
+              ref={branchGroupRef}
+              className={`flex items-center gap-1.5 min-w-0 ${converging ? "name-travel" : ""}`}
+              style={{ "--name-travel": `${travel}px` } as React.CSSProperties}
+            >
               {isWorktree && (
                 <TreeStructureIcon size={10} className="flex-shrink-0 text-amber-400" />
               )}
               <span
-                ref={branchRef}
-                // font-medium only once it has landed: during travel the two
-                // strings are identical, so equal widths keep the handoff exact.
-                className={`truncate ${sameName && !converging ? "font-medium" : ""} ${
-                  converging ? "name-travel" : ""
-                }`}
-                style={
-                  {
-                    color: "var(--theme-accent)",
-                    "--name-travel": `${travel}px`,
-                  } as React.CSSProperties
-                }
+                // font-medium only once it has landed — bolding mid-travel would
+                // widen the group and pull its right edge off the measured target.
+                className={`truncate ${sameName && !converging ? "font-medium" : ""}`}
+                style={{ color: "var(--theme-accent)" }}
               >
                 {currentBranch}
               </span>
-            </>
+            </span>
           )}
           {(!sameName || converging) && (
             <>
