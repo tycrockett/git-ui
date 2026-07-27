@@ -4,6 +4,8 @@
 
 State & persistence for **workspace directory tabs** (each tab = a working directory / CWD). Covers where the tab list lives and persists (`directoryStore.ts`), and the per-workspace editor/terminal state that switching a tab swaps in/out (`editorStore.ts`). The tab *UI* and its mutation handlers live in `../components/App/` and `../App.tsx` — see `../components/App/AGENTS.md`.
 
+Also covers **editor tab session persistence** (which tab types survive a restart) — see "Editor tab persistence" below. The editor tab *model* and per-type rendering are documented in `../components/Editor/AGENTS.md`.
+
 ## Files & roles
 
 - `directoryStore.ts` (46 lines) — generic persisted-settings store. **There is no dedicated workspace-tab atom.** The tab list is just `tabs` / `pinned` fields on one `Settings` object.
@@ -30,6 +32,26 @@ State & persistence for **workspace directory tabs** (each tab = a working direc
 
 - Storage: `settings.json` via `window.store.write` → IPC `write-json` → `main.js` (atomic: write `.tmp` then `rename`, `JSON.stringify(…, null, 2)`).
 - **Eager, no debounce**: every `setSettings` writes immediately. (Debounce exists only for sibling stores — `editorStore` session, `fileTreeStore`, `mruStore` — not for settings/tabs.)
+
+## Editor tab persistence (`editorStore.ts`)
+
+**Only `file` and `terminal` tabs survive a restart. Every other tab type is silently dropped.**
+
+`SerializedTab` (`editorStore.ts:1305-1307`) is exactly:
+
+```ts
+| { mode: "file"; filePath: string }
+| { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string }
+```
+
+`serializeSession` (`:1325`) keeps only those two (`:1332-1343`); anything else falls into the `else if (i < group.activeIndex) activeOffset++` branch (`:1344`), which merely shifts `activeIndex` down. A group left with **zero** serializable tabs is dropped entirely (`:1348`) — including its persisted column width. So a `settings` / `visualize` / `changes` / `debug` / `image` / `diff` tab vanishes on relaunch, and always has.
+
+- Save path: `store.sub(columnsStateAtom, debouncedSaveSession)` (`../App.tsx:129`) → **500 ms debounce** (`:1413`) → `window.store.write("session.json", …)`. Flushed on `beforeunload`, `visibilitychange→hidden` (`:1417-1420`), and `lifecycle.onSuspend` (`../App.tsx:133`).
+- Gated on `sessionReady`, set only at the very end of `loadSessionAtom` (`:1575`), so a restore can't be clobbered by its own writes.
+- On-disk shape: `{ activeDirectory, active, workspaces: Record<dir, SerializedSession> }` (`:1319`), with a legacy fallback at `:1535`.
+- Terminal respawn: `loadSessionAtom` calls `window.pty.list()` (`:1527`), prefers `pty.attach(daemonSessionId)` (replay → `pendingScrollback`, `:1436-1441`), falls back to `pty.spawn(cwd)` + the 100-line saved scrollback (`:1443-1447`), then `pty.reconcile(keepIds)` (`:1574`) to GC orphans. Wake-from-sleep goes through `respawnAllTerminals` (`../components/Editor/TerminalTab.tsx:37`), which pings first and only respawns if the daemon died.
+- **To persist a new tab type** you must extend all three: `SerializedTab`, `serializeSession`, and `restoreSession` (`:1423` — its `else` branch assumes a file path and calls `window.file.read`).
+- `columnsStateAtom` is swapped per workspace directory by `switchWorkspaceAtom` (`:1174`), so directory A and directory B can each hold their own panel tab of the same type — while their bodies read the *same* global atoms, since non-file tab components are props-less.
 
 ## Reuse
 
