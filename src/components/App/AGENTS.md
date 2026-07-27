@@ -183,7 +183,12 @@ Tab card wrapper `renderWorkspace` (`:390-435`): `draggable div.group.relative.r
 ### Tab lifecycle
 
 - **Data source**: tab list is `settings.tabs` / `settings.pinned` from `settingsAtom` (`stores/directoryStore.ts`, persisted to `settings.json`) — there is **no dedicated directory-tab atom**. `App.tsx` derives `normalizedTabs` (`:401-404`, minus hidden/pinned) → `tabs` prop and `pinnedDirs` (`:358-361`) → `pinned` prop; `normalizeTab` helper at `App.tsx:21-22`.
-- **Create**: `tabCommand` (`services/commands/commandHandlers/tabCommand.ts:49`) pushes `{name, path}` into `settings.tabs`; `openOrphanAsTab` (`App.tsx:268-284`) appends/un-hides.
+- **Create** — three real entry points, all landing in `settings.tabs` (never `pinned`):
+  - `tabCommand` (`services/commands/commandHandlers/tabCommand.ts:49`) pushes `{name, path}`; name = `--name <x>` or the path basename; dedupes on path. `tab rm` (`:19-24`) removes the current directory.
+  - `branchCommand.ts:359-378` — `branch -w` auto-adds the new worktree, inheriting the parent repo's `color` from `tabs` **or** `pinned` (`:367-372`), and writes `directory` + `tabs` in one `setSettings` (the comment at `:359` says splitting them races).
+  - `openOrphanAsTab` (`App.tsx:268-284`) appends or un-hides in place (preserving name/color/pin).
+  - Plain `cd` does **not** create a tab.
+- **Label**: `tab.name` is set once at creation and there is **no rename UI**. Every derivation is the inlined `path.split("/").pop() || path` — repeated in ~6 files alongside a copy-pasted `normalizeTab`/`normalize`/`norm`. Copy an existing one rather than inventing a variant; a seventh copy is the signal to extract a util.
 - **Select**: `onTabClick` = `handleTabClick` (`App.tsx:251-253`) runs `cd <path> --absolute`. Active state is purely `currentDirectory === tab.path` (`WorkspacesPanel.tsx:274`); the dir change drives `switchWorkspaceAtom` (`editorStore.ts:1174`) via a `useLayoutEffect` (`App.tsx:524-531`).
 - **Close**: `onTabRemove` = `requestRemoveTab` → `requestCloseTab` opens `CloseTabModal`. `handleCloseTabOnly` (`App.tsx:317`) just `dropTabFromSettings` (`:300-305`, hard close — filters path out of `tabs`+`pinned`). `handleCloseAll` (`:325`) also tears down the workspace via `closeWorkspaceAtom` (editorStore) + kills terminals, then drops the tab.
 - **Hide (soft close)**: `hideTab` (`:309-315`) flags `hidden:true` in place (kept in settings so it resurfaces in "Open Directories"). Distinct from the hard close above.
@@ -224,6 +229,25 @@ Defined in `../../services/keybindings/keybindings.ts` (bindings + handlers at t
 - **Gotcha**: `TabBar.tsx` is dead code with a *different* left-side dot (green port dot, not git). Editing it will not affect the visible UI. The live strip is `WorkspacesPanel.tsx`.
 - **Gotcha**: the green dot (`#22c55e`) and worktree icon in `WorkspacesPanel` sit to the *right* of the name and are port/worktree markers — unrelated to the git status dot on the left.
 - Tab state is persisted settings, not a component atom — mutations must write `setSettings` to survive.
+- **Gotcha — drag indices when pinned is collapsed.** `renderWorkspace` gives regular tabs `(pinnedCollapsed ? 0 : pinnedCount) + j` while collapsed pinned rows *still render* at indices `0..pinnedCount-1`, so both groups own index 0. `handleDrop` (`:252-266`) survives this only by assuming every drag is a regular-tab reorder — correct today because collapsed rows are `0fr`-height and ungrabbable. Fragile if the collapse animation changes. Cross-group drags are rejected outright (`:266`).
+- **Gotcha — reorder rebuilds the array from the visible subset.** `reorderTabs` (`App.tsx:339`) / `reorderPinned` (`:388`) re-append hidden tabs afterwards, because the panel never sees them. Any new field must survive that reconstruction.
+- **Gotcha — ⌘N numbering caps at 9.** The badge (`WorkspacesPanel.tsx:344`) and the binding array (`keybindings.ts:140`, `length: 9`) both stop there; tab 10+ is mouse-only.
+- **Cost per tab**: `WorkspacesPanel.tsx:211-237` spawns two git processes **per tab** on every `[tabs, pinned]` identity change (worktree context + repo name). This is why `App.tsx:401` memoizes `normalizedTabs` — the comment there still credits the dead `TabBar`. Any new per-tab async lookup should join that existing effect rather than add a third pass.
+
+### Per-tab filesystem info — the created-date line
+
+Each workspace card ends with a created-date line: `Feb 18, 2026 · 159d 5h old`, `text-[10px]` in `--theme-fg-faint`, rendered as the **last child** of the card in `renderWorkspace` (after `AnimatedTerminalList`), with `title={\`Created ${new Date(ms).toLocaleString()}\`}`. It renders only when a timestamp is known — a stale main process (pre-`birthtimeMs` `file:stat`) yields `undefined` and the line is simply absent, so no feature-detect guard is needed.
+
+The data path, which is the template for **any** per-tab filesystem fact:
+
+1. **Fetched per-path in the existing `[tabs, pinned]` effect** (`WorkspacesPanel.tsx`, the one that also builds `worktreePaths` and `repoNames`) — a third entry in its inner `Promise.all`, sharing the same `cancelled` flag. Do not add a fourth pass; it already spawns git processes per tab.
+2. Stored as `createdAt: Record<path, number>` local state, mirroring `repoNames`.
+3. Value is `stat.birthtimeMs || stat.mtimeMs || 0` — `window.file.stat` never throws (returns a zeroed shape), so there's no `.catch`. The fallback chain is load-bearing: birthtime is not populated on every filesystem.
+4. Formatted with `formatAge` from `../../utils/timeUtils` — shared with `../SwitchResults.tsx`. Don't inline a second copy.
+
+**`Tab` (`../../types/app.ts:1`) carries no filesystem metadata and shouldn't** — it is persisted user intent, and fs facts go stale on disk.
+
+**Caveat**: for a worktree tab, birthtime is when the checkout landed, not project age — and this strip is worktree-heavy by design, so most worktree cards read as hours old. `git rev-list --max-parents=0 --format=%ct HEAD` is the answer if project age is ever wanted instead.
 
 ### Sidebar footer / branches dropdown
 

@@ -8,6 +8,7 @@ import { terminalsByWorkspaceAtom, terminalStatusAtom, termBg, type WorkspaceTer
 import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
+import { formatAge } from "../../utils/timeUtils";
 
 const TAB_COLORS = [
   { name: "Blue", value: "#60a5fa" },
@@ -152,6 +153,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
   const [repoNames, setRepoNames] = useState<Record<string, string>>({});
+  const [createdAt, setCreatedAt] = useState<Record<string, number>>({});
   const [colorMenu, setColorMenu] = useState<{ x: number; y: number; tab: Tab; isPinned: boolean } | null>(null);
   const colorMenuRef = useRef<HTMLDivElement>(null);
   const [portTip, setPortTip] = useState<{ x: number; y: number; text: string } | null>(null);
@@ -208,28 +210,34 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     };
   }, [colorMenu]);
 
-  // One pass per tab set for both the worktree marker and the repo name. Uses
-  // getRepoName rather than getWorktreeContext's own `repoName`, which is the tab
-  // path's basename and so reports a subdirectory tab as its own repo; this also
-  // keeps the name identical to the one SidebarTabs shows.
+  // One pass per tab set for the worktree marker, the repo name and the created
+  // date. Uses getRepoName rather than getWorktreeContext's own `repoName`, which
+  // is the tab path's basename and so reports a subdirectory tab as its own repo;
+  // this also keeps the name identical to the one SidebarTabs shows.
   useEffect(() => {
     let cancelled = false;
     const check = async () => {
       const results = new Set<string>();
       const names: Record<string, string> = {};
+      const born: Record<string, number> = {};
       await Promise.all(
         [...tabs, ...pinned].map(async (tab) => {
-          const [ctx, repo] = await Promise.all([
+          const [ctx, repo, stat] = await Promise.all([
             getWorktreeContext(tab.path).catch(() => null),
             getRepoName(tab.path),
+            window.file.stat(tab.path),
           ]);
           if (ctx?.isWorktree) results.add(tab.path);
           if (repo) names[tab.path] = repo;
+          // birthtime isn't populated on every filesystem; mtime is the fallback.
+          const created = stat.birthtimeMs || stat.mtimeMs || 0;
+          if (created) born[tab.path] = created;
         })
       );
       if (!cancelled) {
         setWorktreePaths(results);
         setRepoNames(names);
+        setCreatedAt(born);
       }
     };
     check();
@@ -395,6 +403,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const dropBefore = isDropTarget && dragIndex !== null && dragIndex > index;
     const dropAfter = isDropTarget && dragIndex !== null && dragIndex < index;
     const tabColor = tab.color;
+    const created = createdAt[tab.path];
     const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
     const inactiveBg = "rgba(255, 255, 255, 0.035)";
     return (
@@ -430,6 +439,17 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         )}
         {renderRow(tab, index, isPinned)}
         <AnimatedTerminalList terms={terms} renderTerminal={(t, i) => renderTerminal(tab.path, t, i)} />
+        {created ? (
+          <div
+            className="truncate pl-2 pt-1 text-[10px]"
+            style={{ color: "var(--theme-fg-faint)", fontWeight: 400 }}
+            title={`Created ${new Date(created).toLocaleString()}`}
+          >
+            {new Date(created).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+            {" · "}
+            {formatAge(Date.now() - created)} old
+          </div>
+        ) : null}
       </div>
     );
   };
