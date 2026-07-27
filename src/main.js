@@ -885,9 +885,15 @@ ipcMain.handle("file:mkdir", async (_evt, dirPath) => {
 ipcMain.handle("file:stat", async (_evt, filePath) => {
   try {
     const stat = await fs.stat(filePath);
-    return { exists: true, isFile: stat.isFile(), size: stat.size };
+    return {
+      exists: true,
+      isFile: stat.isFile(),
+      size: stat.size,
+      birthtimeMs: stat.birthtimeMs,
+      mtimeMs: stat.mtimeMs,
+    };
   } catch {
-    return { exists: false, isFile: false, size: 0 };
+    return { exists: false, isFile: false, size: 0, birthtimeMs: 0, mtimeMs: 0 };
   }
 });
 

@@ -73,7 +73,7 @@ interface Window {
     read: (filePath: string) => Promise<string>;
     write: (filePath: string, content: string) => Promise<boolean>;
     mkdir: (dirPath: string) => Promise<boolean>;
-    stat: (filePath: string) => Promise<{ exists: boolean; isFile: boolean; size: number }>;
+    stat: (filePath: string) => Promise<{ exists: boolean; isFile: boolean; size: number; birthtimeMs: number; mtimeMs: number }>;
     readdir: (dirPath: string) => Promise<{ name: string; isDirectory: boolean; isSymlink: boolean }[]>;
     readdirStats: (dirPath: string) => Promise<{ name: string; isDirectory: boolean; isSymlink: boolean; birthtimeMs: number; mtimeMs: number }[]>;
     rename: (oldPath: string, newPath: string) => Promise<boolean>;
