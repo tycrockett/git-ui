@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { FolderIcon, StackIcon, MagnifyingGlassIcon, TreeStructureIcon } from "@phosphor-icons/react";
 import { sidebarModeAtom } from "../../stores/searchStore";
@@ -13,6 +13,9 @@ interface SidebarTabsProps {
   currentBranch?: string;
   isWorktree?: boolean;
 }
+
+// Must outlast the longest of the converge animations in index.css (0.7s).
+const CONVERGE_MS = 700;
 
 const TABS: { mode: Mode; Icon: React.ComponentType<any>; label: string }[] = [
   { mode: "workspaces", Icon: StackIcon, label: "Workspaces" },
@@ -33,6 +36,20 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
   const dirName = directory.split("/").filter(Boolean).pop() || directory;
   // Worktree dirs are usually named after their branch, so showing both is noise.
   const sameName = !!currentBranch && currentBranch === dirName;
+
+  // Branch data lags the directory switch, so a click into a matching directory
+  // renders `oldBranch · newDir` first and only then collapses. Catch that
+  // false→true edge and hold both names long enough to animate them together.
+  const [converging, setConverging] = useState(false);
+  const wasSameRef = useRef(sameName);
+  useEffect(() => {
+    const wasSame = wasSameRef.current;
+    wasSameRef.current = sameName;
+    if (!sameName || wasSame) return;
+    setConverging(true);
+    const timer = setTimeout(() => setConverging(false), CONVERGE_MS);
+    return () => clearTimeout(timer);
+  }, [sameName]);
 
   return (
     <div className="[-webkit-app-region:drag] flex items-center gap-1 px-2 py-1.5">
@@ -58,8 +75,10 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
       })}
 
       {dirName && (
+        // No overflow-hidden on the wrapper: each span truncates itself, and
+        // clipping here would cut off the starburst, which is taller than the row.
         <div
-          className="flex items-center gap-1.5 min-w-0 overflow-hidden ml-auto text-xs"
+          className="flex items-center gap-1.5 min-w-0 ml-auto text-xs"
           title={directory}
         >
           {currentBranch && (
@@ -68,21 +87,30 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
                 <TreeStructureIcon size={10} className="flex-shrink-0 text-amber-400" />
               )}
               <span
-                className={`truncate ${sameName ? "font-medium" : ""}`}
+                className={`truncate ${sameName ? "font-medium" : ""} ${converging ? "name-converge-in" : ""}`}
                 style={{ color: "var(--theme-accent)" }}
               >
                 {currentBranch}
               </span>
             </>
           )}
-          {!sameName && (
+          {(!sameName || converging) && (
             <>
               {currentBranch && (
-                <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
-                  ·
+                <span className="relative flex-shrink-0 flex items-center justify-center">
+                  <span
+                    className={converging ? "name-separator-pop" : ""}
+                    style={{ color: "var(--theme-fg-faint)" }}
+                  >
+                    ·
+                  </span>
+                  {converging && <span className="name-starburst" aria-hidden="true" />}
                 </span>
               )}
-              <span className="truncate" style={{ color: "var(--theme-fg-muted)" }}>
+              <span
+                className={`truncate ${converging ? "name-converge-out" : ""}`}
+                style={{ color: "var(--theme-fg-muted)" }}
+              >
                 {dirName}
               </span>
             </>
