@@ -14,8 +14,9 @@ interface SidebarTabsProps {
   isWorktree?: boolean;
 }
 
-// Must outlast the longest of the converge animations in index.css (0.7s).
-const CONVERGE_MS = 700;
+// Must outlast the longest converge animation in index.css — the starburst ends
+// at 0.42s delay + 0.4s duration.
+const CONVERGE_MS = 850;
 
 const TABS: { mode: Mode; Icon: React.ComponentType<any>; label: string }[] = [
   { mode: "workspaces", Icon: StackIcon, label: "Workspaces" },
@@ -41,11 +42,30 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
   // renders `oldBranch · newDir` first and only then collapses. Catch that
   // false→true edge and hold both names long enough to animate them together.
   const [converging, setConverging] = useState(false);
+  const [travel, setTravel] = useState(0);
   const wasSameRef = useRef(sameName);
+  const branchRef = useRef<HTMLSpanElement>(null);
+  const dirRef = useRef<HTMLSpanElement>(null);
+  const travelRef = useRef(0);
+
+  // Keep the branch→directory gap measured while both are on screen. By the time
+  // the edge fires the directory is already unmounting, so it can't be measured
+  // then — and the distance has to be exact or the branch visibly snaps when the
+  // collapsed layout takes over.
+  useEffect(() => {
+    if (sameName) return;
+    const branch = branchRef.current;
+    const dir = dirRef.current;
+    if (!branch || !dir) return;
+    travelRef.current =
+      dir.getBoundingClientRect().left - branch.getBoundingClientRect().left;
+  }, [sameName, currentBranch, dirName]);
+
   useEffect(() => {
     const wasSame = wasSameRef.current;
     wasSameRef.current = sameName;
     if (!sameName || wasSame) return;
+    setTravel(travelRef.current);
     setConverging(true);
     const timer = setTimeout(() => setConverging(false), CONVERGE_MS);
     return () => clearTimeout(timer);
@@ -87,8 +107,18 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
                 <TreeStructureIcon size={10} className="flex-shrink-0 text-amber-400" />
               )}
               <span
-                className={`truncate ${sameName ? "font-medium" : ""} ${converging ? "name-converge-in" : ""}`}
-                style={{ color: "var(--theme-accent)" }}
+                ref={branchRef}
+                // font-medium only once it has landed: during travel the two
+                // strings are identical, so equal widths keep the handoff exact.
+                className={`truncate ${sameName && !converging ? "font-medium" : ""} ${
+                  converging ? "name-travel" : ""
+                }`}
+                style={
+                  {
+                    color: "var(--theme-accent)",
+                    "--name-travel": `${travel}px`,
+                  } as React.CSSProperties
+                }
               >
                 {currentBranch}
               </span>
@@ -97,21 +127,22 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
           {(!sameName || converging) && (
             <>
               {currentBranch && (
-                <span className="relative flex-shrink-0 flex items-center justify-center">
-                  <span
-                    className={converging ? "name-separator-pop" : ""}
-                    style={{ color: "var(--theme-fg-faint)" }}
-                  >
-                    ·
-                  </span>
-                  {converging && <span className="name-starburst" aria-hidden="true" />}
+                <span
+                  className={`flex-shrink-0 ${converging ? "name-separator-out" : ""}`}
+                  style={{ color: "var(--theme-fg-faint)" }}
+                >
+                  ·
                 </span>
               )}
-              <span
-                className={`truncate ${converging ? "name-converge-out" : ""}`}
-                style={{ color: "var(--theme-fg-muted)" }}
-              >
-                {dirName}
+              <span className="relative flex items-center min-w-0">
+                <span
+                  ref={dirRef}
+                  className={`truncate ${converging ? "name-absorb-out" : ""}`}
+                  style={{ color: "var(--theme-fg-muted)" }}
+                >
+                  {dirName}
+                </span>
+                {converging && <span className="name-starburst" aria-hidden="true" />}
               </span>
             </>
           )}

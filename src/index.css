@@ -58,50 +58,44 @@ body,
 }
 
 /* Header label collapse: when a directory's name turns out to match its branch,
-   the two names slide together, the separator pops into a starburst, and the
-   branch name is left alone. Driven by `converging` in SidebarTabs. */
-@keyframes nameConvergeOut {
-  0% {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  70% {
-    opacity: 0.15;
-    transform: translateX(-10px);
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(-14px);
-  }
-}
-
-@keyframes nameConvergeIn {
+   the branch name slides left→right into the directory name, which absorbs it in
+   a starburst, leaving the branch alone. Driven by `converging` in SidebarTabs;
+   `--name-travel` is measured there, since only JS knows the gap width. */
+@keyframes nameTravel {
   0% {
     transform: translateX(0) scale(1);
   }
-  45% {
-    transform: translateX(5px) scale(1);
+  58% {
+    transform: translateX(var(--name-travel, 0px)) scale(1);
   }
-  62% {
-    transform: translateX(5px) scale(1.14);
+  72% {
+    transform: translateX(var(--name-travel, 0px)) scale(1.13);
   }
   100% {
-    transform: translateX(0) scale(1);
+    transform: translateX(var(--name-travel, 0px)) scale(1);
   }
 }
 
-@keyframes nameSeparatorPop {
+/* Stays put and dissolves as the branch lands on it. */
+@keyframes nameAbsorbOut {
   0% {
     opacity: 1;
-    transform: scale(1);
   }
-  40% {
-    opacity: 1;
-    transform: scale(1.4);
+  55% {
+    opacity: 0.5;
   }
   100% {
     opacity: 0;
-    transform: scale(0.4);
+  }
+}
+
+/* Out early — the branch travels straight over this. */
+@keyframes nameSeparatorOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }
 
@@ -119,16 +113,16 @@ body,
   }
 }
 
-.name-converge-out {
-  animation: nameConvergeOut 0.32s ease-in both;
+.name-travel {
+  animation: nameTravel 0.78s cubic-bezier(0.5, 0, 0.3, 1) both;
 }
 
-.name-converge-in {
-  animation: nameConvergeIn 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+.name-absorb-out {
+  animation: nameAbsorbOut 0.52s ease-in both;
 }
 
-.name-separator-pop {
-  animation: nameSeparatorPop 0.3s ease-out both;
+.name-separator-out {
+  animation: nameSeparatorOut 0.24s ease-in both;
 }
 
 /* 12 spokes via a repeating conic gradient, masked to a ring so it reads as a
@@ -148,13 +142,14 @@ body,
   );
   -webkit-mask-image: radial-gradient(closest-side, transparent 18%, #000 42%, transparent 78%);
   mask-image: radial-gradient(closest-side, transparent 18%, #000 42%, transparent 78%);
-  animation: nameStarburst 0.46s ease-out 0.2s both;
+  /* Delay lands the burst on the branch's arrival (58% of nameTravel's 0.78s). */
+  animation: nameStarburst 0.4s ease-out 0.42s both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .name-converge-out,
-  .name-converge-in,
-  .name-separator-pop,
+  .name-travel,
+  .name-absorb-out,
+  .name-separator-out,
   .name-starburst {
     animation: none;
   }
