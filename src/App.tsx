@@ -530,6 +530,9 @@ function App() {
     prevDirectoryRef.current = next;
   }, [settings.directory, switchWorkspace]);
   const { leftPaneWidth, handleDividerMouseDown } = useSplitPane(300);
+  const currentBranchInfo = gitStatus.branches?.list?.find(
+    (b: { name: string }) => b.name === gitStatus.branches?.current
+  );
 
   return (
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
@@ -540,7 +543,10 @@ function App() {
             className="flex flex-col overflow-hidden"
             style={{ width: leftPaneWidth }}
           >
-            <SidebarTabs />
+            <SidebarTabs
+              currentBranch={gitStatus.branches?.current}
+              isWorktree={currentBranchInfo?.isWorktree}
+            />
             <div className="flex-1 min-h-0">
               {sidebarMode === "workspaces" ? (
                 <WorkspacesPanel

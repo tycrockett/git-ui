@@ -37,6 +37,10 @@ interface SidebarFooterProps {
 
 const BRANCH_MENU_WIDTH = 256;
 
+// ponytail: temporarily hidden — the directory · branch label in SidebarTabs
+// replaces it. Flip to true to bring the picker back.
+const SHOW_BRANCH_PICKER = false;
+
 type MenuPos = { left: number; bottom: number };
 
 // Place a fixed-positioned popover just above `trigger`, right-aligned to it and
@@ -115,7 +119,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
       className="flex flex-col gap-1.5 px-2 py-2"
       style={{ borderTop: "1px solid var(--theme-border)" }}
     >
-      {(branchesLoading || currentBranch) && (
+      {SHOW_BRANCH_PICKER && (branchesLoading || currentBranch) && (
         <div className="flex items-center gap-1.5">
           {branchesLoading && !currentBranch ? (
             <div
