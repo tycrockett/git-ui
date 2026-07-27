@@ -3,6 +3,7 @@ import { useAtom, useAtomValue } from "jotai";
 import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, CaretRightIcon, EyeSlashIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
+import { getRepoName } from "../../services/git/gitRepositoryOperations";
 import { terminalsByWorkspaceAtom, terminalStatusAtom, termBg, type WorkspaceTerminal, type TermStatus } from "../../stores/editorStore";
 import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
@@ -150,6 +151,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
+  const [repoNames, setRepoNames] = useState<Record<string, string>>({});
   const [colorMenu, setColorMenu] = useState<{ x: number; y: number; tab: Tab; isPinned: boolean } | null>(null);
   const colorMenuRef = useRef<HTMLDivElement>(null);
   const [portTip, setPortTip] = useState<{ x: number; y: number; text: string } | null>(null);
@@ -206,19 +208,29 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     };
   }, [colorMenu]);
 
+  // One pass per tab set for both the worktree marker and the repo name. Uses
+  // getRepoName rather than getWorktreeContext's own `repoName`, which is the tab
+  // path's basename and so reports a subdirectory tab as its own repo; this also
+  // keeps the name identical to the one SidebarTabs shows.
   useEffect(() => {
     let cancelled = false;
     const check = async () => {
       const results = new Set<string>();
+      const names: Record<string, string> = {};
       await Promise.all(
         [...tabs, ...pinned].map(async (tab) => {
-          try {
-            const ctx = await getWorktreeContext(tab.path);
-            if (ctx.isWorktree) results.add(tab.path);
-          } catch {}
+          const [ctx, repo] = await Promise.all([
+            getWorktreeContext(tab.path).catch(() => null),
+            getRepoName(tab.path),
+          ]);
+          if (ctx?.isWorktree) results.add(tab.path);
+          if (repo) names[tab.path] = repo;
         })
       );
-      if (!cancelled) setWorktreePaths(results);
+      if (!cancelled) {
+        setWorktreePaths(results);
+        setRepoNames(names);
+      }
     };
     check();
     return () => { cancelled = true; };
@@ -276,6 +288,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const hasPort = ports.length > 0;
     const isGone = statuses?.[tab.path]?.exists === false;
     const isWorktree = worktreePaths.has(tab.path);
+    const repoName = repoNames[tab.path];
     const tabColor = tab.color;
     const inactiveColor = tabColor || "var(--theme-fg-muted)";
     const activeColor = tabColor || "var(--theme-fg)";
@@ -297,7 +310,18 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           />
         )}
         <BranchStatusIndicator status={statuses?.[tab.path]} />
-        <span className="truncate flex-1 text-sm">{tab.name}</span>
+        <span className="truncate min-w-0 text-sm">{tab.name}</span>
+        {repoName && (
+          <span
+            className="truncate min-w-0 text-xs"
+            style={{ color: "var(--theme-fg-faint)", fontWeight: 400 }}
+            title={tab.path}
+          >
+            {repoName}
+          </span>
+        )}
+        {/* Holds the trailing icons right, which the name's flex-1 used to do. */}
+        <span className="flex-1" />
         {hasPort && (
           <span
             onMouseEnter={(e) => {
