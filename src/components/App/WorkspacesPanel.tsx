@@ -296,7 +296,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const hasPort = ports.length > 0;
     const isGone = statuses?.[tab.path]?.exists === false;
     const isWorktree = worktreePaths.has(tab.path);
-    const repoName = repoNames[tab.path];
     const tabColor = tab.color;
     const inactiveColor = tabColor || "var(--theme-fg-muted)";
     const activeColor = tabColor || "var(--theme-fg)";
@@ -319,15 +318,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         )}
         <BranchStatusIndicator status={statuses?.[tab.path]} />
         <span className="truncate min-w-0 text-sm">{tab.name}</span>
-        {repoName && (
-          <span
-            className="truncate min-w-0 text-xs"
-            style={{ color: "var(--theme-fg-faint)", fontWeight: 400 }}
-            title={tab.path}
-          >
-            {repoName}
-          </span>
-        )}
         {/* Holds the trailing icons right, which the name's flex-1 used to do. */}
         <span className="flex-1" />
         {hasPort && (
@@ -404,6 +394,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const dropAfter = isDropTarget && dragIndex !== null && dragIndex < index;
     const tabColor = tab.color;
     const created = createdAt[tab.path];
+    const repoName = repoNames[tab.path];
     const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
     const inactiveBg = "rgba(255, 255, 255, 0.035)";
     return (
@@ -437,19 +428,17 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             }}
           />
         )}
+        {(repoName || created) && (
+          <div
+            className="truncate pl-2 text-[10px]"
+            style={{ color: "var(--theme-fg-faint)", fontWeight: 400 }}
+            title={created ? `Created ${new Date(created).toLocaleString()}` : undefined}
+          >
+            {[repoName, created && formatAge(Date.now() - created)].filter(Boolean).join(" · ")}
+          </div>
+        )}
         {renderRow(tab, index, isPinned)}
         <AnimatedTerminalList terms={terms} renderTerminal={(t, i) => renderTerminal(tab.path, t, i)} />
-        {created ? (
-          <div
-            className="truncate pl-2 pt-1 text-[10px]"
-            style={{ color: "var(--theme-fg-faint)", fontWeight: 400 }}
-            title={`Created ${new Date(created).toLocaleString()}`}
-          >
-            {new Date(created).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
-            {" · "}
-            {formatAge(Date.now() - created)} old
-          </div>
-        ) : null}
       </div>
     );
   };
