@@ -1344,6 +1344,18 @@ ipcMain.handle("search:cancel", async (_event, { sessionId }) => {
 
 const fileWatchers = new Map(); // root directory -> { watchers: Map<dir, FSWatcher>, closed: boolean }
 
+// Closes every FSWatcher held by a watch manager. The map stores managers,
+// not raw watchers, so callers must go through this rather than manager.close().
+function closeWatcherManager(manager) {
+  manager.closed = true;
+  for (const watcher of manager.watchers.values()) {
+    try {
+      watcher.close();
+    } catch {}
+  }
+  manager.watchers.clear();
+}
+
 // macOS FSEvents supports a single recursive stream for the whole tree — one
 // handle to create and, critically, one to close. On Linux `{ recursive: true }`
 // falls back to an inotify watch per subdirectory, exhausting the system limit
@@ -1440,13 +1452,7 @@ ipcMain.handle("watch:start", async (_event, directory) => {
 ipcMain.handle("watch:stop", async (_event, directory) => {
   const manager = fileWatchers.get(directory);
   if (manager) {
-    manager.closed = true;
-    for (const watcher of manager.watchers.values()) {
-      try {
-        watcher.close();
-      } catch {}
-    }
-    manager.watchers.clear();
+    closeWatcherManager(manager);
     fileWatchers.delete(directory);
   }
   return true;
@@ -1509,7 +1515,7 @@ function createWindow() {
       proc.kill();
     });
     searchProcesses.clear();
-    fileWatchers.forEach((w) => w.close());
+    fileWatchers.forEach((manager) => closeWatcherManager(manager));
     fileWatchers.clear();
     lspManager.stopAll();
     dapManager.stopAll();
@@ -1563,7 +1569,7 @@ app.on("window-all-closed", () => {
     proc.kill();
   });
   searchProcesses.clear();
-  fileWatchers.forEach((w) => w.close());
+  fileWatchers.forEach((manager) => closeWatcherManager(manager));
   fileWatchers.clear();
   lspManager.stopAll();
   dapManager.stopAll();
