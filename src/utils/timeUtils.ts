@@ -9,5 +9,13 @@ export const formatAge = (ms: number): string => {
   if (hr < 24) return remMin ? `${hr}h ${remMin}m` : `${hr}h`;
   const day = Math.floor(hr / 24);
   const remHr = hr % 24;
-  return remHr ? `${day}d ${remHr}h` : `${day}d`;
+  if (day < 30) return remHr ? `${day}d ${remHr}h` : `${day}d`;
+  // ponytail: flat 30-day months / 12-month years, so "5m 9d" drifts a few days
+  // from the calendar. Switch to date arithmetic if exactness ever matters.
+  const mon = Math.floor(day / 30);
+  const remDay = day % 30;
+  if (mon < 12) return remDay ? `${mon}mo ${remDay}d` : `${mon}mo`;
+  const yr = Math.floor(mon / 12);
+  const remMon = mon % 12;
+  return remMon ? `${yr}y ${remMon}mo` : `${yr}y`;
 };
