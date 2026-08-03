@@ -9,7 +9,8 @@ The tab *model and persistence* live in `../../stores/editorStore.ts` — see `.
 ## Files & roles
 
 - `EditorGroup.tsx` (447 lines) — **the per-type dispatch.** Tab bar (labels, icons, dirty dot, close button, drag/drop) + the body switch. Export `EditorGroup`; local `TerminalTabInfo` (`:33`).
-- `EditorPanel.tsx` — renders the column list, resize dividers, split-drop zone, file watching. Export `EditorPanel`. Mounted at `../../App.tsx:610`, gated on `editorVisibleAtom`.
+  - `TerminalTabInfo` is **the only thing that renders a terminal tab's label**: `info?.label?.trim() || \`Terminal: <cwd basename>\`` (`:36`), where `info` is `terminalStatusAtom[sessionId]`. The label itself (`"title · last prompt"`) is produced in `../../main.js:571` — see `../../AGENTS.md`. It subscribes to the atom **itself** (`:34`, rationale in the comment at `:30-32`) so the 1.5 s status poll doesn't re-render Monaco. Label is capped `max-w-[160px]` (`:45`) and its `title` shows **cwd, not the label**, so a truncated terminal label is unrecoverable by hover.
+- `EditorPanel.tsx` — renders the column list, resize dividers, split-drop zone, file watching. Export `EditorPanel`. Mounted at `../../App.tsx:608`, gated on `editorVisibleAtom`.
 - `SettingsTab.tsx` (218 lines) — **the closest analog to any new panel-style tab.** Props-less, reads global atoms. Export `SettingsTab`; local `SETTINGS_SCHEMA` (`:21`).
 - `TerminalTab.tsx` (295 lines) — xterm pane. Exports `TerminalTab`, `respawnAllTerminals` (`:37`), `disposeTerminalInstance` (`:72`). Keeps a **module-level** instance cache (`:22`) so buffers outlive React.
 - `VisualizeTab.tsx`, `CallgraphTab.tsx`, `BuildSdkTab.tsx`, `ChangesTab.tsx`, `DebugTab.tsx` — the other non-file bodies. All props-less; state in sibling stores.
@@ -62,7 +63,7 @@ Adding a new panel tab type is a ~50-line, 4-file change. Copy `settings` exactl
 
 1. `editorStore.ts:8` — add the string to `EditorMode`.
 2. `editorStore.ts:456-491` — clone `openSettingsAtom`: fixed sentinel id following the `<kind>:<slug>` convention, all-empty Tab fields, all-groups id scan, `ensureGroup` + append + `activeIndex`.
-3. `EditorGroup.tsx:189-209` — extend the nested-ternary `label` chain (labels are **hardcoded per mode**, not derived from `filePath`, which is `""` for panel tabs).
+3. `EditorGroup.tsx:189-209` — extend the nested-ternary `label` chain (labels are **hardcoded per mode**, not derived from `filePath`, which is `""` for panel tabs). ⚠️ That chain's own `terminal` branch (`:194`) is **dead** — `mode === "terminal"` bypasses `label` entirely at `:241` and `TerminalTabInfo` computes its own. Don't hunt for the terminal label there.
 4. `EditorGroup.tsx:245-265` — add the icon inside the non-terminal branch (settings uses `GearSix`; all icons from `@phosphor-icons/react`, imported at `:28`).
 5. `EditorGroup.tsx:391-397` — add `{activeTab?.mode === "x" && <XTab />}` to the body dispatch.
 6. A command handler + `../../services/commands/commandRegistry.ts` entry, and/or a `SidebarFooter` button, and/or a `createCommandHandlers` entry.

@@ -9,7 +9,8 @@ State & persistence for **workspace directory tabs** (a tab = a CWD): where the 
 - `directoryStore.ts:40` `settingsAtom` — the single read/write funnel for tabs. Write sets the base atom sync, then `await window.store.write("settings.json")`. **There is no dedicated workspace-tab atom**; tabs are `tabs` / `pinned` fields on one `Settings` object (`../types/app.ts:23`, which has an `[key:string]: any` index signature — new keys cost nothing).
 - `directoryStore.ts:9` `loadSettingsAtom` — startup loader, and the only read-time normalizer/migration point.
 - `../types/app.ts:1` `Tab` — `path` is identity (dedupe, active-check, close). No `id`, no `order`, no timestamps; **array position is the order**. `hidden: true` = soft close.
-- `editorStore.ts` — `:1174` `switchWorkspaceAtom`, `:1618` `closeWorkspaceAtom`, `:1089` `workspacesAtom`, `:1095` `orphanedWorkspacesAtom`, `:183` `liveColumnsDirAtom`, `:1152` `terminalsByWorkspaceAtom`.
+- `editorStore.ts` — `:1174` `switchWorkspaceAtom`, `:1618` `closeWorkspaceAtom`, `:1089` `workspacesAtom`, `:1095` `orphanedWorkspacesAtom`, `:183` `liveColumnsDirAtom`.
+- **Terminal chip/label surface** — `editorStore.ts:1126` `WorkspaceTerminal` (exactly `sessionId`, `cwd`, `id` — the sidebar's *entire* per-terminal input), `:1132` `TermStatus`, `:1135` `TermInfo` (`{status, label}`; the label contract is in the comment above it), `:1139` `terminalStatusAtom`, `:1141` `termBg`, `:1152` `terminalsByWorkspaceAtom` (`collect` at `:1157`). A terminal tab's only human-readable field is `filePath` (reused as the **cwd**) — there is no `name`/`title` on `Tab`.
 - `editorStore.ts:1305` `SerializedTab` / `:1325` `serializeSession` / `:1423` `restoreSession` — the `session.json` contract.
 - `editorStore.ts:1648` `renameTabPathAtom` — editor **file** tabs, not workspace tabs.
 - `visualizeStore.ts:121` — the only *store* consumer of fs timestamps (`readdirStats`, sorts by `recencyKey`); the tab strip fetches `window.file.stat` in the component instead.
@@ -30,6 +31,7 @@ Only `file` and `terminal` editor tabs survive a restart; every other type is si
 - Mutate tabs by writing `settingsAtom` — never invent a tab atom; persistence is free through the funnel. `bookmarks` is a sibling field on the same path.
 - Directory-scoped editor state → `switchWorkspaceAtom` / `closeWorkspaceAtom`, keyed by path. `orphanedWorkspacesAtom` = has editor state, no tab.
 - Per-path derived data → `../hooks/useTabBranchStatuses.ts:46` is the sanctioned shape (fetch-once-per-path + `cancelled` flag).
+- Per-**terminal** derived data → key it by `sessionId` in a `terminalStatusAtom`-style record, or add it to `WorkspaceTerminal` + `collect` if it lives on `Tab`. Those are the only two channels into the sidebar chip. The richest existing per-terminal display is the `terminal -o` orphan list (`../services/commands/commandHandlers/terminalCommand.ts:32` + `../components/SwitchResults.tsx:597`) — copy that row shape instead of inventing one.
 - `formatAge` (`../utils/timeUtils.ts`) is the repo's only elapsed-time formatter.
 
 ## Gotchas
@@ -42,11 +44,16 @@ Only `file` and `terminal` editor tabs survive a restart; every other type is si
 - Legacy string tabs are never migrated on disk. A new read path that forgets `normalize` crashes on `t.path`.
 - `branchCommand.ts:272-279` (worktree move) rewrites the tab's `path` but leaves `name` stale, and searches only `tabs` — a **pinned** worktree keeps a dead path.
 - `home` is persisted but always recomputed from `window.env.homeDir()` on boot — dead weight on disk.
+- **`terminalStatusAtom` is wholesale-replaced every 1.5 s** by the one poll in `../App.tsx:159-174`, and emptied when the last terminal closes. Any per-terminal string parked there from another source is clobbered within 1.5 s — renderer-originated values need their own atom.
+- **`sessionId` is not a durable key.** Stable across `pty.respawn` and across a restart that *reattaches*, but a fresh spawn takes a new id — so a `Map<sessionId, …>` side table silently empties whenever the daemon was down.
+- `filePath` doubles as cwd for terminal tabs, and `renameTabPathAtom` rewrites `filePath` by prefix for **all** modes — a worktree move mutates a terminal's cwd string while the live PTY keeps the old one.
+- The terminal label needs **no** persistence: the next poll recomputes it, and `../App.tsx:171` fires one immediately when the first terminal appears. A genuinely persisted per-terminal string would need `SerializedTab` + `serializeSession` + `restoreSession` **and** `Tab` + its three construction sites.
 
 ## Why
 
 - Tabs live in `Settings` rather than their own atom so persistence is one funnel and a tab is nothing but *persisted user intent*. That's also why fs-derived facts (created date, size) must **not** go on `Tab` — they'd go stale on disk. Fetch per-path in the component/hook instead.
-- `liveColumnsDirAtom` exists because `settings.directory` and the live columns drift by one render (the swap is a `useLayoutEffect`, one paint behind). Only `terminalsByWorkspaceAtom` currently uses it.
+- `liveColumnsDirAtom` exists because `settings.directory` and the live columns drift by one render (the swap is a `useLayoutEffect`, one paint behind). `terminalsByWorkspaceAtom:1153` is its only *reader*; `switchWorkspaceAtom:1195` and `loadSessionAtom:1556` write it.
+- The terminal label is a **pre-joined string** from main (`../main.js:571`), not two fields — so a visual split (title bold, prompt muted) means splitting on `" · "` in the component, or widening `TermInfo`. See `../AGENTS.md`.
 - `switchWorkspaceAtom` deletes `to` from the snapshots so one workspace's terminals can't render under two directories.
 - `sessionReady` is set at the very end of `loadSessionAtom` so a restore can't be clobbered by its own debounced writes.
 - `branch -w` writes `directory` + `tabs` in **one** `setSettings` (comment at `branchCommand.ts:359`) because split calls race — `_setDirectory` spreads a ref refreshed only in an effect.

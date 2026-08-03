@@ -213,7 +213,13 @@ const openRemoteCompare = async (context: FullCommandContext): Promise<void> => 
   const isGitHub = host === 'github.com' || host.endsWith('.github.com');
 
   if (isGitHub) {
-    // GitHub: /compare/branch?expand=1
+    // gh resolves branch -> PR (git alone can't) and opens the browser itself.
+    try {
+      await exec(context, "gh", ["pr", "view", "--web"]);
+      return;
+    } catch {
+      // No PR for this branch, or no gh on PATH — fall through to the create-PR page.
+    }
     compareUrl = `${webUrl}/compare/${currentBranch}?expand=1`;
   } else {
     // GitLab / self-hosted: /-/tree/branch?ref_type=heads

@@ -2,75 +2,63 @@
 
 ## Scope
 
-The command execution pipeline behind the palette: parse → registry → handler → result. Covers what a handler can emit, the two output destinations (palette card vs. editor tab), the help/autocomplete catalog, and **the commands that create/remove workspace tabs or change the active CWD**.
+The command pipeline behind the palette: parse → registry → handler → result. Covers what a handler emits, the two output destinations (palette card vs. editor tab), the help catalog, autocomplete, and the commands that create/remove workspace tabs or change the CWD.
 
-Palette *UI* → `../../components/App/AGENTS.md`. Tab state & persistence → `../../stores/AGENTS.md`. Editor tab types → `../../components/Editor/AGENTS.md`.
+Palette *UI* → `../../components/App/AGENTS.md`. Git ops themselves → `../git/AGENTS.md`. Tab state → `../../stores/AGENTS.md`.
 
 ## Landmarks
 
-- `commandRegistry.ts:29` `createCommandRegistry` — a flat `Record<string, CommandHandler>`, **27 entries**, rebuilt on every call. No aliases, no fuzzy matching, no metadata. `type` (`"git" | "built-in" | "terminal"`) is decorative; nothing branches on it.
-- `commandExecutor.ts:6` `executeCommand` — `git` passthrough → `/custom` → registry lookup. **Unknown command = silent no-op** (`:16-21`, no `else`).
-- `commandHandlers/*.ts` — **25 files**, three of them dead (`deleteCommand.ts`, `resetCommand.ts`, `worktreesCommand.ts`; the first is a pre-modal copy of `deleteBranch` and the obvious wrong file to edit).
-- `commandParser.ts:6`, `commandContext.ts:7`, `helpMetadata.ts:42` `helpGroups` (the palette's catalog — name/description/icon/flags), `../../components/Help.tsx:3`.
-- `../../types/commands.ts:32` `FullCommandContext` — carries `directory`, `args`, `settings`, `setDirectory`, `setSettings`, `requestCloseTab`, `add`, `setResults`, `setStatus`, `setCmd`. Base half at `../git/gitUtils.ts:3`.
-- `../../hooks/useCommandExecution.ts:50` `submit`; `:18` `directCommand` (the `:foo` PTY escape hatch).
-- `../../components/SwitchResults.tsx:796` `Results` — type dispatch plus ~15 private result views in the same file.
+- `commandRegistry.ts:29` `createCommandRegistry` — flat `Record<string, CommandHandler>`, **27 entries**, rebuilt on every submit *and* every `App` render. No aliases (an alias is a second key on the same handler), no fuzzy match, no metadata. `CommandHandler.type` and `.description` (`../../types/commands.ts:26`) are **decorative** — grep-verified, nothing reads them.
+- `commandExecutor.ts:6` — `git` passthrough → `/custom` → registry lookup. **Unknown command = silent no-op** (`:16-21`, no `else`).
+- `commandHandlers/*.ts` — 25 files, three dead (`deleteCommand.ts`, `resetCommand.ts`, `worktreesCommand.ts`; the first is a pre-modal copy of `deleteBranch` and the obvious wrong file to edit).
+- **Git handler exemplars, in order of preference to copy**: `updateCommand.ts` (34 lines — the canonical thin one: `getFlag` guard chain → delegate to `../git/*Operations`, emits nothing itself); `stashCommand.ts:12` (positional subcommand `else if` chain + result cards); `statusCommand.ts:11` (flag-with-value + a `type:"status"` result). `branchCommand.ts` only for hard cases (modal, rebuilt contexts).
+- `commandParser.ts:6`, `commandContext.ts:7`, `helpMetadata.ts:42` `helpGroups`, `../../components/Help.tsx:3`, `../../hooks/useCommandExecution.ts:69` `submit` / `:18` `directCommand` (the `:foo` PTY escape hatch), `../../components/SwitchResults.tsx:796` `Results` (type dispatch + ~15 private views), `../../hooks/useKeyboardShortcuts.ts:80-122` (all autocomplete), `../../types/commands.ts:4,32` `CommandResult` / `FullCommandContext`.
 
 ## Flow
 
-`submit` → bump `runIdRef` (staleness guard `:75-76`) → `@foo` → `edit foo` → `parseCommand` → `createCommandContext(directory, args, settings, …)` (`:109-124`) → clear input → `:`-prefix goes to `directCommand` and returns → else `createCommandRegistry()` + `executeCommand`. `finally` (`:164-203`): bail if stale, **re-read directory from `settingsAtom`**, refresh branches + gitStatus, clear `cmd`.
+`submit` → bump `runIdRef` (staleness guard) → `@foo` → `edit foo` → `parseCommand` → `createCommandContext(directory, args, settings, …)` (`:109-124`) → clear input → `:`-prefix goes to `directCommand` and returns → else `createCommandRegistry()` + `executeCommand`. `finally` (`:164-203`): bail if stale, re-read directory from `settingsAtom`, refresh branches + gitStatus.
 
-Handlers never touch React — `context.add(item)` → `_setResults` (`:92-107`): `metadata` fires `ports.update()`, `status` merges into `gitStatus`, always `results[item.key] = {...item, id: Date.now()}`. **Replace-by-key, not a log**; `App.tsx:393` sorts by `id` desc.
+Handlers never touch React — `context.add(item)` → `_setResults` (`:92-107`): `metadata` fires `ports.update()`, `status` merges into `gitStatus`, always `results[item.key] = {...item, id: Date.now()}`. **Replace-by-key, not a log**; `App.tsx:393` sorts by `id` desc. Throwing is a first-class error path — caught at `:162`, becomes a unique `error-<ts>` card and force-opens the palette.
 
-### Workspace-tab / CWD commands
-
-| command | handler | effect |
-|---|---|---|
-| `tab`, `tab --name x`, `tab rm` | `tabCommand.ts:13` | the only dedicated tab command; adds/removes `context.directory` in `settings.tabs`, dedupes on path. **Never touches `pinned`, never changes `directory`.** No rename path — a re-run on an existing tab early-returns "already in tabs". |
-| `cd <path>`, `..` | `directoryCommand.ts:12` → `../../utils/directoryUtils.ts:22` | **the workspace-switch path.** `window.file.stat` then `setDirectory`. Creates no tab. |
-| `bm go <name>` | `bookmarkCommand.ts:25` | switches CWD with **zero path validation** (no `stat`, unlike `cd`). |
-| `branch -w` | `branchCommand.ts:326-386` | creates the worktree, then adds the tab **and** switches in one `setSettings` (`:378`), inheriting the main repo's color from either list. |
-| `branch <name>` | `branchCommand.ts:387` | `checkoutBranch` can return `cd-to-main`/`cd-to-worktree`, so **plain branch selection also switches workspace**. |
-| `branch -d` | `branchCommand.ts:35-186` | four separate tab/dir mutations; the worktree path defers to `requestCloseTab`. |
-| `branch --rename` | `branchCommand.ts:262-293` | `git worktree move` + rewrites the tab's `path` in place. |
-| `terminal` | `terminalCommand.ts:78` | PTY tab inside the *current* workspace's columns. |
-
-Downstream of a CWD change: `switchWorkspaceAtom` (via `App.tsx:524`), `useGitStatus`, `useTabBranchStatuses`, `FileTree` (fetches children, deliberately does **not** reset tree cache), `ChangesTab`, Monaco definitions/gutter/blame, `Breadcrumbs`, file typeahead, `orphanedWorkspacesAtom`, `window.mcp.setWorkspace`. Does **not** react: `usePorts` (dir in a ref on purpose), `searchResultsAtom`, `treeStateAtom`, `mruListAtom`, palette results.
+**Workspace-tab / CWD commands**: `tab`/`tab rm` (`tabCommand.ts:13`, mutates `settings.tabs` only, never `pinned`, never `directory`); `cd`/`..` (`directoryCommand.ts:12`, the switch path, `stat`s first, creates no tab); `bm go` (`bookmarkCommand.ts:25`, switches with **zero** path validation); `branch -w`/`branch <name>`/`branch -d`/`branch --rename` (`branchCommand.ts:262-401` — plain branch selection can switch workspace via `checkoutBranch`'s `cd-to-*`); `terminal` (`terminalCommand.ts:78`). A CWD change fans out to `switchWorkspaceAtom`, `useGitStatus`, `useTabBranchStatuses`, `FileTree`, `ChangesTab`, Monaco, `window.mcp.setWorkspace`; it does **not** reach `usePorts`, `searchResultsAtom`, `treeStateAtom`, `mruListAtom`, or palette results.
 
 ## Reuse
 
-- `getFlag(context, "--long", "-s")` / `getFlags` (`../git/gitUtils.ts:14,34`) — sanctioned arg parsing; handles `--flag=value` and `--flag value`. Never hand-roll `args.includes()` (`tabCommand.ts:4` has its own private copy — don't add a third).
-- `context.add({type, key, …})` — the single handler → UI channel. `key` is identity; `type` picks the renderer.
-- `data-selectable` on a clickable row buys keyboard list nav (`ResultsDropdown.tsx:77`) **and** hint-mode targeting (`../hintScanner.ts`) free.
-- `helpGroups` — a command list / fuzzy picker should read this, not re-enumerate the registry (which has no descriptions or icons).
-- Editor-opening atoms `openFileAtom` / `openDiffAtom` / `openTerminalAtom` / `openChangesAtom` / `openSettingsAtom` (`../../stores/editorStore.ts`) — call these from a handler rather than inventing a surface.
-- `gitStatusRefreshTriggerAtom`, `groupFileSearchResults`, `highlightMatches`, and the run-id staleness guard are all existing shared pieces.
+- `getFlag(context, "--long", "-s")` → `{present, value}` / `getFlags` (`../git/gitUtils.ts:14,34`) — sanctioned arg parsing; handles both `--flag=value` and `--flag value`. `tabCommand.ts:4` has a private copy; don't add a third.
+- `gitCommand(args, dir)` (`../git/gitUtils.ts:83`) — argv, no shell. Prefer over `exec` for anything new. Delegate real git work to `../git/*Operations` and let *those* emit the cards (`gitRemoteOperations.ts:27-35`); the handler stays a flag-dispatch shell.
+- `context.add({type, key, …})` — the one handler→UI channel; `key` is identity, `type` picks the renderer. Progress needs **two distinct keys** around the await (`gitFetching`/`gitFetch`) or the second card replaces the first.
+- Editor-opening atoms `openFileAtom` / `openDiffAtom` / `openContentTabAtom` / `openChangesAtom` / `openTerminalAtom` (`../../stores/editorStore.ts`) via `getDefaultStore().set(...)` — see `statusCommand.ts:93`, `stashCommand.ts:65`. Preferred over inventing a result view.
+- `data-selectable` on a clickable row buys keyboard list nav (`ResultsDropdown.tsx:77`) **and** hint-mode targeting free.
+- `gitStatusRefreshTriggerAtom`, `helpGroups`, `groupFileSearchResults`, `highlightMatches`, the run-id staleness guard.
 
 ## Extension points
 
-- **New command**: handler file + entry in `createCommandRegistry` (`commandRegistry.ts:30`, copy the `tab` entry at `:85-90`) + a `helpGroups` entry (workspace commands live in the **"Navigation"** group, `helpMetadata.ts:99-143`) + optional `Help.<name>`. Both catalog edits are required or the command is invisible to autocomplete. If it shouldn't pop the palette, add it to `nonResultCommands` (`../../App.tsx:211`).
-- **New `branch` subcommand**: one arm of the first-match-wins `else if` chain (`branchCommand.ts:245-407`) — no registry change. Order matters (`-p` is tested before `-d`, so `branch -dp` prunes).
-- **New result kind**: extend `CommandResult["type"]` and add a branch in `Results`.
-- A tab-only mutation needs just `context.setSettings`; a *switch* needs `context.setDirectory`; doing **both** must be one combined `setSettings` — see Why.
+- **New command** = 2 required edits: a `<name>Command.ts` with `export const <name>Command = async (context: FullCommandContext): Promise<void>` (no barrel — `commandHandlers/` is imported by explicit path), plus an import + object entry in `createCommandRegistry` (`commandRegistry.ts:30`; copy `stash` at `:73-78`). Then optionally: a `helpGroups` entry (`helpMetadata.ts` — git commands in the `"Git"` group; affects **only** `help` output), `Help.<name>` in `Help.tsx` (else a graceful "No help available"), and `nonResultCommands` (`../../App.tsx:211`) if it shouldn't pop the palette.
+- **New `branch`/`stash` subcommand**: one arm of the first-match-wins `else if` chain (`branchCommand.ts:245-407`) — zero registry work. Order matters (`-p` before `-d`, so `branch -dp` prunes).
+- **Argument suggestions**: no per-command hook. Add an arm to the `spaceCount === 1` block (`useKeyboardShortcuts.ts:101-122`) — only `branch` (branch list, substring) and `cd` (`ls`, prefix) exist. `highlightMatches` (`../../components/utils.tsx:10`) also hardcodes those two names.
+- **Own keybinding**: a separate namespace — add a `DEFAULT_KEYBINDINGS` entry *and* a handler in `createCommandHandlers` that calls `submit("<cmd>")`. Precedent: `"branch.openRemote"` (`../keybindings/keybindings.ts:245`).
 
 ## Gotchas
 
-- **`context.directory` and `context.settings` never update.** Both are submit-time snapshots (`useCommandExecution.ts:110`). After `setDirectory`, further `exec`/`gitCommand` calls in the same handler still run in the *old* cwd — `branchCommand` builds `{...context, directory: mainDir}` (`:67,126,181`) rather than trusting it. Copy that.
-- **`context.setDirectory` is staleness-guarded; `context.setSettings` is not** (`:88` vs `:118`). A slow command's `setSettings` landing after a newer `cd` stomps the newer directory.
-- **The post-command `getStatus()` is the pre-switch closure.** `useGitStatus`'s `currentDirRef` guards discard the stale result everywhere **except the `catch`** — so `branch -d` deleting the cwd writes `{inGit:false}` for the *new* valid workspace, blanking the footer until the next refresh.
-- `directCommand`'s 300 ms `setTimeout` before writing to the PTY is unguarded by the run id — a `cd` in that window doesn't cancel it, and the line lands in a PTY spawned at the previous directory.
-- **`branch -d <name>` ignores `<name>`** and deletes the branch you're standing on; all four delete sites use `git branch -D`, so there is no safe/force distinction to preserve. `getDefaultBranch` is on its critical path unconditionally and **throws** on a fresh/remoteless repo.
-- `git`-type commands (`branch`, `commit`, `sync`, `status`, `stash`) are unguarded — non-repo failures surface only as raw git stderr in an `error-<id>` card. `cd`/`bm go` into a non-git dir is fine by design (main-process `runCommand` converts "not a git repository" to `{notGitRepo:true}`).
-- `bm go` doesn't `stat`, so a bookmark to a deleted worktree switches the app into a nonexistent cwd and every later `window.cli.run` rejects.
-- **A PTY's cwd is fixed at spawn and never re-cwd'd.** `terminalsByWorkspaceAtom` groups terminals by *which workspace's column state holds the tab*, not by the shell's real cwd — a terminal you `cd`'d elsewhere still lists under its original workspace, with a now-wrong cwd used for link resolution and respawn.
-- **`submit` is the workspace-switch path** for tab clicks, ⌘1-9 and orphan restore — anything added to `submit` or its `finally` runs on *every* switch (currently 3-6 git spawns, plus the strip's per-tab effect).
-- Search results and the palette's `results` survive a switch untouched; clicking a stale row opens a path from the previous workspace. `resetTreeAtom` exists for this class of cleanup and has zero callers.
-- Dead: result types `"diff"`/`"interactive"` are declared but never produced; `isCopiable` is rendered but never set; `hide: true` is set three times and read nowhere.
+- **`context.directory` and `context.settings` never update.** Submit-time snapshots (`useCommandExecution.ts:110`). After `setDirectory`, later `exec`/`gitCommand` in the same handler still run in the *old* cwd — `branchCommand` rebuilds `{...context, directory: mainDir}` (`:67,126,181`). Copy that.
+- **`setDirectory` is staleness-guarded; `setSettings` is not** (`:88` vs `:118`). A slow command's `setSettings` stomps a newer `cd`.
+- **Registry declaration order is the tab-completion tiebreak** — `Object.keys(...).filter(startsWith)[0]` wins (`useKeyboardShortcuts.ts:84-91`, merged with `settings.commands`). Inserting a new `s…` command above `status:67` steals `st`+Tab. No duplicate-name check anywhere; a dup key silently overwrites.
+- **Enter can complete instead of submit** (`useKeyboardShortcuts.ts:93-99`) — a partially typed new command needs two Enters. Reads as a broken command.
+- **`type:"status"` and `type:"output"` are key-gated**: an unrecognized `key` renders *nothing*, no warning (`SwitchResults.tsx:804-838`). A new structured result needs a `case`. `status` keys are `branches`/`directoryList`/`gitStatus`/`commitLogs`; a command that emits `gitStatus` itself is overwritten by submit's own refresh unless added to the `command !== "status"` case at `:175`. Valid `git-message` icons are the keys of `gitMessageIconMap:33-50`.
+- **Every command triggers a heavy refresh you don't control** — `useCommandExecution.ts:167-187` runs `isInGit` → `getBranches` → `gitStatus` → `getStatus()` (which re-runs `getBranches`), ~30 spawns. Don't add your own. `submit` is also the workspace-switch path (tab clicks, ⌘1-9), so it runs on every switch.
+- **`parseCommand` quirks** (`commandParser.ts:11-45`): quotes are consumed not preserved, no escapes, unbalanced `"` swallows the line; `command` is **case-sensitive** (`Branch` no-ops); combined short flags are exploded per char, so `-p3000` → `-p -3 -0 -0` — a short flag's value needs `=` or a separate token. No arity check, no defaults, no binding: handlers read `context.args` themselves.
+- **No non-repo guard, anywhere.** `notGitRepo` *resolves* (`main.js:242`), so a `git`-type command in a non-repo gets `stdout: ""` and proceeds silently; `hasRemoteBranch` even returns `true`. `getDefaultBranch` **throws** on a fresh/remoteless repo and can block ~4s — and it's on `getBranches`' critical path.
+- **No streaming.** `main.js:156` buffers stdout to completion; the only progress signal is the global `loading` boolean.
+- Known-broken precedents not to copy: `branch -n <name>` (only `branch <name> -n` works), `branch -d <name>` ignores `<name>` and deletes the current branch, all delete sites use `-D`.
+- The post-command `getStatus()` is the pre-switch closure; `useGitStatus`'s dir guards discard it everywhere **except the `catch`**, so a command deleting its own cwd blanks the footer.
+- `directCommand`'s 300 ms `setTimeout` before writing to the PTY is unguarded by the run id.
+- **No tests, no lint** (`scripts.lint` is an echo). Nothing catches a bad registry entry but running the app.
+- Dead: result types `"diff"`/`"interactive"` are declared and rendered but never produced; `isCopiable` is rendered, `hide` is typed — **both set nowhere** (grep-verified).
 
 ## Why
 
-- **`setDirectory` + `setSettings` clobber each other**, which is the single trap any new "create a tab and switch to it" command falls into. `_setDirectory` spreads `settingsRef.current`, a ref refreshed only in an effect — so `setDirectory(x)` then `setSettings({...context.settings})` reverts the directory, and the reverse order loses the tab write. `branch -w` combines them into one call (comment at `branchCommand.ts:359`); do the same.
+- **`setDirectory` + `setSettings` clobber each other**, the single trap any new "create a tab and switch to it" command falls into. `_setDirectory` spreads `settingsRef.current`, a ref refreshed only in an effect — so `setDirectory(x)` then `setSettings({...context.settings})` reverts the directory, and the reverse order loses the tab write. `branch -w` combines them into one call (comment at `branchCommand.ts:359`); do the same.
 - Work deferred behind `CloseTabModal` runs **after** `submit`'s `finally`, so it must bump `gitStatusRefreshTriggerAtom` itself and must never throw (`branchCommand.ts:127-155` is the pattern).
-- `requestCloseTab` → `CloseTabModal` is the app's only confirm UI and it is tab-shaped. There is no generic yes/no; one would need a new modal threaded through `commandContext.ts:11-19` and `App.tsx:183-193`. The cheap existing convention is `-v`'s: emit a `type:"error"` card naming the bypass flag, then `return`.
+- `requestCloseTab` → `CloseTabModal` is the app's only confirm UI and it is tab-shaped (needs `{name, path}`). There is no generic yes/no; one would need a new modal threaded through `commandContext.ts:11-19` and `App.tsx:183-193`. The cheap existing convention for a destructive command is `-v`'s: emit a `type:"error"` card naming the bypass flag, then `return`.
+- The palette renders **no command list** — commands surface only via prefix autocomplete (registry) and the `help` command (`helpGroups`, its sole consumer). A fuzzy picker should read `helpGroups`, which has the descriptions and icons the registry lacks.
 - `deleteBranch` lives in the handler rather than `../git/gitBranchOperations.ts` deliberately — it drives UI (modal, tab drop, cd) and isn't a pure git op.
-- Prefer `gitCommand(["branch","-D",name], dir)` (argv, no shell) over interpolating names into `exec` → `spawn(shell:true)`.
