@@ -1,5 +1,7 @@
 import { createElement, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowClockwise } from "@phosphor-icons/react";
+import { useSetAtom } from "jotai";
+import { ArrowLeft, ArrowRight, ArrowClockwise, CircleNotch } from "@phosphor-icons/react";
+import { updateTabUrlAtom } from "../../stores/editorStore";
 import type { Tab } from "../../stores/editorStore";
 
 // Electron's <webview> guest API. Typed here rather than as a JSX intrinsic
@@ -12,27 +14,62 @@ type WebviewEl = HTMLElement & {
   goForward: () => void;
   reload: () => void;
   getURL: () => string;
+  capturePage: () => Promise<{ toDataURL: () => string }>;
 };
+
+// A workspace switch unmounts the tab, which destroys the guest process — there
+// is no way to keep it alive short of a floating render layer. Showing the last
+// frame while the fresh guest loads costs a few KB and hides the blank flash.
+const snapshots = new Map<string, string>();
 
 export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
   const ref = useRef<WebviewEl | null>(null);
   const [url, setUrl] = useState(tab.url || "");
   const [nav, setNav] = useState({ back: false, forward: false });
+  const [loading, setLoading] = useState(true);
+  const [snapshot] = useState(() => snapshots.get(tab.id) || null);
+  const setTabUrl = useSetAtom(updateTabUrlAtom);
+  // Read once — rebinding src on every url change would fight the guest's own
+  // navigation and loop.
+  const initialUrl = useRef(tab.url || "");
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    el.src = initialUrl.current;
+
+    const capture = () => {
+      el.capturePage()
+        .then((img) => snapshots.set(tab.id, img.toDataURL()))
+        .catch(() => {});
+    };
+
     const sync = () => {
       setUrl(el.getURL());
       setNav({ back: el.canGoBack(), forward: el.canGoForward() });
+      setTabUrl({ id: tab.id, url: el.getURL() });
     };
+    const onStart = () => setLoading(true);
+    const onStop = () => {
+      setLoading(false);
+      // A beat after load so the capture catches painted content, not a white frame.
+      setTimeout(capture, 500);
+    };
+
     el.addEventListener("did-navigate", sync);
     el.addEventListener("did-navigate-in-page", sync);
+    el.addEventListener("did-start-loading", onStart);
+    el.addEventListener("did-finish-load", onStop);
+    el.addEventListener("did-fail-load", onStop);
     return () => {
+      capture();
       el.removeEventListener("did-navigate", sync);
       el.removeEventListener("did-navigate-in-page", sync);
+      el.removeEventListener("did-start-loading", onStart);
+      el.removeEventListener("did-finish-load", onStop);
+      el.removeEventListener("did-fail-load", onStop);
     };
-  }, []);
+  }, [tab.id, setTabUrl]);
 
   const btn = "p-1 rounded transition-colors disabled:opacity-30 disabled:cursor-default cursor-pointer hover:bg-[var(--theme-bg-hover)]";
 
@@ -58,15 +95,32 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
           {url}
         </span>
       </div>
-      {createElement("webview", {
-        ref,
-        src: tab.url,
-        // Popups (GitHub's OAuth/sign-in links) are routed to the OS browser by
-        // the web-contents-created handler in main.js; without this they'd be
-        // dropped silently.
-        allowpopups: "true",
-        style: { flex: 1, width: "100%" },
-      })}
+      <div className="flex-1 relative">
+        {createElement("webview", {
+          ref,
+          // Popups (GitHub's OAuth/sign-in links) are routed to the OS browser by
+          // the web-contents-created handler in main.js; without this they'd be
+          // dropped silently.
+          allowpopups: "true",
+          style: { position: "absolute", inset: 0, width: "100%", height: "100%" },
+        })}
+        {loading && (
+          <div
+            className="absolute inset-0 flex items-center justify-center pointer-events-none"
+            style={{ background: "var(--theme-bg)" }}
+          >
+            {snapshot && (
+              <img
+                src={snapshot}
+                alt=""
+                className="absolute inset-0 w-full h-full object-cover object-top"
+                style={{ opacity: 0.4 }}
+              />
+            )}
+            <CircleNotch size={20} className="animate-spin" style={{ color: "var(--theme-fg-faint)" }} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

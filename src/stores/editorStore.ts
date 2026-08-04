@@ -414,6 +414,27 @@ export const openWebAtom = atom(null, (get, set, url: string) => {
   );
 });
 
+// The tab id stays pinned to the URL it was opened with (that's the dedupe key);
+// only `url` follows the guest, so a workspace switch reopens where you were
+// rather than back at the compare page.
+export const updateTabUrlAtom = atom(null, (get, set, payload: { id: string; url: string }) => {
+  const state = get(columnsStateAtom);
+  const group = state.groups.find((g) => g.tabs.some((t) => t.id === payload.id));
+  if (!group) return;
+  // GitHub fires did-navigate-in-page constantly; without this every hash change
+  // rewrites the columns atom and re-renders the whole editor tree.
+  if (group.tabs.find((t) => t.id === payload.id)?.url === payload.url) return;
+  set(
+    columnsStateAtom,
+    updateGroup(state, group.id, (g) => ({
+      ...g,
+      tabs: g.tabs.map((t) =>
+        t.id === payload.id ? { ...t, url: payload.url, filePath: payload.url } : t
+      ),
+    }))
+  );
+});
+
 export const openTerminalAtom = atom(null, async (get, set, cwd: string): Promise<string> => {
   const { sessionId } = await window.pty.spawn(cwd);
   const state = get(columnsStateAtom);
