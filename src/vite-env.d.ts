@@ -194,6 +194,18 @@ interface Window {
     respond: (requestId: string, result: any, error?: string) => Promise<void>;
     setWorkspace: (folders: string[]) => Promise<void>;
   };
+  webview: {
+    onKey: (
+      callback: (input: {
+        key: string;
+        code: string;
+        meta: boolean;
+        control: boolean;
+        shift: boolean;
+        alt: boolean;
+      }) => void
+    ) => () => void;
+  };
   lifecycle: {
     onSuspend: (callback: () => void) => () => void;
     onResume: (callback: () => void) => () => void;

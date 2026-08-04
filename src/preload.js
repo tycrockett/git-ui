@@ -196,5 +196,13 @@ contextBridge.exposeInMainWorld("lifecycle", {
   quit: () => ipcRenderer.invoke("app:quit"),
 });
 
+contextBridge.exposeInMainWorld("webview", {
+  onKey: (callback) => {
+    const handler = (_event, input) => callback(input);
+    ipcRenderer.on("webview:key", handler);
+    return () => ipcRenderer.removeListener("webview:key", handler);
+  },
+});
+
 // sanity check
 console.log("preload loaded");

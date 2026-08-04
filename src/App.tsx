@@ -56,6 +56,7 @@ import {
 } from "./stores/mruStore";
 import { groupFileSearchResults } from "./services/fileSearch";
 import { useSplitPane } from "./hooks/useSplitPane";
+import { useWebviewKeys } from "./hooks/useWebviewKeys";
 import { getDefaultStore } from "jotai";
 import { HintOverlay } from "./components/HintOverlay/HintOverlay";
 import { installFocusTrace } from "./debug/focusTrace";
@@ -238,6 +239,8 @@ function App() {
     openPalette: () => setResultsOpen(true),
     requestCloseTab,
   });
+
+  useWebviewKeys();
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();

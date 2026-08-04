@@ -185,6 +185,12 @@ body,
   to { transform: rotate(360deg); }
 }
 
+/* A webview guest captures the mouse, so a divider drag crossing it loses both
+   mousemove and mouseup — the drag freezes and never tears down. */
+body.dragging webview {
+  pointer-events: none;
+}
+
 /* Breakpoint glyph */
 .breakpoint-glyph {
   border-radius: 50%;

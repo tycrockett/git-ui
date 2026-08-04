@@ -1547,6 +1547,24 @@ app.on("web-contents-created", (_event, contents) => {
     }
     return { action: "deny" };
   });
+
+  // A focused guest handles its own keystrokes in its own process, so every app
+  // shortcut dies while the page has focus. Main is the only place that sees
+  // them. Forwarded without preventDefault — suppressing the guest would break
+  // cmd+C out of a PR diff, which is worth more than the odd double-fire.
+  contents.on("before-input-event", (_e, input) => {
+    if (input.type !== "keyDown" || !(input.control || input.meta)) return;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("webview:key", {
+        key: input.key,
+        code: input.code,
+        meta: input.meta,
+        control: input.control,
+        shift: input.shift,
+        alt: input.alt,
+      });
+    }
+  });
 });
 
 app.whenReady().then(async () => {
