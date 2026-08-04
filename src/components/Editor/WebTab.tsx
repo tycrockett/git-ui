@@ -39,31 +39,52 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
     if (!el) return;
     el.src = initialUrl.current;
 
+    // capturePage throws synchronously if the guest isn't attached and dom-ready
+    // — including on StrictMode's immediate remount, where an uncaught throw in
+    // this cleanup would take the whole React tree down with it.
+    let ready = false;
+    let captureTimer: ReturnType<typeof setTimeout> | null = null;
+    const onReady = () => {
+      ready = true;
+    };
     const capture = () => {
-      el.capturePage()
-        .then((img) => snapshots.set(tab.id, img.toDataURL()))
-        .catch(() => {});
+      if (!ready) return;
+      try {
+        el.capturePage()
+          .then((img) => snapshots.set(tab.id, img.toDataURL()))
+          .catch(() => {});
+      } catch {
+        // guest already torn down
+      }
     };
 
     const sync = () => {
-      setUrl(el.getURL());
-      setNav({ back: el.canGoBack(), forward: el.canGoForward() });
-      setTabUrl({ id: tab.id, url: el.getURL() });
+      try {
+        const current = el.getURL();
+        setUrl(current);
+        setNav({ back: el.canGoBack(), forward: el.canGoForward() });
+        setTabUrl({ id: tab.id, url: current });
+      } catch {
+        // guest gone mid-event
+      }
     };
     const onStart = () => setLoading(true);
     const onStop = () => {
       setLoading(false);
       // A beat after load so the capture catches painted content, not a white frame.
-      setTimeout(capture, 500);
+      captureTimer = setTimeout(capture, 500);
     };
 
+    el.addEventListener("dom-ready", onReady);
     el.addEventListener("did-navigate", sync);
     el.addEventListener("did-navigate-in-page", sync);
     el.addEventListener("did-start-loading", onStart);
     el.addEventListener("did-finish-load", onStop);
     el.addEventListener("did-fail-load", onStop);
     return () => {
+      if (captureTimer) clearTimeout(captureTimer);
       capture();
+      el.removeEventListener("dom-ready", onReady);
       el.removeEventListener("did-navigate", sync);
       el.removeEventListener("did-navigate-in-page", sync);
       el.removeEventListener("did-start-loading", onStart);

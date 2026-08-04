@@ -290,8 +290,10 @@ ipcMain.handle("write-json", async (_evt, { filename, data }) => {
 
   const json = JSON.stringify(data, null, 2);
 
-  // atomic write: write temp then rename
-  const tmpPath = `${filePath}.tmp`;
+  // atomic write: write temp then rename. The suffix is per-call — a shared
+  // ".tmp" makes two concurrent writes of the same file race, and the loser's
+  // rename fails with ENOENT (which is what every flush-on-quit did).
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
   await fs.writeFile(tmpPath, json, "utf8");
   await fs.rename(tmpPath, filePath);
 
