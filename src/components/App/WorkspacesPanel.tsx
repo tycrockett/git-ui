@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, CaretRightIcon, EyeSlashIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, CaretRightIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
@@ -513,25 +513,25 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           }}
         >
           {portMenu.ports.map((port) => (
-            <div
+            <button
               key={port}
-              className="flex items-center gap-2 pl-3 pr-2 py-1.5 text-xs tabular-nums"
+              onClick={() => {
+                void onClosePort?.(port);
+                setPortMenu(null);
+              }}
+              title={`Kill port ${port}`}
+              className="group/port w-full flex items-center gap-2 pl-3 pr-2 py-1.5 text-xs text-left tabular-nums cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
               style={{ color: "var(--theme-fg)" }}
             >
               <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "#22c55e" }} />
               <span className="flex-1">{port}</span>
-              <button
-                onClick={() => {
-                  void onClosePort?.(port);
-                  setPortMenu(null);
-                }}
-                title={`Kill port ${port}`}
-                className="flex-shrink-0 rounded p-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
-                style={{ color: "var(--theme-fg-muted)" }}
-              >
-                <XIcon size={12} weight="bold" />
-              </button>
-            </div>
+              <SkullIcon
+                size={14}
+                weight="fill"
+                className="flex-shrink-0 transition-colors group-hover/port:text-red-400"
+                style={{ color: "var(--theme-fg-faint)" }}
+              />
+            </button>
           ))}
         </div>
       )}
