@@ -64,6 +64,7 @@ export const helpGroups: HelpGroup[] = [
           { flag: "-v" },
           { flag: "-w" },
           { flag: "-o" },
+          { flag: "-b" },
           { flag: "--fetch" },
           { flag: "--prune" },
           { flag: "--rename" },

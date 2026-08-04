@@ -1477,6 +1477,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
+      webviewTag: true,
     },
   });
 
@@ -1533,6 +1534,19 @@ ipcMain.handle("app:relaunch", () => {
 
 ipcMain.handle("app:quit", () => {
   app.quit();
+});
+
+// setWindowOpenHandler on the main window doesn't reach <webview> contents, so a
+// target=_blank inside an embedded page would open nothing at all. Route those to
+// the OS browser instead — an in-app tab has no address bar to escape from.
+app.on("web-contents-created", (_event, contents) => {
+  if (contents.getType() !== "webview") return;
+  contents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) {
+      shell.openExternal(url);
+    }
+    return { action: "deny" };
+  });
 });
 
 app.whenReady().then(async () => {

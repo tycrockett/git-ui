@@ -1,6 +1,7 @@
 import { getDefaultStore } from "jotai";
 import type { FullCommandContext } from "../../../types/commands";
 import { gitStatusRefreshTriggerAtom } from "../../../stores/gitStatusTriggerStore";
+import { openWebAtom } from "../../../stores/editorStore";
 import { getFlags, getFlag } from "../../git/gitUtils";
 import { exec } from "../../git/gitUtils";
 import {
@@ -212,11 +213,12 @@ const openRemoteCompare = async (context: FullCommandContext): Promise<void> => 
   const host = new URL(webUrl).hostname;
   const isGitHub = host === 'github.com' || host.endsWith('.github.com');
 
+  let prUrl: string | null = null;
   if (isGitHub) {
-    // gh resolves branch -> PR (git alone can't) and opens the browser itself.
+    // gh resolves branch -> PR (git alone can't). --json url gets the address
+    // instead of --web, which would launch a browser before we ever see it.
     try {
-      await exec(context, "gh", ["pr", "view", "--web"]);
-      return;
+      prUrl = (await exec(context, "gh", ["pr", "view", "--json", "url", "--jq", ".url"])).stdout.trim();
     } catch {
       // No PR for this branch, or no gh on PATH — fall through to the create-PR page.
     }
@@ -225,8 +227,14 @@ const openRemoteCompare = async (context: FullCommandContext): Promise<void> => 
     // GitLab / self-hosted: /-/tree/branch?ref_type=heads
     compareUrl = `${webUrl}/-/tree/${currentBranch}?ref_type=heads`;
   }
-  
-  await exec(context, "open", [`"${compareUrl}"`]);
+
+  const target = prUrl || compareUrl;
+  const flags = getFlags(context);
+  if (flags.includes("-b") || flags.includes("--browser")) {
+    await exec(context, "open", [`"${target}"`]);
+    return;
+  }
+  getDefaultStore().set(openWebAtom, target);
 };
 
 // Pruning fetch (git fetch -p) drops stale remote-tracking refs, so the

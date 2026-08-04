@@ -5,7 +5,7 @@ import { getTerminalBuffer, pendingScrollback } from "../services/terminalBuffer
 import { addToMruAtom } from "./mruStore";
 import { gitStatusRefreshTriggerAtom } from "./gitStatusTriggerStore";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "callgraph" | "buildsdk" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "callgraph" | "buildsdk" | "web" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -31,6 +31,7 @@ export type Tab = {
   isDirty: boolean;
   diff: { original: string; modified: string; filePath: string; language: string } | null;
   terminalSessionId?: string;
+  url?: string;
   isVirtual?: boolean;
   externallyChanged?: boolean;
   externalContent?: string;
@@ -375,6 +376,43 @@ export const openDiffAtom = atom(
     );
   }
 );
+
+export const openWebAtom = atom(null, (get, set, url: string) => {
+  const state = get(columnsStateAtom);
+  const id = `web:${url}`;
+
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === id);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id,
+    mode: "web",
+    filePath: url,
+    url,
+    content: "",
+    language: "plaintext",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
 
 export const openTerminalAtom = atom(null, async (get, set, cwd: string): Promise<string> => {
   const { sessionId } = await window.pty.spawn(cwd);

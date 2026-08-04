@@ -156,7 +156,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [createdAt, setCreatedAt] = useState<Record<string, number>>({});
   const [colorMenu, setColorMenu] = useState<{ x: number; y: number; tab: Tab; isPinned: boolean } | null>(null);
   const colorMenuRef = useRef<HTMLDivElement>(null);
-  const [portTip, setPortTip] = useState<{ x: number; y: number; text: string } | null>(null);
   const [pinnedCollapsed, setPinnedCollapsed] = useAtom(pinnedCollapsedAtom);
 
   // The grid-rows transition below is only meant to animate the collapse toggle.
@@ -292,8 +291,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
 
   const renderRow = (tab: Tab, index: number, isPinned: boolean) => {
     const isActive = currentDirectory === tab.path;
-    const ports = portsByPath?.[tab.path] ?? [];
-    const hasPort = ports.length > 0;
+    // lsof lists IPv4 and IPv6 rows separately, so the same port shows up twice.
+    const portNums = [...new Set((portsByPath?.[tab.path] ?? []).map((p) => p.port.replace(/^:/, "")))];
     const isGone = statuses?.[tab.path]?.exists === false;
     const isWorktree = worktreePaths.has(tab.path);
     const tabColor = tab.color;
@@ -320,20 +319,16 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         <span className="truncate min-w-0 text-sm">{tab.name}</span>
         {/* Holds the trailing icons right, which the name's flex-1 used to do. */}
         <span className="flex-1" />
-        {hasPort && (
+        {portNums.length > 0 && (
           <span
-            onMouseEnter={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setPortTip({
-                x: r.left + r.width / 2,
-                y: r.top - 4,
-                text: `${ports.length === 1 ? "Port" : "Ports"} ${ports.map((p) => p.port).join(", ")}`,
-              });
-            }}
-            onMouseLeave={() => setPortTip(null)}
-            className="flex-shrink-0 w-1.5 h-1.5 rounded-full"
-            style={{ background: "#22c55e" }}
-          />
+            title={portNums.length > 1 ? `Ports ${portNums.join(", ")}` : undefined}
+            className="flex-shrink-0 flex items-center gap-1 rounded-full pl-1 pr-1.5 py-0.5 text-[10px] leading-none tabular-nums"
+            style={{ background: "rgba(0, 0, 0, 0.35)", color: "var(--theme-fg-muted)" }}
+          >
+            <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#22c55e" }} />
+            {portNums[0]}
+            {portNums.length > 1 && `+${portNums.length - 1}`}
+          </span>
         )}
         {isWorktree && (
           <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
@@ -491,22 +486,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           </div>
         )}
       </div>
-      {portTip && (
-        <div
-          className="fixed z-50 rounded px-2 py-1 text-xs pointer-events-none shadow-lg [-webkit-app-region:no-drag]"
-          style={{
-            left: portTip.x,
-            top: portTip.y,
-            transform: "translate(-50%, -100%)",
-            background: "var(--theme-bg-widget)",
-            border: "1px solid var(--theme-border)",
-            color: "var(--theme-fg)",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {portTip.text}
-        </div>
-      )}
       {colorMenu && (
         <div
           ref={colorMenuRef}

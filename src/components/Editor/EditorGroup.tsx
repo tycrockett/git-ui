@@ -24,8 +24,22 @@ import { ChangesTab } from "./ChangesTab";
 import { VisualizeTab } from "./VisualizeTab";
 import { CallgraphTab } from "./CallgraphTab";
 import { BuildSdkTab } from "./BuildSdkTab";
+import { WebTab } from "./WebTab";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, TreeStructure, Graph as GraphIcon, Hammer as HammerIcon } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, TreeStructure, Graph as GraphIcon, Hammer as HammerIcon, Globe } from "@phosphor-icons/react";
+
+// GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
+const webTabLabel = (url: string) => {
+  try {
+    const { hostname, pathname } = new URL(url);
+    const pr = pathname.match(/\/pull\/(\d+)/);
+    if (pr) return `PR #${pr[1]}`;
+    if (pathname.includes("/compare/")) return "Compare";
+    return hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
 
 // Status-colored icon + live label for a terminal tab. Subscribes to the status
 // atom itself so the 1.5s poll re-renders only this label, not the whole group
@@ -204,9 +218,11 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                             ? "Call Graph"
                             : tab.mode === "buildsdk"
                               ? "Forge"
-                              : tab.mode === "image"
-                                ? fileName
-                                : fileName;
+                              : tab.mode === "web"
+                                ? webTabLabel(tab.url || "")
+                                : tab.mode === "image"
+                                  ? fileName
+                                  : fileName;
 
             return (
               <div key={tab.id} className="flex items-center relative flex-shrink-0">
@@ -262,6 +278,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                       )}
                       {tab.mode === "buildsdk" && (
                         <HammerIcon size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "web" && (
+                        <Globe size={12} className="flex-shrink-0" />
                       )}
                       {tab.isDirty && (
                         <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
@@ -403,6 +422,13 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
               tab={tab}
               visible={activeTab?.id === tab.id}
             />
+          ))}
+        {/* Always mounted like Monaco/terminals — unmounting a webview destroys
+            its guest page, so a tab switch would reload GitHub and wipe history. */}
+        {group.tabs
+          .filter((tab) => tab.mode === "web")
+          .map((tab) => (
+            <WebTab key={tab.id} tab={tab} visible={activeTab?.id === tab.id} />
           ))}
         {group.tabs
           .filter((tab) => tab.mode === "terminal" && tab.terminalSessionId)
