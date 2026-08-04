@@ -175,6 +175,10 @@ function App() {
   }, [hasTerminals, setTerminalStatus]);
 
   const ports = usePorts(settings.directory);
+  const closePort = async (port: string) => {
+    await window.cli.run(`lsof -ti:${port} | xargs kill -9`, [], settings.directory);
+    await ports.update();
+  };
   const {
     status: gitStatus,
     setStatus,
@@ -557,6 +561,7 @@ function App() {
                   pinned={pinnedDirs}
                   currentDirectory={settings.directory}
                   portsByPath={ports.data}
+                  onClosePort={closePort}
                   onTabClick={handleTabClick}
                   onTabRemove={requestRemoveTab}
                   onTabReorder={reorderTabs}

@@ -117,6 +117,7 @@ interface WorkspacesPanelProps {
   pinned: Tab[];
   currentDirectory: string;
   portsByPath?: Record<string, { port: string }[]>;
+  onClosePort?: (port: string) => void | Promise<void>;
   onTabClick: (tab: Tab) => void;
   onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => void;
   onTabReorder: (tabs: Tab[]) => void;
@@ -136,6 +137,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   pinned,
   currentDirectory,
   portsByPath,
+  onClosePort,
   onTabClick,
   onTabRemove,
   onTabReorder,
@@ -156,6 +158,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [createdAt, setCreatedAt] = useState<Record<string, number>>({});
   const [colorMenu, setColorMenu] = useState<{ x: number; y: number; tab: Tab; isPinned: boolean } | null>(null);
   const colorMenuRef = useRef<HTMLDivElement>(null);
+  const [portMenu, setPortMenu] = useState<{ x: number; y: number; ports: string[] } | null>(null);
+  const portMenuRef = useRef<HTMLDivElement>(null);
   const [pinnedCollapsed, setPinnedCollapsed] = useAtom(pinnedCollapsedAtom);
 
   // The grid-rows transition below is only meant to animate the collapse toggle.
@@ -192,14 +196,20 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           : "idle";
 
   useEffect(() => {
-    if (!colorMenu) return;
+    if (!colorMenu && !portMenu) return;
     const handler = (e: MouseEvent) => {
       if (colorMenuRef.current && !colorMenuRef.current.contains(e.target as Node)) {
         setColorMenu(null);
       }
+      if (portMenuRef.current && !portMenuRef.current.contains(e.target as Node)) {
+        setPortMenu(null);
+      }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setColorMenu(null);
+      if (e.key === "Escape") {
+        setColorMenu(null);
+        setPortMenu(null);
+      }
     };
     document.addEventListener("mousedown", handler);
     document.addEventListener("keydown", onKey);
@@ -207,7 +217,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       document.removeEventListener("mousedown", handler);
       document.removeEventListener("keydown", onKey);
     };
-  }, [colorMenu]);
+  }, [colorMenu, portMenu]);
 
   // One pass per tab set for the worktree marker, the repo name and the created
   // date. Uses getRepoName rather than getWorktreeContext's own `repoName`, which
@@ -320,15 +330,20 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         {/* Holds the trailing icons right, which the name's flex-1 used to do. */}
         <span className="flex-1" />
         {portNums.length > 0 && (
-          <span
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              setPortMenu({ x: r.left, y: r.bottom + 4, ports: portNums });
+            }}
             title={portNums.length > 1 ? `Ports ${portNums.join(", ")}` : undefined}
-            className="flex-shrink-0 flex items-center gap-1 rounded-full pl-1 pr-1.5 py-0.5 text-[10px] leading-none tabular-nums"
+            className="flex-shrink-0 flex items-center gap-1 rounded-full pl-1 pr-1.5 py-0.5 text-[10px] leading-none tabular-nums cursor-pointer transition-colors hover:brightness-150"
             style={{ background: "rgba(0, 0, 0, 0.35)", color: "var(--theme-fg-muted)" }}
           >
             <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#22c55e" }} />
             {portNums[0]}
             {portNums.length > 1 && `+${portNums.length - 1}`}
-          </span>
+          </button>
         )}
         {isWorktree && (
           <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
@@ -486,6 +501,40 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           </div>
         )}
       </div>
+      {portMenu && (
+        <div
+          ref={portMenuRef}
+          className="fixed z-50 rounded-md shadow-lg py-1 dropdown-animate-in [-webkit-app-region:no-drag]"
+          style={{
+            left: portMenu.x,
+            top: portMenu.y,
+            background: "var(--theme-bg-widget)",
+            border: "1px solid var(--theme-border)",
+          }}
+        >
+          {portMenu.ports.map((port) => (
+            <div
+              key={port}
+              className="flex items-center gap-2 pl-3 pr-2 py-1.5 text-xs tabular-nums"
+              style={{ color: "var(--theme-fg)" }}
+            >
+              <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "#22c55e" }} />
+              <span className="flex-1">{port}</span>
+              <button
+                onClick={() => {
+                  void onClosePort?.(port);
+                  setPortMenu(null);
+                }}
+                title={`Kill port ${port}`}
+                className="flex-shrink-0 rounded p-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+                style={{ color: "var(--theme-fg-muted)" }}
+              >
+                <XIcon size={12} weight="bold" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       {colorMenu && (
         <div
           ref={colorMenuRef}
