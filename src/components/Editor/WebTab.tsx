@@ -1,6 +1,6 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import { useSetAtom } from "jotai";
-import { ArrowLeft, ArrowRight, ArrowClockwise, CircleNotch } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, ArrowClockwise, CircleNotch, Copy, Check } from "@phosphor-icons/react";
 import { updateTabUrlAtom } from "../../stores/editorStore";
 import type { Tab } from "../../stores/editorStore";
 
@@ -27,6 +27,7 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
   const [url, setUrl] = useState(tab.url || "");
   const [nav, setNav] = useState({ back: false, forward: false });
   const [loading, setLoading] = useState(true);
+  const [copied, setCopied] = useState(false);
   const [snapshot] = useState(() => snapshots.get(tab.id) || null);
   const setTabUrl = useSetAtom(updateTabUrlAtom);
   // Read once — rebinding src on every url change would fight the guest's own
@@ -91,9 +92,20 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
         <button className={btn} onClick={() => ref.current?.reload()} title="Reload">
           <ArrowClockwise size={13} />
         </button>
-        <span className="text-xs truncate ml-1" style={{ color: "var(--theme-fg-faint)" }} title={url}>
+        <span className="text-xs truncate ml-1 flex-1" style={{ color: "var(--theme-fg-faint)" }} title={url}>
           {url}
         </span>
+        <button
+          className={btn}
+          onClick={() => {
+            navigator.clipboard.writeText(url);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          }}
+          title="Copy URL"
+        >
+          {copied ? <Check size={13} /> : <Copy size={13} />}
+        </button>
       </div>
       <div className="flex-1 relative">
         {createElement("webview", {
