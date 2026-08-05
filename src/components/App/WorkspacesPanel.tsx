@@ -466,14 +466,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             title={created ? `Created ${new Date(created).toLocaleString()}` : undefined}
           >
             {repoName && (
-              <span
-                className="truncate min-w-0 px-1"
-                style={
-                  repoColor
-                    ? { borderRadius: 4, background: repoColor, color: "var(--theme-bg)" }
-                    : undefined
-                }
-              >
+              <span className="truncate min-w-0" style={repoColor ? { color: repoColor } : undefined}>
                 {repoName}
               </span>
             )}
