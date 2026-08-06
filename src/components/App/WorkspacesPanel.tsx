@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, CaretRightIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
@@ -155,7 +155,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
   const [repoNames, setRepoNames] = useState<Record<string, string>>({});
-  const [repoPaths, setRepoPaths] = useState<Record<string, string>>({});
   const [createdAt, setCreatedAt] = useState<Record<string, number>>({});
   const [colorMenu, setColorMenu] = useState<{ x: number; y: number; tab: Tab; isPinned: boolean } | null>(null);
   const colorMenuRef = useRef<HTMLDivElement>(null);
@@ -229,7 +228,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const check = async () => {
       const results = new Set<string>();
       const names: Record<string, string> = {};
-      const repos: Record<string, string> = {};
       const born: Record<string, number> = {};
       await Promise.all(
         [...tabs, ...pinned].map(async (tab) => {
@@ -239,7 +237,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             window.file.stat(tab.path),
           ]);
           if (ctx?.isWorktree) results.add(tab.path);
-          if (ctx?.mainRepoPath) repos[tab.path] = ctx.mainRepoPath;
           if (repo) names[tab.path] = repo;
           // birthtime isn't populated on every filesystem; mtime is the fallback.
           const created = stat.birthtimeMs || stat.mtimeMs || 0;
@@ -249,20 +246,11 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       if (!cancelled) {
         setWorktreePaths(results);
         setRepoNames(names);
-        setRepoPaths(repos);
         setCreatedAt(born);
       }
     };
     check();
     return () => { cancelled = true; };
-  }, [tabs, pinned]);
-
-  // Derived from props, not from the effect above, so recoloring a repo repaints
-  // every one of its worktree badges on the same render.
-  const colorByPath = useMemo(() => {
-    const map: Record<string, string> = {};
-    for (const t of [...tabs, ...pinned]) if (t.color) map[t.path] = t.color;
-    return map;
   }, [tabs, pinned]);
 
   const handleDragStart = (e: React.DragEvent, index: number) => {
@@ -417,9 +405,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const tabColor = tab.color;
     const created = createdAt[tab.path];
     const repoName = repoNames[tab.path];
-    // mainRepoPath is the tab's own path outside a worktree, so this is the tab's
-    // own color for a repo and the parent's color for its worktrees.
-    const repoColor = colorByPath[repoPaths[tab.path]];
     const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
     const inactiveBg = "rgba(255, 255, 255, 0.035)";
     return (
@@ -461,17 +446,11 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         )}
         {(repoName || created) && (
           <div
-            className="flex items-center gap-1 min-w-0 pl-2 text-[10px]"
+            className="truncate pl-2 text-[10px]"
             style={{ color: "var(--theme-fg-faint)", fontWeight: 400 }}
             title={created ? `Created ${new Date(created).toLocaleString()}` : undefined}
           >
-            {repoName && (
-              <span className="truncate min-w-0" style={repoColor ? { color: repoColor } : undefined}>
-                {repoName}
-              </span>
-            )}
-            {repoName && created && <span className="flex-shrink-0">·</span>}
-            {created && <span className="flex-shrink-0">{formatAge(Date.now() - created)}</span>}
+            {[repoName, created && formatAge(Date.now() - created)].filter(Boolean).join(" · ")}
           </div>
         )}
         {renderRow(tab, index, isPinned)}
