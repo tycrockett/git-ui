@@ -14,13 +14,7 @@ type WebviewEl = HTMLElement & {
   goForward: () => void;
   reload: () => void;
   getURL: () => string;
-  capturePage: () => Promise<{ toDataURL: () => string }>;
 };
-
-// A workspace switch unmounts the tab, which destroys the guest process — there
-// is no way to keep it alive short of a floating render layer. Showing the last
-// frame while the fresh guest loads costs a few KB and hides the blank flash.
-const snapshots = new Map<string, string>();
 
 export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
   const ref = useRef<WebviewEl | null>(null);
@@ -28,7 +22,6 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
   const [nav, setNav] = useState({ back: false, forward: false });
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
-  const [snapshot] = useState(() => snapshots.get(tab.id) || null);
   const setTabUrl = useSetAtom(updateTabUrlAtom);
   // Read once — rebinding src on every url change would fight the guest's own
   // navigation and loop.
@@ -39,52 +32,21 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
     if (!el) return;
     el.src = initialUrl.current;
 
-    // capturePage throws synchronously if the guest isn't attached and dom-ready
-    // — including on StrictMode's immediate remount, where an uncaught throw in
-    // this cleanup would take the whole React tree down with it.
-    let ready = false;
-    let captureTimer: ReturnType<typeof setTimeout> | null = null;
-    const onReady = () => {
-      ready = true;
-    };
-    const capture = () => {
-      if (!ready) return;
-      try {
-        el.capturePage()
-          .then((img) => snapshots.set(tab.id, img.toDataURL()))
-          .catch(() => {});
-      } catch {
-        // guest already torn down
-      }
-    };
-
     const sync = () => {
-      try {
-        const current = el.getURL();
-        setUrl(current);
-        setNav({ back: el.canGoBack(), forward: el.canGoForward() });
-        setTabUrl({ id: tab.id, url: current });
-      } catch {
-        // guest gone mid-event
-      }
+      const current = el.getURL();
+      setUrl(current);
+      setNav({ back: el.canGoBack(), forward: el.canGoForward() });
+      setTabUrl({ id: tab.id, url: current });
     };
     const onStart = () => setLoading(true);
-    const onStop = () => {
-      setLoading(false);
-      // A beat after load so the capture catches painted content, not a white frame.
-      captureTimer = setTimeout(capture, 500);
-    };
+    const onStop = () => setLoading(false);
 
-    el.addEventListener("dom-ready", onReady);
     el.addEventListener("did-navigate", sync);
     el.addEventListener("did-navigate-in-page", sync);
     el.addEventListener("did-start-loading", onStart);
     el.addEventListener("did-finish-load", onStop);
     el.addEventListener("did-fail-load", onStop);
     return () => {
-      if (captureTimer) clearTimeout(captureTimer);
-      capture();
-      el.removeEventListener("dom-ready", onReady);
       el.removeEventListener("did-navigate", sync);
       el.removeEventListener("did-navigate-in-page", sync);
       el.removeEventListener("did-start-loading", onStart);
@@ -142,14 +104,6 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
             className="absolute inset-0 flex items-center justify-center pointer-events-none"
             style={{ background: "var(--theme-bg)" }}
           >
-            {snapshot && (
-              <img
-                src={snapshot}
-                alt=""
-                className="absolute inset-0 w-full h-full object-cover object-top"
-                style={{ opacity: 0.4 }}
-              />
-            )}
             <CircleNotch size={20} className="animate-spin" style={{ color: "var(--theme-fg-faint)" }} />
           </div>
         )}

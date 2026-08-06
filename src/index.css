@@ -90,10 +90,10 @@ body,
 }
 
 /* Claude is parked waiting on you. `outline` (not `border`) so it reserves no
-   space and spills outside the chip, the same way terminalPulse's box-shadow does. */
+   space and can inset without shrinking the 12px chip. */
 .terminal-needs-input {
   outline: 1px solid var(--theme-success, #98c379);
-  outline-offset: 2px;
+  outline-offset: -1px;
 }
 
 @keyframes borderPulse {
