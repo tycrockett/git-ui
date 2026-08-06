@@ -1566,6 +1566,9 @@ app.on("web-contents-created", (_event, contents) => {
   // cmd+C out of a PR diff, which is worth more than the odd double-fire.
   contents.on("before-input-event", (_e, input) => {
     if (input.type !== "keyDown" || !(input.control || input.meta)) return;
+    // The app owns cmd+w (editor.closeTab). Left through, the default menu's
+    // role:'close' fires too and takes the window along with the tab.
+    if (input.key.toLowerCase() === "w") _e.preventDefault();
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send("webview:key", {
         key: input.key,
