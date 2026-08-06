@@ -1234,6 +1234,58 @@ export const terminalsByWorkspaceAtom = atom((get) => {
   return map;
 });
 
+// Drop terminal tabs whose PTY the daemon no longer has, returning the ids that
+// were dropped. Only a *mounted* TerminalTab hears pty:exit, so a shell that
+// dies while its workspace is in the background (typed `exit`, daemon eviction,
+// daemon restart) would otherwise leave its tab — and its sidebar chip — behind
+// forever. Driven by the status poll in App, which owns the live-id set.
+const pruneColumns = (cols: EditorColumns, deadIds: Set<string>, dropped: string[]): EditorColumns | null => {
+  let changed = false;
+  const groups: EditorGroup[] = [];
+  for (const group of cols.groups) {
+    const dead = group.tabs.filter(
+      (t) => t.mode === "terminal" && t.terminalSessionId && deadIds.has(t.terminalSessionId)
+    );
+    if (dead.length === 0) {
+      groups.push(group);
+      continue;
+    }
+    changed = true;
+    dead.forEach((t) => dropped.push(t.terminalSessionId as string));
+    const tabs = group.tabs.filter((t) => !dead.includes(t));
+    if (tabs.length === 0) continue;
+    // Follow the previously active tab rather than clamping the index, so
+    // pruning a terminal doesn't yank the user to a different file.
+    const activeId = group.tabs[group.activeIndex]?.id;
+    const idx = tabs.findIndex((t) => t.id === activeId);
+    groups.push({ ...group, tabs, activeIndex: idx >= 0 ? idx : Math.min(group.activeIndex, tabs.length - 1) });
+  }
+  if (!changed) return null;
+  const activeGroupId = groups.some((g) => g.id === cols.activeGroupId)
+    ? cols.activeGroupId
+    : groups[0]?.id ?? "";
+  return { groups, activeGroupId };
+};
+
+export const pruneDeadTerminalsAtom = atom(null, (get, set, deadIds: Set<string>): string[] => {
+  const dropped: string[] = [];
+
+  const active = pruneColumns(get(columnsStateAtom), deadIds, dropped);
+  if (active) set(columnsStateAtom, active);
+
+  const workspaces = get(workspacesAtom);
+  let next: Record<string, EditorColumns> | null = null;
+  for (const [dir, cols] of Object.entries(workspaces)) {
+    const pruned = pruneColumns(cols, deadIds, dropped);
+    if (!pruned) continue;
+    next = next || { ...workspaces };
+    next[dir] = pruned;
+  }
+  if (next) set(workspacesAtom, next);
+
+  return dropped;
+});
+
 export const switchWorkspaceAtom = atom(
   null,
   (get, set, payload: { from: string; to: string }) => {

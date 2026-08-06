@@ -34,9 +34,10 @@ import {
   attachExistingTerminalAtom,
   terminalsByWorkspaceAtom,
   terminalStatusAtom,
+  pruneDeadTerminalsAtom,
 } from "./stores/editorStore";
 import { EditorPanel } from "./components/Editor";
-import { respawnAllTerminals } from "./components/Editor/TerminalTab";
+import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
 import { sidebarModeAtom } from "./stores/searchStore";
@@ -154,25 +155,43 @@ function App() {
 
   // Poll live terminal status/label while any terminal exists; both the
   // workspaces sidebar and the editor terminal tabs read terminalStatusAtom.
+  // The same response doubles as the liveness source that prunes terminals whose
+  // PTY is gone — nothing else notices when one dies in a background workspace.
   const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
   const setTerminalStatus = useSetAtom(terminalStatusAtom);
+  const pruneDeadTerminals = useSetAtom(pruneDeadTerminalsAtom);
   const hasTerminals = Object.keys(terminalsByWs).length > 0;
+  const missingRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!hasTerminals) {
       setTerminalStatus({});
+      missingRef.current.clear();
       return;
     }
     let cancelled = false;
     const poll = async () => {
       try {
         const status = await window.pty.status();
-        if (!cancelled) setTerminalStatus(status);
+        if (cancelled || !status) return; // null = daemon unreachable, not "all gone"
+        setTerminalStatus(status);
+
+        // Prune only on a second consecutive miss, so the gap while a session is
+        // spawning, attaching, or being respawned after wake doesn't look dead.
+        // Terminal ids are read from the store, not from a dep, to keep tab
+        // changes from restarting the poll.
+        const openIds: string[] = Object.values(getDefaultStore().get(terminalsByWorkspaceAtom))
+          .flat()
+          .map((t) => t.sessionId);
+        const missing = openIds.filter((id) => !status[id]);
+        const dead = new Set(missing.filter((id) => missingRef.current.has(id)));
+        missingRef.current = new Set(missing.filter((id) => !dead.has(id)));
+        if (dead.size > 0) pruneDeadTerminals(dead).forEach(disposeTerminalInstance);
       } catch {}
     };
     poll();
     const id = setInterval(poll, 1500);
     return () => { cancelled = true; clearInterval(id); };
-  }, [hasTerminals, setTerminalStatus]);
+  }, [hasTerminals, setTerminalStatus, pruneDeadTerminals]);
 
   const ports = usePorts(settings.directory);
   const closePort = async (port: string) => {

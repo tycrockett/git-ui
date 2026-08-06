@@ -10,7 +10,7 @@ Renderer-side consumers of the fs data live in `stores/` (`visualizeStore`, `fil
 
 ## Terminal labels & status (`pty:status`)
 
-- `main.js:576` `ipcMain.handle("pty:status")` — the only producer of `TermInfo`. Returns `Record<sessionId, {status, label, needsInput}>`, `{}` on any throw.
+- `main.js:576` `ipcMain.handle("pty:status")` — the only producer of `TermInfo`. Returns `Record<sessionId, {status, label, needsInput}>`, **`null` on any throw** and `{}` when the daemon has zero live sessions. That distinction is load-bearing: the renderer prunes terminals absent from the map (`stores/AGENTS.md`), so "daemon unreachable" must not read as "every session is gone".
 - `main.js:534` `claudeInfo(pid)` — resolves `~/.claude/sessions/<pid>.json` → `{sessionId, cwd, status}`, dashes the cwd into a transcript path under `~/.claude/projects/`, reverse-scans that jsonl for the newest `aiTitle` and newest human prompt, and **joins them at `main.js:571`: `` `${title} · ${prompt}` ``**, falling back to title-only then prompt-only. Returns `{label, needsInput}`; only the label is cached on transcript `mtimeMs` (`:527`) — `needsInput` (`status !== "busy"`) comes from the registry file, which changes independently, so it is re-read on every poll including cache hits.
 - `main.js:502` `promptFromUserRecord` — the prompt filter (skips `isMeta` slash-command expansions, `tool_result` carriers, `<…>` blocks, `Caveat:`).
 - `main.js:613` — the label fork: Claude foreground → `claudeInfo`, otherwise the daemon's `s.lastCommand` (and `needsInput: false` — only Claude can ever set it).
@@ -54,7 +54,7 @@ Alternatives, and why not:
 - **Preload edits require a full app restart** — vite dev reload does not re-evaluate `preload.js`. The existing precedent is `visualizeStore.ts:127-134`, which feature-detects `typeof window.file.readdirStats !== "function"` and shows *"Restart the app to enable the file picker (the preload bridge was updated)."* Extending `file:stat` sidesteps needing that guard at all.
 - **`CLAUDE.md` says ESM-only in `src/`**, but `main.js` and `preload.js` genuinely use `require` — they're bundled by separate vite configs. Match the file you're editing, not the doc.
 - **`pty:status` cost scales with the machine, not the terminal count**: one `ps -A` fork per 1.5 s poll (8 MB maxBuffer) plus, per Claude terminal whose transcript mtime moved, a full `readFile` + reverse scan of the jsonl. The ponytail note at `main.js:500` flags the missing tail cap.
-- **`pty:status` returns `{}` on any throw**, so one failure makes every chip fall back to its status word *and* turn amber `idle` — it degrades loudly, not staying stale.
+- **`pty:status` returns `null` on any throw**, and the poll then leaves the last status in place rather than degrading every chip to amber `idle`. A real `{}` (daemon up, no sessions) still applies — and now also prunes.
 - `claudeLabelCache` is **never evicted**, unlike `lastOutputAt`/`claudeActiveSince` which are cleaned on session exit (`main.js:76-77`).
 - `ACTIVITY_WINDOW_MS` (1200) is shorter than the 1.5 s poll, so bursty output can flip `claude`↔`working` between polls. Nothing debounces it.
 - **Two Claudes in one cwd** are disambiguated only by `~/.claude/sessions/<pid>.json`; if that file is absent (older claude) `claudeInfo` returns `{label: null, needsInput: false}` — the chip shows `"claude working"` and never outlines, even though the status is right.

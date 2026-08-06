@@ -80,6 +80,16 @@ const AnimatedTerminalList: React.FC<{
     return () => cancelAnimationFrame(id);
   }, [items]);
 
+  // onTransitionEnd below is the fast path, but a row can exit without any
+  // transition to end — flipped to "exit" before it ever opened, it goes 0fr→0fr
+  // and fires nothing. It would then stay mounted *and visible*, since overflow
+  // is only clipped while animating. Sweep leftovers once the 200ms is up.
+  useEffect(() => {
+    if (!items.some((it) => it.phase === "exit")) return;
+    const id = setTimeout(() => setItems((prev) => prev.filter((it) => it.phase !== "exit")), 300);
+    return () => clearTimeout(id);
+  }, [items]);
+
   if (items.length === 0) return null;
 
   // Outer collapse tracks whether any row is live, so the padding collapses in

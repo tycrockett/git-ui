@@ -627,7 +627,9 @@ ipcMain.handle("pty:status", async () => {
     }));
     return Object.fromEntries(entries);
   } catch {
-    return {};
+    // null, not {} — the renderer prunes terminals missing from this map, and a
+    // daemon hiccup must not read as "every session is gone".
+    return null;
   }
 });
 
