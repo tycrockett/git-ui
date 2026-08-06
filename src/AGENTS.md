@@ -10,10 +10,10 @@ Renderer-side consumers of the fs data live in `stores/` (`visualizeStore`, `fil
 
 ## Terminal labels & status (`pty:status`)
 
-- `main.js:576` `ipcMain.handle("pty:status")` — the only producer of `TermInfo`. Returns `Record<sessionId, {status, label}>`, `{}` on any throw.
-- `main.js:534` `claudeLabel(pid)` — resolves `~/.claude/sessions/<pid>.json` → `{sessionId, cwd}`, dashes the cwd into a transcript path under `~/.claude/projects/`, reverse-scans that jsonl for the newest `aiTitle` and newest human prompt, and **joins them at `main.js:571`: `` `${title} · ${prompt}` ``**, falling back to title-only then prompt-only. Cached on transcript `mtimeMs` (`:527`).
+- `main.js:576` `ipcMain.handle("pty:status")` — the only producer of `TermInfo`. Returns `Record<sessionId, {status, label, needsInput}>`, `{}` on any throw.
+- `main.js:534` `claudeInfo(pid)` — resolves `~/.claude/sessions/<pid>.json` → `{sessionId, cwd, status}`, dashes the cwd into a transcript path under `~/.claude/projects/`, reverse-scans that jsonl for the newest `aiTitle` and newest human prompt, and **joins them at `main.js:571`: `` `${title} · ${prompt}` ``**, falling back to title-only then prompt-only. Returns `{label, needsInput}`; only the label is cached on transcript `mtimeMs` (`:527`) — `needsInput` (`status !== "busy"`) comes from the registry file, which changes independently, so it is re-read on every poll including cache hits.
 - `main.js:502` `promptFromUserRecord` — the prompt filter (skips `isMeta` slash-command expansions, `tool_result` carriers, `<…>` blocks, `Caveat:`).
-- `main.js:613` — the label fork: Claude foreground → `claudeLabel`, otherwise the daemon's `s.lastCommand`.
+- `main.js:613` — the label fork: Claude foreground → `claudeInfo`, otherwise the daemon's `s.lastCommand` (and `needsInput: false` — only Claude can ever set it).
 - Status (`:601-610`) is **timestamp-based, not content-based**: one `ps -A` per poll for foreground-job detection (`tpgid !== pid`), Claude by `/claude/i` on argv, then `ACTIVITY_WINDOW_MS`/`PULSE_DELAY_MS` streaks (`:60-61`) decide `claude` vs `working` vs `idle`. No output is pattern-matched.
 - Only per-session state main keeps: `lastOutputAt` (`:55`), `claudeActiveSince` (`:59`), `claudeLabelCache` (`:527`). Fed by the data forwarder (`:64-73`). **No output buffer** — bytes are stamped and forwarded verbatim.
 
@@ -57,5 +57,5 @@ Alternatives, and why not:
 - **`pty:status` returns `{}` on any throw**, so one failure makes every chip fall back to its status word *and* turn amber `idle` — it degrades loudly, not staying stale.
 - `claudeLabelCache` is **never evicted**, unlike `lastOutputAt`/`claudeActiveSince` which are cleaned on session exit (`main.js:76-77`).
 - `ACTIVITY_WINDOW_MS` (1200) is shorter than the 1.5 s poll, so bursty output can flip `claude`↔`working` between polls. Nothing debounces it.
-- **Two Claudes in one cwd** are disambiguated only by `~/.claude/sessions/<pid>.json`; if that file is absent (older claude) `claudeLabel` returns `null` and the chip shows `"claude working"` even though the status is right.
+- **Two Claudes in one cwd** are disambiguated only by `~/.claude/sessions/<pid>.json`; if that file is absent (older claude) `claudeInfo` returns `{label: null, needsInput: false}` — the chip shows `"claude working"` and never outlines, even though the status is right.
 - Claude prompts are **not** newline-stripped (zsh commands are, at `ptyd/daemon.js:99`), so a multi-line prompt reaches the DOM with raw `\n` — invisible under `truncate`, but the tooltip goes multi-line.

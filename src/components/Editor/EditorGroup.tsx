@@ -51,7 +51,7 @@ function TerminalTabInfo({ sessionId, cwd }: { sessionId: string; cwd: string })
   return (
     <>
       <span
-        className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${status === "claude" ? "terminal-pulse" : ""}`}
+        className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${status === "claude" ? "terminal-pulse" : ""} ${info?.needsInput ? "terminal-needs-input" : ""}`}
         style={{ width: 14, height: 14, background: termBg(status), color: "var(--theme-bg)" }}
       >
         <Terminal size={10} weight="bold" />

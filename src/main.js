@@ -531,26 +531,34 @@ const claudeLabelCache = new Map(); // sessionId → { mtimeMs, label }
 // name claude shows in its own session list), with the last prompt appended
 // when it fits — falling back to prompt-only, then null, before a title exists.
 // Resolved per foreground claude PID via ~/.claude/sessions/<pid>.json
-// ({ pid, sessionId, cwd }), so two claude terminals in the same cwd never share
-// a label: each claude has its own sessionId → its own transcript file.
-async function claudeLabel(claudePid) {
-  if (!claudePid) return null;
-  let sessionId, cwd;
+// ({ pid, sessionId, cwd, status }), so two claude terminals in the same cwd never
+// share a label: each claude has its own sessionId → its own transcript file.
+// The same file's `status` gives `needsInput`. Observed values: "busy" (thinking),
+// "idle" (turn finished), "waiting" (blocked on a permission prompt). Tested as
+// `!== "busy"` rather than an allowlist so an unseen resting state still lights up —
+// a false outline is cheap, a missed one is the bug this exists to fix.
+const NO_CLAUDE_INFO = { label: null, needsInput: false };
+async function claudeInfo(claudePid) {
+  if (!claudePid) return NO_CLAUDE_INFO;
+  let sessionId, cwd, status;
   try {
-    ({ sessionId, cwd } = JSON.parse(
+    ({ sessionId, cwd, status } = JSON.parse(
       await fs.readFile(path.join(os.homedir(), ".claude", "sessions", `${claudePid}.json`), "utf8")
     ));
   } catch {
-    return null; // no session registry for this pid (older claude, or not claude)
+    return NO_CLAUDE_INFO; // no session registry for this pid (older claude, or not claude)
   }
-  if (!sessionId || !cwd) return null;
+  if (!sessionId || !cwd) return NO_CLAUDE_INFO;
+  const needsInput = status !== "busy";
   const file = path.join(
     os.homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${sessionId}.jsonl`
   );
   let st;
-  try { st = await fs.stat(file); } catch { return null; }
+  try { st = await fs.stat(file); } catch { return { label: null, needsInput }; }
+  // Only the label is cached — `status` lives in the registry file, which changes
+  // independently of the transcript's mtime, so a cache hit still reports it fresh.
   const cached = claudeLabelCache.get(sessionId);
-  if (cached && cached.mtimeMs === st.mtimeMs) return cached.label;
+  if (cached && cached.mtimeMs === st.mtimeMs) return { label: cached.label, needsInput };
   let title = null, prompt = null;
   try {
     const lines = (await fs.readFile(file, "utf8")).split("\n");
@@ -572,7 +580,7 @@ async function claudeLabel(claudePid) {
   } catch {}
   const label = title ? (prompt ? `${title} · ${prompt}` : title) : prompt;
   claudeLabelCache.set(sessionId, { mtimeMs: st.mtimeMs, label });
-  return label;
+  return { label, needsInput };
 }
 
 ipcMain.handle("pty:status", async () => {
@@ -612,8 +620,10 @@ ipcMain.handle("pty:status", async () => {
       const status = isClaude ? (sustained ? "claude" : "working") : hasForegroundJob ? "working" : "idle";
       // Claude's foreground command is just "claude"; its real intent lives in
       // the transcript prompt, so prefer that whenever Claude is foreground.
-      const label = isClaude ? await claudeLabel(tpgid) : s.lastCommand;
-      return [s.sessionId, { status, label: label || "" }];
+      const { label, needsInput } = isClaude
+        ? await claudeInfo(tpgid)
+        : { label: s.lastCommand, needsInput: false };
+      return [s.sessionId, { status, label: label || "", needsInput }];
     }));
     return Object.fromEntries(entries);
   } catch {

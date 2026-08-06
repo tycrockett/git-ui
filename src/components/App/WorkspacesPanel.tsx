@@ -194,6 +194,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         : pinnedTerms.some((t) => termStatus[t.sessionId]?.status === "working")
           ? "working"
           : "idle";
+  const pinnedNeedsInput = pinnedTerms.some((t) => termStatus[t.sessionId]?.needsInput);
 
   useEffect(() => {
     if (!colorMenu && !portMenu) return;
@@ -395,11 +396,11 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     return (
       <div
         key={term.sessionId}
-        title={`Terminal ${i + 1} — ${term.cwd} (${label})`}
+        title={`Terminal ${i + 1} — ${term.cwd} (${label})${info?.needsInput ? " — waiting for you" : ""}`}
         className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px]"
       >
         <span
-          className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${isClaude ? "terminal-pulse" : ""}`}
+          className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${isClaude ? "terminal-pulse" : ""} ${info?.needsInput ? "terminal-needs-input" : ""}`}
           style={{ width: 12, height: 12, background, color: "var(--theme-bg)" }}
         >
           <TerminalIcon size={9} weight="bold" />
@@ -484,9 +485,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               <span className="text-[10px] tabular-nums">{pinned.length}</span>
               {pinnedCollapsed && pinnedTermStatus && (
                 <span
-                  className={`ml-auto flex items-center justify-center flex-shrink-0 rounded-[3px] ${pinnedTermStatus === "claude" ? "terminal-pulse" : ""}`}
+                  className={`ml-auto flex items-center justify-center flex-shrink-0 rounded-[3px] ${pinnedTermStatus === "claude" ? "terminal-pulse" : ""} ${pinnedNeedsInput ? "terminal-needs-input" : ""}`}
                   style={{ width: 12, height: 12, background: termBg(pinnedTermStatus), color: "var(--theme-bg)" }}
-                  title={`${pinnedTerms.length} terminal${pinnedTerms.length === 1 ? "" : "s"} in pinned workspaces`}
+                  title={`${pinnedTerms.length} terminal${pinnedTerms.length === 1 ? "" : "s"} in pinned workspaces${pinnedNeedsInput ? " — one is waiting for you" : ""}`}
                 >
                   <TerminalIcon size={9} weight="bold" />
                 </span>

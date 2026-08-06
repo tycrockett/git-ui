@@ -1185,13 +1185,17 @@ export const orphanedWorkspacesAtom = atom((get) => {
 export type WorkspaceTerminal = { sessionId: string; cwd: string; id: string };
 
 // Per-terminal indicator state, as reported by window.pty.status():
-//   idle    — resting (amber); shell prompt, or Claude idle at its own prompt
-//   working — a non-Claude command is running in the foreground (cyan, no pulse)
+//   idle    — bare shell, nothing in the foreground (amber)
+//   working — any foreground job, including Claude parked at its own prompt
+//             (accent, no pulse — accent is the theme's cursor color, often grey)
 //   claude  — Claude is actively producing output (green + pulse)
 export type TermStatus = "idle" | "working" | "claude";
 // The label is the last Claude prompt for claude terminals, or the last shell
 // command (via shell integration) for plain shells; empty → use the status word.
-export type TermInfo = { status: TermStatus; label: string };
+// needsInput splits the overloaded `working` bucket: only ever true for Claude,
+// and only when it's waiting on the user rather than thinking. Rendered as an
+// outline over the existing color, not a color of its own.
+export type TermInfo = { status: TermStatus; label: string; needsInput: boolean };
 
 // Live per-terminal status/label. Polled once in App (gated on any terminal
 // existing) and read by both the workspaces sidebar and the editor terminal tabs.
