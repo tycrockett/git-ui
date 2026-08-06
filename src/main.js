@@ -533,10 +533,10 @@ const claudeLabelCache = new Map(); // sessionId → { mtimeMs, label }
 // Resolved per foreground claude PID via ~/.claude/sessions/<pid>.json
 // ({ pid, sessionId, cwd, status }), so two claude terminals in the same cwd never
 // share a label: each claude has its own sessionId → its own transcript file.
-// The same file's `status` gives `needsInput`. Observed values: "busy" (thinking),
-// "idle" (turn finished), "waiting" (blocked on a permission prompt). Tested as
-// `!== "busy"` rather than an allowlist so an unseen resting state still lights up —
-// a false outline is cheap, a missed one is the bug this exists to fix.
+// The same file's `status` gives `needsInput`. Values are "busy" (thinking), "idle"
+// (turn finished, resting), "shell", and "waiting" (blocked on a prompt or dialog — the
+// only one that means claude actually wants you). `!== "busy"` was the first cut and lit
+// every open session, since a session at rest is "idle", not "waiting".
 const NO_CLAUDE_INFO = { label: null, needsInput: false };
 async function claudeInfo(claudePid) {
   if (!claudePid) return NO_CLAUDE_INFO;
@@ -549,7 +549,7 @@ async function claudeInfo(claudePid) {
     return NO_CLAUDE_INFO; // no session registry for this pid (older claude, or not claude)
   }
   if (!sessionId || !cwd) return NO_CLAUDE_INFO;
-  const needsInput = status !== "busy";
+  const needsInput = status === "waiting";
   const file = path.join(
     os.homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${sessionId}.jsonl`
   );
