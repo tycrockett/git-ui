@@ -28,7 +28,8 @@ const buildTitle = (s: BranchStatus): string => {
  * Compact per-tab branch status: a dot whose colour reflects remote tracking
  * (dimmed-green = has upstream / amber = local-only, red overrides for merge
  * conflicts), filled when the working tree is clean and hollow when dirty,
- * dashed before the first commit — plus a tiny ↑/↓ badge for ahead/behind.
+ * dashed before the first commit — preceded by a tiny ↑/↓ badge for ahead/behind.
+ * It sits at the right edge of the tab row, so the dot trails the badge.
  * Renders nothing for non-git tabs.
  */
 export const BranchStatusIndicator: React.FC<{ status?: BranchStatus }> = ({
@@ -50,6 +51,15 @@ export const BranchStatusIndicator: React.FC<{ status?: BranchStatus }> = ({
       className="inline-flex items-center gap-0.5 flex-shrink-0"
       title={buildTitle(status)}
     >
+      {showAheadBehind && (
+        <span
+          className="text-[9px] leading-none"
+          style={{ color: "var(--theme-fg-muted)" }}
+        >
+          {status.ahead > 0 ? `↑${status.ahead}` : ""}
+          {status.behind > 0 ? `↓${status.behind}` : ""}
+        </span>
+      )}
       <span
         className="inline-block rounded-full"
         style={{
@@ -60,15 +70,6 @@ export const BranchStatusIndicator: React.FC<{ status?: BranchStatus }> = ({
           border: `1.5px ${status.hasCommits ? "solid" : "dashed"} ${color}`,
         }}
       />
-      {showAheadBehind && (
-        <span
-          className="text-[9px] leading-none"
-          style={{ color: "var(--theme-fg-muted)" }}
-        >
-          {status.ahead > 0 ? `↑${status.ahead}` : ""}
-          {status.behind > 0 ? `↓${status.behind}` : ""}
-        </span>
-      )}
     </span>
   );
 };

@@ -309,63 +309,79 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const inactiveColor = tabColor || "var(--theme-fg-muted)";
     const activeColor = tabColor || "var(--theme-fg)";
     const showClose = isActive || isGone;
+    const repoName = repoNames[tab.path];
+    const created = createdAt[tab.path];
     return (
-      <div
-        className="relative flex items-center gap-2 pl-2 pr-1 py-1.5"
-        style={{
-          color: isActive ? activeColor : inactiveColor,
-          fontWeight: isActive ? 600 : undefined,
-        }}
-      >
-        {isPinned && (
-          <PushPinIcon
-            size={11}
-            weight="fill"
-            className="flex-shrink-0"
-            style={{ color: isActive ? activeColor : "var(--theme-fg-faint)" }}
-          />
-        )}
-        <BranchStatusIndicator status={statuses?.[tab.path]} />
-        <span className="truncate min-w-0 text-sm">{tab.name}</span>
-        {/* Holds the trailing icons right, which the name's flex-1 used to do. */}
-        <span className="flex-1" />
-        {portNums.length > 0 && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              const r = e.currentTarget.getBoundingClientRect();
-              setPortMenu({ x: r.left, y: r.bottom + 4, ports: portNums });
-            }}
-            title={portNums.length > 1 ? `Ports ${portNums.join(", ")}` : undefined}
-            className="flex-shrink-0 flex items-center gap-1 rounded-full pl-1 pr-1.5 py-0.5 text-[10px] leading-none tabular-nums cursor-pointer transition-colors hover:brightness-150"
-            style={{ background: "rgba(0, 0, 0, 0.35)", color: "var(--theme-fg-muted)" }}
+      <>
+        {/* Unconditional: the controls live here, so it can't be gated on the
+            metadata text the way the old standalone line was. */}
+        <div className="relative flex items-center gap-2 pl-2 pr-1">
+          <span
+            className="truncate min-w-0 text-[10px]"
+            style={{ color: "var(--theme-fg-faint)", fontWeight: 400 }}
+            title={created ? `Created ${new Date(created).toLocaleString()}` : undefined}
           >
-            <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#22c55e" }} />
-            {portNums[0]}
-            {portNums.length > 1 && `+${portNums.length - 1}`}
-          </button>
-        )}
-        {isWorktree && (
-          <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
-        )}
-        <span className="relative flex-shrink-0 flex items-center justify-center" style={{ width: 18, height: 18 }}>
-          {index < 9 && (
-            <span
-              className={`pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] transition-opacity ${showClose ? "opacity-0" : "opacity-50 group-hover:opacity-0"}`}
-              style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
+            {[repoName, created && formatAge(Date.now() - created)].filter(Boolean).join(" · ")}
+          </span>
+          <span className="flex-1" />
+          {portNums.length > 0 && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                const r = e.currentTarget.getBoundingClientRect();
+                setPortMenu({ x: r.left, y: r.bottom + 4, ports: portNums });
+              }}
+              title={portNums.length > 1 ? `Ports ${portNums.join(", ")}` : undefined}
+              className="flex-shrink-0 flex items-center gap-1 rounded-full pl-1 pr-1.5 py-0.5 text-[10px] leading-none tabular-nums cursor-pointer transition-colors hover:brightness-150"
+              style={{ background: "rgba(0, 0, 0, 0.35)", color: "var(--theme-fg-muted)" }}
             >
-              {"⌘"}{index + 1}
-            </span>
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#22c55e" }} />
+              {portNums[0]}
+              {portNums.length > 1 && `+${portNums.length - 1}`}
+            </button>
           )}
-          <button
-            onClick={(e) => onTabRemove(e, tab)}
-            className={`absolute inset-0 flex items-center justify-center cursor-pointer transition-opacity hover:bg-[var(--theme-bg-hover)] ${showClose ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
-            style={{ borderRadius: 4 }}
-          >
-            <XIcon size={14} style={{ color: isActive ? activeColor : inactiveColor }} />
-          </button>
-        </span>
-      </div>
+          {isWorktree && (
+            <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
+          )}
+          <span className="relative flex-shrink-0 flex items-center justify-center" style={{ width: 18, height: 18 }}>
+            {index < 9 && (
+              <span
+                className={`pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] transition-opacity ${showClose ? "opacity-0" : "opacity-50 group-hover:opacity-0"}`}
+                style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
+              >
+                {"⌘"}{index + 1}
+              </span>
+            )}
+            <button
+              onClick={(e) => onTabRemove(e, tab)}
+              className={`absolute inset-0 flex items-center justify-center cursor-pointer transition-opacity hover:bg-[var(--theme-bg-hover)] ${showClose ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+              style={{ borderRadius: 4 }}
+            >
+              <XIcon size={14} style={{ color: isActive ? activeColor : inactiveColor }} />
+            </button>
+          </span>
+        </div>
+        <div
+          className="relative flex items-center gap-2 pl-2 pr-1 py-1.5"
+          style={{
+            color: isActive ? activeColor : inactiveColor,
+            fontWeight: isActive ? 600 : undefined,
+          }}
+        >
+          {isPinned && (
+            <PushPinIcon
+              size={11}
+              weight="fill"
+              className="flex-shrink-0"
+              style={{ color: isActive ? activeColor : "var(--theme-fg-faint)" }}
+            />
+          )}
+          <span className="truncate min-w-0 text-sm">{tab.name}</span>
+          {/* Holds the status indicator right, which the name's flex-1 used to do. */}
+          <span className="flex-1" />
+          <BranchStatusIndicator status={statuses?.[tab.path]} />
+        </div>
+      </>
     );
   };
 
@@ -403,8 +419,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const dropBefore = isDropTarget && dragIndex !== null && dragIndex > index;
     const dropAfter = isDropTarget && dragIndex !== null && dragIndex < index;
     const tabColor = tab.color;
-    const created = createdAt[tab.path];
-    const repoName = repoNames[tab.path];
     const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
     const inactiveBg = "rgba(255, 255, 255, 0.035)";
     return (
@@ -443,15 +457,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               bottom: dropAfter ? -1 : undefined,
             }}
           />
-        )}
-        {(repoName || created) && (
-          <div
-            className="truncate pl-2 text-[10px]"
-            style={{ color: "var(--theme-fg-faint)", fontWeight: 400 }}
-            title={created ? `Created ${new Date(created).toLocaleString()}` : undefined}
-          >
-            {[repoName, created && formatAge(Date.now() - created)].filter(Boolean).join(" · ")}
-          </div>
         )}
         {renderRow(tab, index, isPinned)}
         <AnimatedTerminalList terms={terms} renderTerminal={(t, i) => renderTerminal(tab.path, t, i)} />
