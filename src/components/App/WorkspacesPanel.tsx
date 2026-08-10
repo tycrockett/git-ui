@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, CaretRightIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, CaretRightIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
-import { terminalsByWorkspaceAtom, terminalStatusAtom, termBg, type WorkspaceTerminal, type TermStatus } from "../../stores/editorStore";
+import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, terminalStatusAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type TermStatus } from "../../stores/editorStore";
+import { webTabLabel } from "../Editor/EditorGroup";
 import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
@@ -25,42 +26,43 @@ const withAlpha = (hex: string, alpha: number): string => {
   return `${hex}${a}`;
 };
 
-// A terminal row is "enter" from mount until it's flipped open on the next
-// frame, "shown" at rest, and "exit" once its session disappears from the
+// A chip row (terminal or webview) is "enter" from mount until it's flipped open
+// on the next frame, "shown" at rest, and "exit" once its tab disappears from the
 // derived list — exiting rows stay mounted so their height can collapse before
 // they unmount. Uses the same grid 0fr↔1fr trick as the pinned section.
 type TermPhase = "enter" | "shown" | "exit";
-interface AnimTerm { term: WorkspaceTerminal; phase: TermPhase; }
+type Chip = WorkspaceTerminal | WorkspaceWeb;
+interface AnimChip { chip: Chip; phase: TermPhase; }
 
-const AnimatedTerminalList: React.FC<{
-  terms: WorkspaceTerminal[];
-  renderTerminal: (term: WorkspaceTerminal, i: number) => React.ReactNode;
-}> = ({ terms, renderTerminal }) => {
-  // Seed pre-existing terminals as "shown" so nothing animates on first mount
+const AnimatedChipList: React.FC<{
+  chips: Chip[];
+  renderChip: (chip: Chip, i: number) => React.ReactNode;
+}> = ({ chips, renderChip }) => {
+  // Seed pre-existing chips as "shown" so nothing animates on first mount
   // (e.g. switching the sidebar to workspaces, or app resume).
-  const [items, setItems] = useState<AnimTerm[]>(() => terms.map((term) => ({ term, phase: "shown" })));
+  const [items, setItems] = useState<AnimChip[]>(() => chips.map((chip) => ({ chip, phase: "shown" })));
 
-  // Reconcile the incoming session list against what's displayed. Keyed on the
-  // session signature, not the array ref, so status-poll re-renders don't refire
-  // and a workspace switch that yields the same sessions animates nothing.
+  // Reconcile the incoming chip list against what's displayed. Keyed on the tab-id
+  // signature, not the array ref, so status-poll re-renders don't refire and a
+  // workspace switch that yields the same tabs animates nothing.
   // Clip row overflow only while rows are collapsing/expanding. At rest the
   // Claude pulse's box-shadow has to spill past the row, which overflow-hidden
   // would crop to only the right (same brief-arming idea as the pinned section).
   const [animating, setAnimating] = useState(false);
   const mounted = useRef(false);
 
-  const sig = terms.map((t) => t.sessionId).join("|");
+  const sig = chips.map((c) => c.id).join("|");
   useEffect(() => {
     setItems((prev) => {
-      const incoming = new Map(terms.map((t) => [t.sessionId, t]));
-      const prevIds = new Set(prev.map((it) => it.term.sessionId));
-      const next: AnimTerm[] = prev.map((it) =>
-        incoming.has(it.term.sessionId)
-          ? { term: incoming.get(it.term.sessionId)!, phase: it.phase === "exit" ? "enter" : it.phase }
-          : { term: it.term, phase: "exit" }
+      const incoming = new Map(chips.map((c) => [c.id, c]));
+      const prevIds = new Set(prev.map((it) => it.chip.id));
+      const next: AnimChip[] = prev.map((it) =>
+        incoming.has(it.chip.id)
+          ? { chip: incoming.get(it.chip.id)!, phase: it.phase === "exit" ? "enter" : it.phase }
+          : { chip: it.chip, phase: "exit" }
       );
-      for (const t of terms) {
-        if (!prevIds.has(t.sessionId)) next.push({ term: t, phase: "enter" });
+      for (const c of chips) {
+        if (!prevIds.has(c.id)) next.push({ chip: c, phase: "enter" });
       }
       return next;
     });
@@ -104,16 +106,16 @@ const AnimatedTerminalList: React.FC<{
         <div className="flex flex-col gap-0.5 pl-2 pr-2 pt-0.5 pb-1.5">
           {items.map((it, i) => (
             <div
-              key={it.term.sessionId}
+              key={it.chip.id}
               className="grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-200 ease-out"
               style={{ gridTemplateRows: it.phase === "shown" ? "1fr" : "0fr" }}
               onTransitionEnd={(e) => {
                 if (e.propertyName === "grid-template-rows" && it.phase === "exit") {
-                  setItems((prev) => prev.filter((p) => p.term.sessionId !== it.term.sessionId));
+                  setItems((prev) => prev.filter((p) => p.chip.id !== it.chip.id));
                 }
               }}
             >
-              <div className={animating ? "overflow-hidden" : ""}>{renderTerminal(it.term, i)}</div>
+              <div className={animating ? "overflow-hidden" : ""}>{renderChip(it.chip, i)}</div>
             </div>
           ))}
         </div>
@@ -186,6 +188,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   }, [pinnedCollapsed]);
 
   const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
+  const webTabsByWs = useAtomValue(webTabsByWorkspaceAtom);
   const termStatus = useAtomValue(terminalStatusAtom);
 
   // Pinned dirs are numbered first, then regular tabs — matching the ⌘1–9 handler.
@@ -422,8 +425,25 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     );
   };
 
+  // Same chip shape as a terminal, but the badge is a static muted square — a
+  // webview has no status, and reusing termBg's palette would read as one.
+  const renderWeb = (web: WorkspaceWeb) => (
+    <div key={web.id} title={web.url} className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px]">
+      <span
+        className="flex items-center justify-center flex-shrink-0 rounded-[3px]"
+        style={{ width: 12, height: 12, background: "var(--theme-fg-muted)", color: "var(--theme-bg)" }}
+      >
+        <GlobeIcon size={9} weight="bold" />
+      </span>
+      <span className="truncate text-xs" style={{ color: "var(--theme-fg-muted)" }}>
+        {webTabLabel(web.url)}
+      </span>
+    </div>
+  );
+
   const renderWorkspace = (tab: Tab, index: number, isPinned: boolean) => {
     const terms = terminalsByWs[tab.path] || [];
+    const webs = webTabsByWs[tab.path] || [];
     const isActive = currentDirectory === tab.path;
     const isDragging = dragIndex === index;
     const isDropTarget = dropIndex === index && dragIndex !== index;
@@ -470,7 +490,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           />
         )}
         {renderRow(tab, index, isPinned)}
-        <AnimatedTerminalList terms={terms} renderTerminal={(t, i) => renderTerminal(tab.path, t, i)} />
+        <AnimatedChipList
+          chips={[...terms, ...webs]}
+          renderChip={(c, i) => ("sessionId" in c ? renderTerminal(tab.path, c, i) : renderWeb(c))}
+        />
       </div>
     );
   };

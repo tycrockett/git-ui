@@ -29,7 +29,7 @@ import { Breadcrumbs } from "./Breadcrumbs";
 import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, TreeStructure, Graph as GraphIcon, Hammer as HammerIcon, Globe } from "@phosphor-icons/react";
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
-const webTabLabel = (url: string) => {
+export const webTabLabel = (url: string) => {
   try {
     const { hostname, pathname } = new URL(url);
     const pr = pathname.match(/\/pull\/(\d+)/);

@@ -1234,6 +1234,33 @@ export const terminalsByWorkspaceAtom = atom((get) => {
   return map;
 });
 
+export type WorkspaceWeb = { id: string; url: string };
+
+// Open webviews grouped by workspace, same structural split as the terminals
+// above: a tab belongs to whichever directory's EditorColumns snapshot it lives
+// in. A web tab's filePath is its URL, not a cwd, so there is nothing to key on.
+export const webTabsByWorkspaceAtom = atom((get) => {
+  const activeDir = get(liveColumnsDirAtom) || get(settingsAtom).directory;
+  const activeCols = get(columnsStateAtom);
+  const others = get(workspacesAtom);
+
+  const collect = (cols: EditorColumns): WorkspaceWeb[] =>
+    cols.groups
+      .flatMap((g) => g.tabs)
+      .filter((t) => t.mode === "web")
+      .map((t) => ({ id: t.id, url: t.url || t.filePath }));
+
+  const map: Record<string, WorkspaceWeb[]> = {};
+  for (const [path, cols] of Object.entries(others)) {
+    if (path === activeDir) continue;
+    const webs = collect(cols);
+    if (webs.length) map[path] = webs;
+  }
+  const activeWebs = collect(activeCols);
+  if (activeWebs.length) map[activeDir] = activeWebs;
+  return map;
+});
+
 // Drop terminal tabs whose PTY the daemon no longer has, returning the ids that
 // were dropped. Only a *mounted* TerminalTab hears pty:exit, so a shell that
 // dies while its workspace is in the background (typed `exit`, daemon eviction,
