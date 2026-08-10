@@ -1446,7 +1446,8 @@ export const diffExternalChangeAtom = atom(null, (get, set, tabId: string) => {
 
 type SerializedTab =
   | { mode: "file"; filePath: string }
-  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string };
+  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string }
+  | { mode: "web"; url: string };
 
 type SerializedGroup = {
   tabs: SerializedTab[];
@@ -1483,6 +1484,8 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
           }
         }
         tabs.push(entry);
+      } else if (tab.mode === "web" && tab.url) {
+        tabs.push({ mode: "web", url: tab.url });
       } else if (i < group.activeIndex) {
         activeOffset++;
       }
@@ -1602,6 +1605,17 @@ async function restoreSession(
         } catch {
           // PTY spawn/attach failed — skip
         }
+      } else if (st.mode === "web") {
+        tabs.push({
+          id: `web:${st.url}`,
+          mode: "web",
+          filePath: st.url,
+          url: st.url,
+          content: "",
+          language: "plaintext",
+          isDirty: false,
+          diff: null,
+        });
       } else {
         try {
           const content = await window.file.read(st.filePath);
