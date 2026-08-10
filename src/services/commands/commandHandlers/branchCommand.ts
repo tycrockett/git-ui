@@ -2,7 +2,7 @@ import { getDefaultStore } from "jotai";
 import type { FullCommandContext } from "../../../types/commands";
 import { gitStatusRefreshTriggerAtom } from "../../../stores/gitStatusTriggerStore";
 import { openWebAtom } from "../../../stores/editorStore";
-import { getFlags, getFlag } from "../../git/gitUtils";
+import { getFlags, getFlag, getPrForBranch } from "../../git/gitUtils";
 import { exec } from "../../git/gitUtils";
 import {
   checkoutBranch,
@@ -215,13 +215,10 @@ const openRemoteCompare = async (context: FullCommandContext): Promise<void> => 
 
   let prUrl: string | null = null;
   if (isGitHub) {
-    // gh resolves branch -> PR (git alone can't). --json url gets the address
-    // instead of --web, which would launch a browser before we ever see it.
-    try {
-      prUrl = (await exec(context, "gh", ["pr", "view", "--json", "url", "--jq", ".url"])).stdout.trim();
-    } catch {
-      // No PR for this branch, or no gh on PATH — fall through to the create-PR page.
-    }
+    // gh resolves branch -> PR (git alone can't); no PR, or no gh on PATH, falls
+    // through to the create-PR page. Any state is fair game here — unlike the
+    // footer icon, jumping to a merged PR is still what you asked for.
+    prUrl = (await getPrForBranch(context.directory))?.url || null;
     compareUrl = `${webUrl}/compare/${currentBranch}?expand=1`;
   } else {
     // GitLab / self-hosted: /-/tree/branch?ref_type=heads

@@ -71,6 +71,27 @@ export const exec = async (
   return result;
 };
 
+// A GITHUB_TOKEN inherited from whatever shell launched the app overrides gh's
+// keyring auth and fails with "Could not resolve to a Repository", so retry once
+// without it. Single spawn — cli:run is `shell: true`.
+const GH_PR_VIEW = "gh pr view --json state,url";
+const PR_CMD = `${GH_PR_VIEW} 2>/dev/null || GITHUB_TOKEN= GH_TOKEN= ${GH_PR_VIEW}`;
+
+/**
+ * The PR for the checked-out branch, or null when it has none (or gh is absent).
+ * State matters to callers: gh resolves MERGED and CLOSED PRs too.
+ */
+export const getPrForBranch = async (
+  directory: string
+): Promise<{ state: string; url: string } | null> => {
+  try {
+    const res = await window.cli.run(PR_CMD, [], directory);
+    return JSON.parse(res.stdout);
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Wrapper for git CLI commands
  */
