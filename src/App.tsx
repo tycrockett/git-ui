@@ -560,7 +560,10 @@ function App() {
   const currentBranchInfo = gitStatus.branches?.list?.find(
     (b: { name: string }) => b.name === gitStatus.branches?.current
   );
-  const prUrl = usePrUrl(settings.directory, gitStatus.branches?.current);
+  const { url: prUrl, loading: prLoading } = usePrUrl(
+    settings.directory,
+    gitStatus.branches?.current
+  );
 
   return (
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
@@ -607,6 +610,7 @@ function App() {
               branches={gitStatus.branches?.list || []}
               branchesLoading={branchesLoading}
               prUrl={prUrl}
+              prLoading={prLoading}
               locStats={gitStatus.locStats}
               onBranchSelect={(branch: string) =>
                 wrappedSubmit(`branch ${branch}`, setCmd)

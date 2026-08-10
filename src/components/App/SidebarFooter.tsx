@@ -22,6 +22,7 @@ interface SidebarFooterProps {
   branches: BranchInfo[];
   branchesLoading?: boolean;
   prUrl?: string | null;
+  prLoading?: boolean;
   locStats?: LocStats;
   onBranchSelect: (branch: string) => void;
   onRunCommand?: (cmd: string) => void;
@@ -59,6 +60,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
   branches,
   branchesLoading,
   prUrl,
+  prLoading,
   locStats,
   onBranchSelect,
   onRunCommand,
@@ -174,8 +176,26 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         </button>
 
         {currentBranch &&
-          (prUrl || (locStats && (locStats.all.add > 0 || locStats.all.del > 0))) && (
+          (prUrl ||
+            prLoading ||
+            (locStats && (locStats.all.add > 0 || locStats.all.del > 0))) && (
           <div className="flex items-center gap-1.5 ml-auto">
+            {/* A refresh with a PR already known keeps the icon — the spinner is
+                only for the window where there's nothing to show yet. */}
+            {!prUrl && prLoading && (
+              <div
+                className="flex-shrink-0 flex items-center justify-center p-1"
+                style={{
+                  color: "var(--theme-fg-muted)",
+                  background: "var(--theme-bg-surface)",
+                  border: "1px solid var(--theme-border)",
+                  borderRadius: 6,
+                }}
+                title="Checking for a pull request…"
+              >
+                <SpinnerIcon size={14} weight="bold" className="animate-spin" />
+              </div>
+            )}
             {prUrl && (
               <button
                 onClick={() => onRunCommand?.("branch -o")}
