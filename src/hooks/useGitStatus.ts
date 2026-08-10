@@ -15,7 +15,6 @@ interface GitStatusState {
   inGit?: boolean;
   branches?: any;
   gitStatus?: any;
-  hasChanges?: boolean;
   locStats?: LocStats;
 }
 
@@ -102,22 +101,20 @@ export const useGitStatus = (directory: string) => {
       ]);
     } catch {
       // Directory gone or git unavailable — treat as not-a-repo.
-      setStatus((prev) => ({ ...prev, message: "", inGit: false, branches: undefined, hasChanges: false, locStats: undefined }));
+      setStatus((prev) => ({ ...prev, message: "", inGit: false, branches: undefined, locStats: undefined }));
       return;
     }
     mark("diff+status+branches (parallel)");
     if (currentDirRef.current !== dir) return;
 
     if (porcelain.notGitRepo) {
-      setStatus((prev) => ({ ...prev, message: "", inGit: false, branches: undefined, hasChanges: false, locStats: undefined }));
+      setStatus((prev) => ({ ...prev, message: "", inGit: false, branches: undefined, locStats: undefined }));
       return;
     }
-    const hasChanges = porcelain.stdout.trim().length > 0;
 
     setStatus((prev) => ({
       ...prev,
       inGit: true,
-      hasChanges,
       message:
         statusResult.stdout.trim() || "Nothing to commit, working tree clean",
     }));

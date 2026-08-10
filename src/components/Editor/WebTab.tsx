@@ -38,20 +38,25 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
       setNav({ back: el.canGoBack(), forward: el.canGoForward() });
       setTabUrl({ id: tab.id, url: current });
     };
-    const onStart = () => setLoading(true);
+    // `did-start-loading` fires for iframes and lazy fragments too — GitHub
+    // triggers those forever after the page is up — while `did-finish-load` only
+    // ever fires for the main frame, so pairing them strands the spinner on.
+    // Raise on a real page navigation, clear on the guest's own loading flag.
+    const onStart = (e: Event) => {
+      const nav = e as Event & { isMainFrame: boolean; isInPlace: boolean };
+      if (nav.isMainFrame && !nav.isInPlace) setLoading(true);
+    };
     const onStop = () => setLoading(false);
 
     el.addEventListener("did-navigate", sync);
     el.addEventListener("did-navigate-in-page", sync);
-    el.addEventListener("did-start-loading", onStart);
-    el.addEventListener("did-finish-load", onStop);
-    el.addEventListener("did-fail-load", onStop);
+    el.addEventListener("did-start-navigation", onStart);
+    el.addEventListener("did-stop-loading", onStop);
     return () => {
       el.removeEventListener("did-navigate", sync);
       el.removeEventListener("did-navigate-in-page", sync);
-      el.removeEventListener("did-start-loading", onStart);
-      el.removeEventListener("did-finish-load", onStop);
-      el.removeEventListener("did-fail-load", onStop);
+      el.removeEventListener("did-start-navigation", onStart);
+      el.removeEventListener("did-stop-loading", onStop);
     };
   }, [tab.id, setTabUrl]);
 

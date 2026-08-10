@@ -1,15 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   CaretDownIcon,
-  CloudArrowUpIcon,
+  GithubLogoIcon,
   TreeStructureIcon,
   GearIcon,
   SpinnerIcon,
   TerminalIcon,
 } from "@phosphor-icons/react";
 import { useSetAtom } from "jotai";
-import { openSettingsAtom, openChangesAtom } from "../../stores/editorStore";
-import { changesCommitAtom, loadChangedFilesAtom } from "../../stores/changesStore";
+import { openSettingsAtom } from "../../stores/editorStore";
 import type { LocStats } from "../../hooks/useGitStatus";
 
 interface BranchInfo {
@@ -22,7 +21,7 @@ interface SidebarFooterProps {
   currentBranch?: string;
   branches: BranchInfo[];
   branchesLoading?: boolean;
-  hasChanges?: boolean;
+  prUrl?: string | null;
   locStats?: LocStats;
   onBranchSelect: (branch: string) => void;
   onRunCommand?: (cmd: string) => void;
@@ -59,7 +58,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
   currentBranch,
   branches,
   branchesLoading,
-  hasChanges,
+  prUrl,
   locStats,
   onBranchSelect,
   onRunCommand,
@@ -76,9 +75,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
   const branchFilterRef = useRef<HTMLInputElement>(null);
 
   const openSettings = useSetAtom(openSettingsAtom);
-  const openChanges = useSetAtom(openChangesAtom);
-  const setChangesCommit = useSetAtom(changesCommitAtom);
-  const loadChangedFiles = useSetAtom(loadChangedFilesAtom);
 
   // Close branch dropdown on outside click (the menu renders detached via fixed
   // positioning, so both it and the trigger must be treated as "inside").
@@ -162,21 +158,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         >
           <GearIcon size={14} weight="bold" />
         </button>
-        {currentBranch && (
-          <button
-            onClick={() => onRunCommand?.("branch -o")}
-            className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-            style={{
-              color: "var(--theme-accent)",
-              background: "var(--theme-bg-surface)",
-              border: "1px solid var(--theme-border)",
-              borderRadius: 6,
-            }}
-            title="Open origin (⌘⇧O)"
-          >
-            <CloudArrowUpIcon size={14} weight="bold" />
-          </button>
-        )}
         <button
           ref={commandTriggerRef}
           onClick={() => (resultsOpen ? onResultsClose() : onResultsOpen())}
@@ -193,21 +174,21 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         </button>
 
         {currentBranch &&
-          (hasChanges || (locStats && (locStats.all.add > 0 || locStats.all.del > 0))) && (
+          (prUrl || (locStats && (locStats.all.add > 0 || locStats.all.del > 0))) && (
           <div className="flex items-center gap-1.5 ml-auto">
-            {hasChanges && (
+            {prUrl && (
               <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setChangesCommit(null);
-                  openChanges();
-                  loadChangedFiles();
+                onClick={() => onRunCommand?.("branch -o")}
+                className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                style={{
+                  color: "var(--theme-accent)",
+                  background: "var(--theme-bg-surface)",
+                  border: "1px solid var(--theme-border)",
+                  borderRadius: 6,
                 }}
-                className="flex-shrink-0 p-1 rounded-full"
-                style={{ cursor: "pointer" }}
-                title="Uncommitted changes"
+                title="Open pull request (⌘⇧O)"
               >
-                <div className="w-2 h-2 rounded-full" style={{ background: "var(--theme-accent)" }} />
+                <GithubLogoIcon size={14} weight="bold" />
               </button>
             )}
             {locStats && (locStats.all.add > 0 || locStats.all.del > 0) && (() => {

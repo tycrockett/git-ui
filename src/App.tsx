@@ -12,6 +12,7 @@ import {
   useCommandExecution,
   useKeyboardShortcuts,
   useGitStatus,
+  usePrUrl,
   useTabBranchStatuses,
 } from "./hooks";
 import { createCommandRegistry } from "./services/commands";
@@ -559,6 +560,7 @@ function App() {
   const currentBranchInfo = gitStatus.branches?.list?.find(
     (b: { name: string }) => b.name === gitStatus.branches?.current
   );
+  const prUrl = usePrUrl(settings.directory, gitStatus.branches?.current);
 
   return (
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
@@ -604,7 +606,7 @@ function App() {
               currentBranch={gitStatus.branches?.current}
               branches={gitStatus.branches?.list || []}
               branchesLoading={branchesLoading}
-              hasChanges={gitStatus.hasChanges}
+              prUrl={prUrl}
               locStats={gitStatus.locStats}
               onBranchSelect={(branch: string) =>
                 wrappedSubmit(`branch ${branch}`, setCmd)
