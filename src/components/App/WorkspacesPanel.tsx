@@ -425,13 +425,13 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     );
   };
 
-  // Same chip shape as a terminal, but the badge is a static muted square — a
-  // webview has no status, and reusing termBg's palette would read as one.
+  // Same chip shape as a terminal, but a static blue badge — deliberately outside
+  // termBg's amber/accent/green range so it never reads as a terminal status.
   const renderWeb = (web: WorkspaceWeb) => (
     <div key={web.id} title={web.url} className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px]">
       <span
         className="flex items-center justify-center flex-shrink-0 rounded-[3px]"
-        style={{ width: 12, height: 12, background: "var(--theme-fg-muted)", color: "var(--theme-bg)" }}
+        style={{ width: 12, height: 12, background: "var(--theme-info, #61afef)", color: "var(--theme-bg)" }}
       >
         <GlobeIcon size={9} weight="bold" />
       </span>
