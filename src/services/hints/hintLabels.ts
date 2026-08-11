@@ -3,12 +3,13 @@ const CHARS = "ASDFGHJKLQWERTYUIOPZXCVBNM";
 
 // A location's first letter never changes, so labels become muscle memory.
 export const GROUP_PREFIXES: Record<string, string> = {
+  "editor-view": "J",
   "editor-tabs": "F",
   "file-tree": "D",
   search: "S",
   changes: "G",
   workspaces: "A",
-  palette: "J",
+  palette: "R",
   "sidebar-chrome": "K",
   "sidebar-footer": "L",
   overlay: "H",

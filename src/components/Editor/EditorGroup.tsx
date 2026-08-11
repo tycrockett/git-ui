@@ -364,6 +364,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       {/* Content area */}
       <div
         data-tab-hint={activeTab?.id || group.id}
+        data-hint-group="editor-view"
         tabIndex={-1}
         className="flex-1 overflow-hidden relative outline-none"
         onClick={(e) => {
