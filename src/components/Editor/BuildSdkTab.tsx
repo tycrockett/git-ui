@@ -86,6 +86,7 @@ function BuildSdkTabInner() {
 
   return (
     <div
+      data-hint-group="forge"
       className="flex flex-col h-full w-full"
       style={{ background: "var(--theme-bg)", color: "var(--theme-fg)" }}
     >

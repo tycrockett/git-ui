@@ -241,7 +241,7 @@ function CallgraphTabInner() {
   const visibleNodes = filteredIds.size;
 
   return (
-    <div className="flex-1 flex h-full" style={{ background: "var(--theme-bg)" }}>
+    <div className="flex-1 flex h-full" data-hint-group="graph" style={{ background: "var(--theme-bg)" }}>
       <div className="flex-1 flex flex-col min-w-0">
         {/* Toolbar */}
         <div

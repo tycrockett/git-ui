@@ -80,7 +80,7 @@ export function FileTree() {
           </svg>
         </button>
       </div>
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto" data-hint-group="file-tree">
         {root?.loading && !children ? (
           <div className="px-3 py-1 text-xs" style={{ color: "var(--theme-fg-faint)" }}>Loading...</div>
         ) : children ? (

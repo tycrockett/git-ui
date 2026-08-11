@@ -68,6 +68,7 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
       style={{ visibility: visible ? "visible" : "hidden", background: "var(--theme-bg)" }}
     >
       <div
+        data-hint-group="web"
         className="flex items-center gap-1 px-2 py-1 flex-shrink-0"
         style={{ borderBottom: "1px solid var(--theme-border)", color: "var(--theme-fg-muted)" }}
       >

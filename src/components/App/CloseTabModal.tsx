@@ -57,6 +57,7 @@ export const CloseTabModal: React.FC<CloseTabModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
+        data-hint-group="overlay"
         className="w-[420px] max-w-[90vw] rounded-lg shadow-2xl dropdown-animate-in"
         style={{
           background: "var(--theme-bg-widget)",

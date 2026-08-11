@@ -93,7 +93,7 @@ export function SearchPanel() {
   };
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full" data-hint-group="search">
       <div className="px-2 py-1.5 flex items-center justify-between">
         <span className="text-[10px] uppercase tracking-wider font-medium" style={{ color: "var(--theme-fg-faint)" }}>
           Search

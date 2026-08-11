@@ -1,4 +1,26 @@
-const CHARS = "ASDFGHJKL";
+// Ordered by finger reach: home row, then top, then bottom.
+const CHARS = "ASDFGHJKLQWERTYUIOPZXCVBNM";
+
+// A location's first letter never changes, so labels become muscle memory.
+export const GROUP_PREFIXES: Record<string, string> = {
+  "editor-tabs": "F",
+  "file-tree": "D",
+  search: "S",
+  changes: "G",
+  workspaces: "A",
+  palette: "J",
+  "sidebar-chrome": "K",
+  "sidebar-footer": "L",
+  overlay: "H",
+  "row-controls": "X",
+  web: "W",
+  graph: "V",
+  debug: "B",
+  settings: "P",
+  forge: "O",
+};
+
+export const FALLBACK_PREFIX = "Z";
 
 export function generateLabels(count: number): string[] {
   if (count <= 0) return [];
@@ -24,4 +46,9 @@ export function generateLabels(count: number): string[] {
   };
   build("", length);
   return labels;
+}
+
+export function labelsForGroup(group: string, count: number): string[] {
+  const prefix = GROUP_PREFIXES[group] || FALLBACK_PREFIX;
+  return generateLabels(count).map((suffix) => prefix + suffix);
 }

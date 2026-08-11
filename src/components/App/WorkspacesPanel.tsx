@@ -340,6 +340,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <span className="flex-1" />
           {portNums.length > 0 && (
             <button
+              data-hint-group="row-controls"
               onClick={(e) => {
                 e.stopPropagation();
                 const r = e.currentTarget.getBoundingClientRect();
@@ -367,6 +368,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               </span>
             )}
             <button
+              data-hint-group="row-controls"
               onClick={(e) => onTabRemove(e, tab)}
               className={`absolute inset-0 flex items-center justify-center cursor-pointer transition-opacity hover:bg-[var(--theme-bg-hover)] ${showClose ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
               style={{ borderRadius: 4 }}
@@ -499,11 +501,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full" data-hint-group="workspaces">
       <div className="flex-1 overflow-y-auto px-1 py-1">
         {pinned.length > 0 && (
           <>
             <button
+              data-hint-group="sidebar-chrome"
               onClick={() => setPinnedCollapsed((v) => !v)}
               title="Toggle pinned (⌘0)"
               className="flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
@@ -549,6 +552,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       {portMenu && (
         <div
           ref={portMenuRef}
+          data-hint-group="overlay"
           className="fixed z-50 rounded-md shadow-lg py-1 dropdown-animate-in [-webkit-app-region:no-drag]"
           style={{
             left: portMenu.x,
@@ -583,6 +587,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       {colorMenu && (
         <div
           ref={colorMenuRef}
+          data-hint-group="overlay"
           className="fixed z-50 rounded-md shadow-lg py-1 dropdown-animate-in [-webkit-app-region:no-drag]"
           style={{
             left: colorMenu.x,

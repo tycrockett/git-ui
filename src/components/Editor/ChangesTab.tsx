@@ -400,6 +400,7 @@ function FileListPanel({
   return (
     <div
       ref={containerRef}
+      data-hint-group="changes"
       className="flex flex-col flex-shrink-0 overflow-hidden"
       style={{ width, background: "var(--theme-bg)" }}
     >

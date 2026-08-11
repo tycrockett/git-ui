@@ -134,7 +134,7 @@ export function SettingsTab() {
   };
 
   return (
-    <div className="h-full overflow-y-auto p-6" style={{ color: "var(--theme-fg)" }}>
+    <div className="h-full overflow-y-auto p-6" data-hint-group="settings" style={{ color: "var(--theme-fg)" }}>
       <h2 className="text-sm font-medium mb-4" style={{ color: "var(--theme-fg-muted)" }}>
         Settings
       </h2>

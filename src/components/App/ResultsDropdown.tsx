@@ -152,6 +152,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   return (
     <div
       ref={dropdownRef}
+      data-hint-group="palette"
       className={`fixed left-1/2 z-50 flex flex-col rounded-md transition-all duration-200${loading ? " border-pulse" : ""}`}
       style={{
         width: 450,

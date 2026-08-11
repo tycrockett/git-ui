@@ -114,6 +114,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
 
   return (
     <div
+      data-hint-group="sidebar-footer"
       className="flex flex-col gap-1.5 px-2 py-2"
       style={{ borderTop: "1px solid var(--theme-border)" }}
     >

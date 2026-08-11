@@ -46,7 +46,10 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
   }, [directory]);
 
   return (
-    <div className="[-webkit-app-region:drag] flex items-center gap-1 px-2 py-1.5">
+    <div
+      data-hint-group="sidebar-chrome"
+      className="[-webkit-app-region:drag] flex items-center gap-1 px-2 py-1.5"
+    >
       {TABS.map(({ mode: m, Icon, label }) => {
         const active = mode === m;
         return (

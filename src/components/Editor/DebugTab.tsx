@@ -340,7 +340,7 @@ export function DebugTab() {
   const running = mode === "dap" ? debugStatus === "running" || debugStatus === "paused" || debugStatus === "launching" : isRunning;
 
   return (
-    <div className="absolute inset-0 flex flex-col" style={{ color: "var(--theme-fg)" }}>
+    <div className="absolute inset-0 flex flex-col" data-hint-group="debug" style={{ color: "var(--theme-fg)" }}>
       {/* Toolbar */}
       <div
         className="flex items-center gap-2 px-3 py-2 flex-shrink-0"

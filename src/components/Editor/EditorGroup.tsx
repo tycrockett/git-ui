@@ -197,7 +197,10 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
-        <div className="flex items-center flex-1 min-w-0 overflow-x-auto flex-nowrap relative">
+        <div
+          data-hint-group="editor-tabs"
+          className="flex items-center flex-1 min-w-0 overflow-x-auto flex-nowrap relative"
+        >
           {group.tabs.map((tab, index) => {
             const isTabActive = index === group.activeIndex;
             const fileName = tab.filePath.split("/").pop() || "Untitled";
@@ -294,6 +297,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                     </>
                   )}
                   <button
+                    data-hint-group="row-controls"
                     onClick={(e) => handleTabClose(e, index)}
                     className="ml-1 p-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
                     style={{ color: "var(--theme-fg-faint)", borderRadius: 4 }}

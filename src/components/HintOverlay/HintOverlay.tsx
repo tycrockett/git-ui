@@ -3,7 +3,7 @@ import { useAtomValue } from "jotai";
 import { getDefaultStore } from "jotai";
 import { hintModeActiveAtom, hintFilterAtom, deactivateHintsAtom } from "../../stores/hintStore";
 import { scanInteractiveElements } from "../../services/hints/hintScanner";
-import { generateLabels } from "../../services/hints/hintLabels";
+import { labelsForGroup } from "../../services/hints/hintLabels";
 
 type HintEntry = {
   label: string;
@@ -24,13 +24,20 @@ export function HintOverlay() {
       return;
     }
 
-    const elements = scanInteractiveElements();
-    const labels = generateLabels(elements.length);
-    const entries = elements.map((el, i) => ({
-      label: labels[i],
-      element: el,
-      rect: el.getBoundingClientRect(),
-    }));
+    const buckets = new Map<string, HTMLElement[]>();
+    for (const { element, group } of scanInteractiveElements()) {
+      const bucket = buckets.get(group);
+      if (bucket) bucket.push(element);
+      else buckets.set(group, [element]);
+    }
+
+    const entries: HintEntry[] = [];
+    for (const [group, elements] of buckets) {
+      const labels = labelsForGroup(group, elements.length);
+      elements.forEach((el, i) => {
+        entries.push({ label: labels[i], element: el, rect: el.getBoundingClientRect() });
+      });
+    }
     setHints(entries);
   }, [active]);
 
