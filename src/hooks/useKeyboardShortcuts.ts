@@ -133,6 +133,8 @@ export const useKeyboardShortcuts = ({
       for (const binding of parsedKeybindings) {
         if (matchesEvent(e, binding.combo) && evaluateWhen(binding.when, context)) {
           e.preventDefault();
+          e.stopPropagation(); // xterm/Monaco ignore defaultPrevented, so a claimed key must not reach them
+
           commandHandlers[binding.command]?.(binding.args);
           return;
         }
