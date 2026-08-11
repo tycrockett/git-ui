@@ -330,13 +330,16 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         {/* Unconditional: the controls live here, so it can't be gated on the
             metadata text the way the old standalone line was. */}
         <div className="relative flex items-center gap-2 pl-2 pr-1">
-          <span
-            className="truncate min-w-0 text-[10px]"
-            style={{ color: "var(--theme-fg-faint)", fontWeight: 400 }}
-            title={created ? `Created ${new Date(created).toLocaleString()}` : undefined}
-          >
-            {[repoName, created && formatAge(Date.now() - created)].filter(Boolean).join(" · ")}
-          </span>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <BranchStatusIndicator status={statuses?.[tab.path]} />
+            <span
+              className="truncate min-w-0 text-[10px]"
+              style={{ color: "var(--theme-fg-faint)", fontWeight: 400 }}
+              title={created ? `Created ${new Date(created).toLocaleString()}` : undefined}
+            >
+              {[repoName, created && formatAge(Date.now() - created)].filter(Boolean).join(" · ")}
+            </span>
+          </div>
           <span className="flex-1" />
           {portNums.length > 0 && (
             <button
@@ -393,9 +396,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             />
           )}
           <span className="truncate min-w-0 text-sm">{tab.name}</span>
-          {/* Holds the status indicator right, which the name's flex-1 used to do. */}
-          <span className="flex-1" />
-          <BranchStatusIndicator status={statuses?.[tab.path]} />
         </div>
       </>
     );

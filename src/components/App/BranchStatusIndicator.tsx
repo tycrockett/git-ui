@@ -29,7 +29,8 @@ const buildTitle = (s: BranchStatus): string => {
  * (dimmed-green = has upstream / amber = local-only, red overrides for merge
  * conflicts), filled when the working tree is clean and hollow when dirty,
  * dashed before the first commit — preceded by a tiny ↑/↓ badge for ahead/behind.
- * It sits at the right edge of the tab row, so the dot trails the badge.
+ * It sits left of the tab's repo name, so the dot trails the badge and lands
+ * adjacent to the name.
  * Renders nothing for non-git tabs.
  */
 export const BranchStatusIndicator: React.FC<{ status?: BranchStatus }> = ({
