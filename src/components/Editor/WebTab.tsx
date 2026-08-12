@@ -50,23 +50,28 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
     };
 
     // Restore where we left off before the guest was destroyed (workspace switch,
-    // restart). Retried inside the guest because did-stop-loading fires before
-    // lazy content settles and a bare scrollTo gets clamped to a short document.
+    // restart). The wait loop is because did-stop-loading fires before lazy
+    // content settles, and scrollTo on a short document clamps to its bottom.
     let pending = getWebviewScroll(tab.id) ?? null;
+    let holdSampler = pending !== null;
     const onStop = () => {
       setLoading(false);
       if (pending === null) return;
       const y = pending;
       pending = null;
       el.executeJavaScript(
-        `(()=>{let n=0;const t=setInterval(()=>{scrollTo(0,${y});if(scrollY>=${y}-2||++n>10)clearInterval(t)},100)})()`
+        `(()=>{let n=0;const t=setInterval(()=>{if(document.documentElement.scrollHeight-innerHeight>=${y}-2||++n>10){clearInterval(t);scrollTo({top:${y},behavior:"smooth"})}},100)})()`
       ).catch(() => {});
+      // Smooth lands late — the sampler would otherwise record a mid-animation offset.
+      setTimeout(() => {
+        holdSampler = false;
+      }, 2500);
     };
 
     // ponytail: sampled rather than pushed — the guest can't message the host
     // without its own preload script. Add one if 1.5s of lost scrolling matters.
     const sampler = setInterval(() => {
-      if (pending !== null) return; // a fresh page reads scrollY 0 — don't clobber
+      if (pending !== null || holdSampler) return; // fresh/animating page reads low — don't clobber
       el.executeJavaScript("scrollY")
         .then((y) => {
           if (typeof y === "number") setWebviewScroll(tab.id, y);
