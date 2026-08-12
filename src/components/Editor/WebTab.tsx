@@ -2,6 +2,7 @@ import { createElement, useEffect, useRef, useState } from "react";
 import { useSetAtom } from "jotai";
 import { ArrowLeft, ArrowRight, ArrowClockwise, CircleNotch, Copy, Check } from "@phosphor-icons/react";
 import { updateTabUrlAtom } from "../../stores/editorStore";
+import { getWebviewScroll, setWebviewScroll } from "../../services/webviewScroll";
 import type { Tab } from "../../stores/editorStore";
 
 // Electron's <webview> guest API. Typed here rather than as a JSX intrinsic
@@ -14,6 +15,7 @@ type WebviewEl = HTMLElement & {
   goForward: () => void;
   reload: () => void;
   getURL: () => string;
+  executeJavaScript: (code: string) => Promise<unknown>;
 };
 
 export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
@@ -46,13 +48,38 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
       const nav = e as Event & { isMainFrame: boolean; isInPlace: boolean };
       if (nav.isMainFrame && !nav.isInPlace) setLoading(true);
     };
-    const onStop = () => setLoading(false);
+
+    // Restore where we left off before the guest was destroyed (workspace switch,
+    // restart). Retried inside the guest because did-stop-loading fires before
+    // lazy content settles and a bare scrollTo gets clamped to a short document.
+    let pending = getWebviewScroll(tab.id) ?? null;
+    const onStop = () => {
+      setLoading(false);
+      if (pending === null) return;
+      const y = pending;
+      pending = null;
+      el.executeJavaScript(
+        `(()=>{let n=0;const t=setInterval(()=>{scrollTo(0,${y});if(scrollY>=${y}-2||++n>10)clearInterval(t)},100)})()`
+      ).catch(() => {});
+    };
+
+    // ponytail: sampled rather than pushed — the guest can't message the host
+    // without its own preload script. Add one if 1.5s of lost scrolling matters.
+    const sampler = setInterval(() => {
+      if (pending !== null) return; // a fresh page reads scrollY 0 — don't clobber
+      el.executeJavaScript("scrollY")
+        .then((y) => {
+          if (typeof y === "number") setWebviewScroll(tab.id, y);
+        })
+        .catch(() => {});
+    }, 1500);
 
     el.addEventListener("did-navigate", sync);
     el.addEventListener("did-navigate-in-page", sync);
     el.addEventListener("did-start-navigation", onStart);
     el.addEventListener("did-stop-loading", onStop);
     return () => {
+      clearInterval(sampler);
       el.removeEventListener("did-navigate", sync);
       el.removeEventListener("did-navigate-in-page", sync);
       el.removeEventListener("did-start-navigation", onStart);

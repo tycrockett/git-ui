@@ -2,6 +2,7 @@ import { atom, getDefaultStore } from "jotai";
 import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
 import { getTerminalBuffer, pendingScrollback } from "../services/terminalBuffer";
+import { getWebviewScroll, setWebviewScroll } from "../services/webviewScroll";
 import { addToMruAtom } from "./mruStore";
 import { gitStatusRefreshTriggerAtom } from "./gitStatusTriggerStore";
 
@@ -1447,7 +1448,7 @@ export const diffExternalChangeAtom = atom(null, (get, set, tabId: string) => {
 type SerializedTab =
   | { mode: "file"; filePath: string }
   | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string }
-  | { mode: "web"; url: string };
+  | { mode: "web"; url: string; scrollY?: number };
 
 type SerializedGroup = {
   tabs: SerializedTab[];
@@ -1485,7 +1486,10 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
         }
         tabs.push(entry);
       } else if (tab.mode === "web" && tab.url) {
-        tabs.push({ mode: "web", url: tab.url });
+        const entry: SerializedTab & { mode: "web" } = { mode: "web", url: tab.url };
+        const scrollY = getWebviewScroll(tab.id);
+        if (scrollY) entry.scrollY = scrollY;
+        tabs.push(entry);
       } else if (i < group.activeIndex) {
         activeOffset++;
       }
@@ -1606,6 +1610,9 @@ async function restoreSession(
           // PTY spawn/attach failed — skip
         }
       } else if (st.mode === "web") {
+        // Keyed off the restored id, which pins to the last url the guest was on
+        // rather than the id the tab carried when it was saved.
+        if (st.scrollY) setWebviewScroll(`web:${st.url}`, st.scrollY);
         tabs.push({
           id: `web:${st.url}`,
           mode: "web",
