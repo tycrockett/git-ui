@@ -184,10 +184,14 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       onMouseDown={() => {
         if (!isActive) setActiveGroup(group.id);
       }}
+      onFocus={() => {
+        if (!isActive) setActiveGroup(group.id);
+      }}
     >
       {/* Active group indicator */}
       <div
-        className="h-px flex-shrink-0 bg-transparent"
+        className="h-px flex-shrink-0"
+        style={{ background: isActive ? "var(--theme-accent)" : "transparent" }}
       />
       {/* Tab bar */}
       <div
