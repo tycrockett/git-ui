@@ -240,6 +240,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const handleDragOver = (e: React.DragEvent, path: string) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
+    // The preview slides the dragged row under the cursor, so it hovers itself.
+    // Taking that as the drop target would revert to committed order and thrash.
+    if (path === dragPath) return;
     setOverPath(path);
   };
 
