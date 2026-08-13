@@ -1,9 +1,12 @@
 import { useState, useCallback, useRef, useEffect } from "react";
+import { useAtomValue } from "jotai";
+import { sidebarWidthNudgeAtom } from "../stores/editorStore";
 
 const STORE_KEY = "left-pane-width.json";
 
 export function useSplitPane(defaultWidth = 400) {
   const [leftPaneWidth, setLeftPaneWidth] = useState(defaultWidth);
+  const nudge = useAtomValue(sidebarWidthNudgeAtom);
   const dragging = useRef(false);
   const widthRef = useRef(defaultWidth);
 
@@ -54,5 +57,5 @@ export function useSplitPane(defaultWidth = 400) {
     [applyWidth]
   );
 
-  return { leftPaneWidth, handleDividerMouseDown };
+  return { leftPaneWidth: leftPaneWidth + nudge, handleDividerMouseDown };
 }

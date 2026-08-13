@@ -3,6 +3,7 @@ import {
   toggleEditorAtom,
   closeEditorAtom,
   toggleSidebarAtom,
+  nudgeSidebarWidthAtom,
   openTerminalAtom,
   splitRightAtom,
   rotateSplitsAtom,
@@ -128,6 +129,9 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+shift+\\", command: "editor.rotateSplits" },
   { key: "cmd+`",  command: "editor.openTerminal" },
   { key: "ctrl+`", command: "editor.openTerminal" },
+  // shift+` reports event.key "~" on US layouts, so the binding must say "~"
+  { key: "cmd+shift+~",  command: "sidebar.nudgeWidth" },
+  { key: "ctrl+shift+~", command: "sidebar.nudgeWidth" },
   { key: "cmd+shift+r", command: "app.restart" },
   { key: "ctrl+shift+r", command: "app.restart" },
   { key: "cmd+enter", command: "hints.activate" },
@@ -213,6 +217,9 @@ export function createCommandHandlers(deps: {
     },
     "sidebar.toggle": () => {
       store.set(toggleSidebarAtom);
+    },
+    "sidebar.nudgeWidth": () => {
+      store.set(nudgeSidebarWidthAtom);
     },
     "search.toggle": () => {
       store.set(toggleSearchPanelAtom);
