@@ -1845,7 +1845,7 @@ export const sidebarWidthNudgeAtom = atom(0);
 let nudgeTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const nudgeSidebarWidthAtom = atom(null, (_get, set) => {
-  set(sidebarWidthNudgeAtom, 40);
+  set(sidebarWidthNudgeAtom, 2);
   clearTimeout(nudgeTimer);
   nudgeTimer = setTimeout(() => set(sidebarWidthNudgeAtom, 0), 1000);
 });
