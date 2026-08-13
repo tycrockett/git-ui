@@ -11,6 +11,7 @@ import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 import { formatAge } from "../../utils/timeUtils";
 import { useAnimatedList } from "../../hooks/useAnimatedList";
+import { useFlipReorder } from "../../hooks/useFlipReorder";
 
 const TAB_COLORS = [
   { name: "Blue", value: "#60a5fa" },
@@ -135,6 +136,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
   const webTabsByWs = useAtomValue(webTabsByWorkspaceAtom);
   const termStatus = useAtomValue(terminalStatusAtom);
+
+  const registerPinned = useFlipReorder(pinned.map((t) => t.path).join("|"));
+  const registerTab = useFlipReorder(tabs.map((t) => t.path).join("|"));
 
   // Pinned dirs are numbered first, then regular tabs — matching the ⌘1–9 handler.
   // When pinned are collapsed (hidden) they drop out of the numbering, so regular
@@ -402,6 +406,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     return (
       <div
         key={tab.path}
+        ref={(isPinned ? registerPinned : registerTab)(tab.path)}
         draggable
         onDragStart={(e) => handleDragStart(e, index)}
         onDragOver={(e) => handleDragOver(e, index)}
@@ -417,14 +422,21 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           background: isActive ? activeBg : inactiveBg,
           opacity: isDragging ? 0.4 : 1,
           // Outline, not border — it draws outside the box, so no layout shift
-          // between the active and inactive card.
-          outline: isActive && tabColor ? `1px solid ${tabColor}` : undefined,
+          // between the active and inactive card. Transparent (not unset) at rest
+          // so transition-colors has an outline-color to interpolate.
+          outline: `1px solid ${isActive && tabColor ? tabColor : "transparent"}`,
         }}
         onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = inactiveBg; }}
         onClick={() => onTabClick(tab)}
         title={tab.path}
       >
+        {isActive && (
+          <span
+            aria-hidden
+            className="animate-tab-land pointer-events-none absolute inset-0 rounded-md"
+          />
+        )}
         {(dropBefore || dropAfter) && (
           <span
             aria-hidden

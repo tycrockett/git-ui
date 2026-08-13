@@ -38,6 +38,8 @@
   --animate-shake: shake 0.4s ease-in-out;
   /* `backwards`, not `both` — the hint's resting opacity is inline and encodes filter state. */
   --animate-hint-pop: hintPop 0.15s var(--ease-out-back) backwards;
+  --animate-tab-land: tabLand 0.45s ease-out;
+  --animate-bump: bump 0.3s var(--ease-out-back);
 }
 
 html,
@@ -106,6 +108,23 @@ body,
     outline: 2px solid transparent;
     outline-offset: 1px;
   }
+}
+
+/* Ring lives on an inset overlay so it never touches the row's own outline. */
+@keyframes tabLand {
+  0% {
+    outline: 2px solid var(--theme-accent);
+    outline-offset: 0;
+  }
+  100% {
+    outline: 2px solid transparent;
+    outline-offset: 3px;
+  }
+}
+
+@keyframes bump {
+  0%, 100% { scale: 1; }
+  40% { scale: 1.25; }
 }
 
 @keyframes shake {

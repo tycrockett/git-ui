@@ -54,7 +54,9 @@ export const BranchStatusIndicator: React.FC<{ status?: BranchStatus }> = ({
     >
       {showAheadBehind && (
         <span
-          className="text-[9px] leading-none"
+          // Key change remounts the span, which replays the mount animation.
+          key={`${status.ahead}-${status.behind}`}
+          className="animate-bump inline-block text-[9px] leading-none"
           style={{ color: "var(--theme-fg-muted)" }}
         >
           {status.ahead > 0 ? `↑${status.ahead}` : ""}
