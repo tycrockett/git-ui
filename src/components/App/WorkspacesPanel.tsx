@@ -408,7 +408,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         draggable
         onDragStart={(e) => handleDragStart(e, tab.path)}
         onDragOver={(e) => handleDragOver(e, tab.path)}
-        onDrop={handleDrop}
         onDragEnd={handleDragEnd}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -446,7 +445,14 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
 
   return (
     <div className="flex flex-col h-full" data-hint-group="workspaces">
-      <div className="flex-1 overflow-y-auto px-1 py-1">
+      <div
+        className="flex-1 overflow-y-auto px-1 py-1"
+        // Rows carry mb-2, so the gaps between them are not rows. Without a
+        // preventDefault here those gaps read as "no drop": the drag cancels and
+        // releasing over one fires no drop event at all.
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={handleDrop}
+      >
         {pinned.length > 0 && (
           <>
             <button
