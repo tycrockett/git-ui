@@ -1,38 +1,43 @@
 // node src/components/App/previewOrder.test.mjs
 import assert from "node:assert/strict";
 
-const previewOrder = (list, dragPath, overPath) => {
-  if (!dragPath || !overPath || dragPath === overPath) return list;
-  const from = list.findIndex((t) => t.path === dragPath);
-  const to = list.findIndex((t) => t.path === overPath);
-  if (from < 0 || to < 0) return list;
-  const next = [...list];
-  const [moved] = next.splice(from, 1);
-  next.splice(to, 0, moved);
-  return next;
+const previewOrder = (list, dragPath, beforePath) => {
+  if (!dragPath) return list;
+  const moved = list.find((t) => t.path === dragPath);
+  if (!moved) return list;
+  const next = list.filter((t) => t.path !== dragPath);
+  const at = beforePath ? next.findIndex((t) => t.path === beforePath) : -1;
+  if (at < 0) next.push(moved);
+  else next.splice(at, 0, moved);
+  const same = next.every((t, i) => t === list[i]);
+  return same ? list : next;
 };
 
-const L = ["a", "b", "c", "d"].map((path) => ({ path }));
+const L = ["a", "b", "c", "d", "e"].map((path) => ({ path }));
 const paths = (r) => r.map((t) => t.path).join("");
 
-assert.equal(paths(previewOrder(L, "a", "c")), "bcad");
-assert.equal(paths(previewOrder(L, "d", "b")), "adbc");
+// The reported bug: 5th row dropped in front of the 2nd must land 2nd, not 3rd.
+assert.equal(paths(previewOrder(L, "e", "b")), "aebcd");
 
-// Same input twice must give the same answer — a preview folded into itself
-// would drift, which is why the caller always passes the committed list.
-assert.equal(
-  paths(previewOrder(L, "a", "c")),
-  paths(previewOrder(L, "a", "c"))
-);
+// Same visual slot, opposite direction — an index-based target is off by one on
+// exactly one of these two, which is why the target is "before this row".
+assert.equal(paths(previewOrder(L, "a", "d")), "bcade");
+assert.equal(paths(previewOrder(L, "d", "a")), "dabce");
 
-// Untouched (same reference) when the drag can't apply — this identity is what
-// handleDrop uses to decide which list to commit.
-assert.equal(previewOrder(L, null, "c"), L);
-assert.equal(previewOrder(L, "a", null), L);
-assert.equal(previewOrder(L, "a", "a"), L);
-assert.equal(previewOrder(L, "zz", "c"), L, "drag from another group");
-assert.equal(previewOrder(L, "a", "zz"), L, "drop onto another group");
+assert.equal(paths(previewOrder(L, "a", null)), "bcdea", "null appends");
+assert.equal(paths(previewOrder(L, "c", "a")), "cabde", "to the front");
 
-assert.equal(paths(L), "abcd", "input must not be mutated");
+// Idempotent: the caller always re-derives from the committed list, so feeding
+// the same hover twice must not drift.
+assert.equal(paths(previewOrder(L, "e", "b")), paths(previewOrder(L, "e", "b")));
 
-console.log("previewOrder: 9 assertions passed");
+// Same reference back when nothing moves — handleDrop uses this identity to
+// decide which of the two lists to commit.
+assert.equal(previewOrder(L, null, "c"), L, "no drag");
+assert.equal(previewOrder(L, "zz", "c"), L, "dragged row in another group");
+assert.equal(previewOrder(L, "b", "c"), L, "already in that slot");
+assert.equal(previewOrder(L, "e", null), L, "already last");
+
+assert.equal(paths(L), "abcde", "input must not be mutated");
+
+console.log("previewOrder: 11 assertions passed");

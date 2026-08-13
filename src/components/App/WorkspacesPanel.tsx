@@ -21,23 +21,26 @@ const TAB_COLORS = [
   { name: "Amber", value: "#fbbf24" },
 ];
 
-// Always derived from the committed list, never from the last preview — folding a
-// preview into itself makes the row oscillate while the pointer sits still.
-// Returns the input untouched when either path is absent, which is what keeps a
-// pinned↔regular drag from crossing groups.
+// `beforePath` is the row the dragged one lands in front of, null to append.
+// Expressed that way rather than as a target index because the index of the same
+// visual slot differs by one between dragging up and dragging down.
+// Always derived from the committed list — folding a preview into itself drifts.
+// Returns the input reference unchanged when nothing moves; callers use that
+// identity to decide whether there is anything to commit.
 export const previewOrder = <T extends { path: string }>(
   list: T[],
   dragPath: string | null,
-  overPath: string | null
+  beforePath: string | null
 ): T[] => {
-  if (!dragPath || !overPath || dragPath === overPath) return list;
-  const from = list.findIndex((t) => t.path === dragPath);
-  const to = list.findIndex((t) => t.path === overPath);
-  if (from < 0 || to < 0) return list;
-  const next = [...list];
-  const [moved] = next.splice(from, 1);
-  next.splice(to, 0, moved);
-  return next;
+  if (!dragPath) return list;
+  const moved = list.find((t) => t.path === dragPath);
+  if (!moved) return list;
+  const next = list.filter((t) => t.path !== dragPath);
+  const at = beforePath ? next.findIndex((t) => t.path === beforePath) : -1;
+  if (at < 0) next.push(moved);
+  else next.splice(at, 0, moved);
+  const same = next.every((t, i) => t === list[i]);
+  return same ? list : next;
 };
 
 const withAlpha = (hex: string, alpha: number): string => {
@@ -232,18 +235,42 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     return () => { cancelled = true; };
   }, [tabs, pinned]);
 
+  // Snapshot of committed row midpoints, taken once per drag. Hit-testing the DOM
+  // instead would consult rows mid-slide and land the drop one slot short.
+  const slots = useRef<{ path: string; group: string; mid: number }[]>([]);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const peersOf = (path: string) => {
+    const group = slots.current.find((s) => s.path === path)?.group;
+    return slots.current.filter((s) => s.group === group && s.path !== path);
+  };
+
   const handleDragStart = (e: React.DragEvent, path: string) => {
     setDragPath(path);
     e.dataTransfer.effectAllowed = "move";
+    slots.current = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>("[data-tab-path]") ?? []
+    ).map((n) => {
+      const r = n.getBoundingClientRect();
+      return {
+        path: n.dataset.tabPath!,
+        group: n.dataset.tabGroup!,
+        mid: r.top + r.height / 2,
+      };
+    });
+    // Seed with where the row already sits, so the preview is a no-op until the
+    // pointer actually crosses a neighbour. A null seed would read as "append".
+    const self = slots.current.find((s) => s.path === path);
+    const after = self && peersOf(path).find((s) => s.mid > self.mid);
+    setOverPath(after ? after.path : null);
   };
 
-  const handleDragOver = (e: React.DragEvent, path: string) => {
+  const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
+    if (!dragPath) return;
     e.dataTransfer.dropEffect = "move";
-    // The preview slides the dragged row under the cursor, so it hovers itself.
-    // Taking that as the drop target would revert to committed order and thrash.
-    if (path === dragPath) return;
-    setOverPath(path);
+    const before = peersOf(dragPath).find((s) => e.clientY < s.mid);
+    setOverPath(before ? before.path : null);
   };
 
   const previewPinned = previewOrder(pinned, dragPath, overPath);
@@ -256,6 +283,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     e.preventDefault();
     if (previewPinned !== pinned) onPinnedReorder(previewPinned);
     else if (previewTabs !== tabs) onTabReorder(previewTabs);
+    // Cleared here, not in dragEnd — React batches these with the commit above so
+    // the order never renders un-previewed, which would animate back and forward.
+    setDragPath(null);
+    setOverPath(null);
   };
 
   const handleDragEnd = () => {
@@ -405,9 +436,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       <div
         key={tab.path}
         ref={(isPinned ? registerPinned : registerTab)(tab.path)}
+        data-tab-path={tab.path}
+        data-tab-group={isPinned ? "pinned" : "tab"}
         draggable
         onDragStart={(e) => handleDragStart(e, tab.path)}
-        onDragOver={(e) => handleDragOver(e, tab.path)}
         onDragEnd={handleDragEnd}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -446,11 +478,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   return (
     <div className="flex flex-col h-full" data-hint-group="workspaces">
       <div
+        ref={listRef}
         className="flex-1 overflow-y-auto px-1 py-1"
         // Rows carry mb-2, so the gaps between them are not rows. Without a
         // preventDefault here those gaps read as "no drop": the drag cancels and
         // releasing over one fires no drop event at all.
-        onDragOver={(e) => e.preventDefault()}
+        onDragOver={handleDragOver}
         onDrop={handleDrop}
       >
         {pinned.length > 0 && (
