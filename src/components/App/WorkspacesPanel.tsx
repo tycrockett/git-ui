@@ -27,6 +27,15 @@ const TAB_COLORS = [
 // Always derived from the committed list — folding a preview into itself drifts.
 // Returns the input reference unchanged when nothing moves; callers use that
 // identity to decide whether there is anything to commit.
+// The dragged card lands in front of the first row it has reached — "reached"
+// meaning its top edge has crossed that row's bottom edge. Measured off the card,
+// not the pointer, so where you grabbed it doesn't change how far you must drag.
+// Peers must be in visual order and exclude the dragged row.
+export const targetBefore = (
+  peers: { path: string; bottom: number }[],
+  draggedTop: number
+): string | null => peers.find((p) => p.bottom > draggedTop)?.path ?? null;
+
 export const previewOrder = <T extends { path: string }>(
   list: T[],
   dragPath: string | null,
@@ -235,9 +244,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     return () => { cancelled = true; };
   }, [tabs, pinned]);
 
-  // Snapshot of committed row midpoints, taken once per drag. Hit-testing the DOM
+  // Snapshot of committed row edges, taken once per drag. Hit-testing the DOM
   // instead would consult rows mid-slide and land the drop one slot short.
-  const slots = useRef<{ path: string; group: string; mid: number }[]>([]);
+  const slots = useRef<{ path: string; group: string; top: number; bottom: number }[]>([]);
+  const grabOffset = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
 
   const peersOf = (path: string) => {
@@ -255,22 +265,24 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       return {
         path: n.dataset.tabPath!,
         group: n.dataset.tabGroup!,
-        mid: r.top + r.height / 2,
+        top: r.top,
+        bottom: r.bottom,
       };
     });
-    // Seed with where the row already sits, so the preview is a no-op until the
-    // pointer actually crosses a neighbour. A null seed would read as "append".
     const self = slots.current.find((s) => s.path === path);
-    const after = self && peersOf(path).find((s) => s.mid > self.mid);
-    setOverPath(after ? after.path : null);
+    grabOffset.current = self ? e.clientY - self.top : 0;
+    // Seeding through the same rule leaves the preview a no-op until the card
+    // actually moves; a null seed would read as "append".
+    setOverPath(targetBefore(peersOf(path), self?.top ?? e.clientY));
   };
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     if (!dragPath) return;
     e.dataTransfer.dropEffect = "move";
-    const before = peersOf(dragPath).find((s) => e.clientY < s.mid);
-    setOverPath(before ? before.path : null);
+    setOverPath(
+      targetBefore(peersOf(dragPath), e.clientY - grabOffset.current)
+    );
   };
 
   const previewPinned = previewOrder(pinned, dragPath, overPath);

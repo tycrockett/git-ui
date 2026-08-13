@@ -40,4 +40,25 @@ assert.equal(previewOrder(L, "e", null), L, "already last");
 
 assert.equal(paths(L), "abcde", "input must not be mutated");
 
-console.log("previewOrder: 11 assertions passed");
+const targetBefore = (peers, draggedTop) =>
+  peers.find((p) => p.bottom > draggedTop)?.path ?? null;
+
+// Five 100px rows at y=0,100,...,400.
+const row = (path, i) => ({ path, top: i * 100, bottom: i * 100 + 100 });
+const ROWS = ["a", "b", "c", "d", "e"].map(row);
+const without = (p) => ROWS.filter((r) => r.path !== p);
+
+// Dragging "e" (origin top 400) upward. Resting on its own top is a no-op.
+assert.equal(targetBefore(without("e"), 400), null, "unmoved appends");
+// Its top edge crosses d's bottom line the instant it moves — one slot up.
+assert.equal(targetBefore(without("e"), 399), "d");
+// Overlapping b at all puts it in front of b, without having to clear b's top.
+assert.equal(targetBefore(without("e"), 199), "b");
+assert.equal(targetBefore(without("e"), 0), "a", "to the very front");
+
+// Downward is the same rule, no direction branch: "a" must clear b's bottom.
+assert.equal(targetBefore(without("a"), 0), "b", "unmoved is a no-op");
+assert.equal(targetBefore(without("a"), 199), "b", "not yet past b");
+assert.equal(targetBefore(without("a"), 201), "c", "past b's bottom line");
+
+console.log("previewOrder + targetBefore: 18 assertions passed");
