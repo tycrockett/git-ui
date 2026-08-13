@@ -1,0 +1,73 @@
+import { useEffect, useRef, useState } from "react";
+
+export type ListPhase = "enter" | "shown" | "exit";
+
+export interface AnimatedEntry<T> {
+  item: T;
+  phase: ListPhase;
+}
+
+// Keeps removed items mounted through their exit transition.
+export function useAnimatedList<T extends { id: string }>(
+  source: T[],
+  duration = 200
+) {
+  // Seed as "shown" so nothing animates on first mount (panel switch, app resume).
+  const [entries, setEntries] = useState<AnimatedEntry<T>[]>(() =>
+    source.map((item) => ({ item, phase: "shown" }))
+  );
+  const [animating, setAnimating] = useState(false);
+  const mounted = useRef(false);
+
+  // Keyed on the id signature, not the array ref, so status-poll re-renders don't refire.
+  const sig = source.map((s) => s.id).join("|");
+  useEffect(() => {
+    setEntries((prev) => {
+      const incoming = new Map(source.map((s) => [s.id, s]));
+      const prevIds = new Set(prev.map((e) => e.item.id));
+      const next: AnimatedEntry<T>[] = prev.map((e) =>
+        incoming.has(e.item.id)
+          ? { item: incoming.get(e.item.id)!, phase: e.phase === "exit" ? "enter" : e.phase }
+          : { item: e.item, phase: "exit" }
+      );
+      for (const s of source) {
+        if (!prevIds.has(s.id)) next.push({ item: s, phase: "enter" });
+      }
+      return next;
+    });
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    setAnimating(true);
+    const id = setTimeout(() => setAnimating(false), duration + 50);
+    return () => clearTimeout(id);
+  }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!entries.some((e) => e.phase === "enter")) return;
+    const id = requestAnimationFrame(() =>
+      setEntries((prev) =>
+        prev.map((e) => (e.phase === "enter" ? { ...e, phase: "shown" } : e))
+      )
+    );
+    return () => cancelAnimationFrame(id);
+  }, [entries]);
+
+  // A row that exits before it ever opened goes 0fr→0fr and fires no transitionend.
+  useEffect(() => {
+    if (!entries.some((e) => e.phase === "exit")) return;
+    const id = setTimeout(
+      () => setEntries((prev) => prev.filter((e) => e.phase !== "exit")),
+      duration + 100
+    );
+    return () => clearTimeout(id);
+  }, [entries]);
+
+  const remove = (id: string) =>
+    setEntries((prev) => prev.filter((e) => e.item.id !== id));
+
+  const hasLive = entries.some((e) => e.phase !== "exit");
+
+  return { entries, animating, hasLive, remove };
+}

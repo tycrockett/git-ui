@@ -85,7 +85,7 @@ export function FileTree() {
           <div className="px-3 py-1 text-xs" style={{ color: "var(--theme-fg-faint)" }}>Loading...</div>
         ) : children ? (
           <>
-            {children.map((child) => (
+            {children.map((child, i) => (
               <TreeNode
                 key={child.name}
                 name={child.name}
@@ -94,6 +94,7 @@ export function FileTree() {
                 isIgnored={child.isIgnored}
                 isSymlink={child.isSymlink}
                 depth={0}
+                index={i}
                 onContextMenu={handleContextMenu}
               />
             ))}

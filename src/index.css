@@ -22,6 +22,22 @@
   --theme-gutter-added: #16a34a;
   --theme-gutter-modified: #3b82f6;
   --theme-gutter-deleted: #ef4444;
+  --theme-success: #98c379;
+  --theme-warning: #d19a66;
+  --theme-error: #ef4444;
+  --theme-info: #3b82f6;
+}
+
+/* Keyframes stay top-level: `spin` is used from hand-built DOM Tailwind never scans. */
+@theme {
+  --ease-snap: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out-back: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  --animate-rise-in: riseIn 0.18s var(--ease-snap) both;
+  --animate-flash-success: flashSuccess 0.6s ease-out;
+  --animate-shake: shake 0.4s ease-in-out;
+  /* `backwards`, not `both` — the hint's resting opacity is inline and encodes filter state. */
+  --animate-hint-pop: hintPop 0.15s var(--ease-out-back) backwards;
 }
 
 html,
@@ -57,26 +73,47 @@ body,
   }
 }
 
-@keyframes pinnedTabIn {
+/* `translate`, not `transform` — targets already carry a centering transform. */
+@keyframes riseIn {
   from {
     opacity: 0;
-    transform: translateX(-12px);
+    translate: 0 4px;
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    translate: 0 0;
   }
 }
 
-@keyframes pinnedTabOut {
+@keyframes hintPop {
   from {
-    opacity: 1;
-    transform: translateX(0);
+    opacity: 0;
+    scale: 0.8;
   }
   to {
-    opacity: 0;
-    transform: translateX(-12px);
+    opacity: 1;
+    scale: 1;
   }
+}
+
+/* `outline`, not `border-color` — the palette's border is inline and encodes focus. */
+@keyframes flashSuccess {
+  0%, 40% {
+    outline: 2px solid var(--theme-success);
+    outline-offset: 1px;
+  }
+  100% {
+    outline: 2px solid transparent;
+    outline-offset: 1px;
+  }
+}
+
+@keyframes shake {
+  0%, 100% { translate: 0 0; }
+  20% { translate: -4px 0; }
+  40% { translate: 4px 0; }
+  60% { translate: -2px 0; }
+  80% { translate: 2px 0; }
 }
 
 @keyframes terminalPulse {
@@ -196,6 +233,20 @@ body,
    mousemove and mouseup — the drag freezes and never tears down. */
 body.dragging webview {
   pointer-events: none;
+}
+
+/* Near-zero, not 0 — exiting rows unmount on transitionend, which 0 never fires. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Breakpoint glyph */

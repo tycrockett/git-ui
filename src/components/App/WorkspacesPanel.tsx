@@ -10,6 +10,7 @@ import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 import { formatAge } from "../../utils/timeUtils";
+import { useAnimatedList } from "../../hooks/useAnimatedList";
 
 const TAB_COLORS = [
   { name: "Blue", value: "#60a5fa" },
@@ -26,77 +27,21 @@ const withAlpha = (hex: string, alpha: number): string => {
   return `${hex}${a}`;
 };
 
-// A chip row (terminal or webview) is "enter" from mount until it's flipped open
-// on the next frame, "shown" at rest, and "exit" once its tab disappears from the
-// derived list — exiting rows stay mounted so their height can collapse before
-// they unmount. Uses the same grid 0fr↔1fr trick as the pinned section.
-type TermPhase = "enter" | "shown" | "exit";
 type Chip = WorkspaceTerminal | WorkspaceWeb;
-interface AnimChip { chip: Chip; phase: TermPhase; }
 
 const AnimatedChipList: React.FC<{
   chips: Chip[];
   renderChip: (chip: Chip, i: number) => React.ReactNode;
 }> = ({ chips, renderChip }) => {
-  // Seed pre-existing chips as "shown" so nothing animates on first mount
-  // (e.g. switching the sidebar to workspaces, or app resume).
-  const [items, setItems] = useState<AnimChip[]>(() => chips.map((chip) => ({ chip, phase: "shown" })));
-
-  // Reconcile the incoming chip list against what's displayed. Keyed on the tab-id
-  // signature, not the array ref, so status-poll re-renders don't refire and a
-  // workspace switch that yields the same tabs animates nothing.
   // Clip row overflow only while rows are collapsing/expanding. At rest the
   // Claude pulse's box-shadow has to spill past the row, which overflow-hidden
   // would crop to only the right (same brief-arming idea as the pinned section).
-  const [animating, setAnimating] = useState(false);
-  const mounted = useRef(false);
-
-  const sig = chips.map((c) => c.id).join("|");
-  useEffect(() => {
-    setItems((prev) => {
-      const incoming = new Map(chips.map((c) => [c.id, c]));
-      const prevIds = new Set(prev.map((it) => it.chip.id));
-      const next: AnimChip[] = prev.map((it) =>
-        incoming.has(it.chip.id)
-          ? { chip: incoming.get(it.chip.id)!, phase: it.phase === "exit" ? "enter" : it.phase }
-          : { chip: it.chip, phase: "exit" }
-      );
-      for (const c of chips) {
-        if (!prevIds.has(c.id)) next.push({ chip: c, phase: "enter" });
-      }
-      return next;
-    });
-    if (!mounted.current) { mounted.current = true; return; }
-    setAnimating(true);
-    const id = setTimeout(() => setAnimating(false), 250);
-    return () => clearTimeout(id);
-  }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Flip freshly-entered rows open one frame after they mount at 0fr, so the
-  // 0fr→1fr transition actually runs.
-  useEffect(() => {
-    if (!items.some((it) => it.phase === "enter")) return;
-    const id = requestAnimationFrame(() =>
-      setItems((prev) => prev.map((it) => (it.phase === "enter" ? { ...it, phase: "shown" } : it)))
-    );
-    return () => cancelAnimationFrame(id);
-  }, [items]);
-
-  // onTransitionEnd below is the fast path, but a row can exit without any
-  // transition to end — flipped to "exit" before it ever opened, it goes 0fr→0fr
-  // and fires nothing. It would then stay mounted *and visible*, since overflow
-  // is only clipped while animating. Sweep leftovers once the 200ms is up.
-  useEffect(() => {
-    if (!items.some((it) => it.phase === "exit")) return;
-    const id = setTimeout(() => setItems((prev) => prev.filter((it) => it.phase !== "exit")), 300);
-    return () => clearTimeout(id);
-  }, [items]);
+  const { entries: items, animating, hasLive, remove } = useAnimatedList(chips);
 
   if (items.length === 0) return null;
 
   // Outer collapse tracks whether any row is live, so the padding collapses in
   // sync with the last row's exit instead of popping after it.
-  const hasLive = items.some((it) => it.phase !== "exit");
   return (
     <div
       className="grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-200 ease-out"
@@ -106,16 +51,16 @@ const AnimatedChipList: React.FC<{
         <div className="flex flex-col gap-0.5 pl-2 pr-2 pt-0.5 pb-1.5">
           {items.map((it, i) => (
             <div
-              key={it.chip.id}
+              key={it.item.id}
               className="grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-200 ease-out"
               style={{ gridTemplateRows: it.phase === "shown" ? "1fr" : "0fr" }}
               onTransitionEnd={(e) => {
                 if (e.propertyName === "grid-template-rows" && it.phase === "exit") {
-                  setItems((prev) => prev.filter((p) => p.chip.id !== it.chip.id));
+                  remove(it.item.id);
                 }
               }}
             >
-              <div className={animating ? "overflow-hidden" : ""}>{renderChip(it.chip, i)}</div>
+              <div className={animating ? "overflow-hidden" : ""}>{renderChip(it.item, i)}</div>
             </div>
           ))}
         </div>

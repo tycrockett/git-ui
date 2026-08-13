@@ -91,15 +91,17 @@ export function HintOverlay() {
 
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 9999, pointerEvents: "none" }}>
-      {hints.map((hint) => {
+      {hints.map((hint, i) => {
         const matches = hint.label.startsWith(filter);
         return (
           <div
             key={hint.label}
+            className="animate-hint-pop"
             style={{
               position: "fixed",
               left: hint.rect.left,
               top: hint.rect.top,
+              animationDelay: `${Math.min(i, 20) * 8}ms`,
               opacity: matches ? 1 : 0.15,
               background: "var(--theme-accent)",
               color: "var(--theme-bg)",
