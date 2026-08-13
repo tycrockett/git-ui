@@ -21,6 +21,25 @@ const TAB_COLORS = [
   { name: "Amber", value: "#fbbf24" },
 ];
 
+// Always derived from the committed list, never from the last preview — folding a
+// preview into itself makes the row oscillate while the pointer sits still.
+// Returns the input untouched when either path is absent, which is what keeps a
+// pinned↔regular drag from crossing groups.
+export const previewOrder = <T extends { path: string }>(
+  list: T[],
+  dragPath: string | null,
+  overPath: string | null
+): T[] => {
+  if (!dragPath || !overPath || dragPath === overPath) return list;
+  const from = list.findIndex((t) => t.path === dragPath);
+  const to = list.findIndex((t) => t.path === overPath);
+  if (from < 0 || to < 0) return list;
+  const next = [...list];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+};
+
 const withAlpha = (hex: string, alpha: number): string => {
   const a = Math.round(Math.max(0, Math.min(1, alpha)) * 255)
     .toString(16)
@@ -109,8 +128,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   onOpenOrphan,
   onCloseOrphan,
 }) => {
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [dragPath, setDragPath] = useState<string | null>(null);
+  const [overPath, setOverPath] = useState<string | null>(null);
   const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
   const [repoNames, setRepoNames] = useState<Record<string, string>>({});
   const [createdAt, setCreatedAt] = useState<Record<string, number>>({});
@@ -136,9 +155,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
   const webTabsByWs = useAtomValue(webTabsByWorkspaceAtom);
   const termStatus = useAtomValue(terminalStatusAtom);
-
-  const registerPinned = useFlipReorder(pinned.map((t) => t.path).join("|"));
-  const registerTab = useFlipReorder(tabs.map((t) => t.path).join("|"));
 
   // Pinned dirs are numbered first, then regular tabs — matching the ⌘1–9 handler.
   // When pinned are collapsed (hidden) they drop out of the numbering, so regular
@@ -216,50 +232,32 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     return () => { cancelled = true; };
   }, [tabs, pinned]);
 
-  const handleDragStart = (e: React.DragEvent, index: number) => {
-    setDragIndex(index);
+  const handleDragStart = (e: React.DragEvent, path: string) => {
+    setDragPath(path);
     e.dataTransfer.effectAllowed = "move";
   };
 
-  const handleDragOver = (e: React.DragEvent, index: number) => {
+  const handleDragOver = (e: React.DragEvent, path: string) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
-    setDropIndex(index);
+    setOverPath(path);
   };
 
-  // Reorder only within a group (pinned ↔ pinned, regular ↔ regular). Indices
-  // are positions in the combined list; map back to the source array.
-  const handleDrop = (e: React.DragEvent, index: number) => {
+  const previewPinned = previewOrder(pinned, dragPath, overPath);
+  const previewTabs = previewOrder(tabs, dragPath, overPath);
+
+  const registerPinned = useFlipReorder(previewPinned.map((t) => t.path).join("|"));
+  const registerTab = useFlipReorder(previewTabs.map((t) => t.path).join("|"));
+
+  const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
-    if (dragIndex === null || dragIndex === index) return;
-    // When pinned is collapsed its rows are height-0 (not grabbable) and regular
-    // tabs are numbered from 0, so every drag here is a regular-tab reorder.
-    if (pinnedCollapsed) {
-      const reordered = [...tabs];
-      const [moved] = reordered.splice(dragIndex, 1);
-      reordered.splice(index, 0, moved);
-      onTabReorder(reordered);
-      return;
-    }
-    const dragIsPinned = dragIndex < pinnedCount;
-    const dropIsPinned = index < pinnedCount;
-    if (dragIsPinned !== dropIsPinned) return;
-    if (dragIsPinned) {
-      const reordered = [...pinned];
-      const [moved] = reordered.splice(dragIndex, 1);
-      reordered.splice(index, 0, moved);
-      onPinnedReorder(reordered);
-    } else {
-      const reordered = [...tabs];
-      const [moved] = reordered.splice(dragIndex - pinnedCount, 1);
-      reordered.splice(index - pinnedCount, 0, moved);
-      onTabReorder(reordered);
-    }
+    if (previewPinned !== pinned) onPinnedReorder(previewPinned);
+    else if (previewTabs !== tabs) onTabReorder(previewTabs);
   };
 
   const handleDragEnd = () => {
-    setDragIndex(null);
-    setDropIndex(null);
+    setDragPath(null);
+    setOverPath(null);
   };
 
   const renderRow = (tab: Tab, index: number, isPinned: boolean) => {
@@ -396,10 +394,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const terms = terminalsByWs[tab.path] || [];
     const webs = webTabsByWs[tab.path] || [];
     const isActive = currentDirectory === tab.path;
-    const isDragging = dragIndex === index;
-    const isDropTarget = dropIndex === index && dragIndex !== index;
-    const dropBefore = isDropTarget && dragIndex !== null && dragIndex > index;
-    const dropAfter = isDropTarget && dragIndex !== null && dragIndex < index;
+    const isDragging = dragPath === tab.path;
     const tabColor = tab.color;
     const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
     const inactiveBg = "rgba(255, 255, 255, 0.035)";
@@ -408,9 +403,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         key={tab.path}
         ref={(isPinned ? registerPinned : registerTab)(tab.path)}
         draggable
-        onDragStart={(e) => handleDragStart(e, index)}
-        onDragOver={(e) => handleDragOver(e, index)}
-        onDrop={(e) => handleDrop(e, index)}
+        onDragStart={(e) => handleDragStart(e, tab.path)}
+        onDragOver={(e) => handleDragOver(e, tab.path)}
+        onDrop={handleDrop}
         onDragEnd={handleDragEnd}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -435,17 +430,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <span
             aria-hidden
             className="animate-tab-land pointer-events-none absolute inset-0 rounded-md"
-          />
-        )}
-        {(dropBefore || dropAfter) && (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute left-1 right-1 h-0.5 rounded-full"
-            style={{
-              background: "var(--theme-accent)",
-              top: dropBefore ? -1 : undefined,
-              bottom: dropAfter ? -1 : undefined,
-            }}
           />
         )}
         {renderRow(tab, index, isPinned)}
@@ -490,7 +474,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               className={`grid ${animatePinned ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${pinnedCollapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
             >
               <div className="overflow-hidden">
-                {pinned.map((tab, i) => renderWorkspace(tab, i, true))}
+                {previewPinned.map((tab, i) => renderWorkspace(tab, i, true))}
               </div>
             </div>
           </>
@@ -499,7 +483,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <div className="mx-2 mt-0 mb-2 h-px" style={{ background: "var(--theme-border)" }} />
         )}
         <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
-        {tabs.map((tab, j) => renderWorkspace(tab, (pinnedCollapsed ? 0 : pinnedCount) + j, false))}
+        {previewTabs.map((tab, j) => renderWorkspace(tab, (pinnedCollapsed ? 0 : pinnedCount) + j, false))}
         {pinned.length === 0 && tabs.length === 0 && (
           <div className="px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>
             No workspaces
