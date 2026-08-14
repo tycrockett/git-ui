@@ -4,9 +4,9 @@ const SELECTOR = [
   "input",
   '[role="button"]',
   '[role="tab"]',
-  "[tabindex]",
+  // tabindex="-1" is programmatic-focus-only, never a hint target.
+  '[tabindex]:not([tabindex="-1"])',
   "[data-selectable]",
-  "[data-tab-hint]",
   ".cursor-pointer",
 ].join(", ");
 
