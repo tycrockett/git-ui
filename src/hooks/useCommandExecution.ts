@@ -15,11 +15,23 @@ import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
 import type { CommandResult } from "../types/commands";
 import type { Tab } from "../types/app";
 
+const REPEAT_STAGGER_MS = 400;
+
 const directCommand = async (context: any) => {
   const command = context.command.replace(":", "");
-  const args = context.args;
+  const args = [...context.args];
   const directory = context.directory;
-  const cmd = [command, ...args].join(" ");
+
+  const repeat = /^\*(\d+)$/.exec(args[args.length - 1] ?? "");
+  const count = repeat ? Number(repeat[1]) : 0;
+  if (count > 0) args.pop();
+
+  const base = [command, ...args].join(" ");
+  // All but the last run backgrounded so n long-running instances coexist; the sleep keeps them off each other's ports at startup.
+  const cmd =
+    count > 1
+      ? Array(count).fill(base).join(` & sleep ${REPEAT_STAGGER_MS / 1000}; `)
+      : base;
 
   const store = getDefaultStore();
   const sessionId = await store.set(openTerminalAtom, directory);
