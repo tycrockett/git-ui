@@ -43,23 +43,10 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   selectedIndexRef.current = selectedIndex;
   const [inputFocused, setInputFocused] = useState(false);
 
-  const [flash, setFlash] = useState<"success" | "error" | null>(null);
-
   // Reset selection when results change
   useEffect(() => {
     setSelectedIndex(-1);
   }, [results]);
-
-  // Flash on the loading falling edge — commands otherwise complete silently.
-  const wasLoading = useRef(loading);
-  useEffect(() => {
-    const finished = wasLoading.current && !loading;
-    wasLoading.current = loading;
-    if (!finished) return;
-    setFlash(results.some((r) => r?.type === "error") ? "error" : "success");
-    const id = setTimeout(() => setFlash(null), 600);
-    return () => clearTimeout(id);
-  }, [loading, results]);
 
   // Focus the input when the dropdown opens
   useEffect(() => {
@@ -68,6 +55,12 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
       return () => cancelAnimationFrame(id);
     }
   }, [open, inputRef]);
+
+  // Result cards flash on mount; stamped on open so reopening with stale
+  // results doesn't re-flash them. A ref, not state — reading it must not render.
+  const openedAt = useRef(0);
+  if (!open) openedAt.current = 0;
+  else if (!openedAt.current) openedAt.current = Date.now();
 
   // Track input focus so the container can mirror the focused border style
   useEffect(() => {
@@ -166,13 +159,13 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
     <div
       ref={dropdownRef}
       data-hint-group="palette"
-      className={`fixed left-1/2 z-50 flex flex-col rounded-md transition-all duration-200${loading ? " border-pulse" : ""}${flash === "success" ? " animate-flash-success" : ""}${flash === "error" ? " animate-shake" : ""}`}
+      className={`fixed left-1/2 z-50 flex flex-col rounded-md transition-all duration-200${loading ? " border-pulse" : ""}`}
       style={{
         width: 450,
         top: "10vh",
         maxHeight: "80vh",
         background: "var(--theme-bg)",
-        border: `1px solid ${flash === "error" ? "var(--theme-error)" : inputFocused ? "var(--theme-accent)" : "var(--theme-border)"}`,
+        border: `1px solid ${inputFocused ? "var(--theme-accent)" : "var(--theme-border)"}`,
         boxShadow: inputFocused
           ? "0 12px 40px rgba(0, 0, 0, 0.7), 0 2px 12px rgba(0, 0, 0, 0.25)"
           : "0 8px 30px rgba(0, 0, 0, 0.6)",
@@ -200,6 +193,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
       {results.length > 0 && (
         <div className="flex-1 overflow-y-auto p-2 pt-0">
           <Results
+            since={openedAt.current}
             query={query}
             settings={settings}
             status={status}

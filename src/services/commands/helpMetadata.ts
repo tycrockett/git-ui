@@ -30,6 +30,8 @@ import {
   CloudArrowDownIcon,
   GitMergeIcon,
   ArrowSquareOutIcon,
+  XIcon,
+  GlobeIcon,
 } from "@phosphor-icons/react";
 
 export interface HelpFlag {
@@ -243,6 +245,12 @@ export const helpGroups: HelpGroup[] = [
         flags: [],
       },
       {
+        name: "web",
+        description: "Open a browser tab, optionally at a URL",
+        icon: GlobeIcon,
+        flags: [],
+      },
+      {
         name: "todo",
         description: "Manage todo items",
         icon: CheckSquareIcon,
@@ -286,8 +294,14 @@ export const helpGroups: HelpGroup[] = [
       },
       {
         name: "clear",
-        description: "Clear terminal results",
+        description: "Clear results, keep the palette open",
         icon: EraserIcon,
+        flags: [],
+      },
+      {
+        name: "close",
+        description: "Close the command palette",
+        icon: XIcon,
         flags: [],
       },
       {

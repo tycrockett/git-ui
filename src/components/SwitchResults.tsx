@@ -800,6 +800,7 @@ export const Results = ({
   settings,
   metadata,
   onRunCommand,
+  since = 0,
 }: any) => {
   const renderStatus = (key: string) => {
     switch (key) {
@@ -852,7 +853,11 @@ export const Results = ({
   return results.map((result: any, index: number) => (
     <div
       key={result.id + "-" + result.key}
-      className="p-2 rounded-md mb-2"
+      className={clsx(
+        "p-2 rounded-md mb-2",
+        (result.id ?? 0) > since &&
+          (result.type === "error" ? "animate-shake" : "animate-flash-success"),
+      )}
       style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border-subtle)" }}
     >
       {result.type === "metadata" ? (

@@ -30,6 +30,7 @@ import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIco
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
 export const webTabLabel = (url: string) => {
+  if (!url) return "New Tab";
   try {
     const { hostname, pathname } = new URL(url);
     const pr = pathname.match(/\/pull\/(\d+)/);

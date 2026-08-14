@@ -65,6 +65,9 @@ export const useKeyboardShortcuts = ({
       const isTerminalFocused = document.activeElement?.closest('.xterm');
       if (isMonacoFocused && !e.metaKey && !e.ctrlKey) return;
       if (isTerminalFocused && !e.metaKey && !e.ctrlKey) return;
+      // This listener is capture-phase, so without a bail the autocomplete below
+      // eats Space/Enter/Tab before the webview's URL bar ever sees them.
+      if (document.activeElement?.hasAttribute("data-url-bar") && !e.metaKey && !e.ctrlKey) return;
 
       // --- Autocomplete logic (Tab/Space/Enter) — kept as-is ---
       if ((e.key === " " || e.key === "Tab" || e.key === "Enter") && !e.metaKey && !e.ctrlKey) {

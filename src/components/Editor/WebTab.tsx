@@ -3,6 +3,7 @@ import { useSetAtom } from "jotai";
 import { ArrowLeft, ArrowRight, ArrowClockwise, CircleNotch, Copy, Check } from "@phosphor-icons/react";
 import { updateTabUrlAtom } from "../../stores/editorStore";
 import { getWebviewScroll, setWebviewScroll } from "../../services/webviewScroll";
+import { toUrl } from "../../utils";
 import type { Tab } from "../../stores/editorStore";
 
 // Electron's <webview> guest API. Typed here rather than as a JSX intrinsic
@@ -20,9 +21,10 @@ type WebviewEl = HTMLElement & {
 
 export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
   const ref = useRef<WebviewEl | null>(null);
+  const barRef = useRef<HTMLInputElement | null>(null);
   const [url, setUrl] = useState(tab.url || "");
   const [nav, setNav] = useState({ back: false, forward: false });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(tab.url));
   const [copied, setCopied] = useState(false);
   const setTabUrl = useSetAtom(updateTabUrlAtom);
   // Read once — rebinding src on every url change would fight the guest's own
@@ -32,7 +34,11 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.src = initialUrl.current;
+    // A blank tab has nothing to load — src="" would strand the guest, and the
+    // URL bar takes focus instead. 50ms because App.tsx refocuses the command
+    // input in a finally after the command resolves.
+    if (initialUrl.current) el.src = initialUrl.current;
+    const focusBar = initialUrl.current ? null : setTimeout(() => barRef.current?.focus(), 50);
 
     const sync = () => {
       const current = el.getURL();
@@ -84,6 +90,7 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
     el.addEventListener("did-start-navigation", onStart);
     el.addEventListener("did-stop-loading", onStop);
     return () => {
+      if (focusBar) clearTimeout(focusBar);
       clearInterval(sampler);
       el.removeEventListener("did-navigate", sync);
       el.removeEventListener("did-navigate-in-page", sync);
@@ -93,6 +100,18 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
   }, [tab.id, setTabUrl]);
 
   const btn = "p-1 rounded transition-colors disabled:opacity-30 disabled:cursor-default cursor-pointer hover:bg-[var(--theme-bg-hover)]";
+
+  // Deliberately bypasses the write-once initialUrl guard — this is the user
+  // driving navigation, not a re-render fighting the guest.
+  const go = () => {
+    const el = ref.current;
+    if (!el || !url.trim()) return;
+    const next = toUrl(url);
+    setUrl(next);
+    setLoading(true);
+    el.src = next;
+    barRef.current?.blur();
+  };
 
   return (
     <div
@@ -113,9 +132,27 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
         <button className={btn} onClick={() => ref.current?.reload()} title="Reload">
           <ArrowClockwise size={13} />
         </button>
-        <span className="text-xs truncate ml-1 flex-1" style={{ color: "var(--theme-fg-faint)" }} title={url}>
-          {url}
-        </span>
+        {/* data-url-bar exempts this input from the capture-phase global keydown
+            handler, which otherwise eats Space/Enter/Tab. */}
+        <input
+          ref={barRef}
+          data-url-bar
+          value={url}
+          spellCheck={false}
+          placeholder="Search or enter address"
+          title={url}
+          className="text-xs ml-1 flex-1 min-w-0 bg-transparent outline-none border-none"
+          style={{ color: "var(--theme-fg-faint)" }}
+          onChange={(e) => setUrl(e.target.value)}
+          onFocus={(e) => e.currentTarget.select()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") go();
+            if (e.key === "Escape") {
+              setUrl(ref.current?.getURL() || "");
+              e.currentTarget.blur();
+            }
+          }}
+        />
         <button
           className={btn}
           onClick={() => {

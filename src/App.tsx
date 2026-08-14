@@ -232,7 +232,7 @@ function App() {
       });
       const trimmed = cmd.trim();
       const command = trimmed.split(/\s+/)[0].toLowerCase();
-      const nonResultCommands = new Set(["cd", "..", "terminal", "clear", "debug", "edit", "notes", "snippets", "ai", "visualize", "open"]);
+      const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "visualize", "open", "web"]);
       const isNonResultCommand =
         nonResultCommands.has(command) || command.startsWith(":");
       if (isNonResultCommand) {
@@ -455,13 +455,6 @@ function App() {
       input.removeEventListener("blur", handleBlur);
     };
   }, [resultsOpen]);
-
-  // Close dropdown when results are cleared (e.g. `clear` command)
-  useEffect(() => {
-    if (Object.keys(results).length === 0) {
-      setResultsOpen(false);
-    }
-  }, [results]);
 
   // Live file search when typing "edit <query>" or "@<query>"
   useEffect(() => {

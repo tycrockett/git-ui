@@ -41,6 +41,7 @@ import {
 import { helpCommand } from "./commandHandlers/helpCommand";
 import { todoCommand } from "./commandHandlers/todoCommand";
 import { terminalCommand } from "./commandHandlers/terminalCommand";
+import { webCommand } from "./commandHandlers/webCommand";
 import { editCommand } from "./commandHandlers/editCommand";
 import { debugCommand } from "./commandHandlers/debugCommand";
 import { notesCommand } from "./commandHandlers/notesCommand";
@@ -196,6 +197,12 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
         context.setResults({});
       },
     },
+    // The close itself is App.tsx's `nonResultCommands`; the entry exists so the
+    // word parses as a command instead of erroring.
+    close: {
+      type: "built-in",
+      execute: async () => {},
+    },
     exit: {
       type: "built-in",
       execute: async () => {
@@ -236,6 +243,12 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       type: "built-in",
       execute: async (context) => {
         await terminalCommand(context);
+      },
+    },
+    web: {
+      type: "built-in",
+      execute: async (context) => {
+        await webCommand(context);
       },
     },
     // Below `tab`/`todo`/`terminal` on purpose — they own the `t` prefix.

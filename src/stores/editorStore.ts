@@ -380,7 +380,9 @@ export const openDiffAtom = atom(
 
 export const openWebAtom = atom(null, (get, set, url: string) => {
   const state = get(columnsStateAtom);
-  const id = `web:${url}`;
+  // Blank tabs can't share the url-keyed dedupe id, or a second `web` would
+  // refocus the first blank tab wherever it has since navigated to.
+  const id = url ? `web:${url}` : `web:new:${Date.now()}`;
 
   for (const group of state.groups) {
     const existingIndex = group.tabs.findIndex((t) => t.id === id);
