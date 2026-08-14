@@ -180,6 +180,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
 
   return (
     <div
+      data-editor-group={group.id}
       className="flex flex-col h-full"
       style={{ background: "var(--theme-bg)" }}
       onMouseDown={() => {
@@ -389,9 +390,13 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
           )
             return;
           const container = e.currentTarget;
-          const target = container.querySelector<HTMLElement>(
-            ".monaco-editor .native-edit-context, .monaco-editor textarea, .xterm textarea, textarea, input"
-          );
+          // Every tab in the group stays mounted, so the first match is often a
+          // hidden tab's editor — skip anything not actually on screen.
+          const target = [
+            ...container.querySelectorAll<HTMLElement>(
+              ".monaco-editor .native-edit-context, .monaco-editor textarea, .xterm textarea, textarea, input"
+            ),
+          ].find((el) => el.checkVisibility({ visibilityProperty: true }));
           target?.focus();
         }}
         onDragOver={(e) => {

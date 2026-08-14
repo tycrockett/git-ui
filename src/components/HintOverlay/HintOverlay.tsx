@@ -9,6 +9,7 @@ type HintEntry = {
   label: string;
   element: HTMLElement;
   rect: DOMRect;
+  group: string;
 };
 
 export function HintOverlay() {
@@ -35,7 +36,7 @@ export function HintOverlay() {
     for (const [group, elements] of buckets) {
       const labels = labelsForGroup(group, elements.length);
       elements.forEach((el, i) => {
-        entries.push({ label: labels[i], element: el, rect: el.getBoundingClientRect() });
+        entries.push({ label: labels[i], element: el, rect: el.getBoundingClientRect(), group });
       });
     }
     setHints(entries);
@@ -78,6 +79,18 @@ export function HintOverlay() {
         const active = document.activeElement;
         if (active !== el && !el.contains(active)) {
           el.focus();
+        }
+        // ponytail: editor-tabs is the only group with a follow-on target — add a
+        // data-hint-then attribute if a second one ever needs this.
+        if (matches[0].group === "editor-tabs") {
+          const view = el
+            .closest("[data-editor-group]")
+            ?.querySelector<HTMLElement>('[data-hint-group="editor-view"]');
+          // rAF lands after React's effects, so Monaco/xterm have already grabbed
+          // focus themselves — clicking again would blur them.
+          if (view) requestAnimationFrame(() => {
+            if (!view.contains(document.activeElement)) view.click();
+          });
         }
         store.set(deactivateHintsAtom);
       }
