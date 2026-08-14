@@ -199,7 +199,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
             )}
             {prUrl && (
               <button
-                onClick={() => onRunCommand?.("branch -o")}
+                onClick={() => onRunCommand?.("open")}
                 className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
                 style={{
                   color: "var(--theme-accent)",

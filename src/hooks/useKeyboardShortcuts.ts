@@ -7,6 +7,7 @@ import {
   evaluateWhen,
   createCommandHandlers,
 } from "../services/keybindings/keybindings";
+import { BRANCH_ARG_COMMANDS } from "../services/commands/commandRegistry";
 import { hintModeActiveAtom } from "../stores/hintStore";
 import type { Tab } from "../types/app";
 
@@ -102,14 +103,14 @@ export const useKeyboardShortcuts = ({
           const split = cmdRef.current.split(" ");
           const first = split[0];
           const value = split[1];
-          if (first === "branch" && value.trim() && !value.startsWith("-")) {
+          if (BRANCH_ARG_COMMANDS.has(first) && value.trim() && !value.startsWith("-")) {
             const list = statusRef.current?.branches?.list?.filter(
               (item: { name: string }) =>
                 item.name.toLowerCase().includes(value.toLowerCase())
             );
             const next = list?.[0];
             if (next) {
-              setCmd(`branch ${next.name}`);
+              setCmd(`${first} ${next.name}`);
             }
           } else if (first === "cd") {
             const list = await ls(settingsRef.current.directory);

@@ -1,3 +1,5 @@
+import { BRANCH_ARG_COMMANDS } from "../services/commands/commandRegistry";
+
 export const highlightMatches = (
   text: string,
   query: string
@@ -7,7 +9,7 @@ export const highlightMatches = (
   const firstQuery = query.split(" ")[0];
   const secondQuery = query.split(" ")[1] || "";
 
-  if (!secondQuery || (firstQuery !== "branch" && firstQuery !== "cd"))
+  if (!secondQuery || (!BRANCH_ARG_COMMANDS.has(firstQuery) && firstQuery !== "cd"))
     return text;
 
   const queryLower = secondQuery.toLowerCase();

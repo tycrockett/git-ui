@@ -249,7 +249,7 @@ export function createCommandHandlers(deps: {
       store.set(togglePinnedCollapsedAtom);
     },
     "branch.openRemote": () => {
-      void submit("branch -o", setCmd);
+      void submit("open", setCmd);
     },
     "workspace.closeTab": () => {
       const norm = (t: any) =>

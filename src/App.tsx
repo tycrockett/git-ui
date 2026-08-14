@@ -73,7 +73,7 @@ function App() {
   } | null>(null);
 
   // Single entry point for opening the CloseTabModal — used by the tab's X
-  // button, the cmd+shift+x shortcut, and commands (e.g. `branch -d`). When
+  // button, the cmd+shift+x shortcut, and commands (e.g. `del -b`). When
   // `onConfirm` is supplied it runs for both "Close all" and "Close tab"; only
   // "Cancel" skips it.
   const requestCloseTab = useCallback(
@@ -232,12 +232,9 @@ function App() {
       });
       const trimmed = cmd.trim();
       const command = trimmed.split(/\s+/)[0].toLowerCase();
-      const args = trimmed.split(/\s+/).slice(1);
-      const nonResultCommands = new Set(["cd", "..", "terminal", "clear", "debug", "edit", "notes", "snippets", "ai", "visualize"]);
-      const isBranchOpenRemote =
-        command === "branch" && (args.includes("-o") || args.includes("--origin"));
+      const nonResultCommands = new Set(["cd", "..", "terminal", "clear", "debug", "edit", "notes", "snippets", "ai", "visualize", "open"]);
       const isNonResultCommand =
-        nonResultCommands.has(command) || command.startsWith(":") || isBranchOpenRemote;
+        nonResultCommands.has(command) || command.startsWith(":");
       if (isNonResultCommand) {
         setResultsOpen(false);
       } else {
@@ -321,7 +318,7 @@ function App() {
     requestCloseTab(tab);
   };
 
-  // Read the freshest settings: a confirm step (e.g. `branch -d`'s worktree
+  // Read the freshest settings: a confirm step (e.g. `del -b`'s worktree
   // deletion) may have switched the active directory before we drop the tab, so
   // spreading the captured `settings` here would revert it.
   const dropTabFromSettings = (tab: Tab) => {
@@ -613,7 +610,7 @@ function App() {
               prLoading={prLoading}
               locStats={gitStatus.locStats}
               onBranchSelect={(branch: string) =>
-                wrappedSubmit(`branch ${branch}`, setCmd)
+                wrappedSubmit(`go ${branch}`, setCmd)
               }
               onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
               resultsOpen={resultsOpen}

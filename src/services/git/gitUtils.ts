@@ -6,6 +6,8 @@ export type CommandContext = {
   verbose?: boolean;
   add?: (item: any) => void;
   setCmd?: (cmd: string) => void;
+  // The verb the user typed; git ops that back several verbs branch on it.
+  command?: string;
 };
 
 /**

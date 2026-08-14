@@ -266,7 +266,7 @@ const Branches = ({ data, query, onRunCommand }: { data: any; query: string; onR
               onClick={() => {
                 if (!isCurrent) {
                   setOptimistic(item.name);
-                  onRunCommand?.(`branch ${item.name}`);
+                  onRunCommand?.(`go ${item.name}`);
                 }
               }}
             >

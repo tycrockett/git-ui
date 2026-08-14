@@ -40,12 +40,15 @@ export const checkoutBranch = async (
 /**
  * Creates a new branch from a parent branch
  */
-export const newBranch = async (context: CommandContext): Promise<void> => {
+export const newBranch = async (
+  context: CommandContext,
+  name: string
+): Promise<void> => {
   const defaultBranch = await getDefaultBranch(context.directory);
   const parentFlag = getFlag(context, "--parent");
   const parent = parentFlag.value || defaultBranch;
-  await exec(context, `git branch ${context.args[0]} ${parent}`, []);
-  await exec(context, `git checkout ${context.args[0]}`, []);
+  await exec(context, `git branch ${name} ${parent}`, []);
+  await exec(context, `git checkout ${name}`, []);
 };
 
 /**
