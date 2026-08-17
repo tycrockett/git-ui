@@ -250,7 +250,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const grabOffset = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // One dot for the whole strip, moved to whichever chip the editor is showing.
+  // One caret for the whole strip, moved to whichever chip the editor is showing.
   // Scoped by card, because two workspaces can hold a web tab on the same URL and
   // a web tab's id is its opening URL — [data-chip-id] alone isn't unique.
   // No dep array, same reason useFlipReorder has none: chip rows change height
@@ -275,8 +275,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     }
     const r = chip.getBoundingClientRect();
     const b = box.getBoundingClientRect();
-    const x = r.left - b.left - 7;
-    const y = r.top - b.top + box.scrollTop + r.height / 2 - 2;
+    const x = r.left - b.left - 11;
+    const y = r.top - b.top + box.scrollTop + r.height / 2 - 4;
     dot.style.transition = dotShown.current
       ? "transform 180ms var(--ease-snap), opacity 120ms ease-out"
       : "none";
@@ -595,9 +595,11 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         <span
           ref={dotRef}
           aria-hidden
-          className="pointer-events-none absolute left-0 top-0 rounded-full"
-          style={{ width: 4, height: 4, background: "var(--theme-fg)", opacity: 0 }}
-        />
+          className="pointer-events-none absolute left-0 top-0 flex"
+          style={{ color: "var(--theme-fg)", opacity: 0 }}
+        >
+          <CaretRightIcon size={9} weight="bold" />
+        </span>
       </div>
       {portMenu && (
         <div
