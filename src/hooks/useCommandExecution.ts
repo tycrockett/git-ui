@@ -23,30 +23,29 @@ const directCommand = async (context: any) => {
   const directory = context.directory;
 
   const repeat = /^\*(\d+)$/.exec(args[args.length - 1] ?? "");
-  const count = repeat ? Number(repeat[1]) : 0;
-  if (count > 0) args.pop();
+  const count = repeat ? Math.max(1, Number(repeat[1])) : 1;
+  if (repeat) args.pop();
 
-  const base = [command, ...args].join(" ");
-  // All but the last run backgrounded so n long-running instances coexist; the sleep keeps them off each other's ports at startup.
-  const cmd =
-    count > 1
-      ? Array(count).fill(base).join(` & sleep ${REPEAT_STAGGER_MS / 1000}; `)
-      : base;
-
+  const cmd = [command, ...args].join(" ");
   const store = getDefaultStore();
-  const sessionId = await store.set(openTerminalAtom, directory);
 
-  setTimeout(() => {
-    window.pty.write(sessionId, `${cmd}\n`);
-  }, 300);
+  for (let i = 0; i < count; i++) {
+    // Stagger the spawns so n instances don't collide on ports at startup.
+    if (i > 0) await new Promise((r) => setTimeout(r, REPEAT_STAGGER_MS));
+    const sessionId = await store.set(openTerminalAtom, directory);
 
-  const unsub = window.pty.onExit(({ sessionId: sid }) => {
-    if (sid !== sessionId) return;
-    unsub();
-    store.set(loadChangedFilesAtom);
-    store.set(refreshExpandedAtom);
-    store.set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
-  });
+    setTimeout(() => {
+      window.pty.write(sessionId, `${cmd}\n`);
+    }, 300);
+
+    const unsub = window.pty.onExit(({ sessionId: sid }) => {
+      if (sid !== sessionId) return;
+      unsub();
+      store.set(loadChangedFilesAtom);
+      store.set(refreshExpandedAtom);
+      store.set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
+    });
+  }
 };
 
 interface UseCommandExecutionProps {
