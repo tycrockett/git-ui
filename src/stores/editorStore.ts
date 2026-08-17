@@ -191,6 +191,16 @@ export const activeGroupAtom = atom((get) => {
   return getActiveGroup(state) || null;
 });
 
+// The terminal/web tab the editor currently shows, as {dir, tab id} — the sidebar
+// draws its single selection dot on that chip. `dir` resolves the same way the
+// grouping atoms below do, or the dot hunts in the wrong card mid-switch.
+export const activeChipAtom = atom((get) => {
+  const group = get(activeGroupAtom);
+  const tab = group?.tabs[group.activeIndex];
+  if (!tab || (tab.mode !== "terminal" && tab.mode !== "web")) return null;
+  return { dir: get(liveColumnsDirAtom) || get(settingsAtom).directory, id: tab.id };
+});
+
 export const editorVisibleAtom = atom((get) => {
   const state = get(columnsStateAtom);
   return state.groups.length > 0 && state.groups.some((g) => g.tabs.length > 0);
@@ -1262,6 +1272,33 @@ export const webTabsByWorkspaceAtom = atom((get) => {
   const activeWebs = collect(activeCols);
   if (activeWebs.length) map[activeDir] = activeWebs;
   return map;
+});
+
+// Focus an existing terminal/web tab from its sidebar chip. For a background
+// workspace the edit lands on its snapshot rather than racing switchWorkspaceAtom
+// (a layout effect, so it runs after the caller's `cd` resolves) — the swap then
+// pops a workspace that is already focused on the right tab.
+export const focusChipAtom = atom(null, (get, set, payload: { dir: string; tabId: string }) => {
+  const focus = (cols: EditorColumns): EditorColumns | null => {
+    const hit = findTabById(cols, payload.tabId);
+    if (!hit) return null;
+    return {
+      ...updateGroup(cols, hit.groupId, (g) => ({ ...g, activeIndex: hit.tabIndex })),
+      activeGroupId: hit.groupId,
+    };
+  };
+
+  if (payload.dir === (get(liveColumnsDirAtom) || get(settingsAtom).directory)) {
+    const next = focus(get(columnsStateAtom));
+    if (next) set(columnsStateAtom, next);
+    return;
+  }
+
+  const workspaces = get(workspacesAtom);
+  const saved = workspaces[payload.dir];
+  if (!saved) return;
+  const next = focus(saved);
+  if (next) set(workspacesAtom, { ...workspaces, [payload.dir]: next });
 });
 
 // Drop terminal tabs whose PTY the daemon no longer has, returning the ids that

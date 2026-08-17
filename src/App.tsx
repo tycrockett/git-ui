@@ -32,7 +32,7 @@ import {
   switchWorkspaceAtom,
   closeWorkspaceAtom,
   orphanedWorkspacesAtom,
-  attachExistingTerminalAtom,
+  focusChipAtom,
   terminalsByWorkspaceAtom,
   terminalStatusAtom,
   pruneDeadTerminalsAtom,
@@ -276,12 +276,12 @@ function App() {
     void wrappedSubmit(`cd ${tab.path} --absolute`, setCmd);
   };
 
-  // Clicking a terminal under a workspace focuses it if we're already in that
-  // workspace; otherwise switch to the workspace (its terminals come back with it).
-  const handleTerminalClick = (workspacePath: string, sessionId: string, cwd: string) => {
-    if (workspacePath === settings.directory) {
-      void getDefaultStore().set(attachExistingTerminalAtom, { sessionId, cwd });
-    } else {
+  // Clicking a terminal/web chip focuses that tab. Focus first, then cd if the
+  // chip belongs to another workspace — focusChipAtom writes that workspace's
+  // snapshot, so the switch restores it already pointing at the right tab.
+  const handleChipClick = (workspacePath: string, tabId: string) => {
+    getDefaultStore().set(focusChipAtom, { dir: workspacePath, tabId });
+    if (workspacePath !== settings.directory) {
       void wrappedSubmit(`cd ${workspacePath} --absolute`, setCmd);
     }
   };
@@ -583,7 +583,7 @@ function App() {
                   onTabColorChange={setTabColor}
                   onTabPinToggle={togglePin}
                   onTabHide={hideTab}
-                  onTerminalClick={handleTerminalClick}
+                  onChipClick={handleChipClick}
                   statuses={tabStatuses}
                   orphanedWorkspaces={orphanedWorkspaces}
                   onOpenOrphan={openOrphanAsTab}

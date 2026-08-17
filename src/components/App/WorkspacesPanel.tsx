@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, CaretRightIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
-import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, terminalStatusAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type TermStatus } from "../../stores/editorStore";
+import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel } from "../Editor/EditorGroup";
 import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
@@ -114,7 +114,7 @@ interface WorkspacesPanelProps {
   onTabColorChange: (tab: Tab, color: string | null) => void;
   onTabPinToggle: (tab: Tab) => void;
   onTabHide: (tab: Tab) => void;
-  onTerminalClick?: (workspacePath: string, sessionId: string, cwd: string) => void;
+  onChipClick?: (workspacePath: string, tabId: string) => void;
   statuses?: Record<string, BranchStatus>;
   orphanedWorkspaces: OrphanedWorkspace[];
   onOpenOrphan: (path: string, name: string) => void;
@@ -134,7 +134,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   onTabColorChange,
   onTabPinToggle,
   onTabHide,
-  onTerminalClick,
+  onChipClick,
   statuses,
   orphanedWorkspaces,
   onOpenOrphan,
@@ -249,6 +249,41 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const slots = useRef<{ path: string; group: string; top: number; bottom: number }[]>([]);
   const grabOffset = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
+
+  // One dot for the whole strip, moved to whichever chip the editor is showing.
+  // Scoped by card, because two workspaces can hold a web tab on the same URL and
+  // a web tab's id is its opening URL — [data-chip-id] alone isn't unique.
+  // No dep array, same reason useFlipReorder has none: chip rows change height
+  // without the selection changing, and a stale rect animates a delta the dot
+  // never travelled.
+  const activeChip = useAtomValue(activeChipAtom);
+  const dotRef = useRef<HTMLSpanElement>(null);
+  const dotShown = useRef(false);
+  useLayoutEffect(() => {
+    const dot = dotRef.current;
+    const box = listRef.current;
+    if (!dot || !box) return;
+    const chip =
+      activeChip &&
+      box.querySelector<HTMLElement>(
+        `[data-tab-path="${CSS.escape(activeChip.dir)}"] [data-chip-id="${CSS.escape(activeChip.id)}"]`
+      );
+    if (!chip) {
+      dot.style.opacity = "0";
+      dotShown.current = false;
+      return;
+    }
+    const r = chip.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    const x = r.left - b.left - 7;
+    const y = r.top - b.top + box.scrollTop + r.height / 2 - 2;
+    dot.style.transition = dotShown.current
+      ? "transform 180ms var(--ease-snap), opacity 120ms ease-out"
+      : "none";
+    dot.style.transform = `translate(${x}px, ${y}px)`;
+    dot.style.opacity = "1";
+    dotShown.current = true;
+  });
 
   const peersOf = (path: string) => {
     const group = slots.current.find((s) => s.path === path)?.group;
@@ -404,8 +439,13 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     return (
       <div
         key={term.sessionId}
+        data-chip-id={term.id}
         title={`Terminal ${i + 1} — ${term.cwd} (${label})${info?.needsInput ? " — waiting for you" : ""}`}
-        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px]"
+        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
+        onClick={(e) => {
+          e.stopPropagation();
+          onChipClick?.(workspacePath, term.id);
+        }}
       >
         <span
           className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${isClaude ? "terminal-pulse" : ""} ${info?.needsInput ? "terminal-needs-input" : ""}`}
@@ -422,8 +462,17 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
 
   // Same chip shape as a terminal, but a static blue badge — deliberately outside
   // termBg's amber/accent/green range so it never reads as a terminal status.
-  const renderWeb = (web: WorkspaceWeb) => (
-    <div key={web.id} title={web.url} className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px]">
+  const renderWeb = (workspacePath: string, web: WorkspaceWeb) => (
+    <div
+      key={web.id}
+      data-chip-id={web.id}
+      title={web.url}
+      className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
+      onClick={(e) => {
+        e.stopPropagation();
+        onChipClick?.(workspacePath, web.id);
+      }}
+    >
       <span
         className="flex items-center justify-center flex-shrink-0 rounded-[3px]"
         style={{ width: 12, height: 12, background: "var(--theme-info, #61afef)", color: "var(--theme-bg)" }}
@@ -481,7 +530,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         {renderRow(tab, index, isPinned)}
         <AnimatedChipList
           chips={[...terms, ...webs]}
-          renderChip={(c, i) => ("sessionId" in c ? renderTerminal(tab.path, c, i) : renderWeb(c))}
+          renderChip={(c, i) => ("sessionId" in c ? renderTerminal(tab.path, c, i) : renderWeb(tab.path, c))}
         />
       </div>
     );
@@ -491,7 +540,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     <div className="flex flex-col h-full" data-hint-group="workspaces">
       <div
         ref={listRef}
-        className="flex-1 overflow-y-auto px-1 py-1"
+        className="relative flex-1 overflow-y-auto px-1 py-1"
         // Rows carry mb-2, so the gaps between them are not rows. Without a
         // preventDefault here those gaps read as "no drop": the drag cancels and
         // releasing over one fires no drop event at all.
@@ -543,6 +592,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             No workspaces
           </div>
         )}
+        <span
+          ref={dotRef}
+          aria-hidden
+          className="pointer-events-none absolute left-0 top-0 rounded-full"
+          style={{ width: 4, height: 4, background: "var(--theme-fg)", opacity: 0 }}
+        />
       </div>
       {portMenu && (
         <div
