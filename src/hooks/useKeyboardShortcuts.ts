@@ -37,6 +37,12 @@ export const useKeyboardShortcuts = ({
   const cmdRef = useRef(cmd);
   const statusRef = useRef(status);
   const settingsRef = useRef(settings);
+  // Tab cycling: the prefix that started the cycle, plus what Tab last wrote —
+  // without them the second Tab would re-filter against the completed word and
+  // only ever find itself.
+  const tabPrefixRef = useRef("");
+  const tabWroteRef = useRef<string | null>(null);
+  const tabIndexRef = useRef(-1);
 
   useEffect(() => {
     cmdRef.current = cmd;
@@ -89,16 +95,29 @@ export const useKeyboardShortcuts = ({
             ...commands,
             ...(settingsRef.current?.commands || {}),
           };
+          // Mid-cycle only while the input still holds what Tab last wrote
+          const cycling = e.key === "Tab" && tabWroteRef.current === value;
+          if (!cycling) {
+            tabPrefixRef.current = value;
+            tabIndexRef.current = -1;
+          }
           const list = Object.keys(commandList).filter((item: string) =>
-            item.startsWith(value.toLowerCase())
+            item.startsWith(tabPrefixRef.current.toLowerCase())
           );
-          const next = list[0];
-          if (next) {
+          if (list.length) {
+            const next =
+              e.key === "Tab"
+                ? list[(tabIndexRef.current + 1) % list.length]
+                : list[0];
             if (
               e.key === "Tab" ||
               ((e.key === " " || e.key === "Enter") && next !== value)
             ) {
               e.preventDefault();
+              if (e.key === "Tab") {
+                tabIndexRef.current = (tabIndexRef.current + 1) % list.length;
+                tabWroteRef.current = next;
+              }
               setCmd(e.key === " " ? `${next} ` : next);
             }
           }
@@ -106,23 +125,29 @@ export const useKeyboardShortcuts = ({
           const split = cmdRef.current.split(" ");
           const first = split[0];
           const value = split[1];
+          // The cd lookup below is async — without preventing the default now,
+          // the native form submit fires with the pre-completion value.
+          const isEnter = e.key === "Enter";
+          if (isEnter) e.preventDefault();
+          let completed: string | null = null;
           if (BRANCH_ARG_COMMANDS.has(first) && value.trim() && !value.startsWith("-")) {
             const list = statusRef.current?.branches?.list?.filter(
               (item: { name: string }) =>
                 item.name.toLowerCase().includes(value.toLowerCase())
             );
             const next = list?.[0];
-            if (next) {
-              setCmd(`${first} ${next.name}`);
-            }
+            if (next) completed = `${first} ${next.name}`;
           } else if (first === "cd") {
             const list = await ls(settingsRef.current.directory);
             const next = list.find((item: string) =>
               item.toLowerCase().startsWith(value.toLowerCase())
             );
-            if (next) {
-              setCmd(`cd ${next}`);
-            }
+            if (next) completed = `cd ${next}`;
+          }
+          if (completed && completed !== cmdRef.current) {
+            setCmd(completed);
+          } else if (isEnter) {
+            void submit(cmdRef.current, setCmd);
           }
         }
         return;

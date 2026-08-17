@@ -56,6 +56,14 @@ import {
   flushMruSave,
   initMruListeners,
 } from "./stores/mruStore";
+import {
+  commandHistoryAtom,
+  addToCommandHistoryAtom,
+  loadCommandHistoryAtom,
+  debouncedSaveCommandHistory,
+  flushCommandHistorySave,
+  initCommandHistoryListeners,
+} from "./stores/commandHistoryStore";
 import { groupFileSearchResults } from "./services/fileSearch";
 import { useSplitPane } from "./hooks/useSplitPane";
 import { useWebviewKeys } from "./hooks/useWebviewKeys";
@@ -99,6 +107,7 @@ function App() {
   const [, loadTreeState] = useAtom(loadTreeStateAtom);
   const [, loadSnippets] = useAtom(loadSnippetsAtom);
   const [, loadMru] = useAtom(loadMruAtom);
+  const [, loadCommandHistory] = useAtom(loadCommandHistoryAtom);
   useEffect(() => {
     installFocusTrace();
     void loadSettings();
@@ -108,7 +117,8 @@ function App() {
     void loadTreeState();
     void loadSnippets();
     void loadMru();
-  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadSnippets, loadMru]);
+    void loadCommandHistory();
+  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadSnippets, loadMru, loadCommandHistory]);
 
   // LSP diagnostics listener
   useLspDiagnostics();
@@ -128,16 +138,19 @@ function App() {
     initSessionListeners();
     initTreeListeners();
     initMruListeners();
+    initCommandHistoryListeners();
     const store = getDefaultStore();
     const unsubEditor = store.sub(columnsStateAtom, debouncedSaveSession);
     const unsubTree = store.sub(treeStateAtom, debouncedSaveTreeState);
     const unsubMru = store.sub(mruListAtom, debouncedSaveMru);
+    const unsubHistory = store.sub(commandHistoryAtom, debouncedSaveCommandHistory);
 
     // Flush all pending saves immediately before OS sleep/suspend
     const unsubSuspend = window.lifecycle.onSuspend(() => {
       flushSessionSave();
       flushTreeSave();
       flushMruSave();
+      flushCommandHistorySave();
     });
 
     // Respawn terminal PTYs after waking from sleep
@@ -149,6 +162,7 @@ function App() {
       unsubEditor();
       unsubTree();
       unsubMru();
+      unsubHistory();
       unsubSuspend();
       unsubResume();
     };
@@ -263,8 +277,11 @@ function App() {
 
   useWebviewKeys();
 
+  // Recorded here, not in wrappedSubmit — that is also the workspace-switch path
+  // (tab clicks, ⌘1-9) and would fill history with synthetic `cd … --absolute`.
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    getDefaultStore().set(addToCommandHistoryAtom, cmd);
     await wrappedSubmit(cmd, setCmd);
   };
 
@@ -440,22 +457,6 @@ function App() {
     }
   }, [loading]);
 
-  // Clear input when it loses focus (delayed to allow clicks on results)
-  useEffect(() => {
-    if (!resultsOpen) return;
-    const input = inputRef.current;
-    if (!input) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const handleBlur = () => {
-      timer = setTimeout(() => setCmd(""), 150);
-    };
-    input.addEventListener("blur", handleBlur);
-    return () => {
-      clearTimeout(timer);
-      input.removeEventListener("blur", handleBlur);
-    };
-  }, [resultsOpen]);
-
   // Live file search when typing "edit <query>" or "@<query>"
   useEffect(() => {
     const match = cmd.match(/^(?:edit\s+|@)(.+)/i);
@@ -608,10 +609,7 @@ function App() {
               onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
               resultsOpen={resultsOpen}
               onResultsOpen={() => setResultsOpen(true)}
-              onResultsClose={() => {
-                setResultsOpen(false);
-                setCmd("");
-              }}
+              onResultsClose={() => setResultsOpen(false)}
               commandTriggerRef={commandTriggerRef}
             />
           </div>
@@ -637,7 +635,6 @@ function App() {
         open={resultsOpen}
         onClose={() => {
           setResultsOpen(false);
-          setCmd("");
           inputRef.current?.blur();
         }}
         triggerRef={commandTriggerRef}
@@ -646,6 +643,7 @@ function App() {
         directory={settings.directory}
         onChange={onChange}
         onSubmit={handleSubmit}
+        onRecall={setCmd}
         inputRef={inputRef}
         query={cmd}
         settings={settings}

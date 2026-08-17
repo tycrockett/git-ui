@@ -1,5 +1,7 @@
 import clsx from "clsx";
 import React from "react";
+import { useAtomValue } from "jotai";
+import { commandHistoryAtom } from "../../stores/commandHistoryStore";
 
 interface CommandInputProps {
   cmd: string;
@@ -20,6 +22,25 @@ export const CommandInput: React.FC<CommandInputProps> = ({
   inputRef,
   onKeyDown,
 }) => {
+  const history = useAtomValue(commandHistoryAtom);
+  const suggestion = cmd ? history.find((c) => c.startsWith(cmd) && c !== cmd) : undefined;
+
+  // ArrowRight accepts only from the end of the line, so it still moves the
+  // caret when you're editing mid-string.
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (
+      suggestion &&
+      e.key === "ArrowRight" &&
+      e.currentTarget.selectionStart === cmd.length &&
+      e.currentTarget.selectionEnd === cmd.length
+    ) {
+      e.preventDefault();
+      onChange({ target: { value: suggestion } } as React.ChangeEvent<HTMLInputElement>);
+      return;
+    }
+    onKeyDown?.(e);
+  };
+
   return (
     <form
       onSubmit={onSubmit}
@@ -34,12 +55,23 @@ export const CommandInput: React.FC<CommandInputProps> = ({
           <span className="flex-shrink-0 ml-6">{"\u2318T"}</span>
         </div>
       )}
+      {suggestion && (
+        <div
+          className="absolute inset-0 z-10 flex items-center px-2 pointer-events-none"
+          style={{ fontFamily: '"JetBrains Mono", monospace', whiteSpace: "pre" }}
+        >
+          <span style={{ visibility: "hidden" }}>{cmd}</span>
+          <span style={{ color: "var(--theme-fg-muted)", opacity: 0.55 }}>
+            {suggestion.slice(cmd.length)}
+          </span>
+        </div>
+      )}
       <input
         ref={inputRef}
         disabled={loading}
         value={cmd}
         onChange={onChange}
-        onKeyDown={onKeyDown}
+        onKeyDown={handleKeyDown}
         className={clsx(
           "cursor-text w-full rounded-md px-2 py-0.5 outline-none border-none disabled:cursor-not-allowed disabled:animate-pulse",
           loading ? "animate-pulse" : ""

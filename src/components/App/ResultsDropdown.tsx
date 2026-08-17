@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
+import { getDefaultStore } from "jotai";
 import { Results } from "../SwitchResults";
 import { CommandInput } from "./CommandInput";
+import { commandHistoryAtom, recallAt, clampIndex } from "../../stores/commandHistoryStore";
 
 interface ResultsDropdownProps {
   open: boolean;
@@ -11,6 +13,7 @@ interface ResultsDropdownProps {
   directory?: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+  onRecall: (value: string) => void;
   inputRef: React.RefObject<HTMLInputElement>;
   query: string;
   settings: any;
@@ -29,6 +32,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   directory,
   onChange,
   onSubmit,
+  onRecall,
   inputRef,
   query,
   settings,
@@ -42,6 +46,26 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   const selectedIndexRef = useRef(selectedIndex);
   selectedIndexRef.current = selectedIndex;
   const [inputFocused, setInputFocused] = useState(false);
+
+  // Terminal-style history walk. -1 is the draft line the user was typing; the
+  // prefix is locked when the walk starts so recalling doesn't narrow it further.
+  const cmdRef = useRef(cmd);
+  cmdRef.current = cmd;
+  const historyIndexRef = useRef(-1);
+  const draftRef = useRef("");
+  const prefixRef = useRef("");
+  const recalledRef = useRef<string | null>(null);
+
+  // Any edit that isn't ours ends the walk
+  useEffect(() => {
+    if (cmd !== recalledRef.current) historyIndexRef.current = -1;
+  }, [cmd]);
+
+  // The component returns null when closed but keeps its refs, so reset by hand
+  useEffect(() => {
+    historyIndexRef.current = -1;
+    recalledRef.current = null;
+  }, [open]);
 
   // Reset selection when results change
   useEffect(() => {
@@ -117,7 +141,27 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
       }
 
       const items = getSelectableElements();
-      if (items.length === 0) return;
+
+      // No rows to navigate — the arrows belong to command history instead
+      if (items.length === 0) {
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+        const history = getDefaultStore().get(commandHistoryAtom);
+        if (history.length === 0) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (historyIndexRef.current === -1) {
+          draftRef.current = cmdRef.current;
+          prefixRef.current = cmdRef.current;
+        }
+        const step = e.key === "ArrowUp" ? 1 : -1;
+        const next = clampIndex(history, prefixRef.current, historyIndexRef.current + step);
+        historyIndexRef.current = next;
+        const value =
+          next === -1 ? draftRef.current : recallAt(history, prefixRef.current, next) ?? draftRef.current;
+        recalledRef.current = value;
+        onRecall(value);
+        return;
+      }
 
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -141,7 +185,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
       document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [open, onClose, triggerRef, getSelectableElements]);
+  }, [open, onClose, triggerRef, getSelectableElements, onRecall]);
 
   // Reset selection on mouse movement inside dropdown
   useEffect(() => {
