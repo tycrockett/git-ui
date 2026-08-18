@@ -411,22 +411,25 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           </span>
         </div>
         <div
-          data-chip-id={tab.path}
           className="relative flex items-center gap-2 pl-2 pr-1 py-1.5"
           style={{
             color: isActive ? activeColor : inactiveColor,
             fontWeight: isActive ? 600 : undefined,
           }}
         >
-          {isPinned && (
-            <PushPinIcon
-              size={11}
-              weight="fill"
-              className="flex-shrink-0"
-              style={{ color: isActive ? activeColor : "var(--theme-fg-faint)" }}
-            />
-          )}
-          <span className="truncate min-w-0 text-sm">{tab.name}</span>
+          {/* Inner wrapper, not the padded row: the caret measures from its left
+              edge and has to land in the same column as the chips below. */}
+          <div data-chip-id={tab.path} className="flex items-center gap-2 min-w-0">
+            {isPinned && (
+              <PushPinIcon
+                size={11}
+                weight="fill"
+                className="flex-shrink-0"
+                style={{ color: isActive ? activeColor : "var(--theme-fg-faint)" }}
+              />
+            )}
+            <span className="truncate min-w-0 text-sm">{tab.name}</span>
+          </div>
         </div>
       </>
     );
