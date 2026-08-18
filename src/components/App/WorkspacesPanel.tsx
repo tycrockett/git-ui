@@ -256,6 +256,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   // No dep array, same reason useFlipReorder has none: chip rows change height
   // without the selection changing, and a stale rect animates a delta the dot
   // never travelled.
+  // With no chip active the name row stands in — it carries a data-chip-id of the
+  // path, which no real chip id can collide with (those are terminal:/web:).
   const activeChip = useAtomValue(activeChipAtom);
   const dotRef = useRef<HTMLSpanElement>(null);
   const dotShown = useRef(false);
@@ -263,17 +265,17 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const dot = dotRef.current;
     const box = listRef.current;
     if (!dot || !box) return;
-    const chip =
-      activeChip &&
-      box.querySelector<HTMLElement>(
-        `[data-tab-path="${CSS.escape(activeChip.dir)}"] [data-chip-id="${CSS.escape(activeChip.id)}"]`
-      );
-    if (!chip) {
+    const target = activeChip ?? { dir: currentDirectory, id: currentDirectory };
+    const chip = box.querySelector<HTMLElement>(
+      `[data-tab-path="${CSS.escape(target.dir)}"] [data-chip-id="${CSS.escape(target.id)}"]`
+    );
+    // A collapsed pinned row is 0fr tall — position on it and the caret lands nowhere.
+    const r = chip?.getBoundingClientRect();
+    if (!r?.height) {
       dot.style.opacity = "0";
       dotShown.current = false;
       return;
     }
-    const r = chip.getBoundingClientRect();
     const b = box.getBoundingClientRect();
     const x = r.left - b.left - 11;
     const y = r.top - b.top + box.scrollTop + r.height / 2 - 4;
@@ -409,6 +411,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           </span>
         </div>
         <div
+          data-chip-id={tab.path}
           className="relative flex items-center gap-2 pl-2 pr-1 py-1.5"
           style={{
             color: isActive ? activeColor : inactiveColor,
