@@ -185,6 +185,23 @@ export function EditorPanel() {
     };
   }, [watchDirs, openFilePaths, refreshFile]);
 
+  // Single bar measured off the active group's DOM box so it slides between columns
+  const [bar, setBar] = useState<{ left: number; width: number } | null>(null);
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const measure = () => {
+      const el = container.querySelector<HTMLElement>(
+        `[data-editor-group="${CSS.escape(columns.activeGroupId)}"]`
+      );
+      setBar(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [columns.activeGroupId, columns.groups, widths]);
+
   const isSplit = columns.groups.length > 1;
   const hasPixelWidths = isSplit && Object.values(widths).some((v) => v < 0);
 
@@ -224,6 +241,12 @@ export function EditorPanel() {
           </div>
         );
       })}
+      {bar && (
+        <div
+          className="absolute top-0 h-1 rounded-full pointer-events-none transition-all duration-150 ease-out"
+          style={{ left: bar.left, width: bar.width, background: "var(--theme-accent)" }}
+        />
+      )}
       {/* Split-by-drag drop zone on right edge */}
       <div
         className="flex-shrink-0 transition-all duration-150"

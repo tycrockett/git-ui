@@ -190,11 +190,8 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         if (!isActive) setActiveGroup(group.id);
       }}
     >
-      {/* Active group indicator */}
-      <div
-        className="h-1 rounded-full flex-shrink-0"
-        style={{ background: isActive ? "var(--theme-accent)" : "transparent" }}
-      />
+      {/* Reserves the 4px the sliding active-group bar in EditorPanel paints over */}
+      <div className="h-1 flex-shrink-0" />
       {/* Tab bar */}
       <div
         className="flex items-center min-h-[34px]"
