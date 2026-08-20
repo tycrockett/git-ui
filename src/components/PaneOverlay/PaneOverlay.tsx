@@ -8,47 +8,35 @@ type Row = { keys: string; label: string; action: PaneAction };
 
 const ROWS: Row[][] = [
   [
-    { keys: "←", label: "Split left", action: "split-left" },
-    { keys: "→", label: "Split right", action: "split-right" },
+    { keys: "E", label: "Split left", action: "split-left" },
+    { keys: "R", label: "Split right", action: "split-right" },
   ],
   [
-    { keys: "⇧←", label: "Move tab left", action: "move-left" },
-    { keys: "⇧→", label: "Move tab right", action: "move-right" },
+    { keys: "D", label: "Move tab left", action: "move-left" },
+    { keys: "F", label: "Move tab right", action: "move-right" },
   ],
   [
-    { keys: "⌥←", label: "Focus column ←", action: "focus-left" },
-    { keys: "⌥→", label: "Focus column →", action: "focus-right" },
+    { keys: "C", label: "Focus column \u2190", action: "focus-left" },
+    { keys: "V", label: "Focus column \u2192", action: "focus-right" },
   ],
   [
-    { keys: "⌘←", label: "Reorder tab ←", action: "reorder-left" },
-    { keys: "⌘→", label: "Reorder tab →", action: "reorder-right" },
+    { keys: "Q", label: "Reorder tab \u2190", action: "reorder-left" },
+    { keys: "W", label: "Reorder tab \u2192", action: "reorder-right" },
   ],
   [
-    { keys: "R", label: "Rotate columns", action: "rotate" },
-    { keys: "E", label: "Equalize widths", action: "equalize" },
+    { keys: "A", label: "Rotate columns", action: "rotate" },
+    { keys: "S", label: "Equalize widths", action: "equalize" },
   ],
-  [{ keys: "M", label: "Maximize / restore", action: "maximize" }],
+  [{ keys: "Z", label: "Maximize / restore", action: "maximize" }],
 ];
 
+const BY_KEY: Record<string, PaneAction> = Object.fromEntries(
+  ROWS.flat().map((r) => [r.keys, r.action])
+);
+
 function resolve(e: KeyboardEvent): PaneAction | null {
-  const arrow = e.key === "ArrowLeft" ? "left" : e.key === "ArrowRight" ? "right" : null;
-  if (arrow) {
-    if (e.metaKey) return `reorder-${arrow}`;
-    if (e.altKey) return `focus-${arrow}`;
-    if (e.shiftKey) return `move-${arrow}`;
-    return `split-${arrow}`;
-  }
-  if (e.metaKey || e.ctrlKey || e.altKey) return null;
-  switch (e.key.toUpperCase()) {
-    case "R":
-      return "rotate";
-    case "E":
-      return "equalize";
-    case "M":
-      return "maximize";
-    default:
-      return null;
-  }
+  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return null;
+  return BY_KEY[e.key.toUpperCase()] ?? null;
 }
 
 export function PaneOverlay() {
