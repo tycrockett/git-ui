@@ -243,7 +243,7 @@ export function EditorPanel() {
       })}
       {bar && (
         <div
-          className="absolute top-0 h-1 rounded-full pointer-events-none transition-all duration-150 ease-out"
+          className="absolute bottom-0 h-1 rounded-full pointer-events-none transition-all duration-150 ease-out"
           style={{ left: bar.left, width: bar.width, background: "var(--theme-accent)" }}
         />
       )}

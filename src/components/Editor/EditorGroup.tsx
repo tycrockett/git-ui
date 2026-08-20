@@ -190,8 +190,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         if (!isActive) setActiveGroup(group.id);
       }}
     >
-      {/* Reserves the 4px the sliding active-group bar in EditorPanel paints over */}
-      <div className="h-1 flex-shrink-0" />
       {/* Tab bar */}
       <div
         className="flex items-center min-h-[34px]"
@@ -480,6 +478,8 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
           </div>
         )}
       </div>
+      {/* Reserves the 4px the sliding active-group bar in EditorPanel paints over */}
+      <div className="h-1 flex-shrink-0" />
     </div>
   );
 }
