@@ -244,7 +244,7 @@ export function EditorPanel() {
       {bar && (
         <div
           className="absolute bottom-0 h-1 rounded-full pointer-events-none transition-all duration-150 ease-out"
-          style={{ left: bar.left, width: bar.width, background: "var(--theme-accent)" }}
+          style={{ left: bar.left, width: bar.width, background: "var(--theme-accent-muted)" }}
         />
       )}
       {/* Split-by-drag drop zone on right edge */}
