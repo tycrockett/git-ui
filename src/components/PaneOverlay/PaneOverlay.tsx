@@ -63,18 +63,18 @@ export function PaneOverlay() {
       e.preventDefault();
       e.stopPropagation();
 
-      if (e.key === "Escape") {
+      // The opening chord toggles: useKeyboardShortcuts bails while we are up, so it can only close here.
+      if (e.key === "Escape" || (e.key === "\\" && (e.metaKey || e.ctrlKey))) {
         store.set(deactivatePaneOverlayAtom);
         return;
       }
 
       const action = resolve(e);
       if (!action) return;
-      // Unavailable actions are dimmed, not silently swallowed — leave the panel open.
+      // Unavailable actions are dimmed, not silently swallowed.
       if (!isAvailable(store.get(columnsStateAtom), action)) return;
 
       store.set(paneActionAtom, action);
-      store.set(deactivatePaneOverlayAtom);
     };
 
     document.addEventListener("keydown", handleKeyDown, true);
@@ -158,7 +158,7 @@ export function PaneOverlay() {
             })}
           </div>
         ))}
-        <div style={{ marginTop: 10, color: "var(--theme-fg-faint)", fontSize: 10 }}>Esc to close</div>
+        <div style={{ marginTop: 10, color: "var(--theme-fg-faint)", fontSize: 10 }}>Esc or ⌘\ to close</div>
       </div>
     </div>
   );
