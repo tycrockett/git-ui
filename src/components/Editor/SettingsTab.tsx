@@ -23,6 +23,7 @@ const SETTINGS_SCHEMA: SettingDef[] = [
   { id: "minimap", label: "Minimap", description: "Show the minimap overview in the editor", category: "Editor", type: "boolean", default: false },
   { id: "defaultWidth", label: "Terminal Split Width", description: "Default width in pixels for terminal columns when split. 0 = equal split.", category: "Editor", type: "number", min: 0, max: 4000, default: 0 },
   { id: "verbose", label: "Verbose Mode", description: "Show detailed git command output in results", category: "Git", type: "boolean", default: false },
+  { id: "arcadeMode", label: "Arcade Mode", description: "Louder motion — bigger overshoot, harder shakes, glows and sweeps", category: "Editor", type: "boolean", default: false },
 ];
 
 function SettingRow({ def, value, onChange }: { def: SettingDef; value: any; onChange: (v: any) => void }) {

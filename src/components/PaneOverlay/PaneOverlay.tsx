@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAtomValue, getDefaultStore } from "jotai";
 import { paneOverlayActiveAtom, deactivatePaneOverlayAtom } from "../../stores/paneOverlayStore";
 import { columnsStateAtom, paneActionAtom } from "../../stores/editorStore";
@@ -43,9 +43,14 @@ export function PaneOverlay() {
   const active = useAtomValue(paneOverlayActiveAtom);
   const columns = useAtomValue(columnsStateAtom);
   const store = useRef(getDefaultStore()).current;
+  // The pressed cap depresses on the way out. The action still fires
+  // immediately — delaying a real split to play an animation would just make
+  // the chord feel laggy to the person who uses it most.
+  const [pressed, setPressed] = useState<PaneAction | null>(null);
 
   useEffect(() => {
     if (!active) return;
+    setPressed(null);
 
     const handleKeyDown = (e: KeyboardEvent) => {
       e.preventDefault();
@@ -59,17 +64,21 @@ export function PaneOverlay() {
 
       const action = resolve(e);
       if (!action) return;
-      // Unavailable actions are dimmed, not silently swallowed.
+      // Unavailable actions are dimmed, not silently swallowed — leave the panel open.
       if (!isAvailable(store.get(columnsStateAtom), action)) return;
 
+      setPressed(action);
       store.set(paneActionAtom, action);
+      store.set(deactivatePaneOverlayAtom);
     };
 
     document.addEventListener("keydown", handleKeyDown, true);
     return () => document.removeEventListener("keydown", handleKeyDown, true);
   }, [active, store]);
 
-  if (!active) return null;
+  // `pressed` outlives `active` by one animation so the cap can depress on exit.
+  const exiting = !active && pressed !== null;
+  if (!active && !exiting) return null;
 
   return (
     <div
@@ -84,7 +93,12 @@ export function PaneOverlay() {
       }}
     >
       <div
-        className="animate-hint-pop"
+        className={exiting ? "animate-pane-exit" : "animate-hint-pop"}
+        // Guard the target: the rows' own rise-in animationend bubbles up here
+        // and would tear the panel down before its exit finished.
+        onAnimationEnd={(e) => {
+          if (exiting && e.target === e.currentTarget) setPressed(null);
+        }}
         style={{
           background: "var(--theme-bg-widget)",
           border: "1px solid var(--theme-border)",
@@ -109,9 +123,19 @@ export function PaneOverlay() {
           Panes
         </div>
         {ROWS.map((row, i) => (
-          <div key={i} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
+          <div
+            key={i}
+            className="animate-rise-in"
+            style={{
+              display: "flex",
+              gap: 8,
+              marginBottom: 6,
+              animationDelay: exiting ? "0ms" : `calc(${i} * var(--juice-stagger))`,
+            }}
+          >
             {row.map((entry) => {
               const enabled = isAvailable(columns, entry.action);
+              const isPressed = pressed === entry.action;
               return (
                 <div
                   key={entry.action}
@@ -123,7 +147,12 @@ export function PaneOverlay() {
                     opacity: enabled ? 1 : 0.25,
                     padding: "4px 6px",
                     borderRadius: 4,
-                    background: enabled ? "var(--theme-bg-lighter)" : "transparent",
+                    background: isPressed
+                      ? "var(--theme-bg-hover)"
+                      : enabled
+                        ? "var(--theme-bg-lighter)"
+                        : "transparent",
+                    transition: "opacity 140ms var(--ease-snap), background 100ms var(--ease-snap)",
                   }}
                 >
                   <span
@@ -133,9 +162,16 @@ export function PaneOverlay() {
                       fontWeight: 700,
                       lineHeight: 1,
                       padding: "3px 5px",
-                      borderRadius: 3,
+                      borderRadius: 4,
                       minWidth: 24,
                       textAlign: "center",
+                      // The 2px ledger is the keycap's side wall; collapsing it
+                      // on press is what makes the key read as travelling down.
+                      boxShadow: isPressed
+                        ? "0 0 0 var(--theme-bg-hover)"
+                        : `0 2px 0 ${enabled ? "var(--theme-accent-muted)" : "var(--theme-border)"}`,
+                      translate: isPressed ? "0 2px" : "0 0",
+                      transition: "translate 90ms var(--ease-snap), box-shadow 90ms var(--ease-snap)",
                     }}
                   >
                     {entry.keys}

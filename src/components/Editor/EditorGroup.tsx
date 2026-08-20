@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import {
   setActiveGroupAtom,
@@ -83,6 +83,41 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [contentDragOver, setContentDragOver] = useState(false);
   const tabRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const stripRef = useRef<HTMLDivElement>(null);
+
+  // One underline that slides between tabs instead of eleven that blink.
+  // Measured in the strip's content coordinates so it scrolls with the tabs.
+  const [underline, setUnderline] = useState<{ left: number; width: number; bottom: number } | null>(null);
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
+    const el = tabRefs.current[group.activeIndex];
+    if (!strip || !el) {
+      setUnderline(null);
+      return;
+    }
+    const measure = () => {
+      const er = el.getBoundingClientRect();
+      const sr = strip.getBoundingClientRect();
+      // Measured, not hardcoded — the tab's my-0.5 lifts it off the strip floor.
+      const next = {
+        left: er.left - sr.left + strip.scrollLeft + 3,
+        width: er.width - 6,
+        bottom: sr.bottom - er.bottom,
+      };
+      setUnderline((prev) =>
+        prev && prev.left === next.left && prev.width === next.width && prev.bottom === next.bottom
+          ? prev
+          : next
+      );
+    };
+    measure();
+    // Observe the tab, not the strip: TerminalTabInfo re-renders alone on the
+    // 1.5s poll, so a label can resize without EditorGroup ever re-rendering.
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    ro.observe(strip);
+    return () => ro.disconnect();
+  }, [group.activeIndex, group.tabs]);
 
   const activeTab =
     group.activeIndex >= 0 && group.activeIndex < group.tabs.length
@@ -199,6 +234,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         onDrop={handleDrop}
       >
         <div
+          ref={stripRef}
           data-hint-group="editor-tabs"
           className="flex items-center flex-1 min-w-0 overflow-x-auto flex-nowrap relative"
         >
@@ -251,13 +287,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                     color: "var(--theme-fg-faint)",
                   }}
                 >
-                  {isTabActive && (
-                    <span
-                      aria-hidden
-                      className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 rounded-full"
-                      style={{ width: "calc(100% - 6px)", height: 2, background: "var(--theme-accent)" }}
-                    />
-                  )}
                   {tab.mode === "terminal" ? (
                     <TerminalTabInfo sessionId={tab.terminalSessionId || ""} cwd={tab.filePath} />
                   ) : (
@@ -313,6 +342,20 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
               </div>
             );
           })}
+          {underline && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute rounded-full"
+              style={{
+                left: underline.left,
+                width: underline.width,
+                bottom: underline.bottom,
+                height: 2,
+                background: "var(--theme-accent)",
+                transition: "left 200ms var(--ease-spring-soft), width 200ms var(--ease-spring-soft)",
+              }}
+            />
+          )}
         </div>
         {showSave && (
           <div className="flex items-center px-2 flex-shrink-0">

@@ -82,9 +82,13 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
 
   // Result cards flash on mount; stamped on open so reopening with stale
   // results doesn't re-flash them. A ref, not state — reading it must not render.
+  // ponytail: 100ms backdate, not a per-result "is new" flag. The palette often
+  // opens *because* a result arrived (reportError stamps its id, then onError
+  // opens us), so that id lands a hair before this stamp and would never flash.
+  // Ceiling: reopening within 100ms of a result re-flashes it — not hand-reachable.
   const openedAt = useRef(0);
   if (!open) openedAt.current = 0;
-  else if (!openedAt.current) openedAt.current = Date.now();
+  else if (!openedAt.current) openedAt.current = Date.now() - 100;
 
   // Track input focus so the container can mirror the focused border style
   useEffect(() => {
@@ -203,7 +207,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
     <div
       ref={dropdownRef}
       data-hint-group="palette"
-      className={`fixed left-1/2 z-50 flex flex-col rounded-md transition-all duration-200${loading ? " border-pulse" : ""}`}
+      className="fixed left-1/2 z-50 flex flex-col rounded-md transition-all duration-200"
       style={{
         width: 450,
         top: "10vh",
@@ -219,6 +223,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
         WebkitAppRegion: "no-drag",
       } as React.CSSProperties}
     >
+      {loading && <span aria-hidden className="charge-sweep" />}
       <div className="p-2 flex-shrink-0">
         <CommandInput
           cmd={cmd}

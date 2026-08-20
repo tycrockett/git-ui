@@ -197,8 +197,14 @@ export function EditorPanel() {
       setBar(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
     };
     measure();
+    // Observe the active group too — flex reflow can resize it without the
+    // container changing size, which `widths` in the deps would never catch.
     const ro = new ResizeObserver(measure);
     ro.observe(container);
+    const active = container.querySelector<HTMLElement>(
+      `[data-editor-group="${CSS.escape(columns.activeGroupId)}"]`
+    );
+    if (active) ro.observe(active);
     return () => ro.disconnect();
   }, [columns.activeGroupId, columns.groups, widths]);
 

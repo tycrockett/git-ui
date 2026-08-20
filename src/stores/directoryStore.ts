@@ -5,6 +5,12 @@ const DEFAULT_SETTINGS: Settings = { directory: "", home: "" };
 
 const settingsBaseAtom = atom<Settings>(DEFAULT_SETTINGS);
 
+// Motion tier lives on the root element, not in React — every arcade rule is
+// CSS gated on [data-arcade], so no component has to know the setting exists.
+function applyArcadeAttr(settings: any) {
+  document.documentElement.toggleAttribute("data-arcade", !!settings?.arcadeMode);
+}
+
 // load persisted settings once (call this on startup)
 export const loadSettingsAtom = atom(null, async (_get, set) => {
   const stored = await window.store.read("settings.json");
@@ -34,6 +40,7 @@ export const loadSettingsAtom = atom(null, async (_get, set) => {
   };
 
   set(settingsBaseAtom, data as Settings);
+  applyArcadeAttr(data);
 });
 
 // the one your UI uses
@@ -41,6 +48,7 @@ export const settingsAtom = atom(
   (get) => get(settingsBaseAtom),
   async (_get, set, next: Settings) => {
     set(settingsBaseAtom, next); // <-- UI updates immediately
+    applyArcadeAttr(next);
     await window.store.write("settings.json", next); // <-- then persist
   }
 );

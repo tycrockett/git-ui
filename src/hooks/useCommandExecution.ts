@@ -211,6 +211,9 @@ export const useCommandExecution = ({
       setCmd("");
       setLoading(false);
       setUpdatedAt(Date.now());
+      // push/fetch touch only .git/, which the file watcher ignores — without
+      // this the ahead/behind badge stays stale until the window regains focus.
+      store.set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
     }
   };
 

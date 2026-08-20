@@ -110,7 +110,7 @@ export function TreeNode({ name, path, isDirectory, isIgnored, isSymlink, depth,
         className="flex items-center gap-1 cursor-pointer select-none py-[3px] pr-2 transition-colors animate-rise-in"
         style={{
           paddingLeft: 12 + depth * 16,
-          animationDelay: `${Math.min(index, 12) * 15}ms`,
+          animationDelay: `calc(${Math.min(index, 12)} * var(--juice-stagger))`,
           background: isActive ? "var(--theme-bg-hover)" : undefined,
           color: isActive ? "var(--theme-accent)" : undefined,
         }}
