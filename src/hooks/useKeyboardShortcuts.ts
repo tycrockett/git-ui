@@ -9,6 +9,7 @@ import {
 } from "../services/keybindings/keybindings";
 import { BRANCH_ARG_COMMANDS } from "../services/commands/commandRegistry";
 import { hintModeActiveAtom } from "../stores/hintStore";
+import { paneOverlayActiveAtom } from "../stores/paneOverlayStore";
 import type { Tab } from "../types/app";
 
 interface UseKeyboardShortcutsProps {
@@ -65,7 +66,8 @@ export const useKeyboardShortcuts = ({
 
   useEffect(() => {
     const handleKeyDown = async (e: KeyboardEvent) => {
-      if (getDefaultStore().get(hintModeActiveAtom)) return;
+      const store = getDefaultStore();
+      if (store.get(hintModeActiveAtom) || store.get(paneOverlayActiveAtom)) return;
 
       const isMonacoFocused = document.activeElement?.closest('.monaco-editor');
       const isTerminalFocused = document.activeElement?.closest('.xterm');

@@ -1,10 +1,19 @@
 import { atom, getDefaultStore } from "jotai";
+import type { Getter, Setter } from "jotai";
 import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
 import { getTerminalBuffer, pendingScrollback } from "../services/terminalBuffer";
 import { getWebviewScroll, setWebviewScroll } from "../services/webviewScroll";
 import { addToMruAtom } from "./mruStore";
 import { gitStatusRefreshTriggerAtom } from "./gitStatusTriggerStore";
+import {
+  adjacentGroupIndex,
+  adjacentTabIndex,
+  equalWidths,
+  isAvailable,
+  maximizedWidths,
+  type PaneAction,
+} from "../services/panes/paneActions";
 
 type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "callgraph" | "buildsdk" | "web" | "none";
 
@@ -976,7 +985,7 @@ export const toggleEditorAtom = atom(null, (get, set) => {
   }
 });
 
-export const splitRightAtom = atom(null, (get, set) => {
+function splitActiveTab(get: Getter, set: Setter, offset: 0 | 1) {
   const state = get(columnsStateAtom);
   const group = getActiveGroup(state);
   if (!group || group.tabs.length <= 1) return;
@@ -991,8 +1000,8 @@ export const splitRightAtom = atom(null, (get, set) => {
   const newGroups = [...state.groups];
   // Update the current group (remove the tab)
   newGroups[groupIdx] = { ...group, tabs: remainingTabs, activeIndex: newActiveIndex };
-  // Insert new group to the right
-  newGroups.splice(groupIdx + 1, 0, { id: newId, tabs: [tab], activeIndex: 0 });
+  // offset 0 puts the new group before the source, 1 after it
+  newGroups.splice(groupIdx + offset, 0, { id: newId, tabs: [tab], activeIndex: 0 });
 
   set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
 
@@ -1012,7 +1021,7 @@ export const splitRightAtom = atom(null, (get, set) => {
       set(columnWidthsAtom, newWidths);
     }
   }
-});
+}
 
 export const rotateSplitsAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
@@ -1157,6 +1166,61 @@ export const splitWithTabAtom = atom(
 // --- Workspace persistence (per-directory editor state) ---
 
 export const columnWidthsAtom = atom<Record<string, number>>({});
+
+// Snapshot of the widths a maximize replaced, keyed by the group set it was taken from
+// so a split or close in between can never restore ids that no longer exist.
+let maximizeSnapshot: { ids: string; widths: Record<string, number> } | null = null;
+
+export const paneActionAtom = atom(null, (get, set, action: PaneAction) => {
+  const state = get(columnsStateAtom);
+  if (!isAvailable(state, action)) return;
+  const group = getActiveGroup(state)!;
+
+  switch (action) {
+    case "split-left":
+      splitActiveTab(get, set, 0);
+      return;
+    case "split-right":
+      splitActiveTab(get, set, 1);
+      return;
+    case "move-left":
+    case "move-right": {
+      const to = state.groups[adjacentGroupIndex(state, action === "move-left" ? -1 : 1)];
+      set(moveTabToGroupAtom, { fromGroupId: group.id, tabIndex: group.activeIndex, toGroupId: to.id });
+      return;
+    }
+    case "focus-left":
+    case "focus-right": {
+      const to = state.groups[adjacentGroupIndex(state, action === "focus-left" ? -1 : 1)];
+      set(setActiveGroupAtom, to.id);
+      return;
+    }
+    case "reorder-left":
+    case "reorder-right": {
+      const toIndex = adjacentTabIndex(state, action === "reorder-left" ? -1 : 1);
+      set(reorderTabAtom, { groupId: group.id, fromIndex: group.activeIndex, toIndex });
+      return;
+    }
+    case "rotate":
+      set(rotateSplitsAtom);
+      return;
+    case "equalize":
+      maximizeSnapshot = null;
+      set(columnWidthsAtom, equalWidths(state));
+      return;
+    case "maximize": {
+      const ids = state.groups.map((g) => g.id).join(",");
+      if (maximizeSnapshot?.ids === ids) {
+        set(columnWidthsAtom, maximizeSnapshot.widths);
+        maximizeSnapshot = null;
+      } else {
+        maximizeSnapshot = { ids, widths: get(columnWidthsAtom) };
+        set(columnWidthsAtom, maximizedWidths(state));
+      }
+      return;
+    }
+  }
+});
 
 export const workspacesAtom = atom<Record<string, EditorColumns>>({});
 const workspaceWidthsAtom = atom<Record<string, Record<string, number>>>({});

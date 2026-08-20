@@ -5,13 +5,12 @@ import {
   toggleSidebarAtom,
   nudgeSidebarWidthAtom,
   openTerminalAtom,
-  splitRightAtom,
-  rotateSplitsAtom,
   prevTabAtom,
   nextTabAtom,
 } from "../../stores/editorStore";
 import { toggleSearchPanelAtom, togglePinnedCollapsedAtom, pinnedCollapsedAtom } from "../../stores/searchStore";
 import { activateHintsAtom } from "../../stores/hintStore";
+import { activatePaneOverlayAtom } from "../../stores/paneOverlayStore";
 import type { Tab } from "../../types/app";
 
 // --- Types ---
@@ -123,10 +122,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+t", command: "input.focus" },
   { key: "cmd+shift+o",  command: "branch.openRemote" },
   { key: "ctrl+shift+o", command: "branch.openRemote" },
-  { key: "cmd+\\", command: "editor.splitRight" },
-  { key: "ctrl+\\", command: "editor.splitRight" },
-  { key: "cmd+shift+\\", command: "editor.rotateSplits" },
-  { key: "ctrl+shift+\\", command: "editor.rotateSplits" },
+  { key: "cmd+\\", command: "panes.activate" },
+  { key: "ctrl+\\", command: "panes.activate" },
   { key: "cmd+`",  command: "editor.openTerminal" },
   { key: "ctrl+`", command: "editor.openTerminal" },
   { key: "cmd+shift+u",  command: "sidebar.nudgeWidth" },
@@ -227,11 +224,8 @@ export function createCommandHandlers(deps: {
       openPalette();
       requestAnimationFrame(() => inputRef.current?.focus());
     },
-    "editor.splitRight": () => {
-      store.set(splitRightAtom);
-    },
-    "editor.rotateSplits": () => {
-      store.set(rotateSplitsAtom);
+    "panes.activate": () => {
+      store.set(activatePaneOverlayAtom);
     },
     "editor.openTerminal": () => {
       store.set(openTerminalAtom, settingsRef.current?.directory || "");

@@ -69,6 +69,7 @@ import { useSplitPane } from "./hooks/useSplitPane";
 import { useWebviewKeys } from "./hooks/useWebviewKeys";
 import { getDefaultStore } from "jotai";
 import { HintOverlay } from "./components/HintOverlay/HintOverlay";
+import { PaneOverlay } from "./components/PaneOverlay/PaneOverlay";
 import { installFocusTrace } from "./debug/focusTrace";
 
 function App() {
@@ -653,6 +654,7 @@ function App() {
         onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
       />
       <HintOverlay />
+      <PaneOverlay />
       <CloseTabModal
         tab={closeModal?.tab ?? null}
         onCloseAll={handleCloseAll}
