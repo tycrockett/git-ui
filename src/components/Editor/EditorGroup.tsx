@@ -192,7 +192,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
     >
       {/* Active group indicator */}
       <div
-        className="h-px flex-shrink-0"
+        className="h-1 rounded-full flex-shrink-0"
         style={{ background: isActive ? "var(--theme-accent)" : "transparent" }}
       />
       {/* Tab bar */}
