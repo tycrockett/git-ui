@@ -112,6 +112,7 @@ export function HintOverlay() {
               position: "fixed",
               left: hint.rect.left,
               top: hint.rect.top,
+              transform: hint.group === "editor-column" ? "translate(-50%, -50%)" : undefined,
               animationDelay: `${Math.min(i, 20) * 8}ms`,
               opacity: matches ? 1 : 0.15,
               background: "#ff8c1a",

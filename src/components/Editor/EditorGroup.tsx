@@ -369,12 +369,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
             </button>
           </div>
         )}
-        <div
-          data-hint-group="editor-column"
-          data-selectable
-          onClick={() => setActiveGroup(group.id)}
-          className="w-1 self-stretch flex-shrink-0"
-        />
       </div>
       {/* Breadcrumbs */}
       {activeTab?.mode === "file" && activeTab.filePath && <Breadcrumbs tab={activeTab} />}
@@ -466,6 +460,12 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
           splitWithTab({ fromGroupId, tabIndex });
         }}
       >
+        <div
+          data-hint-group="editor-column"
+          data-selectable
+          onClick={() => handleTabClick(group.activeIndex)}
+          className="absolute left-1/2 top-1/2 w-1 h-1 pointer-events-none"
+        />
         {activeTab?.mode === "settings" && <SettingsTab />}
         {activeTab?.mode === "debug" && <DebugTab />}
         {activeTab?.mode === "changes" && <ChangesTab />}
