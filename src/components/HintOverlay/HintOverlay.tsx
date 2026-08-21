@@ -80,9 +80,7 @@ export function HintOverlay() {
         if (active !== el && !el.contains(active)) {
           el.focus();
         }
-        // ponytail: editor-tabs is the only group with a follow-on target — add a
-        // data-hint-then attribute if a second one ever needs this.
-        if (matches[0].group === "editor-tabs") {
+        if (matches[0].group === "editor-tabs" || matches[0].group === "editor-column") {
           const view = el
             .closest("[data-editor-group]")
             ?.querySelector<HTMLElement>('[data-hint-group="editor-view"]');

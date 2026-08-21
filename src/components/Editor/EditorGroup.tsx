@@ -369,6 +369,12 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
             </button>
           </div>
         )}
+        <div
+          data-hint-group="editor-column"
+          data-selectable
+          onClick={() => setActiveGroup(group.id)}
+          className="w-1 self-stretch flex-shrink-0"
+        />
       </div>
       {/* Breadcrumbs */}
       {activeTab?.mode === "file" && activeTab.filePath && <Breadcrumbs tab={activeTab} />}
