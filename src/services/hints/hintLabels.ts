@@ -5,8 +5,8 @@ const CHARS = "ASDFGHJKLQWERTYUIOPZXCVBNM";
 export const GROUP_PREFIXES: Record<string, string> = {
   "editor-view": "J",
   "editor-tabs": "F",
-  "editor-column": "E",
-  "file-tree": "D",
+  "editor-column": "D",
+  "file-tree": "E",
   search: "S",
   changes: "G",
   workspaces: "A",

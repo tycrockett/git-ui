@@ -5,8 +5,8 @@ const tabs = labelsForGroup("editor-tabs", 3);
 assert.deepEqual(tabs, ["FA", "FS", "FD"], `editor tabs drifted: ${tabs}`);
 
 const tree = labelsForGroup("file-tree", 14);
-assert.equal(tree[8], "DL", "home row should be spent before reaching up");
-assert.equal(tree[9], "DQ", "10th label should be the first top-row reach");
+assert.equal(tree[8], "EL", "home row should be spent before reaching up");
+assert.equal(tree[9], "EQ", "10th label should be the first top-row reach");
 assert.equal(new Set(tree.map((l) => l.length)).size, 1, "labels must be uniform length");
 
 assert.equal(labelsForGroup("nope", 1)[0], FALLBACK_PREFIX + "A", "unknown group needs fallback");
