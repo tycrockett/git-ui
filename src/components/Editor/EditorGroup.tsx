@@ -45,10 +45,18 @@ export const webTabLabel = (url: string) => {
 // Status-colored icon + live label for a terminal tab. Subscribes to the status
 // atom itself so the 1.5s poll re-renders only this label, not the whole group
 // (which holds the Monaco editors).
-function TerminalTabInfo({ sessionId, cwd }: { sessionId: string; cwd: string }) {
+function TerminalTabInfo({
+  sessionId,
+  cwd,
+  savedLabel,
+}: {
+  sessionId: string;
+  cwd: string;
+  savedLabel?: string;
+}) {
   const info = useAtomValue(terminalStatusAtom)[sessionId];
   const status = info?.status ?? "idle";
-  const label = info?.label?.trim() || `Terminal: ${cwd.split("/").pop() || ""}`;
+  const label = info?.label?.trim() || savedLabel?.trim() || `Terminal: ${cwd.split("/").pop() || ""}`;
   return (
     <>
       <span
@@ -288,7 +296,11 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                   }}
                 >
                   {tab.mode === "terminal" ? (
-                    <TerminalTabInfo sessionId={tab.terminalSessionId || ""} cwd={tab.filePath} />
+                    <TerminalTabInfo
+                      sessionId={tab.terminalSessionId || ""}
+                      cwd={tab.filePath}
+                      savedLabel={tab.terminalLabel}
+                    />
                   ) : (
                     <>
                       {tab.mode === "settings" && (

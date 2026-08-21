@@ -27,6 +27,7 @@ import { LspManager } from "./lspManager.js";
 import { DapManager } from "./dapManager.js";
 import { PtyDaemonClient } from "./ptyDaemonClient.js";
 import { McpServer } from "./mcpServer.js";
+import { listTargets, openIn } from "./browserTargets.js";
 
 // ---- PTY daemon client ---------------------------------------------
 
@@ -432,6 +433,65 @@ ipcMain.handle("cli:interactive:kill", async (event, { sessionId }) => {
   }
 });
 
+// ---- Browser picker ---------------------------------------------
+
+// Every outbound URL funnels here — terminal link click, webview popup, or a
+// $BROWSER call from a PTY child — so the renderer can ask which browser window
+// gets it. No window means nobody to ask, so fall back to the OS default.
+function routeUrl(url) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("browser:pick", url);
+    return;
+  }
+  shell.openExternal(url);
+}
+
+ipcMain.handle("browser:list", () => listTargets());
+
+ipcMain.handle("browser:open", async (_event, { target, url }) => {
+  try {
+    await openIn(target, url);
+  } catch {
+    shell.openExternal(url);
+  }
+});
+
+// $BROWSER is exec'd by the PTY child, not by us, so it needs a real file on disk
+// and a way to hand the URL back. A drop dir plus one watch is the whole channel.
+const SHIM_DIR = path.join(app.getPath("userData"), "open-shim");
+const SHIM_REQUESTS = path.join(SHIM_DIR, "requests");
+let shimPath = null;
+
+function ensureOpenShim() {
+  if (shimPath) return shimPath;
+  fsSync.mkdirSync(SHIM_REQUESTS, { recursive: true });
+  const bin = path.join(SHIM_DIR, "open");
+  fsSync.writeFileSync(bin, `#!/bin/sh\nprintf '%s' "$1" > "${SHIM_REQUESTS}/$$-$(date +%s)"\n`, {
+    mode: 0o755,
+  });
+  fsSync.watch(SHIM_REQUESTS, (_event, name) => {
+    if (!name) return;
+    let url = "";
+    try {
+      const file = path.join(SHIM_REQUESTS, name);
+      url = fsSync.readFileSync(file, "utf8").trim();
+      fsSync.unlinkSync(file);
+    } catch {
+      return;
+    }
+    if (/^https?:\/\//i.test(url)) routeUrl(url);
+  });
+  shimPath = bin;
+  return bin;
+}
+
+// Not on PATH: a prepended dir lands *after* /usr/bin once the user's zsh startup
+// files run, so a shim `open` there would never win. $BROWSER survives, and the
+// zsh integration routes a typed `open <url>` through it (ptyd/daemon.js).
+function ptyEnv() {
+  return { ...ideEnv(), BROWSER: ensureOpenShim() };
+}
+
 // ---- PTY handlers (delegated to daemon) ---------------------------
 
 function ideEnv() {
@@ -445,7 +505,7 @@ function ideEnv() {
 
 ipcMain.handle("pty:spawn", async (_event, { cwd, cols, rows, env }) => {
   const resolvedCwd = cwd && cwd.startsWith("/") ? cwd : cwd ? resolveDirectory(cwd) : home;
-  const mergedEnv = { ...ideEnv(), ...(env || {}) };
+  const mergedEnv = { ...ptyEnv(), ...(env || {}) };
   return daemonClient.spawn({ cwd: resolvedCwd, cols, rows, env: mergedEnv });
 });
 
@@ -645,7 +705,7 @@ ipcMain.handle("pty:reconcile", async (_event, { keep }) => {
 
 ipcMain.handle("pty:respawn", async (_event, { sessionId, cwd, cols, rows }) => {
   const resolvedCwd = cwd && cwd.startsWith("/") ? cwd : cwd ? resolveDirectory(cwd) : home;
-  return daemonClient.respawn(sessionId, { cwd: resolvedCwd, cols, rows, env: ideEnv() });
+  return daemonClient.respawn(sessionId, { cwd: resolvedCwd, cols, rows, env: ptyEnv() });
 });
 
 // ---- Format handler ------------------------------------
@@ -1493,12 +1553,12 @@ function createWindow() {
     },
   });
 
-  // Route window.open (terminal links, anchor target=_blank, etc.) to the OS
-  // browser instead of opening a new Electron window.
+  // Route window.open (terminal links, anchor target=_blank, etc.) out of the app
+  // instead of opening a new Electron window. mailto has no browser window to
+  // choose, so it still goes straight to the OS handler.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) {
-      shell.openExternal(url);
-    }
+    if (/^https?:\/\//i.test(url)) routeUrl(url);
+    else if (/^mailto:/i.test(url)) shell.openExternal(url);
     return { action: "deny" };
   });
 
@@ -1554,9 +1614,8 @@ ipcMain.handle("app:quit", () => {
 app.on("web-contents-created", (_event, contents) => {
   if (contents.getType() !== "webview") return;
   contents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) {
-      shell.openExternal(url);
-    }
+    if (/^https?:\/\//i.test(url)) routeUrl(url);
+    else if (/^mailto:/i.test(url)) shell.openExternal(url);
     return { action: "deny" };
   });
 

@@ -196,6 +196,16 @@ contextBridge.exposeInMainWorld("lifecycle", {
   quit: () => ipcRenderer.invoke("app:quit"),
 });
 
+contextBridge.exposeInMainWorld("browsers", {
+  list: () => ipcRenderer.invoke("browser:list"),
+  open: (target, url) => ipcRenderer.invoke("browser:open", { target, url }),
+  onPick: (callback) => {
+    const handler = (_event, url) => callback(url);
+    ipcRenderer.on("browser:pick", handler);
+    return () => ipcRenderer.removeListener("browser:pick", handler);
+  },
+});
+
 contextBridge.exposeInMainWorld("webview", {
   onKey: (callback) => {
     const handler = (_event, input) => callback(input);

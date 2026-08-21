@@ -41,6 +41,7 @@ export type Tab = {
   isDirty: boolean;
   diff: { original: string; modified: string; filePath: string; language: string } | null;
   terminalSessionId?: string;
+  terminalLabel?: string;
   url?: string;
   isVirtual?: boolean;
   externallyChanged?: boolean;
@@ -1550,7 +1551,7 @@ export const diffExternalChangeAtom = atom(null, (get, set, tabId: string) => {
 
 type SerializedTab =
   | { mode: "file"; filePath: string }
-  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string }
+  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string; label?: string }
   | { mode: "web"; url: string; scrollY?: number };
 
 type SerializedGroup = {
@@ -1580,6 +1581,13 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
         tabs.push({ mode: "file", filePath: tab.filePath });
       } else if (tab.mode === "terminal" && tab.filePath) {
         const entry: SerializedTab & { mode: "terminal" } = { mode: "terminal", cwd: tab.filePath };
+        // A restart always kills the PTYs, so the live label is gone by the time
+        // the tab comes back. Carry the last one over as the fallback name.
+        const live = tab.terminalSessionId
+          ? getDefaultStore().get(terminalStatusAtom)[tab.terminalSessionId]?.label
+          : undefined;
+        const label = (live || tab.terminalLabel || "").trim();
+        if (label) entry.label = label;
         if (tab.terminalSessionId) {
           entry.daemonSessionId = tab.terminalSessionId;
           const lines = getTerminalBuffer(tab.terminalSessionId, 100);
@@ -1708,6 +1716,7 @@ async function restoreSession(
             isDirty: false,
             diff: null,
             terminalSessionId: sessionId,
+            terminalLabel: st.label,
           });
         } catch {
           // PTY spawn/attach failed — skip

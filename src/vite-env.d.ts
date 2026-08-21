@@ -5,6 +5,14 @@ declare module "monaco-themes/themes/*.json" {
   export default value;
 }
 
+type BrowserTarget = {
+  app: string;
+  kind: "chromium" | "safari" | "none";
+  windowId: number | null;
+  title: string;
+  key: string;
+};
+
 interface Window {
   cli: {
     git: (
@@ -197,6 +205,11 @@ interface Window {
     ) => () => void;
     respond: (requestId: string, result: any, error?: string) => Promise<void>;
     setWorkspace: (folders: string[]) => Promise<void>;
+  };
+  browsers: {
+    list: () => Promise<BrowserTarget[]>;
+    open: (target: BrowserTarget | null, url: string) => Promise<void>;
+    onPick: (callback: (url: string) => void) => () => void;
   };
   webview: {
     onKey: (

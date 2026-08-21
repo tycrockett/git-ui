@@ -70,6 +70,7 @@ import { useWebviewKeys } from "./hooks/useWebviewKeys";
 import { getDefaultStore } from "jotai";
 import { HintOverlay } from "./components/HintOverlay/HintOverlay";
 import { PaneOverlay } from "./components/PaneOverlay/PaneOverlay";
+import { BrowserOverlay } from "./components/BrowserOverlay/BrowserOverlay";
 import { installFocusTrace } from "./debug/focusTrace";
 
 function App() {
@@ -655,6 +656,7 @@ function App() {
       />
       <HintOverlay />
       <PaneOverlay />
+      <BrowserOverlay />
       <CloseTabModal
         tab={closeModal?.tab ?? null}
         onCloseAll={handleCloseAll}
