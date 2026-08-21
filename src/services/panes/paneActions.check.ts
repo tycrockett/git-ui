@@ -5,6 +5,7 @@ import {
   cursor,
   equalWidths,
   isAvailable,
+  keepsOverlayOpen,
   maximizedWidths,
   MAXIMIZED_FRACTION,
   type PaneState,
@@ -48,6 +49,10 @@ assert.ok(isAvailable(build([2], 0), "split-right"), "two tabs in one group can 
 const detached: PaneState = { groups: [], activeGroupId: "group-9" };
 assert.equal(cursor(detached), null, "missing active group must not throw");
 assert.ok(!isAvailable(detached, "focus-left"));
+
+assert.ok(keepsOverlayOpen("move-left") && keepsOverlayOpen("reorder-right"));
+assert.ok(!keepsOverlayOpen("split-left"), "split hands the panel back");
+assert.ok(!keepsOverlayOpen("rotate"));
 
 const equal = equalWidths(three);
 assert.deepEqual(Object.keys(equal), ["group-1", "group-2", "group-3"]);
