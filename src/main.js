@@ -1,4 +1,13 @@
-const { app, BrowserWindow, ipcMain, powerMonitor, shell, dialog } = require("electron");
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  powerMonitor,
+  shell,
+  dialog,
+  desktopCapturer,
+  systemPreferences,
+} = require("electron");
 
 // Enable hardware-accelerated compositing on Linux/Wayland. Without the Ozone
 // switches, Chromium falls back to software rendering (gpu_compositing:
@@ -28,6 +37,7 @@ import { DapManager } from "./dapManager.js";
 import { PtyDaemonClient } from "./ptyDaemonClient.js";
 import { McpServer } from "./mcpServer.js";
 import { listTargets, openIn } from "./browserTargets.js";
+import * as permissions from "./permissions.js";
 
 // ---- PTY daemon client ---------------------------------------------
 
@@ -454,6 +464,49 @@ ipcMain.handle("browser:open", async (_event, { target, url }) => {
   } catch {
     shell.openExternal(url);
   }
+});
+
+// Previews are best-effort and strictly second — the overlay is already on screen
+// by the time this resolves. getSources captures every window of every app, so a
+// hard "no" must cost nothing; "not-determined" is worth the capture because the
+// attempt itself is the only thing that can raise the Screen Recording prompt
+// (there is no askForMediaAccess("screen")).
+ipcMain.handle("browser:thumbnails", async () => {
+  try {
+    const access = systemPreferences.getMediaAccessStatus("screen");
+    if (access === "denied" || access === "restricted") return [];
+    const sources = await desktopCapturer.getSources({
+      types: ["window"],
+      thumbnailSize: { width: 320, height: 200 },
+    });
+    return sources.map((source) => ({ name: source.name, dataUrl: source.thumbnail.toDataURL() }));
+  } catch {
+    return [];
+  }
+});
+
+// ---- Permissions ------------------------------------------------
+
+ipcMain.handle("permissions:list", () => {
+  try {
+    return permissions.list();
+  } catch {
+    return [];
+  }
+});
+
+ipcMain.handle("permissions:request", async (_event, id) => {
+  try {
+    return await permissions.request(id);
+  } catch {
+    return "unknown";
+  }
+});
+
+ipcMain.handle("permissions:reveal", async (_event, id) => {
+  try {
+    await permissions.reveal(id);
+  } catch {}
 });
 
 // $BROWSER is exec'd by the PTY child, not by us, so it needs a real file on disk

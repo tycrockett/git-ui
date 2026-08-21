@@ -5,6 +5,14 @@ declare module "monaco-themes/themes/*.json" {
   export default value;
 }
 
+type PermissionRow = {
+  id: string;
+  label: string;
+  description: string;
+  status: "granted" | "denied" | "not-determined" | "restricted" | "unknown" | "unchecked";
+  canRequest: boolean;
+};
+
 type BrowserTarget = {
   app: string;
   kind: "chromium" | "safari" | "none";
@@ -206,8 +214,14 @@ interface Window {
     respond: (requestId: string, result: any, error?: string) => Promise<void>;
     setWorkspace: (folders: string[]) => Promise<void>;
   };
+  permissions: {
+    list: () => Promise<PermissionRow[]>;
+    request: (id: string) => Promise<PermissionRow["status"]>;
+    reveal: (id: string) => Promise<void>;
+  };
   browsers: {
     list: () => Promise<BrowserTarget[]>;
+    thumbnails: () => Promise<{ name: string; dataUrl: string }[]>;
     open: (target: BrowserTarget | null, url: string) => Promise<void>;
     onPick: (callback: (url: string) => void) => () => void;
   };

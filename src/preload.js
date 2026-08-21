@@ -196,8 +196,15 @@ contextBridge.exposeInMainWorld("lifecycle", {
   quit: () => ipcRenderer.invoke("app:quit"),
 });
 
+contextBridge.exposeInMainWorld("permissions", {
+  list: () => ipcRenderer.invoke("permissions:list"),
+  request: (id) => ipcRenderer.invoke("permissions:request", id),
+  reveal: (id) => ipcRenderer.invoke("permissions:reveal", id),
+});
+
 contextBridge.exposeInMainWorld("browsers", {
   list: () => ipcRenderer.invoke("browser:list"),
+  thumbnails: () => ipcRenderer.invoke("browser:thumbnails"),
   open: (target, url) => ipcRenderer.invoke("browser:open", { target, url }),
   onPick: (callback) => {
     const handler = (_event, url) => callback(url);

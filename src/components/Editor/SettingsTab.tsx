@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useAtom } from "jotai";
 import { useSetAtom } from "jotai";
 import { settingsAtom } from "../../stores/directoryStore";
@@ -105,6 +105,88 @@ function SettingRow({ def, value, onChange }: { def: SettingDef; value: any; onC
   }
 
   return null;
+}
+
+const STATUS_COLOR: Record<string, string> = {
+  granted: "var(--theme-success)",
+  denied: "var(--theme-error)",
+  restricted: "var(--theme-error)",
+  unknown: "var(--theme-warning)",
+  "not-determined": "var(--theme-warning)",
+  unchecked: "var(--theme-fg-faint)",
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  granted: "Granted",
+  denied: "Denied",
+  restricted: "Restricted",
+  unknown: "Unknown",
+  "not-determined": "Not asked",
+  unchecked: "Not checked",
+};
+
+// Live OS state, so it stays in component state and is re-read on every mount —
+// never in settingsAtom. "Not checked" rows can only be resolved by probing, and
+// the probe is what raises the system dialog, so nothing runs here unprompted.
+function PermissionsSection() {
+  const [rows, setRows] = useState<PermissionRow[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.permissions
+      .list()
+      .then(setRows)
+      .catch(() => setRows([]));
+  }, []);
+
+  if (rows.length === 0) return null;
+
+  const check = async (row: PermissionRow) => {
+    setBusy(row.id);
+    const status = await window.permissions.request(row.id).catch(() => "unknown" as const);
+    setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, status } : r)));
+    setBusy(null);
+  };
+
+  return (
+    <div className="mb-6">
+      <h3 className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: "var(--theme-fg-faint)" }}>
+        Permissions
+      </h3>
+      {rows.map((row) => {
+        const blocked = row.status === "denied" || row.status === "restricted";
+        return (
+          <div key={row.id} className="flex items-center justify-between max-w-md py-2">
+            <div>
+              <div className="text-xs font-medium" style={{ color: "var(--theme-fg)" }}>{row.label}</div>
+              <div className="text-xs mt-0.5" style={{ color: "var(--theme-fg-faint)" }}>{row.description}</div>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <span className="text-xs" style={{ color: STATUS_COLOR[row.status] || "var(--theme-fg-muted)" }}>
+                {STATUS_LABEL[row.status] || row.status}
+              </span>
+              <button
+                onClick={() => (blocked ? window.permissions.reveal(row.id) : check(row))}
+                disabled={busy === row.id}
+                className="rounded px-3 py-1 text-xs cursor-pointer transition-colors"
+                style={{ background: "var(--theme-bg-input)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = "var(--theme-bg-hover)")}
+                onMouseLeave={(e) => (e.currentTarget.style.background = "var(--theme-bg-input)")}
+              >
+                {busy === row.id
+                  ? "Checking\u2026"
+                  : blocked
+                    ? "Open System Settings"
+                    : row.status === "granted"
+                      ? "Re-check"
+                      : "Check"}
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export function SettingsTab() {
@@ -214,6 +296,7 @@ export function SettingsTab() {
           </button>
         </div>
       </div>
+      <PermissionsSection />
     </div>
   );
 }

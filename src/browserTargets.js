@@ -8,7 +8,7 @@ import path from "path";
 // `newKey` is the browser's own letter and never moves, so "new Chrome window" is
 // always C no matter how many windows happen to be open. Window rows take what is
 // left over, and those necessarily shift as windows come and go.
-const BROWSERS = [
+export const BROWSERS = [
   { app: "Google Chrome", kind: "chromium", newKey: "C" },
   { app: "Brave Browser", kind: "chromium", newKey: "B" },
   { app: "Microsoft Edge", kind: "chromium", newKey: "E" },
@@ -34,7 +34,7 @@ function osa(script) {
 
 const quote = (s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
-function isInstalled(appName) {
+export function isInstalled(appName) {
   return ["/Applications", path.join(process.env.HOME || "", "Applications")].some((dir) =>
     fsSync.existsSync(path.join(dir, `${appName}.app`))
   );

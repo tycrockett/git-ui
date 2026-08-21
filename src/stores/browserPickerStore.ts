@@ -5,10 +5,14 @@ import { atom } from "jotai";
 export const browserPickerUrlAtom = atom<string | null>(null);
 export const browserTargetsAtom = atom<BrowserTarget[]>([]);
 
+// Keyed by target key, filled in after the overlay is already up.
+export const browserThumbsAtom = atom<Record<string, string>>({});
+
 export const openBrowserPickerAtom = atom(
   null,
   (_get, set, payload: { url: string; targets: BrowserTarget[] }) => {
     set(browserTargetsAtom, payload.targets);
+    set(browserThumbsAtom, {});
     set(browserPickerUrlAtom, payload.url);
   }
 );

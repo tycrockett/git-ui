@@ -3,13 +3,16 @@ import { useAtomValue, getDefaultStore } from "jotai";
 import {
   browserPickerUrlAtom,
   browserTargetsAtom,
+  browserThumbsAtom,
   openBrowserPickerAtom,
   closeBrowserPickerAtom,
 } from "../../stores/browserPickerStore";
+import { matchThumbnails } from "../../services/browserThumbs";
 
 export function BrowserOverlay() {
   const url = useAtomValue(browserPickerUrlAtom);
   const targets = useAtomValue(browserTargetsAtom);
+  const thumbs = useAtomValue(browserThumbsAtom);
   const store = useRef(getDefaultStore()).current;
   const [pressed, setPressed] = useState<string | null>(null);
 
@@ -20,6 +23,13 @@ export function BrowserOverlay() {
       window.browsers.onPick(async (pending) => {
         const list = await window.browsers.list().catch(() => []);
         store.set(openBrowserPickerAtom, { url: pending, targets: list });
+
+        // Second phase: the overlay is already up, so a slow capture only delays
+        // the pictures. Bail if the pick has since been answered or replaced.
+        if (!list.some((t) => t.windowId !== null)) return;
+        const sources = await window.browsers.thumbnails().catch(() => []);
+        if (store.get(browserPickerUrlAtom) !== pending) return;
+        store.set(browserThumbsAtom, matchThumbnails(list, sources));
       }),
     [store]
   );
@@ -135,6 +145,22 @@ export function BrowserOverlay() {
                 transition: "background 100ms var(--ease-snap)",
               }}
             >
+              {thumbs[target.key] ? (
+                <img
+                  src={thumbs[target.key]}
+                  alt=""
+                  className="animate-hint-pop"
+                  style={{
+                    width: 96,
+                    height: 60,
+                    objectFit: "cover",
+                    objectPosition: "top left",
+                    borderRadius: 4,
+                    border: "1px solid var(--theme-border)",
+                    flexShrink: 0,
+                  }}
+                />
+              ) : null}
               <span
                 style={{
                   background: "var(--theme-accent)",
