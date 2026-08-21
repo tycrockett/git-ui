@@ -474,6 +474,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
               key={tab.id}
               tab={tab}
               visible={activeTab?.id === tab.id}
+              groupActive={isActive}
             />
           ))}
         {/* Always mounted like Monaco/terminals — unmounting a webview destroys
@@ -481,7 +482,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         {group.tabs
           .filter((tab) => tab.mode === "web")
           .map((tab) => (
-            <WebTab key={tab.id} tab={tab} visible={activeTab?.id === tab.id} />
+            <WebTab key={tab.id} tab={tab} visible={activeTab?.id === tab.id} groupActive={isActive} />
           ))}
         {group.tabs
           .filter((tab) => tab.mode === "terminal" && tab.terminalSessionId)
@@ -492,6 +493,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                 key={tab.id}
                 sessionId={tab.terminalSessionId!}
                 visible={activeTab?.id === tab.id}
+                groupActive={isActive}
                 cwd={tab.filePath}
                 onExit={() => {
                   setActiveGroup(group.id);

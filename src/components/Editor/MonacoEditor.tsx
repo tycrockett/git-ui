@@ -30,9 +30,10 @@ const viewStateCache = new Map<string, editor.ICodeEditorViewState>();
 interface MonacoEditorProps {
   tab: Tab;
   visible: boolean;
+  groupActive: boolean;
 }
 
-export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoEditorProps) {
+export const MonacoEditor = memo(function MonacoEditor({ tab, visible, groupActive }: MonacoEditorProps) {
   const [, updateContent] = useAtom(updateContentAtom);
   const [, saveAllDirty] = useAtom(saveAllDirtyAtom);
   const [, closeEditor] = useAtom(closeEditorAtom);
@@ -94,11 +95,11 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible }: MonacoE
 
   // Re-layout and focus when this tab becomes visible
   useEffect(() => {
-    if (visible && editorRef.current) {
-      editorRef.current.layout();
-      editorRef.current.focus();
-    }
-  }, [visible]);
+    if (!visible || !editorRef.current) return;
+    editorRef.current.layout();
+    // Inactive columns must not grab focus — the last one to mount would win.
+    if (groupActive) editorRef.current.focus();
+  }, [visible, groupActive]);
 
   useEffect(() => {
     if (!pendingReveal || !editorRef.current) return;

@@ -19,7 +19,7 @@ type WebviewEl = HTMLElement & {
   executeJavaScript: (code: string) => Promise<unknown>;
 };
 
-export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
+export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boolean; groupActive: boolean }) {
   const ref = useRef<WebviewEl | null>(null);
   const barRef = useRef<HTMLInputElement | null>(null);
   const [url, setUrl] = useState(tab.url || "");
@@ -38,7 +38,7 @@ export function WebTab({ tab, visible }: { tab: Tab; visible: boolean }) {
     // URL bar takes focus instead. 50ms because App.tsx refocuses the command
     // input in a finally after the command resolves.
     if (initialUrl.current) el.src = initialUrl.current;
-    const focusBar = initialUrl.current ? null : setTimeout(() => barRef.current?.focus(), 50);
+    const focusBar = initialUrl.current || !groupActive ? null : setTimeout(() => barRef.current?.focus(), 50);
 
     const sync = () => {
       const current = el.getURL();

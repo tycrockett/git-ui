@@ -85,11 +85,12 @@ export function disposeTerminalInstance(sessionId: string) {
 interface TerminalTabProps {
   sessionId: string;
   visible: boolean;
+  groupActive: boolean;
   cwd?: string;
   onExit?: () => void;
 }
 
-export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProps) {
+export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: TerminalTabProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
@@ -138,7 +139,7 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
         try {
           fitAddon.fit();
           term.refresh(0, term.rows - 1);
-          term.focus();
+          if (groupActive) term.focus();
           const dims = fitAddon.proposeDimensions();
           if (dims) window.pty.resize(sessionId, dims.cols, dims.rows);
         } catch {
@@ -162,7 +163,7 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
 
       term.open(containerRef.current);
       fitAddon.fit();
-      term.focus();
+      if (groupActive) term.focus();
 
       termRef.current = term;
       fitAddonRef.current = fitAddon;
@@ -268,7 +269,7 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
         try {
           fitAddonRef.current?.fit();
           termRef.current?.refresh(0, termRef.current.rows - 1);
-          termRef.current?.focus();
+          if (groupActive) termRef.current?.focus();
           const dims = fitAddonRef.current?.proposeDimensions();
           if (dims) {
             window.pty.resize(sessionId, dims.cols, dims.rows);
@@ -279,7 +280,7 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [visible, sessionId]);
+  }, [visible, groupActive, sessionId]);
 
   return (
     <div
