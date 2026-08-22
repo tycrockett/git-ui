@@ -10,7 +10,8 @@
     "package": "npm run build:daemon && electron-forge package",
     "make": "npm run build:daemon && electron-forge make",
     "publish": "electron-forge publish",
-    "lint": "echo \"No linting configured\""
+    "lint": "echo \"No linting configured\"",
+    "postinstall": "test \"$(uname)\" = Darwin && APP=node_modules/electron/dist/Electron.app && cp assets/icon.icns \"$APP/Contents/Resources/bolt.icns\" && /usr/libexec/PlistBuddy -c 'Set :CFBundleName Bolt' -c 'Set :CFBundleDisplayName Bolt' -c 'Set :CFBundleIconFile bolt.icns' \"$APP/Contents/Info.plist\" && touch \"$APP\" || true"
   },
   "keywords": [],
   "author": {
