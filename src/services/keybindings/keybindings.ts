@@ -11,6 +11,7 @@ import {
 import { toggleSearchPanelAtom, togglePinnedCollapsedAtom } from "../../stores/searchStore";
 import { activateHintsAtom } from "../../stores/hintStore";
 import { activatePaneOverlayAtom } from "../../stores/paneOverlayStore";
+import { activateWorkspaceOverlayAtom } from "../../stores/workspaceOverlayStore";
 import type { Tab } from "../../types/app";
 
 // --- Types ---
@@ -124,6 +125,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+shift+o", command: "branch.openRemote" },
   { key: "cmd+\\", command: "panes.activate" },
   { key: "ctrl+\\", command: "panes.activate" },
+  { key: "cmd+;", command: "workspaces.activate" },
+  { key: "ctrl+;", command: "workspaces.activate" },
   { key: "cmd+`",  command: "editor.openTerminal" },
   { key: "ctrl+`", command: "editor.openTerminal" },
   { key: "cmd+shift+u",  command: "sidebar.nudgeWidth" },
@@ -226,6 +229,9 @@ export function createCommandHandlers(deps: {
     },
     "panes.activate": () => {
       store.set(activatePaneOverlayAtom);
+    },
+    "workspaces.activate": () => {
+      store.set(activateWorkspaceOverlayAtom);
     },
     "editor.openTerminal": () => {
       store.set(openTerminalAtom, settingsRef.current?.directory || "");

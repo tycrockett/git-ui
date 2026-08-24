@@ -10,6 +10,7 @@ import {
 import { BRANCH_ARG_COMMANDS } from "../services/commands/commandRegistry";
 import { hintModeActiveAtom } from "../stores/hintStore";
 import { paneOverlayActiveAtom } from "../stores/paneOverlayStore";
+import { workspaceOverlayActiveAtom } from "../stores/workspaceOverlayStore";
 import { browserPickerUrlAtom } from "../stores/browserPickerStore";
 import type { Tab } from "../types/app";
 
@@ -68,7 +69,12 @@ export const useKeyboardShortcuts = ({
   useEffect(() => {
     const handleKeyDown = async (e: KeyboardEvent) => {
       const store = getDefaultStore();
-      if (store.get(hintModeActiveAtom) || store.get(paneOverlayActiveAtom)) return;
+      if (
+        store.get(hintModeActiveAtom) ||
+        store.get(paneOverlayActiveAtom) ||
+        store.get(workspaceOverlayActiveAtom)
+      )
+        return;
       if (store.get(browserPickerUrlAtom)) return;
 
       const isMonacoFocused = document.activeElement?.closest('.monaco-editor');

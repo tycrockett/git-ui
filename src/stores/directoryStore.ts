@@ -1,5 +1,13 @@
 import { atom } from "jotai";
-import type { Settings } from "../types/app";
+import type { Settings, Tab } from "../types/app";
+import {
+  applyHide,
+  applyMove,
+  applyPin,
+  isAvailable,
+  type WorkspaceAction,
+  type WorkspaceState,
+} from "../services/workspaces/workspaceActions";
 
 const DEFAULT_SETTINGS: Settings = { directory: "", home: "" };
 
@@ -52,3 +60,34 @@ export const settingsAtom = atom(
     await window.store.write("settings.json", next); // <-- then persist
   }
 );
+
+// Legacy settings.json stores tabs as raw path strings.
+export const normalizeTab = (t: any): Tab =>
+  typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
+
+// The ⌘; overlay's dispatch sink. Lives here, with the data, the way
+// paneActionAtom lives in editorStore. `prev`/`next`/`close` are not here —
+// they need `cd` and the confirm modal, so App.tsx passes those to the overlay.
+export const workspaceStateFrom = (settings: Settings): WorkspaceState<Tab> => ({
+  tabs: (settings.tabs || []).map(normalizeTab),
+  pinned: (settings.pinned || []).map(normalizeTab),
+  directory: settings.directory,
+});
+
+export const workspaceActionAtom = atom(null, (get, set, action: WorkspaceAction) => {
+  const settings = get(settingsBaseAtom);
+  const state = workspaceStateFrom(settings);
+  if (!isAvailable(state, action)) return;
+  const next =
+    action === "move-up"
+      ? applyMove(state, -1)
+      : action === "move-down"
+        ? applyMove(state, 1)
+        : action === "pin"
+          ? applyPin(state)
+          : action === "hide"
+            ? applyHide(state)
+            : null;
+  if (!next) return;
+  void set(settingsAtom, { ...settings, ...next });
+});

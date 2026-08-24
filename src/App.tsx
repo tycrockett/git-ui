@@ -70,6 +70,7 @@ import { useWebviewKeys } from "./hooks/useWebviewKeys";
 import { getDefaultStore } from "jotai";
 import { HintOverlay } from "./components/HintOverlay/HintOverlay";
 import { PaneOverlay } from "./components/PaneOverlay/PaneOverlay";
+import { WorkspaceOverlay } from "./components/WorkspaceOverlay/WorkspaceOverlay";
 import { BrowserOverlay } from "./components/BrowserOverlay/BrowserOverlay";
 import { installFocusTrace } from "./debug/focusTrace";
 
@@ -656,6 +657,10 @@ function App() {
       />
       <HintOverlay />
       <PaneOverlay />
+      <WorkspaceOverlay
+        onSwitch={(path) => void wrappedSubmit(`cd ${path} --absolute`, setCmd)}
+        onClose={requestCloseTab}
+      />
       <BrowserOverlay />
       <CloseTabModal
         tab={closeModal?.tab ?? null}
