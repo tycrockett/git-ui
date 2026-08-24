@@ -1,8 +1,8 @@
-# AGENTS.md — PaneOverlay (the ⌘\ pane chord panel)
+# AGENTS.md — PaneOverlay (the ⌘' pane chord panel)
 
 # Purpose
 
-The keycap panel that appears on ⌘\ (⌃\ off-mac) and turns a single letter into a pane operation —
+The keycap panel that appears on ⌘' (⌃' off-mac) and turns a single letter into a pane operation —
 split, move a tab between columns, focus a column, reorder, rotate, equalize, maximize.
 
 # Responsibilities
@@ -17,7 +17,7 @@ Does not own: what an action actually does to the editor columns (`stores/editor
 
 # Architecture
 
-`cmd+\` (`services/keybindings/keybindings.ts:125`) → `panes.activate` handler (`:227`) →
+`cmd+'` (`services/keybindings/keybindings.ts:126`) → `panes.activate` handler (`:227`) →
 `activatePaneOverlayAtom` → `paneOverlayActiveAtom` flips true → `PaneOverlay`'s effect installs a
 document-level capture keydown → letter resolves through `ROWS`/`BY_KEY` → `paneActionAtom` mutates
 the columns → the overlay closes, unless `keepsOverlayOpen(action)`.
@@ -35,7 +35,7 @@ read live from `columnsStateAtom` both for dimming and for the guard before disp
 
 # Key Concepts
 
-- **"tab pane" / "tab-pane" means this overlay** — the ⌘\ panel (the user's own name for it, e.g.
+- **"tab pane" / "tab-pane" means this overlay** — the ⌘' panel (the user's own name for it, e.g.
   commit `update tab-pane`). It is *not* an `EditorGroup` tab strip and *not* the workspace tab strip
   in the header.
 - `ROWS` is the single source of truth for letter→action; `BY_KEY` is derived from it, so a new
@@ -61,9 +61,9 @@ motion from `--ease-snap` / `--juice-stagger`. The store is grabbed once via
 
 - `hooks/useKeyboardShortcuts.ts:71` returns early while `paneOverlayActiveAtom` is true, so the
   global keybinding layer cannot close the overlay. Closing lives only in the overlay's own handler
-  (`Escape`, or `\` with meta/ctrl).
+  (`Escape`, or `'` with meta/ctrl).
 - That handler `preventDefault()`s and `stopPropagation()`s **every** key, so while the panel is up
-  only Esc, ⌘\, and `ROWS` letters do anything at all.
+  only Esc, ⌘', and `ROWS` letters do anything at all.
 - `resolve` rejects any modifier, so a `ROWS` letter with shift/alt held is a no-op.
 - `pressed` intentionally outlives `active` by one animation (the exit depress). The
   `onAnimationEnd` guard checks `e.target === e.currentTarget` because the rows' own rise-in

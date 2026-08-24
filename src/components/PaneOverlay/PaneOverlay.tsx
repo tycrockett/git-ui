@@ -57,7 +57,7 @@ export function PaneOverlay() {
       e.stopPropagation();
 
       // The opening chord toggles: useKeyboardShortcuts bails while we are up, so it can only close here.
-      if (e.key === "Escape" || (e.key === "\\" && (e.metaKey || e.ctrlKey))) {
+      if (e.key === "Escape" || (e.key === "'" && (e.metaKey || e.ctrlKey))) {
         store.set(deactivatePaneOverlayAtom);
         return;
       }
@@ -184,7 +184,7 @@ export function PaneOverlay() {
             })}
           </div>
         ))}
-        <div style={{ marginTop: 10, color: "var(--theme-fg-faint)", fontSize: 10 }}>Move keys stay open · Esc or ⌘\ to close</div>
+        <div style={{ marginTop: 10, color: "var(--theme-fg-faint)", fontSize: 10 }}>Move keys stay open · Esc or ⌘' to close</div>
       </div>
     </div>
   );

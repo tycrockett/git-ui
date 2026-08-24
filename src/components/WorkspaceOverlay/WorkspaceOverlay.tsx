@@ -18,12 +18,12 @@ type Row = { keys: string; label: string; action: WorkspaceAction };
 
 const ROWS: Row[][] = [
   [
-    { keys: "E", label: "Move up", action: "move-up" },
-    { keys: "R", label: "Move down", action: "move-down" },
+    { keys: "R", label: "Move up", action: "move-up" },
+    { keys: "F", label: "Move down", action: "move-down" },
   ],
   [
-    { keys: "C", label: "Prev workspace", action: "prev" },
-    { keys: "V", label: "Next workspace", action: "next" },
+    { keys: "E", label: "Prev workspace", action: "prev" },
+    { keys: "D", label: "Next workspace", action: "next" },
   ],
   [
     { keys: "P", label: "Pin / unpin", action: "pin" },
