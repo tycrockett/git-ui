@@ -355,6 +355,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const showClose = isActive || isGone;
     const repoName = repoNames[tab.path];
     const created = createdAt[tab.path];
+    // A worktree dir is named for its branch, so the segment would just repeat a label already on the card.
+    const branch = statuses?.[tab.path]?.branch;
+    const showBranch = branch && branch !== tab.name && branch !== repoName;
     return (
       <>
         {/* Unconditional: the controls live here, so it can't be gated on the
@@ -367,7 +370,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               style={{ color: "var(--theme-fg-faint)", fontWeight: 400 }}
               title={created ? `Created ${new Date(created).toLocaleString()}` : undefined}
             >
-              {[repoName, created && formatAge(Date.now() - created)].filter(Boolean).join(" · ")}
+              {[repoName, showBranch && branch, created && formatAge(Date.now() - created)]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
           </div>
           <span className="flex-1" />
