@@ -34,8 +34,15 @@ export function HintOverlay() {
 
     const entries: HintEntry[] = [];
     for (const [group, elements] of buckets) {
-      const labels = labelsForGroup(group, elements.length);
-      elements.forEach((el, i) => {
+      // Primary rows claim the first labels, so nested controls can't shift the
+      // label of the row below them. sort() is stable, so DOM order survives.
+      const ordered = elements.sort(
+        (a, b) =>
+          Number(b.hasAttribute("data-hint-primary")) -
+          Number(a.hasAttribute("data-hint-primary"))
+      );
+      const labels = labelsForGroup(group, ordered.length);
+      ordered.forEach((el, i) => {
         entries.push({ label: labels[i], element: el, rect: el.getBoundingClientRect(), group });
       });
     }

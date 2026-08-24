@@ -505,6 +505,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         ref={(isPinned ? registerPinned : registerTab)(tab.path)}
         data-tab-path={tab.path}
         data-tab-group={isPinned ? "pinned" : "tab"}
+        data-hint-primary=""
         draggable
         onDragStart={(e) => handleDragStart(e, tab.path)}
         onDragEnd={handleDragEnd}
