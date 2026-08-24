@@ -226,6 +226,7 @@ interface Window {
     onPick: (callback: (url: string) => void) => () => void;
   };
   webview: {
+    capture: (id: number) => Promise<boolean>;
     onKey: (
       callback: (input: {
         key: string;

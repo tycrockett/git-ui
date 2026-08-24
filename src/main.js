@@ -7,6 +7,8 @@ const {
   dialog,
   desktopCapturer,
   systemPreferences,
+  clipboard,
+  webContents,
 } = require("electron");
 
 // Enable hardware-accelerated compositing on Linux/Wayland. Without the Ozone
@@ -483,6 +485,15 @@ ipcMain.handle("browser:thumbnails", async () => {
   } catch {
     return [];
   }
+});
+
+// The guest's NativeImage doesn't survive the <webview> bridge, so the renderer
+// hands over its webContents id and the capture happens here.
+ipcMain.handle("webview:capture", async (_event, id) => {
+  const guest = webContents.fromId(id);
+  if (!guest) return false;
+  clipboard.writeImage(await guest.capturePage());
+  return true;
 });
 
 // ---- Permissions ------------------------------------------------

@@ -1,6 +1,6 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import { useSetAtom } from "jotai";
-import { ArrowLeft, ArrowRight, ArrowClockwise, CircleNotch, Copy, Check } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, ArrowClockwise, CircleNotch, Camera, Copy, Check } from "@phosphor-icons/react";
 import { updateTabUrlAtom } from "../../stores/editorStore";
 import { getWebviewScroll, setWebviewScroll } from "../../services/webviewScroll";
 import { toUrl } from "../../utils";
@@ -17,6 +17,7 @@ type WebviewEl = HTMLElement & {
   reload: () => void;
   getURL: () => string;
   executeJavaScript: (code: string) => Promise<unknown>;
+  getWebContentsId: () => number;
 };
 
 export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boolean; groupActive: boolean }) {
@@ -26,6 +27,7 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
   const [nav, setNav] = useState({ back: false, forward: false });
   const [loading, setLoading] = useState(Boolean(tab.url));
   const [copied, setCopied] = useState(false);
+  const [shot, setShot] = useState(false);
   const setTabUrl = useSetAtom(updateTabUrlAtom);
   // Read once — rebinding src on every url change would fight the guest's own
   // navigation and loop.
@@ -153,6 +155,18 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
             }
           }}
         />
+        <button
+          className={btn}
+          onClick={async () => {
+            const el = ref.current;
+            if (!el || !(await window.webview.capture(el.getWebContentsId()))) return;
+            setShot(true);
+            setTimeout(() => setShot(false), 1500);
+          }}
+          title="Screenshot"
+        >
+          {shot ? <Check size={13} /> : <Camera size={13} />}
+        </button>
         <button
           className={btn}
           onClick={() => {

@@ -214,6 +214,7 @@ contextBridge.exposeInMainWorld("browsers", {
 });
 
 contextBridge.exposeInMainWorld("webview", {
+  capture: (id) => ipcRenderer.invoke("webview:capture", id),
   onKey: (callback) => {
     const handler = (_event, input) => callback(input);
     ipcRenderer.on("webview:key", handler);
