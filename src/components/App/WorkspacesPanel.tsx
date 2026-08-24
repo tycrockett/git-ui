@@ -168,11 +168,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const webTabsByWs = useAtomValue(webTabsByWorkspaceAtom);
   const termStatus = useAtomValue(terminalStatusAtom);
 
-  // Pinned dirs are numbered first, then regular tabs — matching the ⌘1–9 handler.
-  // When pinned are collapsed (hidden) they drop out of the numbering, so regular
-  // tabs start at ⌘1 to stay in sync with the handler.
-  const pinnedCount = pinned.length;
-
   // Aggregate terminal state across pinned workspaces, for the indicator shown
   // on the collapsed "Pinned" button. Priority: claude > working > idle.
   const pinnedTerms = pinned.flatMap((p) => terminalsByWs[p.path] ?? []);
@@ -397,7 +392,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
           )}
           <span className="relative flex-shrink-0 flex items-center justify-center" style={{ width: 18, height: 18 }}>
-            {index < 9 && (
+            {!isPinned && index < 9 && (
               <span
                 className={`pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] transition-opacity ${showClose ? "opacity-0" : "opacity-50 group-hover:opacity-0"}`}
                 style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
@@ -597,7 +592,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <div className="mx-2 mt-0 mb-2 h-px" style={{ background: "var(--theme-border)" }} />
         )}
         <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
-        {previewTabs.map((tab, j) => renderWorkspace(tab, (pinnedCollapsed ? 0 : pinnedCount) + j, false))}
+        {previewTabs.map((tab, j) => renderWorkspace(tab, j, false))}
         {pinned.length === 0 && tabs.length === 0 && (
           <div className="px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>
             No workspaces

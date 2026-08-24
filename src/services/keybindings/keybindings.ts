@@ -8,7 +8,7 @@ import {
   prevTabAtom,
   nextTabAtom,
 } from "../../stores/editorStore";
-import { toggleSearchPanelAtom, togglePinnedCollapsedAtom, pinnedCollapsedAtom } from "../../stores/searchStore";
+import { toggleSearchPanelAtom, togglePinnedCollapsedAtom } from "../../stores/searchStore";
 import { activateHintsAtom } from "../../stores/hintStore";
 import { activatePaneOverlayAtom } from "../../stores/paneOverlayStore";
 import type { Tab } from "../../types/app";
@@ -259,16 +259,13 @@ export function createCommandHandlers(deps: {
       if (args === undefined) return;
       const norm = (t: any) =>
         typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
-      // Hidden tabs leave the strip, so they drop out of ⌘1–9 numbering too.
+      // ⌘1–9 number the unpinned tabs only, so the digits don't shift when pinned
+      // is collapsed. Hidden tabs leave the strip, so they leave the numbering too.
       const tabs = (settingsRef.current?.tabs || []).map(norm).filter((t: any) => !t.hidden);
-      const pinned = (settingsRef.current?.pinned || []).map(norm).filter((t: any) => !t.hidden);
-      const pinnedPaths = new Set(pinned.map((p: any) => p.path));
-      const regular = tabs.filter((t: any) => !pinnedPaths.has(t.path));
-      // ⌘1–9 index into the workspaces list: pinned come first, then regular —
-      // matching their top-to-bottom order in the WorkspacesPanel. When pinned
-      // are collapsed (hidden) they drop out of the numbering entirely.
-      const pinnedHidden = store.get(pinnedCollapsedAtom);
-      const visible = pinnedHidden ? regular : [...pinned, ...regular];
+      const pinnedPaths = new Set(
+        (settingsRef.current?.pinned || []).map(norm).map((p: any) => p.path)
+      );
+      const visible = tabs.filter((t: any) => !pinnedPaths.has(t.path));
       if (visible[args.index]) {
         void submit(`cd ${visible[args.index].path} --absolute`, setCmd);
       }
