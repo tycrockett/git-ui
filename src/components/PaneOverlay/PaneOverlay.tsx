@@ -8,12 +8,12 @@ type Row = { keys: string; label: string; action: PaneAction };
 
 const ROWS: Row[][] = [
   [
-    { keys: "D", label: "Split left", action: "split-left" },
-    { keys: "F", label: "Split right", action: "split-right" },
+    { keys: "E", label: "Split left", action: "split-left" },
+    { keys: "R", label: "Split right", action: "split-right" },
   ],
   [
-    { keys: "E", label: "Move tab left", action: "move-left" },
-    { keys: "R", label: "Move tab right", action: "move-right" },
+    { keys: "D", label: "Move tab left", action: "move-left" },
+    { keys: "F", label: "Move tab right", action: "move-right" },
   ],
   [
     { keys: "C", label: "Focus column \u2190", action: "focus-left" },
