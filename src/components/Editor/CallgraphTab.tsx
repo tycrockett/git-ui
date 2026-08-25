@@ -402,24 +402,35 @@ function SessionSelect({
   onConnect: (s: ClaudeSessionRef) => void;
   onRefresh: () => void;
 }) {
-  if (connected) {
+  // The connection outlives the tab now, so the chip has to be the way back to
+  // the picker -- otherwise the first session you pick is the only one you get.
+  const [picking, setPicking] = useState(false);
+
+  if (connected && !picking) {
     return (
-      <div
-        className="flex items-center gap-1.5 text-[11px] px-2 py-1 rounded flex-shrink-0"
+      <button
+        onClick={() => {
+          onRefresh();
+          setPicking(true);
+        }}
+        className="flex items-center gap-1.5 text-[11px] px-2 py-1 rounded flex-shrink-0 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
         style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)", maxWidth: 260 }}
-        title={connected.label ?? connected.sessionId}
+        title={`${connected.label ?? connected.sessionId} \u2014 click to connect a different session`}
       >
         <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
         <span className="truncate">{connected.label ?? `pid ${connected.pid}`}</span>
-      </div>
+      </button>
     );
   }
 
   return (
     <select
+      autoFocus={picking}
       value=""
       onFocus={onRefresh}
+      onBlur={() => setPicking(false)}
       onChange={(e) => {
+        setPicking(false);
         const s = sessions.find((x) => String(x.pid) === e.target.value);
         if (s) onConnect({ pid: s.pid, sessionId: s.sessionId, label: s.label, directory: s.cwd });
       }}
@@ -432,13 +443,19 @@ function SessionSelect({
       }}
     >
       <option value="">
-        {sessions.length === 0 ? "No Claude sessions here" : "Connect a Claude session"}
+        {sessions.length === 0
+          ? "No Claude sessions here"
+          : connected
+            ? "Keep the current session"
+            : "Connect a Claude session"}
       </option>
-      {sessions.map((s) => (
-        <option key={s.pid} value={String(s.pid)}>
-          {s.label ?? `pid ${s.pid}`}
-        </option>
-      ))}
+      {sessions
+        .filter((s) => s.sessionId !== connected?.sessionId)
+        .map((s) => (
+          <option key={s.pid} value={String(s.pid)}>
+            {s.label ?? `pid ${s.pid}`}
+          </option>
+        ))}
     </select>
   );
 }

@@ -30,13 +30,17 @@ function basename(p: string): string {
 
 function FlowNodeComponent({ data }: NodeProps) {
   const d = data as unknown as FlowNodeData;
+  const edge = d.isSelected ? "var(--theme-accent)" : "var(--theme-border)";
 
   return (
     <div
       style={{
         background: "var(--theme-bg-surface)",
-        border: `1px solid ${d.isSelected ? "var(--theme-accent)" : "var(--theme-border)"}`,
-        borderLeft: d.change ? `3px solid ${CHANGE_COLOR[d.change]}` : undefined,
+        // All longhands: a `border` shorthand would wipe the change stripe on every
+        // selection flip, since React only reapplies the properties that changed.
+        borderStyle: "solid",
+        borderWidth: d.change ? "1px 1px 1px 3px" : "1px",
+        borderColor: d.change ? `${edge} ${edge} ${edge} ${CHANGE_COLOR[d.change]}` : edge,
         borderRadius: 6,
         padding: d.change ? "8px 10px 8px 8px" : "8px 10px",
         opacity: d.isDimmed ? 0.35 : 1,
