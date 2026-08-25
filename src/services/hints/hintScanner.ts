@@ -2,6 +2,7 @@ const SELECTOR = [
   "button",
   "a[href]",
   "input",
+  "textarea",
   '[role="button"]',
   '[role="tab"]',
   // tabindex="-1" is programmatic-focus-only, never a hint target.
