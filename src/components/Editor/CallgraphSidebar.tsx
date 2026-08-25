@@ -141,9 +141,7 @@ export function CallgraphSidebar() {
                 ? "Connect a Claude session to ask about a step"
                 : !hostTerminal
                   ? "That Claude is running outside Bolt, so there is no terminal to send to"
-                  : askMode === "same" && hostTerminal.busy
-                    ? "That session is mid-turn — fork instead, or wait"
-                    : null
+                  : null
             }
             onSend={(question) =>
               askAboutSteps({ steps: selectedSteps, question, mode: askMode })
@@ -231,9 +229,8 @@ function AskPanel({
           }
         }}
         rows={2}
-        disabled={!!blockedReason}
         placeholder={blockedReason ?? "Enter to ask, Shift-Enter for a newline"}
-        className="text-[11px] px-2 py-1 rounded resize-none outline-none disabled:opacity-50"
+        className="text-[11px] px-2 py-1 rounded resize-none outline-none"
         style={{
           background: "var(--theme-bg-input)",
           color: "var(--theme-fg)",
