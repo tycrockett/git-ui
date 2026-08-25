@@ -1,4 +1,5 @@
-// npx esbuild src/stores/callgraphStore.check.ts --bundle --platform=node --outfile=/tmp/c.cjs && node /tmp/c.cjs
+// The store reaches editorStore, which reads window.env at module scope, hence the banner:
+// npx esbuild src/stores/callgraphStore.check.ts --bundle --platform=node --banner:js='globalThis.window={env:{}};' --outfile=/tmp/c.cjs && node /tmp/c.cjs
 import assert from "node:assert/strict";
 import { createStore } from "jotai";
 import { toRepoRelative, buildFlow, applyFlowAtom, callgraphByDirAtom } from "./callgraphStore";

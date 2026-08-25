@@ -1,4 +1,4 @@
-import { useRef, useCallback } from "react";
+import { useRef, useCallback, useState } from "react";
 import { useAtom } from "jotai";
 import {
   flowAtom,
@@ -11,10 +11,13 @@ import {
   removeCollectedAtom,
   clearCollectedAtom,
   collectedPromptAtom,
+  connectedSessionAtom,
+  hostTerminalAtom,
+  askAboutStepsAtom,
   type FlowStep,
 } from "../../stores/callgraphStore";
 import { openFileAtom } from "../../stores/editorStore";
-import { X, Copy, Trash, Plus, Check, ArrowSquareOut } from "@phosphor-icons/react";
+import { X, Copy, Trash, Plus, Check, ArrowSquareOut, PaperPlaneRight } from "@phosphor-icons/react";
 
 export function CallgraphSidebar() {
   const [flow] = useAtom(flowAtom);
@@ -28,6 +31,9 @@ export function CallgraphSidebar() {
   const [, clearCollected] = useAtom(clearCollectedAtom);
   const [prompt] = useAtom(collectedPromptAtom);
   const [, openFile] = useAtom(openFileAtom);
+  const [connected] = useAtom(connectedSessionAtom);
+  const [hostTerminal] = useAtom(hostTerminalAtom);
+  const [, askAboutSteps] = useAtom(askAboutStepsAtom);
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
   const handleResizeStart = useCallback(
@@ -115,7 +121,84 @@ export function CallgraphSidebar() {
             ))
           )}
         </div>
+
+        {selectedSteps.length > 0 && (
+          <AskPanel
+            stepCount={selectedSteps.length}
+            blockedReason={
+              !connected
+                ? "Connect a Claude session to ask about a step"
+                : !hostTerminal
+                  ? "That Claude is running outside Bolt, so there is no session to fork"
+                  : null
+            }
+            onSend={(question) => askAboutSteps({ steps: selectedSteps, question })}
+          />
+        )}
       </div>
+    </div>
+  );
+}
+
+function AskPanel({
+  stepCount,
+  blockedReason,
+  onSend,
+}: {
+  stepCount: number;
+  blockedReason: string | null;
+  onSend: (question: string) => Promise<boolean> | boolean;
+}) {
+  const [question, setQuestion] = useState("");
+
+  const send = useCallback(async () => {
+    const q = question.trim();
+    if (!q || blockedReason) return;
+    // Clear straight away: the answer arrives in its own terminal, so leaving the
+    // text behind just invites sending it twice.
+    setQuestion("");
+    await onSend(q);
+  }, [question, blockedReason, onSend]);
+
+  return (
+    <div
+      className="flex flex-col gap-1.5 px-3 py-2 flex-shrink-0"
+      style={{ borderTop: "1px solid var(--theme-border)" }}
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] uppercase tracking-wide" style={{ color: "var(--theme-fg-faint)" }}>
+          {stepCount === 1 ? "Ask about this step" : `Ask about these ${stepCount} steps`}
+        </span>
+        <button
+          onClick={send}
+          disabled={!question.trim() || !!blockedReason}
+          className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)] disabled:opacity-40 disabled:cursor-default"
+          style={{ color: "var(--theme-fg-muted)" }}
+          title={blockedReason ?? "Ask in a forked session (Enter)"}
+        >
+          <PaperPlaneRight size={11} />
+          Ask
+        </button>
+      </div>
+      <textarea
+        value={question}
+        onChange={(e) => setQuestion(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            void send();
+          }
+        }}
+        rows={2}
+        disabled={!!blockedReason}
+        placeholder={blockedReason ?? "Enter to ask, Shift-Enter for a newline"}
+        className="text-[11px] px-2 py-1 rounded resize-none outline-none disabled:opacity-50"
+        style={{
+          background: "var(--theme-bg-input)",
+          color: "var(--theme-fg)",
+          border: "1px solid var(--theme-border)",
+        }}
+      />
     </div>
   );
 }

@@ -1,6 +1,13 @@
 import { atom, getDefaultStore, type Getter, type Setter } from "jotai";
 import Fuse from "fuse.js";
 import { settingsAtom } from "./directoryStore";
+import {
+  terminalStatusAtom,
+  openTerminalAtom,
+  moveTabToGroupAtom,
+  columnsStateAtom,
+} from "./editorStore";
+import { buildStepPrompt, forkCommand } from "../services/callgraphPrompt";
 
 // A flow is what one Claude session reports it is working on: the steps of a
 // system, in order, with the files behind each step as metadata.
@@ -62,6 +69,24 @@ function writeRecord(get: Getter, set: Setter, patch: Partial<CallgraphRecord>) 
   set(callgraphByDirAtom, { ...all, [dir]: { ...current, ...patch } });
   debouncedSaveCallgraph();
 }
+
+// Filled by the tab's poll; the sidebar needs it too, so it lives here rather
+// than in component state.
+export const liveSessionsAtom = atom<ClaudeSession[]>([]);
+
+// The Bolt terminal running the connected session, if Bolt is hosting it at all.
+// pid comes from the live listing, never the one captured at connect time, since
+// a resumed claude keeps its sessionId and gets a new process.
+export const hostTerminalAtom = atom((get) => {
+  const connected = get(connectedSessionAtom);
+  if (!connected) return null;
+  const live = get(liveSessionsAtom).find((s) => s.sessionId === connected.sessionId);
+  if (!live) return null;
+  const hit = Object.entries(get(terminalStatusAtom)).find(
+    ([, info]) => info.claudePid === live.pid,
+  );
+  return hit ? { sessionId: hit[0], busy: hit[1].status === "claude" } : null;
+});
 
 export const connectedSessionAtom = atom(
   (get) => get(callgraphByDirAtom)[get(settingsAtom).directory]?.session ?? null,
@@ -295,6 +320,50 @@ export const selectNodesAtom = atom(null, (_get, set, nodeIds: string[]) => {
 export const clearSelectionAtom = atom(null, (_get, set) => {
   set(selectedNodeIdsAtom, new Set());
 });
+
+function findTerminalTab(
+  state: { groups: { id: string; tabs: { terminalSessionId?: string }[] }[] },
+  sessionId: string,
+): { groupId: string; index: number } | null {
+  for (const group of state.groups) {
+    const index = group.tabs.findIndex((t) => t.terminalSessionId === sessionId);
+    if (index !== -1) return { groupId: group.id, index };
+  }
+  return null;
+}
+
+// Ask about the selected steps in a session forked from the connected one: it
+// inherits the flow it just drew, but answers in its own terminal so the session
+// doing the work is never blocked or derailed.
+export const askAboutStepsAtom = atom(
+  null,
+  async (get, set, payload: { steps: FlowStep[]; question: string }) => {
+    const connected = get(connectedSessionAtom);
+    const host = get(hostTerminalAtom);
+    const directory = get(settingsAtom).directory;
+    if (!connected || !host || !directory || !payload.question.trim()) return false;
+
+    const sessionId = await set(openTerminalAtom, directory);
+
+    // Land it beside the terminal running the parent session rather than wherever
+    // the active group happens to be. Two ptys cannot share one tab.
+    const state = get(columnsStateAtom);
+    const from = findTerminalTab(state, sessionId);
+    const to = findTerminalTab(state, host.sessionId);
+    if (from && to && from.groupId !== to.groupId) {
+      set(moveTabToGroupAtom, {
+        fromGroupId: from.groupId,
+        tabIndex: from.index,
+        toGroupId: to.groupId,
+        insertIndex: to.index + 1,
+      });
+    }
+
+    const prompt = buildStepPrompt(payload.steps, payload.question);
+    window.pty.write(sessionId, forkCommand(connected.sessionId, prompt) + "\r");
+    return true;
+  },
+);
 
 // ---- Persistence (mirrors fileTreeStore) ----
 
