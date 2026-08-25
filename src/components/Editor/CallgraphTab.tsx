@@ -35,16 +35,29 @@ import {
   nodePositionsAtom,
   liveSessionsAtom,
   hostTerminalAtom,
+  viewedStepsAtom,
   type ClaudeSessionRef,
 } from "../../stores/callgraphStore";
 import { settingsAtom } from "../../stores/directoryStore";
-import { FlowNode, type FlowNodeData } from "./FlowNode";
+import { FlowNode, MAX_NODE_FILES, type FlowNodeData } from "./FlowNode";
 import { CallgraphSidebar } from "./CallgraphSidebar";
 import { MagnifyingGlass, ArrowsClockwise, Graph, Sidebar, X } from "@phosphor-icons/react";
 import "./VisualizeTab.css";
 
 const nodeTypes = { flowNode: FlowNode };
-const NODE_SIZE = { width: 220, height: 100 };
+const NODE_WIDTH = 220;
+// dagre takes one size for every node, so reserve for the tallest card in the
+// flow rather than sizing each one.
+const nodeSizeFor = (steps: { files: string[] }[]) => ({
+  width: NODE_WIDTH,
+  height:
+    88 +
+    12 *
+      Math.max(
+        0,
+        ...steps.map((s) => Math.min(s.files.length, MAX_NODE_FILES) + (s.files.length > MAX_NODE_FILES ? 1 : 0)),
+      ),
+});
 // Typed into the session's terminal by Refresh. Short and unambiguous so it
 // lands on setFlow rather than a prose answer.
 const REDRAW_PROMPT = "Redraw the flow for what you're working on.";
@@ -67,6 +80,7 @@ function CallgraphTabInner() {
   const [connected, setConnected] = useAtom(connectedSessionAtom);
   const [sidebarVisible, setSidebarVisible] = useAtom(callgraphSidebarVisibleAtom);
   const [hostTerminal] = useAtom(hostTerminalAtom);
+  const [viewed] = useAtom(viewedStepsAtom);
   const [, selectNode] = useAtom(selectNodeAtom);
   const [, selectNodes] = useAtom(selectNodesAtom);
   const [, clearSelection] = useAtom(clearSelectionAtom);
@@ -115,7 +129,8 @@ function CallgraphTabInner() {
         index: i + 1,
         label: step.label,
         description: step.description,
-        fileCount: step.files.length,
+        files: step.files,
+        isViewed: viewed.has(step.id),
         isSelected: false,
         // Search dims the misses rather than removing them, so the flow stays whole.
         isDimmed: !filteredIds.has(step.id),
@@ -138,7 +153,7 @@ function CallgraphTabInner() {
     }));
 
     return { baseNodes: bn, baseEdges: be };
-  }, [flow, filteredIds]);
+  }, [flow, filteredIds, viewed]);
 
   const layoutRef = useRef<Node[]>([]);
 
@@ -152,7 +167,7 @@ function CallgraphTabInner() {
 
     const store = getDefaultStore();
     const savedPositions = store.get(nodePositionsAtom);
-    const laid = computeHierarchicalLayout(baseNodes, baseEdges, NODE_SIZE).map((n) =>
+    const laid = computeHierarchicalLayout(baseNodes, baseEdges, nodeSizeFor(flow?.steps ?? [])).map((n) =>
       savedPositions?.[n.id] ? { ...n, position: savedPositions[n.id] } : n,
     );
     layoutRef.current = laid;
@@ -165,7 +180,7 @@ function CallgraphTabInner() {
       if (savedViewport) setViewport(savedViewport);
       else fitView({ padding: 0.2, duration: 300 });
     });
-  }, [baseNodes, baseEdges, setNodes, setEdges, fitView, setViewport]);
+  }, [baseNodes, baseEdges, flow, setNodes, setEdges, fitView, setViewport]);
 
   useEffect(() => {
     if (layoutRef.current.length === 0) return;

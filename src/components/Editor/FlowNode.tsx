@@ -1,15 +1,26 @@
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { Check } from "@phosphor-icons/react";
 
 export type FlowNodeData = {
   index: number;
   label: string;
   description?: string;
-  fileCount: number;
+  files: string[];
+  isViewed: boolean;
   isSelected: boolean;
   isDimmed: boolean;
   [key: string]: unknown;
 };
+
+// Basenames only: a 220px card can't hold a path, and the sidebar already shows
+// the full one. Enough of them to see the shape of the step, not all of them.
+export const MAX_NODE_FILES = 4;
+
+function basename(p: string): string {
+  const i = p.lastIndexOf("/");
+  return i === -1 ? p : p.slice(i + 1);
+}
 
 function FlowNodeComponent({ data }: NodeProps) {
   const d = data as unknown as FlowNodeData;
@@ -33,13 +44,20 @@ function FlowNodeComponent({ data }: NodeProps) {
         style={{ background: "var(--theme-border)", width: 6, height: 6, border: "none" }}
       />
       <div className="flex items-baseline gap-1.5">
+        {d.isViewed ? (
+          <Check size={10} weight="bold" className="flex-shrink-0 self-center" style={{ color: "var(--theme-fg-faint)" }} />
+        ) : (
+          <span
+            className="text-[9px] font-bold flex-shrink-0 tabular-nums"
+            style={{ color: "var(--theme-accent)" }}
+          >
+            {d.index}
+          </span>
+        )}
         <span
-          className="text-[9px] font-bold flex-shrink-0 tabular-nums"
-          style={{ color: "var(--theme-accent)" }}
+          className="text-xs font-medium leading-snug"
+          style={{ color: d.isViewed ? "var(--theme-fg-muted)" : "var(--theme-fg)" }}
         >
-          {d.index}
-        </span>
-        <span className="text-xs font-medium leading-snug" style={{ color: "var(--theme-fg)" }}>
           {d.label}
         </span>
       </div>
@@ -51,9 +69,18 @@ function FlowNodeComponent({ data }: NodeProps) {
           {d.description}
         </div>
       )}
-      {d.fileCount > 0 && (
-        <div className="text-[9px] mt-1" style={{ color: "var(--theme-fg-faint)" }}>
-          {d.fileCount} {d.fileCount === 1 ? "file" : "files"}
+      {d.files.length > 0 && (
+        <div className="flex flex-col mt-1.5" style={{ color: "var(--theme-fg-faint)" }}>
+          {d.files.slice(0, MAX_NODE_FILES).map((file) => (
+            <span key={file} className="text-[9px] truncate leading-tight" title={file}>
+              {basename(file)}
+            </span>
+          ))}
+          {d.files.length > MAX_NODE_FILES && (
+            <span className="text-[9px] leading-tight">
+              +{d.files.length - MAX_NODE_FILES} more
+            </span>
+          )}
         </div>
       )}
       <Handle
