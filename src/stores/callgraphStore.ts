@@ -26,7 +26,14 @@ export const depthFilterAtom = atom<DepthFilter>(2);
 // The graph is a view onto one claude session's working set. Picked once when the
 // tab opens; re-picking means closing the tab and running /callgraph again.
 
-export type ClaudeSessionRef = { pid: number; sessionId: string; label: string | null };
+// `directory` is where the connection was made — the graph, focus set, and the
+// picker's own listing are all scoped to it, so the connection dies with it.
+export type ClaudeSessionRef = {
+  pid: number;
+  sessionId: string;
+  label: string | null;
+  directory: string;
+};
 export const connectedSessionAtom = atom<ClaudeSessionRef | null>(null);
 
 export type FocusRole = "focus" | "context";
@@ -66,6 +73,7 @@ export const applyFocusSetAtom = atom(
 
 export const disconnectCallgraphAtom = atom(null, (_get, set) => {
   set(connectedSessionAtom, null);
+  set(callgraphErrorAtom, null);
   set(focusSetAtom, new Map<string, FocusRole>());
   set(selectedNodeIdsAtom, new Set<string>());
   set(exclusiveRootAtom, null);

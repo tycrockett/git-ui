@@ -9,7 +9,12 @@ import {
   closeTabAtom,
   saveFileAtom,
 } from "../stores/editorStore";
-import { connectedSessionAtom, applyFocusSetAtom, callgraphErrorAtom } from "../stores/callgraphStore";
+import {
+  connectedSessionAtom,
+  applyFocusSetAtom,
+  callgraphErrorAtom,
+  disconnectCallgraphAtom,
+} from "../stores/callgraphStore";
 import { settingsAtom } from "../stores/directoryStore";
 
 const store = getDefaultStore();
@@ -77,9 +82,11 @@ async function handleSetCallgraphFocus(args: any): Promise<McpToolResult> {
   const sessions = await window.claude.sessions(store.get(settingsAtom).directory);
   const mine = sessions.find((s) => s.sessionId === connected.sessionId);
   if (!mine) {
-    return refuse(
-      `The connected Claude session (${connected.label ?? connected.sessionId}) is no longer running. Close this tab and run /callgraph again.`,
-    );
+    // Drop the dead connection so the picker comes back — otherwise the tab is
+    // stuck on a session that can never answer again.
+    const reason = `The connected Claude session (${connected.label ?? connected.sessionId}) is gone. Pick another one.`;
+    store.set(disconnectCallgraphAtom);
+    return refuse(reason);
   }
   if (mine.status !== "busy" && sessions.length > 1) {
     return refuse("Another Claude session in this directory tried to drive the callgraph.");
