@@ -348,7 +348,11 @@ export const askAboutStepsAtom = atom(
     const directory = get(settingsAtom).directory;
     if (!connected || !host || !directory || !payload.question.trim()) return false;
 
-    const prompt = buildStepPrompt(payload.steps, payload.question);
+    // Position in the flow is part of naming the step, so read it here rather than
+    // making every caller work it out.
+    const all = get(flowAtom)?.steps ?? [];
+    const numbers = payload.steps.map((s) => all.findIndex((x) => x.id === s.id) + 1);
+    const prompt = buildStepPrompt(payload.steps, payload.question, numbers, all.length);
 
     // Same session: type it into the terminal already running it. No new tab, no
     // snapshot -- the answer lands in the conversation that drew the flow.
