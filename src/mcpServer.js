@@ -1,15 +1,21 @@
 import { WebSocketServer } from "ws";
 import { randomUUID } from "crypto";
+import http from "http";
 import fs from "fs";
 import path from "path";
 import os from "os";
 
 const LOCK_DIR = path.join(os.homedir(), ".claude", "ide");
 const REQUEST_TIMEOUT = 10000;
+// The CLI only surfaces its own allowlist of tools from an `ide` websocket, so
+// Bolt's own tools are reachable only over an ordinary MCP transport. Fixed port
+// because `claude mcp add` stores a literal URL; a second instance loses it.
+const HTTP_PORT = Number(process.env.BOLT_MCP_HTTP_PORT) || 41777;
 
 class McpServer {
   constructor() {
     this._wss = null;
+    this._http = null;
     this._port = 0;
     this._authToken = randomUUID();
     this._lockFilePath = null;
@@ -57,6 +63,7 @@ class McpServer {
         this._lockFilePath = path.join(LOCK_DIR, `${this._port}.lock`);
         this._writeLockFile();
         console.log(`[mcp] Server listening on ws://127.0.0.1:${this._port}`);
+        this._startHttp();
         resolve();
       });
 
@@ -71,7 +78,53 @@ class McpServer {
     });
   }
 
+  // Streamable HTTP transport: `claude mcp add --transport http bolt http://127.0.0.1:41777/mcp`.
+  // Unauthenticated by design — the websocket's token lives in a world-readable
+  // lock file, so it was never a boundary against local processes; 127.0.0.1 is.
+  _startHttp() {
+    this._http = http.createServer((req, res) => {
+      if (req.method !== "POST") {
+        // Spec: 405 when the server offers no server-to-client SSE stream.
+        res.writeHead(req.method === "DELETE" ? 204 : 405).end();
+        return;
+      }
+      let body = "";
+      req.on("data", (chunk) => { body += chunk; });
+      req.on("end", async () => {
+        let msg;
+        try {
+          msg = JSON.parse(body);
+        } catch {
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }));
+          return;
+        }
+        const batch = Array.isArray(msg) ? msg : [msg];
+        const replies = (await Promise.all(batch.map((m) => this._dispatchJsonRpc(m)))).filter(Boolean);
+        if (replies.length === 0) {
+          res.writeHead(202).end();
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(Array.isArray(msg) ? replies : replies[0]));
+      });
+    });
+
+    this._http.on("error", (err) => {
+      console.error(`[mcp] HTTP transport unavailable on ${HTTP_PORT}:`, err.message);
+      this._http = null;
+    });
+
+    this._http.listen(HTTP_PORT, "127.0.0.1", () => {
+      console.log(`[mcp] Server listening on http://127.0.0.1:${HTTP_PORT}/mcp`);
+    });
+  }
+
   stop() {
+    if (this._http) {
+      this._http.close();
+      this._http = null;
+    }
     if (this._wss) {
       for (const client of this._wss.clients) {
         client.close();
@@ -209,14 +262,12 @@ class McpServer {
 
   // --- MCP JSON-RPC handling ---
 
-  async _handleJsonRpc(ws, msg) {
-    const { id, method, params } = msg;
+  // Returns the response to send, or null for a notification. Shared by both transports.
+  async _dispatchJsonRpc(msg) {
+    const { id, method, params } = msg || {};
 
-    // Notifications (no id) — just acknowledge
-    if (id === undefined || id === null) {
-      // e.g. notifications/initialized
-      return;
-    }
+    // Notifications (no id) — just acknowledge, e.g. notifications/initialized
+    if (id === undefined || id === null) return null;
 
     try {
       let result;
@@ -231,26 +282,25 @@ class McpServer {
           result = await this._handleToolCall(params);
           break;
         default:
-          this._sendJsonRpc(ws, {
-            jsonrpc: "2.0",
-            id,
-            error: { code: -32601, message: `Method not found: ${method}` },
-          });
-          return;
+          return { jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } };
       }
-      this._sendJsonRpc(ws, { jsonrpc: "2.0", id, result });
+      return { jsonrpc: "2.0", id, result };
     } catch (err) {
-      this._sendJsonRpc(ws, {
-        jsonrpc: "2.0",
-        id,
-        error: { code: -32603, message: err.message || "Internal error" },
-      });
+      return { jsonrpc: "2.0", id, error: { code: -32603, message: err.message || "Internal error" } };
     }
   }
 
-  _handleInitialize(_params) {
+  async _handleJsonRpc(ws, msg) {
+    const reply = await this._dispatchJsonRpc(msg);
+    if (reply) this._sendJsonRpc(ws, reply);
+  }
+
+  _handleInitialize(params) {
+    // Echo the client's version — the ws IDE client speaks 2024-11-05, the HTTP
+    // transport a newer one, and a mismatched echo makes strict clients bail.
+    const requested = params?.protocolVersion;
     return {
-      protocolVersion: "2024-11-05",
+      protocolVersion: typeof requested === "string" ? requested : "2024-11-05",
       capabilities: { tools: {} },
       serverInfo: { name: "Bolt", version: "1.0.0" },
     };
