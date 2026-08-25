@@ -357,6 +357,33 @@ class McpServer {
           description: "Get the most recent text selection, even if not in the active editor",
           inputSchema: { type: "object", properties: {} },
         },
+        {
+          name: "setCallgraphFocus",
+          description:
+            "Show the files you are working on in the IDE's callgraph view. Call this whenever you have worked out which files a piece of work involves — after orienting, after planning, after tracing a bug, after reading your way into an unfamiliar area — not only under a specific skill or command. Send the complete set each time; it replaces whatever was there before. Tag a path 'focus' if it is central to the work, 'context' if you read or considered it but it is peripheral. Focused paths are expanded to show their importers and imports; context paths are shown dimmed. Paths may be absolute or repo-relative.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              paths: {
+                type: "array",
+                description: "The complete current file set, replacing any previous one",
+                items: {
+                  type: "object",
+                  properties: {
+                    path: { type: "string", description: "Absolute or repo-relative file path" },
+                    role: {
+                      type: "string",
+                      enum: ["focus", "context"],
+                      description: "'focus' for central files, 'context' for peripheral ones",
+                    },
+                  },
+                  required: ["path", "role"],
+                },
+              },
+            },
+            required: ["paths"],
+          },
+        },
       ],
     };
   }

@@ -19,7 +19,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { computeHierarchicalLayout, computeForceLayout } from "../../services/graphLayout";
 import {
-  callGraphAtom,
+  displayGraphAtom,
   callgraphDirectoryAtom,
   callgraphErrorAtom,
   callgraphLoadingAtom,
@@ -28,13 +28,18 @@ import {
   callgraphSearchQueryAtom,
   layoutModeAtom,
   exclusiveRootAtom,
+  depthFilterAtom,
+  connectedSessionAtom,
+  focusSetAtom,
   callgraphSidebarVisibleAtom,
   selectNodeAtom,
   selectNodesAtom,
   clearSelectionAtom,
   buildCallGraphAtom,
   clearExclusiveViewAtom,
+  type DepthFilter,
 } from "../../stores/callgraphStore";
+import { settingsAtom } from "../../stores/directoryStore";
 import { buildTypeColorMap, resolveNodeColor } from "../../services/vizGraph";
 import { VizNode, type VizNodeData } from "./VisualizeNode";
 import { CallgraphSidebar } from "./CallgraphSidebar";
@@ -59,7 +64,8 @@ export function CallgraphTab() {
 }
 
 function CallgraphTabInner() {
-  const [graph] = useAtom(callGraphAtom);
+  const [graph] = useAtom(displayGraphAtom);
+  const [settings] = useAtom(settingsAtom);
   const [directory] = useAtom(callgraphDirectoryAtom);
   const [error] = useAtom(callgraphErrorAtom);
   const [loading] = useAtom(callgraphLoadingAtom);
@@ -68,6 +74,9 @@ function CallgraphTabInner() {
   const [searchQuery, setSearchQuery] = useAtom(callgraphSearchQueryAtom);
   const [layoutMode, setLayoutMode] = useAtom(layoutModeAtom);
   const [exclusiveRoot] = useAtom(exclusiveRootAtom);
+  const [depth, setDepth] = useAtom(depthFilterAtom);
+  const [connected, setConnected] = useAtom(connectedSessionAtom);
+  const [focusSet] = useAtom(focusSetAtom);
   const [sidebarVisible, setSidebarVisible] = useAtom(callgraphSidebarVisibleAtom);
   const [, selectNode] = useAtom(selectNodeAtom);
   const [, selectNodes] = useAtom(selectNodesAtom);
@@ -83,6 +92,19 @@ function CallgraphTabInner() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [localSearch, setLocalSearch] = useState(searchQuery);
 
+  const [sessions, setSessions] = useState<ClaudeSession[]>([]);
+
+  const refreshSessions = useCallback(() => {
+    window.claude.sessions(settings.directory).then(setSessions).catch(() => setSessions([]));
+  }, [settings.directory]);
+
+  useEffect(() => {
+    if (connected) return;
+    refreshSessions();
+    const id = setInterval(refreshSessions, 3000);
+    return () => clearInterval(id);
+  }, [connected, refreshSessions]);
+
   const handleSearchSubmit = useCallback(() => {
     setSearchQuery(localSearch);
   }, [localSearch, setSearchQuery]);
@@ -93,17 +115,17 @@ function CallgraphTabInner() {
   }, [setSearchQuery]);
 
   const handleRebuild = useCallback(() => {
-    if (directory) buildCallGraph(directory);
-  }, [directory, buildCallGraph]);
+    const dir = directory || settings.directory;
+    if (dir) buildCallGraph(dir);
+  }, [directory, settings.directory, buildCallGraph]);
 
   const { baseNodes, baseEdges } = useMemo(() => {
-    if (!graph) return { baseNodes: [], baseEdges: [] };
+    if (!graph || filteredIds.size === 0) return { baseNodes: [], baseEdges: [] };
 
     const typeColors = buildTypeColorMap(graph);
     const bn: Node[] = [];
-    const hasFilter = filteredIds.size < graph.nodes.size;
     for (const [id, node] of graph.nodes) {
-      if (hasFilter && !filteredIds.has(id)) continue;
+      if (!filteredIds.has(id)) continue;
       const adj = graph.adjacency.get(id);
       const data: VizNodeData = {
         label: node.label,
@@ -113,7 +135,8 @@ function CallgraphTabInner() {
         outgoingCount: adj?.outgoing.length ?? 0,
         incomingCount: adj?.incoming.length ?? 0,
         isSelected: false,
-        isDimmed: false,
+        // Only what the session called central stays solid; its neighborhood recedes.
+        isDimmed: focusSet.get(id) !== "focus",
       };
       bn.push({ id, type: "vizNode", position: { x: 0, y: 0 }, data });
     }
@@ -143,7 +166,7 @@ function CallgraphTabInner() {
     }
 
     return { baseNodes: bn, baseEdges: be };
-  }, [graph, filteredIds]);
+  }, [graph, filteredIds, focusSet]);
 
   const layoutRef = useRef<Node[]>([]);
 
@@ -239,6 +262,7 @@ function CallgraphTabInner() {
 
   const totalNodes = graph?.nodes.size ?? 0;
   const visibleNodes = filteredIds.size;
+  const hasGraph = baseNodes.length > 0;
 
   return (
     <div className="flex-1 flex h-full" data-hint-group="graph" style={{ background: "var(--theme-bg)" }}>
@@ -248,9 +272,16 @@ function CallgraphTabInner() {
           className="flex items-center gap-2 px-3 py-1.5 flex-shrink-0"
           style={{ borderBottom: "1px solid var(--theme-border)" }}
         >
+          <SessionSelect
+            sessions={sessions}
+            connected={connected}
+            onConnect={setConnected}
+            onRefresh={refreshSessions}
+          />
+
           <div
             className="flex items-center gap-1 flex-1 px-2 py-1 rounded"
-            style={{ background: "var(--theme-bg-input)", maxWidth: 340 }}
+            style={{ background: "var(--theme-bg-input)", maxWidth: 280 }}
           >
             <MagnifyingGlass size={12} style={{ color: "var(--theme-fg-faint)" }} />
             <input
@@ -292,11 +323,28 @@ function CallgraphTabInner() {
           )}
 
           <div className="ml-auto flex items-center gap-1">
-            <span className="text-[10px] mr-2" style={{ color: "var(--theme-fg-faint)" }}>
-              {visibleNodes === totalNodes
-                ? `${totalNodes} files`
-                : `${visibleNodes} / ${totalNodes} files`}
+            <span className="text-[10px] mr-1" style={{ color: "var(--theme-fg-faint)" }}>
+              {visibleNodes === 0 ? `${totalNodes} files` : `${visibleNodes} / ${totalNodes} files`}
             </span>
+
+            <select
+              value={String(depth)}
+              onChange={(e) =>
+                setDepth(e.target.value === "all" ? "all" : (Number(e.target.value) as DepthFilter))
+              }
+              className="text-[10px] px-1 py-0.5 rounded cursor-pointer outline-none"
+              style={{
+                background: "var(--theme-bg-input)",
+                color: "var(--theme-fg-muted)",
+                border: "1px solid var(--theme-border)",
+              }}
+              title="How far to expand around focused files"
+            >
+              <option value="1">depth 1</option>
+              <option value="2">depth 2</option>
+              <option value="3">depth 3</option>
+              <option value="all">depth all</option>
+            </select>
 
             <button
               onClick={() => setLayoutMode("hierarchical")}
@@ -346,7 +394,7 @@ function CallgraphTabInner() {
 
         {/* ReactFlow Canvas */}
         <div className="flex-1 visualize-flow relative">
-          {graph && graph.nodes.size > 0 ? (
+          {hasGraph ? (
             <ReactFlow
               nodes={nodes}
               edges={edges}
@@ -378,32 +426,104 @@ function CallgraphTabInner() {
               <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--theme-border-subtle)" />
             </ReactFlow>
           ) : (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-6 text-center">
-              <Graph size={28} style={{ color: "var(--theme-fg-faint)" }} />
-              {loading ? (
-                <div className="text-sm" style={{ color: "var(--theme-fg-muted)" }}>
-                  Building call graph… {loading.total > 0 ? `${loading.current} / ${loading.total}` : ""}
-                </div>
-              ) : (
-                <>
-                  <div className="text-sm" style={{ color: "var(--theme-fg-muted)" }}>
-                    {error ?? "No call graph yet."}
-                  </div>
-                  <button
-                    onClick={handleRebuild}
-                    className="text-[11px] mt-1 px-2 py-1 rounded cursor-pointer"
-                    style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)", border: "1px solid var(--theme-border)" }}
-                  >
-                    Build now
-                  </button>
-                </>
-              )}
-            </div>
+            <EmptyState
+              connected={connected}
+              sessionCount={sessions.length}
+              loading={loading}
+              error={error}
+            />
           )}
         </div>
       </div>
 
       {sidebarVisible && <CallgraphSidebar />}
+    </div>
+  );
+}
+
+function SessionSelect({
+  sessions,
+  connected,
+  onConnect,
+  onRefresh,
+}: {
+  sessions: ClaudeSession[];
+  connected: { pid: number; sessionId: string; label: string | null } | null;
+  onConnect: (s: { pid: number; sessionId: string; label: string | null }) => void;
+  onRefresh: () => void;
+}) {
+  if (connected) {
+    return (
+      <div
+        className="flex items-center gap-1.5 text-[11px] px-2 py-1 rounded flex-shrink-0"
+        style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)", maxWidth: 260 }}
+        title={connected.label ?? connected.sessionId}
+      >
+        <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
+        <span className="truncate">{connected.label ?? `pid ${connected.pid}`}</span>
+      </div>
+    );
+  }
+
+  return (
+    <select
+      value=""
+      onFocus={onRefresh}
+      onChange={(e) => {
+        const s = sessions.find((x) => String(x.pid) === e.target.value);
+        if (s) onConnect({ pid: s.pid, sessionId: s.sessionId, label: s.label });
+      }}
+      className="text-[11px] px-2 py-1 rounded cursor-pointer outline-none flex-shrink-0"
+      style={{
+        background: "var(--theme-bg-input)",
+        color: "var(--theme-fg)",
+        border: "1px solid var(--theme-border)",
+        maxWidth: 260,
+      }}
+    >
+      <option value="">
+        {sessions.length === 0 ? "No Claude sessions here" : "Connect a Claude session…"}
+      </option>
+      {sessions.map((s) => (
+        <option key={s.pid} value={String(s.pid)}>
+          {s.label ?? `pid ${s.pid}`}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function EmptyState({
+  connected,
+  sessionCount,
+  loading,
+  error,
+}: {
+  connected: { label: string | null; pid: number } | null;
+  sessionCount: number;
+  loading: { current: number; total: number } | null;
+  error: string | null;
+}) {
+  let message: string;
+  if (loading) {
+    message = `Building call graph… ${loading.total > 0 ? `${loading.current} / ${loading.total}` : ""}`;
+  } else if (error) {
+    message = error;
+  } else if (!connected) {
+    message =
+      sessionCount === 0
+        ? "No Claude session is running in this directory. Start one, then connect it."
+        : "Connect a Claude session to see the files it's working on.";
+  } else {
+    message = `Waiting on ${connected.label ?? `pid ${connected.pid}`} — the graph fills in when it reports the files it's working on.`;
+  }
+
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-6 text-center">
+      <Graph size={28} style={{ color: "var(--theme-fg-faint)" }} />
+      <div className="text-sm max-w-md" style={{ color: "var(--theme-fg-muted)" }}>
+        {message}
+      </div>
     </div>
   );
 }

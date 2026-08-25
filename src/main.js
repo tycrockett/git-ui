@@ -660,27 +660,24 @@ const claudeLabelCache = new Map(); // sessionId → { mtimeMs, label }
 // only one that means claude actually wants you). `!== "busy"` was the first cut and lit
 // every open session, since a session at rest is "idle", not "waiting".
 const NO_CLAUDE_INFO = { label: null, needsInput: false };
-async function claudeInfo(claudePid) {
-  if (!claudePid) return NO_CLAUDE_INFO;
-  let sessionId, cwd, status;
+const CLAUDE_SESSIONS_DIR = path.join(os.homedir(), ".claude", "sessions");
+
+async function claudeRegistry(claudePid) {
   try {
-    ({ sessionId, cwd, status } = JSON.parse(
-      await fs.readFile(path.join(os.homedir(), ".claude", "sessions", `${claudePid}.json`), "utf8")
-    ));
+    return JSON.parse(await fs.readFile(path.join(CLAUDE_SESSIONS_DIR, `${claudePid}.json`), "utf8"));
   } catch {
-    return NO_CLAUDE_INFO; // no session registry for this pid (older claude, or not claude)
+    return null; // no session registry for this pid (older claude, or not claude)
   }
-  if (!sessionId || !cwd) return NO_CLAUDE_INFO;
-  const needsInput = status === "waiting";
+}
+
+async function transcriptLabel(sessionId, cwd) {
   const file = path.join(
     os.homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${sessionId}.jsonl`
   );
   let st;
-  try { st = await fs.stat(file); } catch { return { label: null, needsInput }; }
-  // Only the label is cached — `status` lives in the registry file, which changes
-  // independently of the transcript's mtime, so a cache hit still reports it fresh.
+  try { st = await fs.stat(file); } catch { return null; }
   const cached = claudeLabelCache.get(sessionId);
-  if (cached && cached.mtimeMs === st.mtimeMs) return { label: cached.label, needsInput };
+  if (cached && cached.mtimeMs === st.mtimeMs) return cached.label;
   let title = null, prompt = null;
   try {
     const lines = (await fs.readFile(file, "utf8")).split("\n");
@@ -702,8 +699,49 @@ async function claudeInfo(claudePid) {
   } catch {}
   const label = title ? (prompt ? `${title} · ${prompt}` : title) : prompt;
   claudeLabelCache.set(sessionId, { mtimeMs: st.mtimeMs, label });
-  return { label, needsInput };
+  return label;
 }
+
+async function claudeInfo(claudePid) {
+  if (!claudePid) return NO_CLAUDE_INFO;
+  const reg = await claudeRegistry(claudePid);
+  if (!reg || !reg.sessionId || !reg.cwd) return NO_CLAUDE_INFO;
+  // Only the label is cached — `status` lives in the registry file, which changes
+  // independently of the transcript's mtime, so a cache hit still reports it fresh.
+  const needsInput = reg.status === "waiting";
+  return { label: await transcriptLabel(reg.sessionId, reg.cwd), needsInput };
+}
+
+function pidAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+// Live claude sessions whose cwd is `directory`, most recently touched first.
+// Powers the callgraph session picker and the busy gate on its focus tool.
+ipcMain.handle("claude:sessions", async (_event, directory) => {
+  let files;
+  try { files = await fs.readdir(CLAUDE_SESSIONS_DIR); } catch { return []; }
+  const out = [];
+  for (const f of files) {
+    if (!f.endsWith(".json")) continue;
+    const pid = Number(f.slice(0, -5));
+    if (!pid || !pidAlive(pid)) continue;
+    const reg = await claudeRegistry(pid);
+    if (!reg || !reg.sessionId || !reg.cwd) continue;
+    if (directory && path.resolve(reg.cwd) !== path.resolve(directory)) continue;
+    let mtimeMs = 0;
+    try { mtimeMs = (await fs.stat(path.join(CLAUDE_SESSIONS_DIR, f))).mtimeMs; } catch {}
+    out.push({
+      pid,
+      sessionId: reg.sessionId,
+      cwd: reg.cwd,
+      status: reg.status || "idle",
+      label: (await transcriptLabel(reg.sessionId, reg.cwd)) || reg.name || null,
+      mtimeMs,
+    });
+  }
+  return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
+});
 
 ipcMain.handle("pty:status", async () => {
   try {

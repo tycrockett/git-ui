@@ -26,7 +26,7 @@ function VizNodeComponent({ data }: NodeProps) {
         borderLeft: `3px solid ${d.color}`,
         borderRadius: 6,
         padding: "8px 12px",
-        opacity: d.isDimmed ? 0.15 : 1,
+        opacity: d.isDimmed ? 0.45 : 1,
         minWidth: 160,
         maxWidth: 240,
         transition: "opacity 200ms ease, border-color 200ms ease",

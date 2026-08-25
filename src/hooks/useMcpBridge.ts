@@ -9,6 +9,8 @@ import {
   closeTabAtom,
   saveFileAtom,
 } from "../stores/editorStore";
+import { connectedSessionAtom, applyFocusSetAtom } from "../stores/callgraphStore";
+import { settingsAtom } from "../stores/directoryStore";
 
 const store = getDefaultStore();
 
@@ -46,9 +48,36 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleCloseTab(args);
     case "closeAllDiffTabs":
       return handleCloseAllDiffTabs();
+    case "setCallgraphFocus":
+      return handleSetCallgraphFocus(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
+}
+
+// The MCP socket carries no session identity, so attribute by activity: the
+// selected session being mid-turn is the caller. Sole live session in the
+// directory is accepted regardless — its registry status lags behind the call.
+async function handleSetCallgraphFocus(args: any): Promise<McpToolResult> {
+  const connected = store.get(connectedSessionAtom);
+  if (!connected) return errorResult("No callgraph session connected");
+
+  const paths = Array.isArray(args?.paths) ? args.paths : null;
+  if (!paths) return errorResult("paths is required");
+
+  const sessions = await window.claude.sessions(store.get(settingsAtom).directory);
+  const mine = sessions.find((s) => s.pid === connected.pid);
+  if (!mine) return errorResult("The connected callgraph session is no longer running");
+  if (mine.status !== "busy" && sessions.length > 1) {
+    return errorResult("Another session owns the callgraph view");
+  }
+
+  const entries = paths
+    .filter((p: any) => p && typeof p.path === "string")
+    .map((p: any) => ({ path: p.path, role: p.role === "context" ? "context" : "focus" as const }));
+
+  store.set(applyFocusSetAtom, entries);
+  return textResult(`Callgraph focused on ${entries.length} file(s)`);
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {

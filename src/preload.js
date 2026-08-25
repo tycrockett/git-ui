@@ -169,6 +169,10 @@ contextBridge.exposeInMainWorld("watch", {
   },
 });
 
+contextBridge.exposeInMainWorld("claude", {
+  sessions: (directory) => ipcRenderer.invoke("claude:sessions", directory),
+});
+
 contextBridge.exposeInMainWorld("mcp", {
   onRequest: (callback) => {
     const handler = (_event, data) => callback(data);

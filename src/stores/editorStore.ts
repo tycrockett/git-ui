@@ -682,6 +682,8 @@ export const openVisualizeAtom = atom(null, (get, set) => {
   );
 });
 
+// Returns true when it created the tab, false when it revealed an existing one —
+// the caller resets the callgraph's session only on a fresh tab.
 export const openCallgraphAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
   const callgraphId = "callgraph:panel";
@@ -693,7 +695,7 @@ export const openCallgraphAtom = atom(null, (get, set) => {
         ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
         activeGroupId: group.id,
       });
-      return;
+      return false;
     }
   }
 
@@ -716,6 +718,7 @@ export const openCallgraphAtom = atom(null, (get, set) => {
       activeIndex: g.tabs.length,
     }))
   );
+  return true;
 });
 
 export const openBuildSdkAtom = atom(null, (get, set) => {
