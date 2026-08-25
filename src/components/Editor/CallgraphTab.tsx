@@ -37,7 +37,9 @@ import {
   clearSelectionAtom,
   buildCallGraphAtom,
   clearExclusiveViewAtom,
+  disconnectCallgraphAtom,
   type DepthFilter,
+  type ClaudeSessionRef,
 } from "../../stores/callgraphStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { buildTypeColorMap, resolveNodeColor } from "../../services/vizGraph";
@@ -83,6 +85,7 @@ function CallgraphTabInner() {
   const [, clearSelection] = useAtom(clearSelectionAtom);
   const [, buildCallGraph] = useAtom(buildCallGraphAtom);
   const [, clearExclusive] = useAtom(clearExclusiveViewAtom);
+  const [, disconnect] = useAtom(disconnectCallgraphAtom);
 
   const { fitView } = useReactFlow();
 
@@ -104,6 +107,12 @@ function CallgraphTabInner() {
     const id = setInterval(refreshSessions, 3000);
     return () => clearInterval(id);
   }, [connected, refreshSessions]);
+
+  useEffect(() => {
+    if (connected && settings.directory && connected.directory !== settings.directory) {
+      disconnect();
+    }
+  }, [connected, settings.directory, disconnect]);
 
   const handleSearchSubmit = useCallback(() => {
     setSearchQuery(localSearch);
@@ -448,8 +457,8 @@ function SessionSelect({
   onRefresh,
 }: {
   sessions: ClaudeSession[];
-  connected: { pid: number; sessionId: string; label: string | null } | null;
-  onConnect: (s: { pid: number; sessionId: string; label: string | null }) => void;
+  connected: ClaudeSessionRef | null;
+  onConnect: (s: ClaudeSessionRef) => void;
   onRefresh: () => void;
 }) {
   if (connected) {
@@ -471,7 +480,7 @@ function SessionSelect({
       onFocus={onRefresh}
       onChange={(e) => {
         const s = sessions.find((x) => String(x.pid) === e.target.value);
-        if (s) onConnect({ pid: s.pid, sessionId: s.sessionId, label: s.label });
+        if (s) onConnect({ pid: s.pid, sessionId: s.sessionId, label: s.label, directory: s.cwd });
       }}
       className="text-[11px] px-2 py-1 rounded cursor-pointer outline-none flex-shrink-0"
       style={{
@@ -499,7 +508,7 @@ function EmptyState({
   loading,
   error,
 }: {
-  connected: { label: string | null; pid: number } | null;
+  connected: ClaudeSessionRef | null;
   sessionCount: number;
   loading: { current: number; total: number } | null;
   error: string | null;
