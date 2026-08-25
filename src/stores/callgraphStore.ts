@@ -41,7 +41,16 @@ export type ClaudeSessionRef = {
 // The session here is the last one attached, not proof it is still running --
 // liveness is decided by matching sessionId against the polled session list, so
 // a session that outlived a Bolt restart reconnects with no extra bookkeeping.
-export type CallgraphRecord = { session: ClaudeSessionRef | null; flow: Flow | null };
+export type Viewport = { x: number; y: number; zoom: number };
+export type XY = { x: number; y: number };
+export type CallgraphRecord = {
+  session: ClaudeSessionRef | null;
+  flow: Flow | null;
+  // Where the user left the canvas: pan/zoom, plus any node they dragged off the
+  // computed layout. Both are keyed to the flow's shape and dropped when it changes.
+  viewport?: Viewport | null;
+  positions?: Record<string, XY> | null;
+};
 
 export const callgraphByDirAtom = atom<Record<string, CallgraphRecord>>({});
 
@@ -62,6 +71,20 @@ export const connectedSessionAtom = atom(
 export const flowAtom = atom(
   (get) => get(callgraphByDirAtom)[get(settingsAtom).directory]?.flow ?? null,
   (get, set, flow: Flow | null) => writeRecord(get, set, { flow }),
+);
+
+export const viewportAtom = atom(
+  (get) => get(callgraphByDirAtom)[get(settingsAtom).directory]?.viewport ?? null,
+  (get, set, viewport: Viewport) => writeRecord(get, set, { viewport }),
+);
+
+export const nodePositionsAtom = atom(
+  (get) => get(callgraphByDirAtom)[get(settingsAtom).directory]?.positions ?? null,
+  (get, set, moved: Record<string, XY>) => {
+    const dir = get(settingsAtom).directory;
+    const current = get(callgraphByDirAtom)[dir]?.positions ?? {};
+    writeRecord(get, set, { positions: { ...current, ...moved } });
+  },
 );
 
 // ---- Collection: the running "prompt basket" of files ----
@@ -178,9 +201,18 @@ export const applyFlowAtom = atom(
     const flow = buildFlow(steps, directory);
     const all = get(callgraphByDirAtom);
     const current = all[directory] ?? { session: null, flow: null };
+    // Keep the saved viewport across a redraw of the same steps, but drop it when
+    // the shape actually changes -- the old position would frame nothing.
+    const sameShape =
+      current.flow?.steps.map((s) => s.id).join() === flow.steps.map((s) => s.id).join();
     set(callgraphByDirAtom, {
       ...all,
-      [directory]: { ...current, flow: flow.steps.length > 0 ? flow : null },
+      [directory]: {
+        ...current,
+        flow: flow.steps.length > 0 ? flow : null,
+        viewport: sameShape ? current.viewport : null,
+        positions: sameShape ? current.positions : null,
+      },
     });
     debouncedSaveCallgraph();
     if (directory === get(settingsAtom).directory) set(selectedNodeIdsAtom, new Set<string>());

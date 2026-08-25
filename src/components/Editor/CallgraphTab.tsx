@@ -1,5 +1,5 @@
 import { useMemo, useCallback, useEffect, useRef, useState } from "react";
-import { useAtom } from "jotai";
+import { useAtom, getDefaultStore } from "jotai";
 import {
   ReactFlow,
   MiniMap,
@@ -15,6 +15,8 @@ import {
   type Edge,
   type OnSelectionChangeParams,
   type NodeMouseHandler,
+  type OnNodeDrag,
+  type Viewport,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { computeHierarchicalLayout } from "../../services/graphLayout";
@@ -29,6 +31,8 @@ import {
   selectNodeAtom,
   selectNodesAtom,
   clearSelectionAtom,
+  viewportAtom,
+  nodePositionsAtom,
   type ClaudeSessionRef,
 } from "../../stores/callgraphStore";
 import { settingsAtom } from "../../stores/directoryStore";
@@ -65,8 +69,10 @@ function CallgraphTabInner() {
   const [, selectNode] = useAtom(selectNodeAtom);
   const [, selectNodes] = useAtom(selectNodesAtom);
   const [, clearSelection] = useAtom(clearSelectionAtom);
+  const [, saveViewport] = useAtom(viewportAtom);
+  const [, savePositions] = useAtom(nodePositionsAtom);
 
-  const { fitView } = useReactFlow();
+  const { fitView, setViewport } = useReactFlow();
 
   const [nodes, setNodes, onNodesChange] = useNodesState([] as Node[]);
   const [edges, setEdges] = useState<Edge[]>([]);
@@ -154,15 +160,22 @@ function CallgraphTabInner() {
       return;
     }
 
-    const laid = computeHierarchicalLayout(baseNodes, baseEdges, NODE_SIZE);
+    const store = getDefaultStore();
+    const savedPositions = store.get(nodePositionsAtom);
+    const laid = computeHierarchicalLayout(baseNodes, baseEdges, NODE_SIZE).map((n) =>
+      savedPositions?.[n.id] ? { ...n, position: savedPositions[n.id] } : n,
+    );
     layoutRef.current = laid;
     setNodes(laid);
     setEdges(baseEdges);
 
+    // Read imperatively: subscribing would re-render the canvas on every pan.
+    const savedViewport = store.get(viewportAtom);
     requestAnimationFrame(() => {
-      fitView({ padding: 0.2, duration: 300 });
+      if (savedViewport) setViewport(savedViewport);
+      else fitView({ padding: 0.2, duration: 300 });
     });
-  }, [baseNodes, baseEdges, setNodes, setEdges, fitView]);
+  }, [baseNodes, baseEdges, setNodes, setEdges, fitView, setViewport]);
 
   useEffect(() => {
     if (layoutRef.current.length === 0) return;
@@ -213,6 +226,19 @@ function CallgraphTabInner() {
   const onPaneClick = useCallback(() => {
     clearSelection();
   }, [clearSelection]);
+
+  const onMoveEnd = useCallback(
+    (_event: unknown, viewport: Viewport) => saveViewport(viewport),
+    [saveViewport],
+  );
+
+  // Records every node in the drag, so moving a multi-selection saves all of them.
+  const onNodeDragStop: OnNodeDrag = useCallback(
+    (_event, _node, dragged) => {
+      savePositions(Object.fromEntries(dragged.map((n) => [n.id, n.position])));
+    },
+    [savePositions],
+  );
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -315,6 +341,8 @@ function CallgraphTabInner() {
               onNodeClick={onNodeClick}
               onSelectionChange={onSelectionChange}
               onPaneClick={onPaneClick}
+              onMoveEnd={onMoveEnd}
+              onNodeDragStop={onNodeDragStop}
               nodesConnectable={false}
               edgesFocusable={false}
               edgesReconnectable={false}
@@ -322,8 +350,6 @@ function CallgraphTabInner() {
               selectionMode={SelectionMode.Partial}
               selectionOnDrag
               multiSelectionKeyCode="Meta"
-              fitView
-              fitViewOptions={{ padding: 0.2 }}
               minZoom={0.1}
               maxZoom={2}
               proOptions={{ hideAttribution: true }}

@@ -89,4 +89,23 @@ assert.deepEqual(Object.keys(store.get(callgraphByDirAtom)).sort(), ["/a", "/b"]
 store.set(applyFlowAtom, { directory: "/b", steps: [{ description: "no label" }] });
 assert.equal(store.get(callgraphByDirAtom)["/b"].flow, null);
 
+// Pan/zoom and dragged nodes survive a redraw of the same steps...
+store.set(applyFlowAtom, { directory: "/c", steps: [{ id: "x", label: "X" }, { id: "y", label: "Y" }] });
+store.set(callgraphByDirAtom, {
+  ...store.get(callgraphByDirAtom),
+  "/c": {
+    ...store.get(callgraphByDirAtom)["/c"],
+    viewport: { x: 10, y: 20, zoom: 1.5 },
+    positions: { x: { x: 5, y: 6 } },
+  },
+});
+store.set(applyFlowAtom, { directory: "/c", steps: [{ id: "x", label: "X renamed" }, { id: "y", label: "Y" }] });
+assert.deepEqual(store.get(callgraphByDirAtom)["/c"].viewport, { x: 10, y: 20, zoom: 1.5 });
+assert.deepEqual(store.get(callgraphByDirAtom)["/c"].positions, { x: { x: 5, y: 6 } });
+
+// ...and are dropped when the shape changes, so nothing frames a stale layout.
+store.set(applyFlowAtom, { directory: "/c", steps: [{ id: "z", label: "Z" }] });
+assert.equal(store.get(callgraphByDirAtom)["/c"].viewport, null);
+assert.equal(store.get(callgraphByDirAtom)["/c"].positions, null);
+
 console.log("callgraphStore checks passed");
