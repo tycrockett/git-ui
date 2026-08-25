@@ -102,8 +102,19 @@ export const flowAtom = atom(
 );
 
 export const viewportAtom = atom(
-  (get) => get(callgraphByDirAtom)[get(settingsAtom).directory]?.viewport ?? null,
-  (get, set, viewport: Viewport) => writeRecord(get, set, { viewport }),
+  (get) => {
+    const vp = get(callgraphByDirAtom)[get(settingsAtom).directory]?.viewport;
+    // A viewport is only meaningful against the layout it was saved for. Zero or
+    // non-finite zoom would park the canvas somewhere unreachable.
+    return vp && Number.isFinite(vp.zoom) && vp.zoom > 0 ? vp : null;
+  },
+  (get, set, viewport: Viewport) => {
+    // Never record a viewport for a workspace with nothing drawn: those writes are
+    // how one workspace's pan leaked into every other one.
+    const dir = get(settingsAtom).directory;
+    if (!get(callgraphByDirAtom)[dir]?.flow?.steps.length) return;
+    writeRecord(get, set, { viewport });
+  },
 );
 
 export const viewedStepsAtom = atom(
@@ -438,8 +449,10 @@ export const loadCallgraphAtom = atom(null, async (_get, set) => {
         if (!rec) continue;
         const stillRunning =
           !!rec.session && live.some((s) => s.sessionId === rec.session!.sessionId);
+        // Repair records written before viewports were gated on having a flow.
+        const clean = rec.flow?.steps.length ? rec : { ...rec, viewport: null, positions: null };
         // Drop records that have nothing to show and no session to come back to.
-        if (rec.flow || stillRunning) kept[dir] = rec;
+        if (rec.flow || stillRunning) kept[dir] = clean;
       }
       set(callgraphByDirAtom, kept);
     }
