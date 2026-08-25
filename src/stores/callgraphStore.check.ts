@@ -2,7 +2,13 @@
 // npx esbuild src/stores/callgraphStore.check.ts --bundle --platform=node --banner:js='globalThis.window={env:{}};' --outfile=/tmp/c.cjs && node /tmp/c.cjs
 import assert from "node:assert/strict";
 import { createStore } from "jotai";
-import { toRepoRelative, buildFlow, applyFlowAtom, callgraphByDirAtom } from "./callgraphStore";
+import {
+  toRepoRelative,
+  buildFlow,
+  applyFlowAtom,
+  callgraphByDirAtom,
+  viewportAtom,
+} from "./callgraphStore";
 
 const DIR = "/Users/me/repo";
 
@@ -120,5 +126,22 @@ store.set(callgraphByDirAtom, {
 });
 store.set(applyFlowAtom, { directory: "/d", steps: [{ id: "a", label: "A" }, { id: "z", label: "Z" }] });
 assert.deepEqual(store.get(callgraphByDirAtom)["/d"].viewed, ["a"]);
+
+// A workspace with nothing drawn must never record a viewport -- that write is
+// how one workspace's pan leaked into every other one.
+const empty = createStore();
+empty.set(viewportAtom, { x: 1, y: 2, zoom: 1 });
+assert.deepEqual(empty.get(callgraphByDirAtom), {});
+
+// A zoom that would park the canvas out of reach is ignored on read.
+const bad = createStore();
+bad.set(callgraphByDirAtom, {
+  "": { session: null, flow: { steps: [{ id: "a", label: "A", files: [] }], edges: [] }, viewport: { x: 0, y: 0, zoom: 0 } },
+});
+assert.equal(bad.get(viewportAtom), null);
+bad.set(callgraphByDirAtom, {
+  "": { session: null, flow: { steps: [{ id: "a", label: "A", files: [] }], edges: [] }, viewport: { x: 5, y: 6, zoom: 1.4 } },
+});
+assert.deepEqual(bad.get(viewportAtom), { x: 5, y: 6, zoom: 1.4 });
 
 console.log("callgraphStore checks passed");

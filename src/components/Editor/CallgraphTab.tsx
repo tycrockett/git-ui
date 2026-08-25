@@ -156,6 +156,7 @@ function CallgraphTabInner() {
   }, [flow, filteredIds, viewed]);
 
   const layoutRef = useRef<Node[]>([]);
+  const programmaticMoveRef = useRef(false);
 
   useEffect(() => {
     if (baseNodes.length === 0) {
@@ -176,9 +177,12 @@ function CallgraphTabInner() {
 
     // Read imperatively: subscribing would re-render the canvas on every pan.
     const savedViewport = store.get(viewportAtom);
+    programmaticMoveRef.current = true;
     requestAnimationFrame(() => {
       if (savedViewport) setViewport(savedViewport);
       else fitView({ padding: 0.2, duration: 300 });
+      // Outlast fitView's animation, or its settle fires onMoveEnd and saves it.
+      setTimeout(() => { programmaticMoveRef.current = false; }, 400);
     });
   }, [baseNodes, baseEdges, flow, setNodes, setEdges, fitView, setViewport]);
 
@@ -233,7 +237,10 @@ function CallgraphTabInner() {
   }, [clearSelection]);
 
   const onMoveEnd = useCallback(
-    (_event: unknown, viewport: Viewport) => saveViewport(viewport),
+    (_event: unknown, viewport: Viewport) => {
+      if (programmaticMoveRef.current) return;
+      saveViewport(viewport);
+    },
     [saveViewport],
   );
 
