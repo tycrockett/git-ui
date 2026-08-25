@@ -1,21 +1,42 @@
 import type { FlowStep } from "../stores/callgraphStore";
 
-// The prompt a step question carries: which steps, what they do, and the files
-// behind them, so the forked session does not have to be told any of it again.
-export function buildStepPrompt(steps: FlowStep[], question: string): string {
+// The prompt a step question carries. It has to survive a long session, so it
+// names where it came from, which step by id and position, and keeps the question
+// visibly separate from the context -- otherwise it reads as background and gets
+// answered vaguely, or not about the step at all.
+export function buildStepPrompt(
+  steps: FlowStep[],
+  question: string,
+  numbers?: number[],
+  total?: number,
+): string {
   const q = question.trim();
   if (steps.length === 0) return q;
 
+  const at = (i: number) => {
+    const n = numbers?.[i];
+    if (!n) return "";
+    return total ? ` (step ${n} of ${total})` : ` (step ${n})`;
+  };
+
   const lines: string[] = [
     steps.length === 1
-      ? "About this step of the flow:"
-      : `About these ${steps.length} steps of the flow:`,
+      ? `[Bolt flow] The user selected a step in Bolt's flow view${at(0)} and is asking about it.`
+      : `[Bolt flow] The user selected ${steps.length} steps in Bolt's flow view and is asking about them.`,
   ];
-  for (const step of steps) {
-    lines.push("", step.description ? `${step.label} — ${step.description}` : step.label);
-    for (const file of step.files) lines.push(`  ${file}`);
-  }
-  return `${lines.join("\n")}\n\n${q}`;
+
+  steps.forEach((step, i) => {
+    lines.push("", `Step id: ${step.id}${steps.length > 1 ? at(i) : ""}`);
+    lines.push(`Label: ${step.label}`);
+    if (step.description) lines.push(`What it does: ${step.description}`);
+    if (step.files.length > 0) {
+      lines.push("Files:");
+      for (const file of step.files) lines.push(`  ${file}`);
+    }
+  });
+
+  lines.push("", "Question:", q);
+  return lines.join("\n");
 }
 
 // POSIX single-quoting: everything inside is literal, and the only character
