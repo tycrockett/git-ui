@@ -14,6 +14,8 @@ import {
   connectedSessionAtom,
   hostTerminalAtom,
   askAboutStepsAtom,
+  askModeAtom,
+  type AskMode,
   type FlowStep,
 } from "../../stores/callgraphStore";
 import { openFileAtom } from "../../stores/editorStore";
@@ -34,6 +36,7 @@ export function CallgraphSidebar() {
   const [connected] = useAtom(connectedSessionAtom);
   const [hostTerminal] = useAtom(hostTerminalAtom);
   const [, askAboutSteps] = useAtom(askAboutStepsAtom);
+  const [askMode, setAskMode] = useAtom(askModeAtom);
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
   const handleResizeStart = useCallback(
@@ -125,14 +128,20 @@ export function CallgraphSidebar() {
         {selectedSteps.length > 0 && (
           <AskPanel
             stepCount={selectedSteps.length}
+            mode={askMode}
+            onModeChange={setAskMode}
             blockedReason={
               !connected
                 ? "Connect a Claude session to ask about a step"
                 : !hostTerminal
-                  ? "That Claude is running outside Bolt, so there is no session to fork"
-                  : null
+                  ? "That Claude is running outside Bolt, so there is no terminal to send to"
+                  : askMode === "same" && hostTerminal.busy
+                    ? "That session is mid-turn — fork instead, or wait"
+                    : null
             }
-            onSend={(question) => askAboutSteps({ steps: selectedSteps, question })}
+            onSend={(question) =>
+              askAboutSteps({ steps: selectedSteps, question, mode: askMode })
+            }
           />
         )}
       </div>
@@ -142,10 +151,14 @@ export function CallgraphSidebar() {
 
 function AskPanel({
   stepCount,
+  mode,
+  onModeChange,
   blockedReason,
   onSend,
 }: {
   stepCount: number;
+  mode: AskMode;
+  onModeChange: (mode: AskMode) => void;
   blockedReason: string | null;
   onSend: (question: string) => Promise<boolean> | boolean;
 }) {
@@ -162,23 +175,45 @@ function AskPanel({
 
   return (
     <div
-      className="flex flex-col gap-1.5 px-3 py-2 flex-shrink-0"
+      className="flex flex-col gap-1.5 px-3 pt-2 pb-16 flex-shrink-0"
       style={{ borderTop: "1px solid var(--theme-border)" }}
     >
       <div className="flex items-center justify-between">
         <span className="text-[10px] uppercase tracking-wide" style={{ color: "var(--theme-fg-faint)" }}>
           {stepCount === 1 ? "Ask about this step" : `Ask about these ${stepCount} steps`}
         </span>
-        <button
-          onClick={send}
-          disabled={!question.trim() || !!blockedReason}
-          className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)] disabled:opacity-40 disabled:cursor-default"
-          style={{ color: "var(--theme-fg-muted)" }}
-          title={blockedReason ?? "Ask in a forked session (Enter)"}
-        >
-          <PaperPlaneRight size={11} />
-          Ask
-        </button>
+        <div className="flex items-center gap-1">
+          <div className="flex rounded overflow-hidden" style={{ border: "1px solid var(--theme-border)" }}>
+            {(["same", "fork"] as AskMode[]).map((m) => (
+              <button
+                key={m}
+                onClick={() => onModeChange(m)}
+                className="text-[10px] px-1.5 py-0.5 cursor-pointer"
+                style={{
+                  background: mode === m ? "var(--theme-accent)" : "transparent",
+                  color: mode === m ? "var(--theme-bg)" : "var(--theme-fg-faint)",
+                }}
+                title={
+                  m === "same"
+                    ? "Ask in the connected session, in its own terminal"
+                    : "Ask in a session forked from it, in a new terminal"
+                }
+              >
+                {m === "same" ? "This session" : "Fork"}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={send}
+            disabled={!question.trim() || !!blockedReason}
+            className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)] disabled:opacity-40 disabled:cursor-default"
+            style={{ color: "var(--theme-fg-muted)" }}
+            title={blockedReason ?? "Send (Enter)"}
+          >
+            <PaperPlaneRight size={11} />
+            Ask
+          </button>
+        </div>
       </div>
       <textarea
         value={question}

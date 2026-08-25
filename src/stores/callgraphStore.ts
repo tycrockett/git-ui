@@ -7,7 +7,7 @@ import {
   moveTabToGroupAtom,
   columnsStateAtom,
 } from "./editorStore";
-import { buildStepPrompt, forkCommand } from "../services/callgraphPrompt";
+import { buildStepPrompt, forkCommand, bracketedPaste } from "../services/callgraphPrompt";
 
 // A flow is what one Claude session reports it is working on: the steps of a
 // system, in order, with the files behind each step as metadata.
@@ -335,13 +335,27 @@ function findTerminalTab(
 // Ask about the selected steps in a session forked from the connected one: it
 // inherits the flow it just drew, but answers in its own terminal so the session
 // doing the work is never blocked or derailed.
+export type AskMode = "same" | "fork";
+// Not persisted: the choice is per-question, and "same" is the right default to
+// come back to. Kept in an atom only so the toggle survives a re-render.
+export const askModeAtom = atom<AskMode>("same");
+
 export const askAboutStepsAtom = atom(
   null,
-  async (get, set, payload: { steps: FlowStep[]; question: string }) => {
+  async (get, set, payload: { steps: FlowStep[]; question: string; mode: AskMode }) => {
     const connected = get(connectedSessionAtom);
     const host = get(hostTerminalAtom);
     const directory = get(settingsAtom).directory;
     if (!connected || !host || !directory || !payload.question.trim()) return false;
+
+    const prompt = buildStepPrompt(payload.steps, payload.question);
+
+    // Same session: type it into the terminal already running it. No new tab, no
+    // snapshot -- the answer lands in the conversation that drew the flow.
+    if (payload.mode === "same") {
+      window.pty.write(host.sessionId, bracketedPaste(prompt) + "\r");
+      return true;
+    }
 
     const sessionId = await set(openTerminalAtom, directory);
 
@@ -359,7 +373,6 @@ export const askAboutStepsAtom = atom(
       });
     }
 
-    const prompt = buildStepPrompt(payload.steps, payload.question);
     window.pty.write(sessionId, forkCommand(connected.sessionId, prompt) + "\r");
     return true;
   },

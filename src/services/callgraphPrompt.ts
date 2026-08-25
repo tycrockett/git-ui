@@ -28,3 +28,10 @@ export function shellQuote(value: string): string {
 export function forkCommand(sessionId: string, prompt: string): string {
   return `claude --resume ${shellQuote(sessionId)} --fork-session ${shellQuote(prompt)}`;
 }
+
+// Claude's input submits on Enter, so a multi-line prompt typed raw would fire off
+// its first line and leave the rest behind. Bracketed paste makes the terminal
+// deliver it as one pasted block, exactly as if you had pasted it yourself.
+export function bracketedPaste(text: string): string {
+  return `\x1b[200~${text}\x1b[201~`;
+}
