@@ -61,11 +61,13 @@ function refuse(reason: string): McpToolResult {
   return errorResult(reason);
 }
 
-// The MCP socket carries no session identity, so attribute by activity: among the
-// workspaces with a session attached, the one mid-turn is the caller. A lone
-// candidate is accepted regardless -- its registry status lags behind the call.
-// Matched on sessionId, never pid: a resumed claude keeps the session and gets a
-// new process, which would otherwise orphan the workspace for good.
+// The tool call carries no transport-level identity, so the caller names its cwd
+// and that decides the workspace -- the flow belongs to the session's project, not
+// whichever one Bolt happens to be showing. Without a cwd, fall back to activity:
+// a lone candidate, or the single session mid-turn. Matched on sessionId, never
+// pid: a resumed claude keeps the session and gets a new process.
+const trimSlash = (p: unknown) => (typeof p === "string" ? p.trim().replace(/\/+$/, "") : "");
+
 async function handleSetFlow(args: any): Promise<McpToolResult> {
   const steps = Array.isArray(args?.steps) ? args.steps : null;
   if (!steps) return errorResult("steps is required");
@@ -75,19 +77,30 @@ async function handleSetFlow(args: any): Promise<McpToolResult> {
 
   const live = await window.claude.sessions("");
   const candidates = records
-    .map(([directory, r]) => ({
-      directory,
-      session: r.session!,
-      status: live.find((s) => s.sessionId === r.session!.sessionId)?.status,
-    }))
-    .filter((c) => c.status !== undefined);
+    .map(([directory, r]) => {
+      const hit = live.find((s) => s.sessionId === r.session!.sessionId);
+      return hit ? { directory, status: hit.status, cwd: hit.cwd } : null;
+    })
+    .filter((c): c is { directory: string; status: string; cwd: string } => c !== null);
 
   if (candidates.length === 0) {
     return refuse("The Claude session connected to this flow is gone. Pick another one.");
   }
-  const mine =
-    candidates.length === 1 ? candidates[0] : candidates.find((c) => c.status === "busy");
-  if (!mine) return refuse("Could not tell which connected Claude session sent this flow.");
+
+  const asked = trimSlash(args?.cwd);
+  let mine: { directory: string } | undefined;
+  if (asked) {
+    mine = candidates.find((c) => trimSlash(c.cwd) === asked || trimSlash(c.directory) === asked);
+    if (!mine) return refuse(`No flow here is connected to a Claude session in ${asked}.`);
+  } else if (candidates.length === 1) {
+    mine = candidates[0];
+  } else {
+    const busy = candidates.filter((c) => c.status === "busy");
+    // Two sessions mid-turn look identical from here; guessing is how a flow lands
+    // in the wrong project.
+    if (busy.length === 1) mine = busy[0];
+  }
+  if (!mine) return refuse("Could not tell which workspace this flow belongs to -- pass your cwd.");
 
   store.set(callgraphErrorAtom, null);
   const drawn = store.set(applyFlowAtom, { directory: mine.directory, steps });

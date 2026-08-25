@@ -446,8 +446,13 @@ class McpServer {
                   required: ["label"],
                 },
               },
+              cwd: {
+                type: "string",
+                description:
+                  "Your working directory, absolute. Decides which project the flow is drawn in \u2014 without it the IDE has to guess and can draw it in the wrong one.",
+              },
             },
-            required: ["steps"],
+            required: ["steps", "cwd"],
           },
         },
       ],

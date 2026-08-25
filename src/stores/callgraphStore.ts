@@ -8,6 +8,7 @@ import {
   columnsStateAtom,
 } from "./editorStore";
 import { buildStepPrompt, forkCommand, bracketedPaste } from "../services/callgraphPrompt";
+import { getChangedFiles, type FileChange } from "../services/git/gitStatusOperations";
 
 // A flow is what one Claude session reports it is working on: the steps of a
 // system, in order, with the files behind each step as metadata.
@@ -137,6 +138,30 @@ export const nodePositionsAtom = atom(
     writeRecord(get, set, { positions: { ...current, ...moved } });
   },
 );
+
+// ---- What the branch changes ----
+// Not persisted: it is a read of the working tree, stale the moment it is saved.
+
+export const changedFilesAtom = atom<Record<string, FileChange>>({});
+
+export const refreshChangedFilesAtom = atom(null, async (get, set) => {
+  set(changedFilesAtom, await getChangedFiles(get(settingsAtom).directory));
+});
+
+export type StepChange = FileChange | null;
+
+// A step made entirely of files this branch adds is new work; one that touches a
+// file that already existed is a change to something. Files the branch leaves
+// alone say nothing either way, so they do not count against it.
+export function stepChange(files: string[], changed: Record<string, FileChange>): StepChange {
+  let sawNew = false;
+  for (const f of files) {
+    const c = changed[f];
+    if (c === "changed") return "changed";
+    if (c === "new") sawNew = true;
+  }
+  return sawNew ? "new" : null;
+}
 
 // ---- Collection: the running "prompt basket" of files ----
 
