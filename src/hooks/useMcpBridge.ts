@@ -9,14 +9,7 @@ import {
   closeTabAtom,
   saveFileAtom,
 } from "../stores/editorStore";
-import {
-  connectedSessionAtom,
-  applyFlowAtom,
-  flowAtom,
-  callgraphErrorAtom,
-  disconnectCallgraphAtom,
-} from "../stores/callgraphStore";
-import { settingsAtom } from "../stores/directoryStore";
+import { callgraphByDirAtom, applyFlowAtom, callgraphErrorAtom } from "../stores/callgraphStore";
 
 const store = getDefaultStore();
 
@@ -68,35 +61,37 @@ function refuse(reason: string): McpToolResult {
   return errorResult(reason);
 }
 
-// The MCP socket carries no session identity, so attribute by activity: the
-// selected session being mid-turn is the caller. Sole live session in the
-// directory is accepted regardless -- its registry status lags behind the call.
-// Matched on sessionId, never pid: a resumed claude keeps the session and gets
-// a new process, which would otherwise brick a connected tab for good.
+// The MCP socket carries no session identity, so attribute by activity: among the
+// workspaces with a session attached, the one mid-turn is the caller. A lone
+// candidate is accepted regardless -- its registry status lags behind the call.
+// Matched on sessionId, never pid: a resumed claude keeps the session and gets a
+// new process, which would otherwise orphan the workspace for good.
 async function handleSetFlow(args: any): Promise<McpToolResult> {
-  const connected = store.get(connectedSessionAtom);
-  if (!connected) return refuse("No Claude session is connected to this flow.");
-
   const steps = Array.isArray(args?.steps) ? args.steps : null;
   if (!steps) return errorResult("steps is required");
 
-  const sessions = await window.claude.sessions(store.get(settingsAtom).directory);
-  const mine = sessions.find((s) => s.sessionId === connected.sessionId);
-  if (!mine) {
-    // Drop the dead connection so the picker comes back -- otherwise the tab is
-    // stuck on a session that can never answer again.
-    const reason = `The connected Claude session (${connected.label ?? connected.sessionId}) is gone. Pick another one.`;
-    store.set(disconnectCallgraphAtom);
-    return refuse(reason);
+  const records = Object.entries(store.get(callgraphByDirAtom)).filter(([, r]) => r.session);
+  if (records.length === 0) return refuse("No Claude session is connected to a flow.");
+
+  const live = await window.claude.sessions("");
+  const candidates = records
+    .map(([directory, r]) => ({
+      directory,
+      session: r.session!,
+      status: live.find((s) => s.sessionId === r.session!.sessionId)?.status,
+    }))
+    .filter((c) => c.status !== undefined);
+
+  if (candidates.length === 0) {
+    return refuse("The Claude session connected to this flow is gone. Pick another one.");
   }
-  if (mine.status !== "busy" && sessions.length > 1) {
-    return refuse("Another Claude session in this directory tried to drive the flow.");
-  }
+  const mine =
+    candidates.length === 1 ? candidates[0] : candidates.find((c) => c.status === "busy");
+  if (!mine) return refuse("Could not tell which connected Claude session sent this flow.");
 
   store.set(callgraphErrorAtom, null);
-  store.set(applyFlowAtom, steps);
-  const drawn = store.get(flowAtom)?.steps.length ?? 0;
-  if (drawn === 0) return refuse("No usable steps -- every step needs a label.");
+  const drawn = store.set(applyFlowAtom, { directory: mine.directory, steps });
+  if (!drawn) return refuse("No usable steps -- every step needs a label.");
   return textResult(`Flow drawn: ${drawn} step(s)`);
 }
 

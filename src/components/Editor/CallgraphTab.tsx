@@ -29,7 +29,6 @@ import {
   selectNodeAtom,
   selectNodesAtom,
   clearSelectionAtom,
-  disconnectCallgraphAtom,
   type ClaudeSessionRef,
 } from "../../stores/callgraphStore";
 import { settingsAtom } from "../../stores/directoryStore";
@@ -66,7 +65,6 @@ function CallgraphTabInner() {
   const [, selectNode] = useAtom(selectNodeAtom);
   const [, selectNodes] = useAtom(selectNodesAtom);
   const [, clearSelection] = useAtom(clearSelectionAtom);
-  const [, disconnect] = useAtom(disconnectCallgraphAtom);
 
   const { fitView } = useReactFlow();
 
@@ -87,12 +85,6 @@ function CallgraphTabInner() {
     const id = setInterval(refreshSessions, 3000);
     return () => clearInterval(id);
   }, [refreshSessions]);
-
-  useEffect(() => {
-    if (connected && settings.directory && connected.directory !== settings.directory) {
-      disconnect();
-    }
-  }, [connected, settings.directory, disconnect]);
 
   // connected.pid goes stale when claude resumes under a new process, so take the
   // pid from the live listing and only then look for the terminal hosting it.

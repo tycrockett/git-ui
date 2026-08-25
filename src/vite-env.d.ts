@@ -129,7 +129,15 @@ interface Window {
     // null means the daemon couldn't be reached — distinct from {} ("no live
     // terminals"), which is a real answer callers are allowed to act on.
     status: () => Promise<
-      Record<string, { status: "idle" | "working" | "claude"; label: string; needsInput: boolean }> | null
+      Record<
+        string,
+        {
+          status: "idle" | "working" | "claude";
+          label: string;
+          needsInput: boolean;
+          claudePid: number | null;
+        }
+      > | null
     >;
     attach: (sessionId: string) => Promise<{
       sessionId: string;

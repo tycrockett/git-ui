@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { loadSettingsAtom, settingsAtom } from "./stores/directoryStore";
+import { loadCallgraphAtom, initCallgraphListeners } from "./stores/callgraphStore";
 import { loadThemeAtom } from "./stores/themeStore";
 import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
 import { loadSnippetsAtom } from "./services/snippets/snippetStore";
@@ -108,6 +109,7 @@ function App() {
   const [, loadKeybindings] = useAtom(loadKeybindingsAtom);
   const [, loadSession] = useAtom(loadSessionAtom);
   const [, loadTreeState] = useAtom(loadTreeStateAtom);
+  const [, loadCallgraph] = useAtom(loadCallgraphAtom);
   const [, loadSnippets] = useAtom(loadSnippetsAtom);
   const [, loadMru] = useAtom(loadMruAtom);
   const [, loadCommandHistory] = useAtom(loadCommandHistoryAtom);
@@ -118,10 +120,11 @@ function App() {
     void loadKeybindings();
     void loadSession();
     void loadTreeState();
+    void loadCallgraph();
     void loadSnippets();
     void loadMru();
     void loadCommandHistory();
-  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadSnippets, loadMru, loadCommandHistory]);
+  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadCallgraph, loadSnippets, loadMru, loadCommandHistory]);
 
   // LSP diagnostics listener
   useLspDiagnostics();
@@ -140,6 +143,7 @@ function App() {
   useEffect(() => {
     initSessionListeners();
     initTreeListeners();
+    initCallgraphListeners();
     initMruListeners();
     initCommandHistoryListeners();
     const store = getDefaultStore();

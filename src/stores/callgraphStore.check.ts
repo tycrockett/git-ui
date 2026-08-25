@@ -1,6 +1,7 @@
 // npx esbuild src/stores/callgraphStore.check.ts --bundle --platform=node --outfile=/tmp/c.cjs && node /tmp/c.cjs
 import assert from "node:assert/strict";
-import { toRepoRelative, buildFlow } from "./callgraphStore";
+import { createStore } from "jotai";
+import { toRepoRelative, buildFlow, applyFlowAtom, callgraphByDirAtom } from "./callgraphStore";
 
 const DIR = "/Users/me/repo";
 
@@ -64,5 +65,28 @@ assert.equal(withFiles.steps[0].description, undefined);
 // A single step is a valid flow with no edges.
 assert.deepEqual(pairs(buildFlow([{ label: "Only" }], DIR)), []);
 assert.deepEqual(buildFlow([], DIR).steps, []);
+
+// Flows are keyed by the directory they belong to, not the visible workspace.
+const store = createStore();
+assert.equal(store.set(applyFlowAtom, { directory: "/a", steps: [{ label: "One" }, { label: "Two" }] }), 2);
+assert.equal(store.set(applyFlowAtom, { directory: "/b", steps: [{ label: "Only" }] }), 1);
+const byDir = store.get(callgraphByDirAtom);
+assert.deepEqual(Object.keys(byDir).sort(), ["/a", "/b"]);
+assert.equal(byDir["/a"].flow?.steps.length, 2);
+assert.equal(byDir["/b"].flow?.steps.length, 1);
+assert.equal(byDir["/a"].session, null);
+
+// A second call replaces that directory's flow and leaves the other alone.
+store.set(applyFlowAtom, { directory: "/a", steps: [{ label: "Replaced" }] });
+assert.equal(store.get(callgraphByDirAtom)["/a"].flow?.steps[0].label, "Replaced");
+assert.equal(store.get(callgraphByDirAtom)["/b"].flow?.steps.length, 1);
+
+// No directory means no write -- never let a flow land under "".
+assert.equal(store.set(applyFlowAtom, { directory: "", steps: [{ label: "Nope" }] }), 0);
+assert.deepEqual(Object.keys(store.get(callgraphByDirAtom)).sort(), ["/a", "/b"]);
+
+// Every step unusable clears that directory's flow rather than saving an empty one.
+store.set(applyFlowAtom, { directory: "/b", steps: [{ description: "no label" }] });
+assert.equal(store.get(callgraphByDirAtom)["/b"].flow, null);
 
 console.log("callgraphStore checks passed");
