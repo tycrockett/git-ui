@@ -33,10 +33,11 @@ import {
   clearSelectionAtom,
   viewportAtom,
   nodePositionsAtom,
+  liveSessionsAtom,
+  hostTerminalAtom,
   type ClaudeSessionRef,
 } from "../../stores/callgraphStore";
 import { settingsAtom } from "../../stores/directoryStore";
-import { terminalStatusAtom } from "../../stores/editorStore";
 import { FlowNode, type FlowNodeData } from "./FlowNode";
 import { CallgraphSidebar } from "./CallgraphSidebar";
 import { MagnifyingGlass, ArrowsClockwise, Graph, Sidebar, X } from "@phosphor-icons/react";
@@ -65,7 +66,7 @@ function CallgraphTabInner() {
   const [searchQuery, setSearchQuery] = useAtom(callgraphSearchQueryAtom);
   const [connected, setConnected] = useAtom(connectedSessionAtom);
   const [sidebarVisible, setSidebarVisible] = useAtom(callgraphSidebarVisibleAtom);
-  const [terminalStatus] = useAtom(terminalStatusAtom);
+  const [hostTerminal] = useAtom(hostTerminalAtom);
   const [, selectNode] = useAtom(selectNodeAtom);
   const [, selectNodes] = useAtom(selectNodesAtom);
   const [, clearSelection] = useAtom(clearSelectionAtom);
@@ -80,28 +81,17 @@ function CallgraphTabInner() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [localSearch, setLocalSearch] = useState(searchQuery);
 
-  const [sessions, setSessions] = useState<ClaudeSession[]>([]);
+  const [sessions, setSessions] = useAtom(liveSessionsAtom);
 
   const refreshSessions = useCallback(() => {
     window.claude.sessions(settings.directory).then(setSessions).catch(() => setSessions([]));
-  }, [settings.directory]);
+  }, [settings.directory, setSessions]);
 
   useEffect(() => {
     refreshSessions();
     const id = setInterval(refreshSessions, 3000);
     return () => clearInterval(id);
   }, [refreshSessions]);
-
-  // connected.pid goes stale when claude resumes under a new process, so take the
-  // pid from the live listing and only then look for the terminal hosting it.
-  const livePid = connected
-    ? sessions.find((s) => s.sessionId === connected.sessionId)?.pid ?? null
-    : null;
-  const hostTerminal = useMemo(() => {
-    if (livePid === null) return null;
-    const hit = Object.entries(terminalStatus).find(([, info]) => info.claudePid === livePid);
-    return hit ? { sessionId: hit[0], busy: hit[1].status === "claude" } : null;
-  }, [livePid, terminalStatus]);
 
   const handleRedraw = useCallback(() => {
     if (!hostTerminal || hostTerminal.busy) return;
