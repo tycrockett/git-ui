@@ -9,7 +9,7 @@ import {
   closeTabAtom,
   saveFileAtom,
 } from "../stores/editorStore";
-import { connectedSessionAtom, applyFocusSetAtom } from "../stores/callgraphStore";
+import { connectedSessionAtom, applyFocusSetAtom, callgraphErrorAtom } from "../stores/callgraphStore";
 import { settingsAtom } from "../stores/directoryStore";
 
 const store = getDefaultStore();
@@ -55,27 +55,41 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
   }
 }
 
+// Rejections surface on the canvas too — returning them only to the caller left
+// the user staring at an empty graph with no reason for it.
+function refuse(reason: string): McpToolResult {
+  store.set(callgraphErrorAtom, reason);
+  return errorResult(reason);
+}
+
 // The MCP socket carries no session identity, so attribute by activity: the
 // selected session being mid-turn is the caller. Sole live session in the
 // directory is accepted regardless — its registry status lags behind the call.
+// Matched on sessionId, never pid: a resumed claude keeps the session and gets
+// a new process, which would otherwise brick a connected tab for good.
 async function handleSetCallgraphFocus(args: any): Promise<McpToolResult> {
   const connected = store.get(connectedSessionAtom);
-  if (!connected) return errorResult("No callgraph session connected");
+  if (!connected) return refuse("No Claude session is connected to this callgraph.");
 
   const paths = Array.isArray(args?.paths) ? args.paths : null;
   if (!paths) return errorResult("paths is required");
 
   const sessions = await window.claude.sessions(store.get(settingsAtom).directory);
-  const mine = sessions.find((s) => s.pid === connected.pid);
-  if (!mine) return errorResult("The connected callgraph session is no longer running");
+  const mine = sessions.find((s) => s.sessionId === connected.sessionId);
+  if (!mine) {
+    return refuse(
+      `The connected Claude session (${connected.label ?? connected.sessionId}) is no longer running. Close this tab and run /callgraph again.`,
+    );
+  }
   if (mine.status !== "busy" && sessions.length > 1) {
-    return errorResult("Another session owns the callgraph view");
+    return refuse("Another Claude session in this directory tried to drive the callgraph.");
   }
 
   const entries = paths
     .filter((p: any) => p && typeof p.path === "string")
     .map((p: any) => ({ path: p.path, role: p.role === "context" ? "context" : "focus" as const }));
 
+  store.set(callgraphErrorAtom, null);
   store.set(applyFocusSetAtom, entries);
   return textResult(`Callgraph focused on ${entries.length} file(s)`);
 }
