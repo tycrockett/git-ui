@@ -13,15 +13,22 @@ import type { Node, Edge } from "@xyflow/react";
 export const NODE_WIDTH = 200;
 export const NODE_HEIGHT = 60;
 
-export function computeHierarchicalLayout(nodes: Node[], edges: Edge[]): Node[] {
+export function computeHierarchicalLayout(
+  nodes: Node[],
+  edges: Edge[],
+  size?: { width: number; height: number },
+): Node[] {
+  const width = size?.width ?? NODE_WIDTH;
+  const height = size?.height ?? NODE_HEIGHT;
   const g = new dagre.graphlib.Graph({ compound: true });
   g.setGraph({
     rankdir: "TB",
-    nodesep: 15,
-    ranksep: 50,
+    nodesep: 30,
+    ranksep: 90,
     marginx: 20,
     marginy: 20,
-    ranker: "tight-tree",
+    // network-simplex over tight-tree: slower, materially fewer edge crossings.
+    ranker: "network-simplex",
   });
   g.setDefaultEdgeLabel(() => ({}));
 
@@ -32,7 +39,7 @@ export function computeHierarchicalLayout(nodes: Node[], edges: Edge[]): Node[] 
   }
 
   for (const node of nodes) {
-    g.setNode(node.id, { width: NODE_WIDTH + 10, height: NODE_HEIGHT });
+    g.setNode(node.id, { width: width + 10, height });
   }
   for (const edge of edges) {
     g.setEdge(edge.source, edge.target);
@@ -50,11 +57,11 @@ export function computeHierarchicalLayout(nodes: Node[], edges: Edge[]): Node[] 
     if (!pos) { orphans.push(node); continue; }
 
     if (connectedNodes.has(node.id)) {
-      const y = pos.y - NODE_HEIGHT / 2;
-      if (y + NODE_HEIGHT > maxY) maxY = y + NODE_HEIGHT;
+      const y = pos.y - height / 2;
+      if (y + height > maxY) maxY = y + height;
       positioned.push({
         ...node,
-        position: { x: pos.x - NODE_WIDTH / 2, y },
+        position: { x: pos.x - width / 2, y },
       });
     } else {
       orphans.push(node);
@@ -70,8 +77,8 @@ export function computeHierarchicalLayout(nodes: Node[], edges: Edge[]): Node[] 
       positioned.push({
         ...orphans[i],
         position: {
-          x: col * (NODE_WIDTH + 15),
-          y: startY + row * (NODE_HEIGHT + 20),
+          x: col * (width + 15),
+          y: startY + row * (height + 20),
         },
       });
     }

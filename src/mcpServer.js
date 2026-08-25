@@ -408,30 +408,46 @@ class McpServer {
           inputSchema: { type: "object", properties: {} },
         },
         {
-          name: "setCallgraphFocus",
+          name: "setFlow",
           description:
-            "Show the files you are working on in the IDE's callgraph view. Call this whenever you have worked out which files a piece of work involves — after orienting, after planning, after tracing a bug, after reading your way into an unfamiliar area — not only under a specific skill or command. Send the complete set each time; it replaces whatever was there before. Tag a path 'focus' if it is central to the work, 'context' if you read or considered it but it is peripheral. Focused paths are expanded to show their importers and imports; context paths are shown dimmed. Paths may be absolute or repo-relative.",
+            "Draw what you are working on as a flow in the IDE, so the user can see the shape of it. Call this whenever you have worked out how something works or what a change involves \u2014 after orienting, after planning, after tracing a bug, after reading your way into an unfamiliar area \u2014 not only under a specific skill or command. Describe the system as a short sequence of steps (a pipeline, a request path, a job, a user journey), each with a plain-language label, one line on what happens there, and the files behind it. Send the whole flow each time; it replaces whatever was there before. Steps run in array order; give a step 'next' only to fork, jump, or end a branch. Aim for 4-10 steps \u2014 this is a diagram, not a file listing.",
           inputSchema: {
             type: "object",
             properties: {
-              paths: {
+              steps: {
                 type: "array",
-                description: "The complete current file set, replacing any previous one",
+                description: "The complete flow, in order, replacing any previous one",
                 items: {
                   type: "object",
                   properties: {
-                    path: { type: "string", description: "Absolute or repo-relative file path" },
-                    role: {
+                    id: {
                       type: "string",
-                      enum: ["focus", "context"],
-                      description: "'focus' for central files, 'context' for peripheral ones",
+                      description: "Short slug, unique within the flow. Only needed if another step's 'next' points here.",
+                    },
+                    label: {
+                      type: "string",
+                      description: "What happens at this step, a few words: 'Resolve the session', 'Build the import graph'",
+                    },
+                    description: {
+                      type: "string",
+                      description: "One line on how it happens, in plain language",
+                    },
+                    files: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "Files that implement this step. Absolute or repo-relative.",
+                    },
+                    next: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "Step ids this flows into. Omit to flow into the next step in the array; pass an empty array to end a branch.",
                     },
                   },
-                  required: ["path", "role"],
+                  required: ["label"],
                 },
               },
             },
-            required: ["paths"],
+            required: ["steps"],
           },
         },
       ],

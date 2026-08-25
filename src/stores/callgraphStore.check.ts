@@ -1,16 +1,6 @@
 // npx esbuild src/stores/callgraphStore.check.ts --bundle --platform=node --outfile=/tmp/c.cjs && node /tmp/c.cjs
 import assert from "node:assert/strict";
-import { createStore } from "jotai";
-import {
-  toRepoRelative,
-  callGraphAtom,
-  focusSetAtom,
-  depthFilterAtom,
-  displayGraphAtom,
-  focusedNodeIdsAtom,
-  type FocusRole,
-} from "./callgraphStore";
-import type { VizGraph } from "../services/vizGraph";
+import { toRepoRelative, buildFlow } from "./callgraphStore";
 
 const DIR = "/Users/me/repo";
 
@@ -19,54 +9,60 @@ assert.equal(toRepoRelative(`file://${DIR}/src/a.ts`, DIR), "src/a.ts");
 assert.equal(toRepoRelative("./src/a.ts", DIR), "src/a.ts");
 assert.equal(toRepoRelative("src/a.ts", DIR), "src/a.ts");
 assert.equal(toRepoRelative("  src/a.ts  ", DIR), "src/a.ts");
-assert.equal(toRepoRelative(`${DIR}/`, DIR), "");
 assert.equal(toRepoRelative("/elsewhere/x.ts", DIR), "/elsewhere/x.ts");
 assert.equal(toRepoRelative(`${DIR}-other/x.ts`, DIR), `${DIR}-other/x.ts`);
 
-// a → b → c → d, with e unconnected
-const chain: [string, string[], string[]][] = [
-  ["a", ["b"], []],
-  ["b", ["c"], ["a"]],
-  ["c", ["d"], ["b"]],
-  ["d", [], ["c"]],
-  ["e", [], []],
-];
-const graph: VizGraph = {
-  nodes: new Map(chain.map(([id]) => [id, { id, type: "ts", label: id }])),
-  edges: [
-    { source: "a", target: "b" },
-    { source: "b", target: "c" },
-    { source: "c", target: "d" },
+const pairs = (f: ReturnType<typeof buildFlow>) =>
+  f.edges.map((e) => `${e.source}>${e.target}`).sort();
+
+// Array order is the spine.
+const linear = buildFlow(
+  [{ label: "One" }, { label: "Two" }, { label: "Three" }],
+  DIR,
+);
+assert.deepEqual(linear.steps.map((s) => s.id), ["step-1", "step-2", "step-3"]);
+assert.deepEqual(pairs(linear), ["step-1>step-2", "step-2>step-3"]);
+
+// `next` replaces the spine edge, so a fork does not also fall through.
+const forked = buildFlow(
+  [
+    { id: "check", label: "Check cache", next: ["hit", "miss"] },
+    { id: "hit", label: "Serve cached", next: [] },
+    { id: "miss", label: "Fetch" },
+    { id: "done", label: "Respond" },
   ],
-  adjacency: new Map(chain.map(([id, out, inc]) => [id, { outgoing: out, incoming: inc }])),
-};
+  DIR,
+);
+assert.deepEqual(pairs(forked), ["check>hit", "check>miss", "miss>done"]);
 
-function focused(entries: [string, FocusRole][], depth: 1 | 2 | 3 | "all") {
-  const store = createStore();
-  store.set(callGraphAtom, graph);
-  store.set(depthFilterAtom, depth);
-  store.set(focusSetAtom, new Map(entries));
-  return { ids: [...store.get(focusedNodeIdsAtom)].sort(), store };
-}
+// Edges to unknown ids are dropped; self-edges and duplicates never appear.
+const bogus = buildFlow(
+  [
+    { id: "a", label: "A", next: ["nope", "a", "b", "b"] },
+    { id: "b", label: "B", next: [] },
+  ],
+  DIR,
+);
+assert.deepEqual(pairs(bogus), ["a>b"]);
 
-assert.deepEqual(focused([["a", "focus"]], 1).ids, ["a", "b"]);
-assert.deepEqual(focused([["a", "focus"]], 2).ids, ["a", "b", "c"]);
-assert.deepEqual(focused([["a", "focus"]], "all").ids, ["a", "b", "c", "d"]);
+// Unlabelled and duplicate-id steps are dropped, and the spine closes over the gap.
+const messy = buildFlow(
+  [{ id: "a", label: "A" }, { label: "  " }, { id: "a", label: "Dupe" }, { id: "b", label: "B" }],
+  DIR,
+);
+assert.deepEqual(messy.steps.map((s) => s.id), ["a", "b"]);
+assert.deepEqual(pairs(messy), ["a>b"]);
 
-// context paths appear but never expand
-assert.deepEqual(focused([["c", "context"]], 2).ids, ["c"]);
-assert.deepEqual(focused([["a", "focus"], ["e", "context"]], 1).ids, ["a", "b", "e"]);
+// Files are normalised and non-strings dropped; description is trimmed to undefined.
+const withFiles = buildFlow(
+  [{ label: "Step", description: "   ", files: [`${DIR}/src/a.ts`, "./src/b.ts", 7 as any, ""] }],
+  DIR,
+);
+assert.deepEqual(withFiles.steps[0].files, ["src/a.ts", "src/b.ts"]);
+assert.equal(withFiles.steps[0].description, undefined);
 
-// an empty focus set means an empty canvas, not the whole graph
-assert.deepEqual(focused([], 2).ids, []);
-
-// a path the import graph has never seen becomes an edgeless node
-const orphan = focused([["docs/new.md", "focus"]], 2);
-assert.deepEqual(orphan.ids, ["docs/new.md"]);
-const withOrphan = orphan.store.get(displayGraphAtom)!;
-assert.equal(withOrphan.nodes.get("docs/new.md")?.type, "md");
-assert.equal(withOrphan.nodes.get("docs/new.md")?.label, "new.md");
-assert.equal(withOrphan.nodes.size, graph.nodes.size + 1);
-assert.equal(graph.nodes.size, 5);
+// A single step is a valid flow with no edges.
+assert.deepEqual(pairs(buildFlow([{ label: "Only" }], DIR)), []);
+assert.deepEqual(buildFlow([], DIR).steps, []);
 
 console.log("callgraphStore checks passed");

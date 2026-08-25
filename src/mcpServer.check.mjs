@@ -1,13 +1,15 @@
-// node src/mcpServer.check.mjs   (needs port 41777 free)
+// BOLT_MCP_HTTP_PORT=41999 node src/mcpServer.check.mjs   (override so a running Bolt keeps 41777)
 import assert from "node:assert/strict";
 import { McpServer } from "./mcpServer.js";
 
+const PORT = Number(process.env.BOLT_MCP_HTTP_PORT) || 41777;
 const s = new McpServer();
 s._startHttp();
 await new Promise((r) => setTimeout(r, 300));
+assert.ok(s._http, `nothing listening on ${PORT} -- is Bolt already using it?`);
 
 const post = async (body) => {
-  const res = await fetch("http://127.0.0.1:41777/mcp", {
+  const res = await fetch(`http://127.0.0.1:${PORT}/mcp`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -25,15 +27,17 @@ assert.equal(notif.status, 202);
 
 const list = await post({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
 const names = list.json.result.tools.map((t) => t.name);
-assert.ok(names.includes("setCallgraphFocus"), names.join(","));
-const tool = list.json.result.tools.find((t) => t.name === "setCallgraphFocus");
-assert.deepEqual(tool.inputSchema.required, ["paths"]);
-assert.deepEqual(tool.inputSchema.properties.paths.items.required, ["path", "role"]);
+assert.ok(names.includes("setFlow"), names.join(","));
+const tool = list.json.result.tools.find((t) => t.name === "setFlow");
+assert.deepEqual(tool.inputSchema.required, ["steps"]);
+const step = tool.inputSchema.properties.steps.items;
+assert.deepEqual(step.required, ["label"]);
+assert.deepEqual(Object.keys(step.properties).sort(), ["description", "files", "id", "label", "next"]);
 
 const bad = await post({ jsonrpc: "2.0", id: 3, method: "nope" });
 assert.equal(bad.json.error.code, -32601);
 
-const res = await fetch("http://127.0.0.1:41777/mcp");
+const res = await fetch(`http://127.0.0.1:${PORT}/mcp`);
 assert.equal(res.status, 405);
 
 s._http.close();

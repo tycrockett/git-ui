@@ -55,7 +55,7 @@ Dual system: Monaco editor themes (JSON files in `src/services/monaco/themes/`) 
 
 ## Working in Bolt
 
-When running inside Bolt (the IDE MCP tools are available), call `setCallgraphFocus` once you know which files a piece of work involves — after orienting, planning, tracing a bug, or reading into an unfamiliar area. Send the whole set each time, tagging central files `focus` and peripheral ones `context`.
+When running inside Bolt (the IDE MCP tools are available), call `setFlow` once you understand how something works or what a change involves — after orienting, planning, tracing a bug, or reading into an unfamiliar area. Describe it as 4-10 steps with a label, one line of explanation, and the files behind each. It is a diagram, not a file listing.
 
 ## Code Conventions
 
