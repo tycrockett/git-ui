@@ -11,7 +11,8 @@ import {
 } from "../stores/editorStore";
 import {
   connectedSessionAtom,
-  applyFocusSetAtom,
+  applyFlowAtom,
+  flowAtom,
   callgraphErrorAtom,
   disconnectCallgraphAtom,
 } from "../stores/callgraphStore";
@@ -53,14 +54,14 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleCloseTab(args);
     case "closeAllDiffTabs":
       return handleCloseAllDiffTabs();
-    case "setCallgraphFocus":
-      return handleSetCallgraphFocus(args);
+    case "setFlow":
+      return handleSetFlow(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
 }
 
-// Rejections surface on the canvas too — returning them only to the caller left
+// Rejections surface on the canvas too -- returning them only to the caller left
 // the user staring at an empty graph with no reason for it.
 function refuse(reason: string): McpToolResult {
   store.set(callgraphErrorAtom, reason);
@@ -69,36 +70,34 @@ function refuse(reason: string): McpToolResult {
 
 // The MCP socket carries no session identity, so attribute by activity: the
 // selected session being mid-turn is the caller. Sole live session in the
-// directory is accepted regardless — its registry status lags behind the call.
+// directory is accepted regardless -- its registry status lags behind the call.
 // Matched on sessionId, never pid: a resumed claude keeps the session and gets
 // a new process, which would otherwise brick a connected tab for good.
-async function handleSetCallgraphFocus(args: any): Promise<McpToolResult> {
+async function handleSetFlow(args: any): Promise<McpToolResult> {
   const connected = store.get(connectedSessionAtom);
-  if (!connected) return refuse("No Claude session is connected to this callgraph.");
+  if (!connected) return refuse("No Claude session is connected to this flow.");
 
-  const paths = Array.isArray(args?.paths) ? args.paths : null;
-  if (!paths) return errorResult("paths is required");
+  const steps = Array.isArray(args?.steps) ? args.steps : null;
+  if (!steps) return errorResult("steps is required");
 
   const sessions = await window.claude.sessions(store.get(settingsAtom).directory);
   const mine = sessions.find((s) => s.sessionId === connected.sessionId);
   if (!mine) {
-    // Drop the dead connection so the picker comes back — otherwise the tab is
+    // Drop the dead connection so the picker comes back -- otherwise the tab is
     // stuck on a session that can never answer again.
     const reason = `The connected Claude session (${connected.label ?? connected.sessionId}) is gone. Pick another one.`;
     store.set(disconnectCallgraphAtom);
     return refuse(reason);
   }
   if (mine.status !== "busy" && sessions.length > 1) {
-    return refuse("Another Claude session in this directory tried to drive the callgraph.");
+    return refuse("Another Claude session in this directory tried to drive the flow.");
   }
 
-  const entries = paths
-    .filter((p: any) => p && typeof p.path === "string")
-    .map((p: any) => ({ path: p.path, role: p.role === "context" ? "context" : "focus" as const }));
-
   store.set(callgraphErrorAtom, null);
-  store.set(applyFocusSetAtom, entries);
-  return textResult(`Callgraph focused on ${entries.length} file(s)`);
+  store.set(applyFlowAtom, steps);
+  const drawn = store.get(flowAtom)?.steps.length ?? 0;
+  if (drawn === 0) return refuse("No usable steps -- every step needs a label.");
+  return textResult(`Flow drawn: ${drawn} step(s)`);
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {

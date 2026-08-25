@@ -17,45 +17,29 @@ import {
   type NodeMouseHandler,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { computeHierarchicalLayout, computeForceLayout } from "../../services/graphLayout";
+import { computeHierarchicalLayout } from "../../services/graphLayout";
 import {
-  displayGraphAtom,
-  callgraphDirectoryAtom,
+  flowAtom,
   callgraphErrorAtom,
-  callgraphLoadingAtom,
   filteredNodeIdsAtom,
   selectedNodeIdsAtom,
   callgraphSearchQueryAtom,
-  layoutModeAtom,
-  exclusiveRootAtom,
-  depthFilterAtom,
   connectedSessionAtom,
-  focusSetAtom,
   callgraphSidebarVisibleAtom,
   selectNodeAtom,
   selectNodesAtom,
   clearSelectionAtom,
-  buildCallGraphAtom,
-  clearExclusiveViewAtom,
   disconnectCallgraphAtom,
-  type DepthFilter,
   type ClaudeSessionRef,
 } from "../../stores/callgraphStore";
 import { settingsAtom } from "../../stores/directoryStore";
-import { buildTypeColorMap, resolveNodeColor } from "../../services/vizGraph";
-import { VizNode, type VizNodeData } from "./VisualizeNode";
+import { FlowNode, type FlowNodeData } from "./FlowNode";
 import { CallgraphSidebar } from "./CallgraphSidebar";
-import {
-  MagnifyingGlass,
-  ArrowsClockwise,
-  TreeStructure,
-  Graph,
-  Sidebar,
-  X,
-} from "@phosphor-icons/react";
+import { MagnifyingGlass, Graph, Sidebar, X } from "@phosphor-icons/react";
 import "./VisualizeTab.css";
 
-const nodeTypes = { vizNode: VizNode };
+const nodeTypes = { flowNode: FlowNode };
+const NODE_SIZE = { width: 220, height: 100 };
 
 export function CallgraphTab() {
   return (
@@ -66,25 +50,17 @@ export function CallgraphTab() {
 }
 
 function CallgraphTabInner() {
-  const [graph] = useAtom(displayGraphAtom);
+  const [flow] = useAtom(flowAtom);
   const [settings] = useAtom(settingsAtom);
-  const [directory] = useAtom(callgraphDirectoryAtom);
   const [error] = useAtom(callgraphErrorAtom);
-  const [loading] = useAtom(callgraphLoadingAtom);
   const [filteredIds] = useAtom(filteredNodeIdsAtom);
   const [selectedIds] = useAtom(selectedNodeIdsAtom);
   const [searchQuery, setSearchQuery] = useAtom(callgraphSearchQueryAtom);
-  const [layoutMode, setLayoutMode] = useAtom(layoutModeAtom);
-  const [exclusiveRoot] = useAtom(exclusiveRootAtom);
-  const [depth, setDepth] = useAtom(depthFilterAtom);
   const [connected, setConnected] = useAtom(connectedSessionAtom);
-  const [focusSet] = useAtom(focusSetAtom);
   const [sidebarVisible, setSidebarVisible] = useAtom(callgraphSidebarVisibleAtom);
   const [, selectNode] = useAtom(selectNodeAtom);
   const [, selectNodes] = useAtom(selectNodesAtom);
   const [, clearSelection] = useAtom(clearSelectionAtom);
-  const [, buildCallGraph] = useAtom(buildCallGraphAtom);
-  const [, clearExclusive] = useAtom(clearExclusiveViewAtom);
   const [, disconnect] = useAtom(disconnectCallgraphAtom);
 
   const { fitView } = useReactFlow();
@@ -123,59 +99,38 @@ function CallgraphTabInner() {
     setSearchQuery("");
   }, [setSearchQuery]);
 
-  const handleRebuild = useCallback(() => {
-    const dir = directory || settings.directory;
-    if (dir) buildCallGraph(dir);
-  }, [directory, settings.directory, buildCallGraph]);
-
   const { baseNodes, baseEdges } = useMemo(() => {
-    if (!graph || filteredIds.size === 0) return { baseNodes: [], baseEdges: [] };
+    if (!flow) return { baseNodes: [], baseEdges: [] };
 
-    const typeColors = buildTypeColorMap(graph);
-    const bn: Node[] = [];
-    for (const [id, node] of graph.nodes) {
-      if (!filteredIds.has(id)) continue;
-      const adj = graph.adjacency.get(id);
-      const data: VizNodeData = {
-        label: node.label,
-        type: node.type,
-        description: node.description,
-        color: resolveNodeColor(node, typeColors),
-        outgoingCount: adj?.outgoing.length ?? 0,
-        incomingCount: adj?.incoming.length ?? 0,
+    const bn: Node[] = flow.steps.map((step, i) => {
+      const data: FlowNodeData = {
+        index: i + 1,
+        label: step.label,
+        description: step.description,
+        fileCount: step.files.length,
         isSelected: false,
-        // Only what the session called central stays solid; its neighborhood recedes.
-        isDimmed: focusSet.get(id) !== "focus",
+        // Search dims the misses rather than removing them, so the flow stays whole.
+        isDimmed: !filteredIds.has(step.id),
       };
-      bn.push({ id, type: "vizNode", position: { x: 0, y: 0 }, data });
-    }
+      return { id: step.id, type: "flowNode", position: { x: 0, y: 0 }, data };
+    });
 
-    const nodeIds = new Set(bn.map((n) => n.id));
-    const be: Edge[] = [];
-    for (let i = 0; i < graph.edges.length; i++) {
-      const e = graph.edges[i];
-      if (!nodeIds.has(e.source) || !nodeIds.has(e.target)) continue;
-      be.push({
-        id: `e-${i}`,
-        source: e.source,
-        target: e.target,
-        type: "default",
-        style: {
-          stroke: "var(--theme-fg-faint)",
-          strokeWidth: 1.5,
-          opacity: 0.6,
-        },
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          color: "var(--theme-fg-faint)",
-          width: 15,
-          height: 15,
-        },
-      });
-    }
+    const be: Edge[] = flow.edges.map((e, i) => ({
+      id: `e-${i}`,
+      source: e.source,
+      target: e.target,
+      type: "smoothstep",
+      style: { stroke: "var(--theme-fg-faint)", strokeWidth: 1.5, opacity: 0.6 },
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        color: "var(--theme-fg-faint)",
+        width: 15,
+        height: 15,
+      },
+    }));
 
     return { baseNodes: bn, baseEdges: be };
-  }, [graph, filteredIds, focusSet]);
+  }, [flow, filteredIds]);
 
   const layoutRef = useRef<Node[]>([]);
 
@@ -187,8 +142,7 @@ function CallgraphTabInner() {
       return;
     }
 
-    const layoutFn = layoutMode === "hierarchical" ? computeHierarchicalLayout : computeForceLayout;
-    const laid = layoutFn(baseNodes, baseEdges);
+    const laid = computeHierarchicalLayout(baseNodes, baseEdges, NODE_SIZE);
     layoutRef.current = laid;
     setNodes(laid);
     setEdges(baseEdges);
@@ -196,7 +150,7 @@ function CallgraphTabInner() {
     requestAnimationFrame(() => {
       fitView({ padding: 0.2, duration: 300 });
     });
-  }, [baseNodes, baseEdges, layoutMode, setNodes, setEdges, fitView]);
+  }, [baseNodes, baseEdges, setNodes, setEdges, fitView]);
 
   useEffect(() => {
     if (layoutRef.current.length === 0) return;
@@ -230,9 +184,8 @@ function CallgraphTabInner() {
   }, [selectedIds, setNodes, setEdges]);
 
   const onNodeClick: NodeMouseHandler = useCallback(
-    (_event, node) => {
-      const additive = _event.metaKey || _event.ctrlKey;
-      selectNode({ nodeId: node.id, additive });
+    (event, node) => {
+      selectNode({ nodeId: node.id, additive: event.metaKey || event.ctrlKey });
     },
     [selectNode],
   );
@@ -240,9 +193,7 @@ function CallgraphTabInner() {
   const onSelectionChange = useCallback(
     (params: OnSelectionChangeParams) => {
       const nodeIds = params.nodes.map((n) => n.id);
-      if (nodeIds.length > 0) {
-        selectNodes(nodeIds);
-      }
+      if (nodeIds.length > 0) selectNodes(nodeIds);
     },
     [selectNodes],
   );
@@ -253,13 +204,7 @@ function CallgraphTabInner() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (exclusiveRoot) {
-          clearExclusive();
-        } else {
-          clearSelection();
-        }
-      }
+      if (e.key === "Escape") clearSelection();
       if ((e.metaKey || e.ctrlKey) && e.key === "f") {
         e.preventDefault();
         searchInputRef.current?.focus();
@@ -267,16 +212,13 @@ function CallgraphTabInner() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [clearSelection, clearExclusive, exclusiveRoot]);
+  }, [clearSelection]);
 
-  const totalNodes = graph?.nodes.size ?? 0;
-  const visibleNodes = filteredIds.size;
-  const hasGraph = baseNodes.length > 0;
+  const stepCount = flow?.steps.length ?? 0;
 
   return (
     <div className="flex-1 flex h-full" data-hint-group="graph" style={{ background: "var(--theme-bg)" }}>
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Toolbar */}
         <div
           className="flex items-center gap-2 px-3 py-1.5 flex-shrink-0"
           style={{ borderBottom: "1px solid var(--theme-border)" }}
@@ -301,7 +243,7 @@ function CallgraphTabInner() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleSearchSubmit();
               }}
-              placeholder="Search files, functions, components (Enter)…"
+              placeholder="Search steps and files (Enter)"
               className="flex-1 bg-transparent text-xs outline-none"
               style={{ color: "var(--theme-fg)" }}
             />
@@ -316,77 +258,10 @@ function CallgraphTabInner() {
             )}
           </div>
 
-          {exclusiveRoot && (
-            <button
-              onClick={() => clearExclusive()}
-              className="flex items-center gap-1 text-[11px] px-2 py-1 rounded cursor-pointer"
-              style={{
-                background: "var(--theme-accent)",
-                color: "var(--theme-bg)",
-                border: "1px solid var(--theme-accent)",
-              }}
-            >
-              <X size={10} />
-              Clear Focus
-            </button>
-          )}
-
           <div className="ml-auto flex items-center gap-1">
             <span className="text-[10px] mr-1" style={{ color: "var(--theme-fg-faint)" }}>
-              {visibleNodes === 0 ? `${totalNodes} files` : `${visibleNodes} / ${totalNodes} files`}
+              {stepCount === 1 ? "1 step" : `${stepCount} steps`}
             </span>
-
-            <select
-              value={String(depth)}
-              onChange={(e) =>
-                setDepth(e.target.value === "all" ? "all" : (Number(e.target.value) as DepthFilter))
-              }
-              className="text-[10px] px-1 py-0.5 rounded cursor-pointer outline-none"
-              style={{
-                background: "var(--theme-bg-input)",
-                color: "var(--theme-fg-muted)",
-                border: "1px solid var(--theme-border)",
-              }}
-              title="How far to expand around focused files"
-            >
-              <option value="1">depth 1</option>
-              <option value="2">depth 2</option>
-              <option value="3">depth 3</option>
-              <option value="all">depth all</option>
-            </select>
-
-            <button
-              onClick={() => setLayoutMode("hierarchical")}
-              className="p-1 rounded cursor-pointer transition-colors"
-              style={{
-                background: layoutMode === "hierarchical" ? "var(--theme-bg-surface)" : "transparent",
-                color: layoutMode === "hierarchical" ? "var(--theme-accent)" : "var(--theme-fg-faint)",
-              }}
-              title="Hierarchical layout"
-            >
-              <TreeStructure size={14} />
-            </button>
-            <button
-              onClick={() => setLayoutMode("force-directed")}
-              className="p-1 rounded cursor-pointer transition-colors"
-              style={{
-                background: layoutMode === "force-directed" ? "var(--theme-bg-surface)" : "transparent",
-                color: layoutMode === "force-directed" ? "var(--theme-accent)" : "var(--theme-fg-faint)",
-              }}
-              title="Force-directed layout"
-            >
-              <Graph size={14} />
-            </button>
-
-            <button
-              onClick={handleRebuild}
-              className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
-              style={{ color: "var(--theme-fg-faint)" }}
-              title="Rebuild call graph"
-            >
-              <ArrowsClockwise size={14} />
-            </button>
-
             <button
               onClick={() => setSidebarVisible(!sidebarVisible)}
               className="p-1 rounded cursor-pointer transition-colors"
@@ -401,9 +276,8 @@ function CallgraphTabInner() {
           </div>
         </div>
 
-        {/* ReactFlow Canvas */}
         <div className="flex-1 visualize-flow relative">
-          {hasGraph ? (
+          {nodes.length > 0 ? (
             <ReactFlow
               nodes={nodes}
               edges={edges}
@@ -425,22 +299,12 @@ function CallgraphTabInner() {
               maxZoom={2}
               proOptions={{ hideAttribution: true }}
             >
-              <MiniMap
-                nodeStrokeWidth={3}
-                style={{
-                  backgroundColor: "var(--theme-bg-surface)",
-                }}
-              />
+              <MiniMap nodeStrokeWidth={3} style={{ backgroundColor: "var(--theme-bg-surface)" }} />
               <Controls />
               <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--theme-border-subtle)" />
             </ReactFlow>
           ) : (
-            <EmptyState
-              connected={connected}
-              sessionCount={sessions.length}
-              loading={loading}
-              error={error}
-            />
+            <EmptyState connected={connected} sessionCount={sessions.length} error={error} />
           )}
         </div>
       </div>
@@ -491,7 +355,7 @@ function SessionSelect({
       }}
     >
       <option value="">
-        {sessions.length === 0 ? "No Claude sessions here" : "Connect a Claude session…"}
+        {sessions.length === 0 ? "No Claude sessions here" : "Connect a Claude session"}
       </option>
       {sessions.map((s) => (
         <option key={s.pid} value={String(s.pid)}>
@@ -505,26 +369,22 @@ function SessionSelect({
 function EmptyState({
   connected,
   sessionCount,
-  loading,
   error,
 }: {
   connected: ClaudeSessionRef | null;
   sessionCount: number;
-  loading: { current: number; total: number } | null;
   error: string | null;
 }) {
   let message: string;
-  if (loading) {
-    message = `Building call graph… ${loading.total > 0 ? `${loading.current} / ${loading.total}` : ""}`;
-  } else if (error) {
+  if (error) {
     message = error;
   } else if (!connected) {
     message =
       sessionCount === 0
         ? "No Claude session is running in this directory. Start one, then connect it."
-        : "Connect a Claude session to see the files it's working on.";
+        : "Connect a Claude session to see the flow it's working on.";
   } else {
-    message = `Waiting on ${connected.label ?? `pid ${connected.pid}`} — the graph fills in when it reports the files it's working on.`;
+    message = `Waiting on ${connected.label ?? `pid ${connected.pid}`} to describe what it's working on.`;
   }
 
   return (

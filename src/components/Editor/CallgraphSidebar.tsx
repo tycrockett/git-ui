@@ -1,9 +1,8 @@
-import { useRef, useCallback, useMemo } from "react";
+import { useRef, useCallback } from "react";
 import { useAtom } from "jotai";
 import {
-  displayGraphAtom,
-  importGraphAtom,
-  selectedNodesDataAtom,
+  flowAtom,
+  selectedStepsAtom,
   callgraphSidebarWidthAtom,
   callgraphSidebarVisibleAtom,
   collectedAtom,
@@ -12,37 +11,14 @@ import {
   removeCollectedAtom,
   clearCollectedAtom,
   collectedPromptAtom,
-  setExclusiveViewAtom,
-  clearExclusiveViewAtom,
-  exclusiveRootAtom,
-  depthFilterAtom,
-  type DepthFilter,
+  type FlowStep,
 } from "../../stores/callgraphStore";
-import {
-  buildTypeColorMap,
-  resolveNodeColor,
-  hexAlpha,
-  type VizGraph,
-  type VizNode,
-} from "../../services/vizGraph";
-import { isComponentSymbol } from "../../services/callGraph";
-import type { ImportGraph } from "../../services/importGraph";
-import {
-  X,
-  Eye,
-  Copy,
-  Trash,
-  Plus,
-  Check,
-  FunnelSimple,
-  ArrowRight,
-  ArrowLeft,
-} from "@phosphor-icons/react";
+import { openFileAtom } from "../../stores/editorStore";
+import { X, Copy, Trash, Plus, Check, ArrowSquareOut } from "@phosphor-icons/react";
 
 export function CallgraphSidebar() {
-  const [graph] = useAtom(displayGraphAtom);
-  const [importGraph] = useAtom(importGraphAtom);
-  const [selectedNodes] = useAtom(selectedNodesDataAtom);
+  const [flow] = useAtom(flowAtom);
+  const [selectedSteps] = useAtom(selectedStepsAtom);
   const [sidebarWidth, setSidebarWidth] = useAtom(callgraphSidebarWidthAtom);
   const [, closeSidebar] = useAtom(callgraphSidebarVisibleAtom);
   const [collected] = useAtom(collectedAtom);
@@ -51,16 +27,8 @@ export function CallgraphSidebar() {
   const [, removeCollected] = useAtom(removeCollectedAtom);
   const [, clearCollected] = useAtom(clearCollectedAtom);
   const [prompt] = useAtom(collectedPromptAtom);
-  const [, setExclusive] = useAtom(setExclusiveViewAtom);
-  const [, clearExclusive] = useAtom(clearExclusiveViewAtom);
-  const [exclusiveRoot] = useAtom(exclusiveRootAtom);
-  const [depthFilter, setDepthFilter] = useAtom(depthFilterAtom);
+  const [, openFile] = useAtom(openFileAtom);
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
-
-  const typeColors = useMemo(
-    () => (graph ? buildTypeColorMap(graph) : new Map<string, string>()),
-    [graph],
-  );
 
   const handleResizeStart = useCallback(
     (e: React.MouseEvent) => {
@@ -82,12 +50,9 @@ export function CallgraphSidebar() {
     [sidebarWidth, setSidebarWidth],
   );
 
-  const handleSetExclusive = useCallback(
-    (nodeId: string) => {
-      if (exclusiveRoot === nodeId) clearExclusive();
-      else setExclusive(nodeId);
-    },
-    [exclusiveRoot, setExclusive, clearExclusive],
+  const stepNumber = useCallback(
+    (id: string) => (flow ? flow.steps.findIndex((s) => s.id === id) + 1 : 0),
+    [flow],
   );
 
   return (
@@ -110,7 +75,7 @@ export function CallgraphSidebar() {
           style={{ borderBottom: "1px solid var(--theme-border)" }}
         >
           <span className="text-xs font-medium" style={{ color: "var(--theme-fg)" }}>
-            Call Graph
+            Flow
           </span>
           <button
             onClick={() => closeSidebar(false)}
@@ -131,34 +96,145 @@ export function CallgraphSidebar() {
 
         <div className="flex-shrink-0" style={{ borderTop: "1px solid var(--theme-border)" }} />
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 flex flex-col gap-3">
-          {selectedNodes.length === 0 ? (
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 flex flex-col gap-4">
+          {selectedSteps.length === 0 ? (
             <div className="text-[11px]" style={{ color: "var(--theme-fg-faint)" }}>
-              Click a file to inspect it. Cmd-click or drag to select several. Click a file
-              or symbol below to add it to the collection.
+              Click a step to see the files behind it. Cmd-click or drag to select several.
             </div>
-          ) : selectedNodes.length === 1 && graph && importGraph ? (
-            <SingleNodeDetails
-              node={selectedNodes[0]}
-              graph={graph}
-              importGraph={importGraph}
-              typeColors={typeColors}
-              collected={collected}
-              onToggle={toggleCollected}
-              onSetExclusive={handleSetExclusive}
-              isExclusive={exclusiveRoot === selectedNodes[0].id}
-              depthFilter={depthFilter}
-              onSetDepth={setDepthFilter}
-            />
           ) : (
-            <MultiNodeSummary
-              nodes={selectedNodes}
-              typeColors={typeColors}
-              onCollectAll={() => collectMany(selectedNodes.map((n) => n.id))}
-            />
+            selectedSteps.map((step) => (
+              <StepDetails
+                key={step.id}
+                step={step}
+                number={stepNumber(step.id)}
+                collected={collected}
+                onToggle={toggleCollected}
+                onCollectAll={() => collectMany(step.files)}
+                onOpen={openFile}
+              />
+            ))
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function StepDetails({
+  step,
+  number,
+  collected,
+  onToggle,
+  onCollectAll,
+  onOpen,
+}: {
+  step: FlowStep;
+  number: number;
+  collected: Set<string>;
+  onToggle: (token: string) => void;
+  onCollectAll: () => void;
+  onOpen: (path: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-baseline gap-1.5">
+        <span className="text-[10px] font-bold tabular-nums" style={{ color: "var(--theme-accent)" }}>
+          {number}
+        </span>
+        <span className="text-xs font-medium leading-snug" style={{ color: "var(--theme-fg)" }}>
+          {step.label}
+        </span>
+      </div>
+
+      {step.description && (
+        <div className="text-[11px] leading-snug" style={{ color: "var(--theme-fg-muted)" }}>
+          {step.description}
+        </div>
+      )}
+
+      {step.files.length === 0 ? (
+        <div className="text-[10px]" style={{ color: "var(--theme-fg-faint)" }}>
+          No files attached to this step.
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center justify-between mt-1">
+            <span className="text-[10px] uppercase tracking-wide" style={{ color: "var(--theme-fg-faint)" }}>
+              Files ({step.files.length})
+            </span>
+            <button
+              onClick={onCollectAll}
+              className="text-[10px] px-1.5 py-0.5 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+              style={{ color: "var(--theme-fg-muted)" }}
+              title="Collect every file in this step"
+            >
+              Collect all
+            </button>
+          </div>
+          <div className="flex flex-col">
+            {step.files.map((file) => (
+              <FileRow
+                key={file}
+                file={file}
+                collected={collected.has(file)}
+                onToggle={() => onToggle(file)}
+                onOpen={() => onOpen(file)}
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function FileRow({
+  file,
+  collected,
+  onToggle,
+  onOpen,
+}: {
+  file: string;
+  collected: boolean;
+  onToggle: () => void;
+  onOpen: () => void;
+}) {
+  const slash = file.lastIndexOf("/");
+  const dir = slash === -1 ? "" : file.slice(0, slash + 1);
+  const name = slash === -1 ? file : file.slice(slash + 1);
+
+  return (
+    <div
+      className="flex items-center gap-1.5 text-[11px] py-0.5 px-1 rounded group transition-colors hover:bg-[var(--theme-bg-hover)]"
+      style={{ background: collected ? "var(--theme-bg-surface)" : "transparent" }}
+    >
+      <button
+        onClick={onToggle}
+        className="flex items-center justify-center flex-shrink-0 rounded cursor-pointer"
+        style={{
+          width: 14,
+          height: 14,
+          border: `1px solid ${collected ? "var(--theme-accent)" : "var(--theme-border)"}`,
+          background: collected ? "var(--theme-accent)" : "transparent",
+          color: "var(--theme-bg)",
+        }}
+        title={collected ? "Remove from collection" : "Add to collection"}
+      >
+        {collected ? <Check size={10} /> : <Plus size={10} style={{ color: "var(--theme-fg-faint)" }} />}
+      </button>
+      <button
+        onClick={onOpen}
+        className="flex-1 min-w-0 text-left truncate cursor-pointer"
+        title={file}
+      >
+        {dir && <span style={{ color: "var(--theme-fg-faint)" }}>{dir}</span>}
+        <span style={{ color: "var(--theme-fg)" }}>{name}</span>
+      </button>
+      <ArrowSquareOut
+        size={11}
+        className="opacity-0 group-hover:opacity-100 flex-shrink-0"
+        style={{ color: "var(--theme-fg-faint)" }}
+      />
     </div>
   );
 }
@@ -244,283 +320,5 @@ function CollectedPanel({
         </>
       )}
     </div>
-  );
-}
-
-function TypeBadge({ type, color }: { type: string; color: string }) {
-  const bg = hexAlpha(color, 0.15) ?? "var(--theme-bg-surface)";
-  return (
-    <span
-      className="text-[9px] font-bold px-1 rounded flex-shrink-0 uppercase"
-      style={{ background: bg, color }}
-    >
-      {type}
-    </span>
-  );
-}
-
-function CollectRow({
-  label,
-  sub,
-  collected,
-  onToggle,
-}: {
-  label: string;
-  sub?: string;
-  collected: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      onClick={onToggle}
-      className="flex items-center gap-1.5 text-[11px] py-0.5 px-1 rounded cursor-pointer text-left w-full transition-colors hover:bg-[var(--theme-bg-hover)]"
-      style={{ background: collected ? "var(--theme-bg-surface)" : "transparent" }}
-    >
-      <span
-        className="flex items-center justify-center flex-shrink-0 rounded"
-        style={{
-          width: 14,
-          height: 14,
-          border: `1px solid ${collected ? "var(--theme-accent)" : "var(--theme-border)"}`,
-          background: collected ? "var(--theme-accent)" : "transparent",
-          color: "var(--theme-bg)",
-        }}
-      >
-        {collected ? <Check size={10} /> : <Plus size={10} style={{ color: "var(--theme-fg-faint)" }} />}
-      </span>
-      {sub && <TypeBadge type={sub} color="var(--theme-fg-muted)" />}
-      <span className="truncate flex-1" style={{ color: "var(--theme-fg)" }}>
-        {label}
-      </span>
-    </button>
-  );
-}
-
-function SingleNodeDetails({
-  node,
-  graph,
-  importGraph,
-  typeColors,
-  collected,
-  onToggle,
-  onSetExclusive,
-  isExclusive,
-  depthFilter,
-  onSetDepth,
-}: {
-  node: VizNode;
-  graph: VizGraph;
-  importGraph: ImportGraph;
-  typeColors: Map<string, string>;
-  collected: Set<string>;
-  onToggle: (token: string) => void;
-  onSetExclusive: (nodeId: string) => void;
-  isExclusive: boolean;
-  depthFilter: DepthFilter;
-  onSetDepth: (d: DepthFilter) => void;
-}) {
-  const color = resolveNodeColor(node, typeColors);
-  const adj = graph.adjacency.get(node.id);
-  const outgoing = adj?.outgoing ?? [];
-  const incoming = adj?.incoming ?? [];
-  const igNode = importGraph.nodes.get(node.id);
-  const exports = igNode?.exports ?? [];
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div>
-        <div className="flex items-center gap-1.5">
-          <TypeBadge type={node.type} color={color} />
-          <span className="text-sm font-medium truncate" style={{ color: "var(--theme-fg)" }}>
-            {node.label}
-          </span>
-        </div>
-        <div className="text-[11px] mt-0.5 break-words" style={{ color: "var(--theme-fg-faint)" }}>
-          {node.id}
-        </div>
-      </div>
-
-      <div className="flex gap-1 flex-wrap">
-        <ActionButton
-          icon={<Eye size={12} />}
-          label={isExclusive ? "Clear Focus" : "Focus"}
-          onClick={() => onSetExclusive(node.id)}
-          active={isExclusive}
-        />
-        <ActionButton
-          icon={collected.has(node.id) ? <Check size={12} /> : <Plus size={12} />}
-          label={collected.has(node.id) ? "File collected" : "Collect file"}
-          onClick={() => onToggle(node.id)}
-          active={collected.has(node.id)}
-        />
-      </div>
-
-      {isExclusive && (
-        <div className="flex items-center gap-2">
-          <FunnelSimple size={12} style={{ color: "var(--theme-fg-muted)" }} />
-          <span className="text-[11px]" style={{ color: "var(--theme-fg-muted)" }}>Depth:</span>
-          {([1, 2, 3, "all"] as DepthFilter[]).map((d) => (
-            <button
-              key={String(d)}
-              onClick={() => onSetDepth(d)}
-              className="text-[11px] px-1.5 py-0.5 rounded cursor-pointer"
-              style={{
-                background: depthFilter === d ? "var(--theme-accent)" : "var(--theme-bg-surface)",
-                color: depthFilter === d ? "var(--theme-bg)" : "var(--theme-fg-muted)",
-              }}
-            >
-              {d === "all" ? "All" : d}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {exports.length > 0 && (
-        <div>
-          <div className="text-[11px] font-medium mb-1" style={{ color: "var(--theme-fg-muted)" }}>
-            Exports ({exports.length})
-          </div>
-          <div className="flex flex-col gap-0.5">
-            {exports.map((sym) => {
-              const isComp = isComponentSymbol(sym, igNode?.extension ?? "");
-              return (
-                <CollectRow
-                  key={`${sym.name}:${sym.line}`}
-                  label={sym.name}
-                  sub={isComp ? "component" : sym.kind}
-                  collected={collected.has(sym.name)}
-                  onToggle={() => onToggle(sym.name)}
-                />
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {outgoing.length > 0 && (
-        <ConnectionList
-          title={`Imports (${outgoing.length})`}
-          icon={<ArrowRight size={11} />}
-          ids={outgoing}
-          graph={graph}
-        />
-      )}
-
-      {incoming.length > 0 && (
-        <ConnectionList
-          title={`Imported by (${incoming.length})`}
-          icon={<ArrowLeft size={11} />}
-          ids={incoming}
-          graph={graph}
-        />
-      )}
-    </div>
-  );
-}
-
-function ConnectionList({
-  title,
-  icon,
-  ids,
-  graph,
-}: {
-  title: string;
-  icon: React.ReactNode;
-  ids: string[];
-  graph: VizGraph;
-}) {
-  return (
-    <div>
-      <div className="flex items-center gap-1 text-[11px] font-medium mb-1" style={{ color: "var(--theme-fg-muted)" }}>
-        {icon}
-        {title}
-      </div>
-      <div className="flex flex-col gap-0.5">
-        {ids.map((id) => {
-          const neighbor = graph.nodes.get(id);
-          return (
-            <div key={id} className="flex items-center gap-1.5 text-[11px] py-0.5 px-1 rounded">
-              <span className="truncate" style={{ color: "var(--theme-fg)" }}>
-                {neighbor?.label ?? id}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function MultiNodeSummary({
-  nodes,
-  typeColors,
-  onCollectAll,
-}: {
-  nodes: VizNode[];
-  typeColors: Map<string, string>;
-  onCollectAll: () => void;
-}) {
-  const typeCounts = new Map<string, number>();
-  for (const node of nodes) {
-    typeCounts.set(node.type, (typeCounts.get(node.type) || 0) + 1);
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="text-sm" style={{ color: "var(--theme-fg)" }}>
-        {nodes.length} files selected
-      </div>
-
-      <ActionButton
-        icon={<Plus size={12} />}
-        label={`Collect all ${nodes.length} files`}
-        onClick={onCollectAll}
-      />
-
-      <div>
-        <div className="text-[11px] font-medium mb-1" style={{ color: "var(--theme-fg-muted)" }}>
-          By type
-        </div>
-        <div className="flex flex-col gap-0.5">
-          {[...typeCounts.entries()].map(([type, count]) => {
-            const color = typeColors.get(type) || "var(--theme-fg-faint)";
-            return (
-              <div key={type} className="flex items-center gap-1.5 text-[11px]">
-                <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
-                <span style={{ color: "var(--theme-fg)" }}>{type}</span>
-                <span style={{ color: "var(--theme-fg-faint)" }}>({count})</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ActionButton({
-  icon,
-  label,
-  onClick,
-  active,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  onClick: () => void;
-  active?: boolean;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className="flex items-center gap-1 text-[11px] px-2 py-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
-      style={{
-        background: active ? "var(--theme-accent)" : "var(--theme-bg-surface)",
-        color: active ? "var(--theme-bg)" : "var(--theme-fg-muted)",
-        border: "1px solid var(--theme-border)",
-      }}
-    >
-      {icon}
-      {label}
-    </button>
   );
 }
