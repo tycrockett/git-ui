@@ -8,6 +8,7 @@ import {
   applyFlowAtom,
   callgraphByDirAtom,
   viewportAtom,
+  stepChange,
 } from "./callgraphStore";
 
 const DIR = "/Users/me/repo";
@@ -143,5 +144,15 @@ bad.set(callgraphByDirAtom, {
   "": { session: null, flow: { steps: [{ id: "a", label: "A", files: [] }], edges: [] }, viewport: { x: 5, y: 6, zoom: 1.4 } },
 });
 assert.deepEqual(bad.get(viewportAtom), { x: 5, y: 6, zoom: 1.4 });
+
+// A step is only "new" when nothing it touches predates the branch; one modified
+// pre-existing file outranks any number of new ones.
+const changed = { "src/new.ts": "new", "src/old.ts": "changed" } as const;
+assert.equal(stepChange(["src/new.ts"], changed), "new");
+assert.equal(stepChange(["src/old.ts"], changed), "changed");
+assert.equal(stepChange(["src/new.ts", "src/old.ts"], changed), "changed");
+assert.equal(stepChange(["src/new.ts", "src/untouched.ts"], changed), "new");
+assert.equal(stepChange(["src/untouched.ts"], changed), null);
+assert.equal(stepChange([], changed), null);
 
 console.log("callgraphStore checks passed");

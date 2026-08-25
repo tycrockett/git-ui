@@ -10,12 +10,18 @@ export type FlowNodeData = {
   isViewed: boolean;
   isSelected: boolean;
   isDimmed: boolean;
+  change: "new" | "changed" | null;
   [key: string]: unknown;
 };
 
 // Basenames only: a 220px card can't hold a path, and the sidebar already shows
 // the full one. Enough of them to see the shape of the step, not all of them.
 export const MAX_NODE_FILES = 4;
+
+const CHANGE_COLOR = {
+  new: "var(--theme-success)",
+  changed: "var(--theme-warning)",
+} as const;
 
 function basename(p: string): string {
   const i = p.lastIndexOf("/");
@@ -30,8 +36,9 @@ function FlowNodeComponent({ data }: NodeProps) {
       style={{
         background: "var(--theme-bg-surface)",
         border: `1px solid ${d.isSelected ? "var(--theme-accent)" : "var(--theme-border)"}`,
+        borderLeft: d.change ? `3px solid ${CHANGE_COLOR[d.change]}` : undefined,
         borderRadius: 6,
-        padding: "8px 10px",
+        padding: d.change ? "8px 10px 8px 8px" : "8px 10px",
         opacity: d.isDimmed ? 0.35 : 1,
         width: 220,
         transition: "opacity 200ms ease, border-color 200ms ease",

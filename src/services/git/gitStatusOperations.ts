@@ -1,4 +1,5 @@
 import type { BranchStatus } from "../../types/app";
+import { getDefaultBranch } from "./gitRepositoryOperations";
 
 const empty = (): BranchStatus => ({
   exists: true,
@@ -78,4 +79,66 @@ export const getBranchStatus = async (
   }
 
   return status;
+};
+
+export type FileChange = "new" | "changed";
+
+// getDefaultBranch is a four-command resolver with network fallbacks, and the
+// answer never changes for a checkout. Held for the life of the window.
+const defaultBranchCache = new Map<string, string>();
+
+/**
+ * What this branch does to each file, keyed by repo-relative path. Diffing the
+ * merge-base against the worktree (no second ref) folds committed and
+ * uncommitted work into one pass; untracked files come from status. Anything
+ * that fails -- no repo, no default branch, no commits -- yields no marks
+ * rather than an error.
+ */
+export const getChangedFiles = async (
+  directory: string
+): Promise<Record<string, FileChange>> => {
+  const out: Record<string, FileChange> = {};
+  if (!directory) return out;
+
+  const read = async (args: string[]): Promise<string> => {
+    try {
+      const res: any = await window.cli.git(args, directory);
+      return res && !res.__cliError && !res.notGitRepo ? res.stdout || "" : "";
+    } catch {
+      return "";
+    }
+  };
+
+  let base = "";
+  try {
+    let branch = defaultBranchCache.get(directory);
+    if (branch === undefined) {
+      branch = await getDefaultBranch(directory);
+      defaultBranchCache.set(directory, branch);
+    }
+    base = (await read(["merge-base", branch, "HEAD"])).trim();
+  } catch {
+    base = "";
+  }
+
+  const [diff, status] = await Promise.all([
+    base ? read(["diff", "--name-status", "-M", base, "--"]) : Promise.resolve(""),
+    read(["status", "--porcelain"]),
+  ]);
+
+  for (const line of diff.split("\n")) {
+    if (!line) continue;
+    const parts = line.split("\t");
+    const code = parts[0]?.[0];
+    const file = parts[parts.length - 1];
+    // A deleted file has nothing left to point a node at.
+    if (!code || !file || code === "D") continue;
+    out[file] = code === "A" ? "new" : "changed";
+  }
+
+  for (const line of status.split("\n")) {
+    if (line.startsWith("?? ")) out[line.slice(3).trim()] = "new";
+  }
+
+  return out;
 };

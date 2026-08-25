@@ -36,6 +36,9 @@ import {
   liveSessionsAtom,
   hostTerminalAtom,
   viewedStepsAtom,
+  changedFilesAtom,
+  refreshChangedFilesAtom,
+  stepChange,
   type ClaudeSessionRef,
 } from "../../stores/callgraphStore";
 import { settingsAtom } from "../../stores/directoryStore";
@@ -81,6 +84,8 @@ function CallgraphTabInner() {
   const [sidebarVisible, setSidebarVisible] = useAtom(callgraphSidebarVisibleAtom);
   const [hostTerminal] = useAtom(hostTerminalAtom);
   const [viewed] = useAtom(viewedStepsAtom);
+  const [changedFiles] = useAtom(changedFilesAtom);
+  const [, refreshChangedFiles] = useAtom(refreshChangedFilesAtom);
   const [, selectNode] = useAtom(selectNodeAtom);
   const [, selectNodes] = useAtom(selectNodesAtom);
   const [, clearSelection] = useAtom(clearSelectionAtom);
@@ -107,6 +112,10 @@ function CallgraphTabInner() {
     return () => clearInterval(id);
   }, [refreshSessions]);
 
+  useEffect(() => {
+    refreshChangedFiles();
+  }, [refreshChangedFiles, settings.directory, flow]);
+
   const handleRedraw = useCallback(() => {
     if (!hostTerminal || hostTerminal.busy) return;
     window.pty.write(hostTerminal.sessionId, REDRAW_PROMPT + "\r");
@@ -131,6 +140,7 @@ function CallgraphTabInner() {
         description: step.description,
         files: step.files,
         isViewed: viewed.has(step.id),
+        change: stepChange(step.files, changedFiles),
         isSelected: false,
         // Search dims the misses rather than removing them, so the flow stays whole.
         isDimmed: !filteredIds.has(step.id),
@@ -153,7 +163,7 @@ function CallgraphTabInner() {
     }));
 
     return { baseNodes: bn, baseEdges: be };
-  }, [flow, filteredIds, viewed]);
+  }, [flow, filteredIds, viewed, changedFiles]);
 
   const layoutRef = useRef<Node[]>([]);
   const programmaticMoveRef = useRef(false);
