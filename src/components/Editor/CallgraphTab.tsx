@@ -33,13 +33,17 @@ import {
   type ClaudeSessionRef,
 } from "../../stores/callgraphStore";
 import { settingsAtom } from "../../stores/directoryStore";
+import { terminalStatusAtom } from "../../stores/editorStore";
 import { FlowNode, type FlowNodeData } from "./FlowNode";
 import { CallgraphSidebar } from "./CallgraphSidebar";
-import { MagnifyingGlass, Graph, Sidebar, X } from "@phosphor-icons/react";
+import { MagnifyingGlass, ArrowsClockwise, Graph, Sidebar, X } from "@phosphor-icons/react";
 import "./VisualizeTab.css";
 
 const nodeTypes = { flowNode: FlowNode };
 const NODE_SIZE = { width: 220, height: 100 };
+// Typed into the session's terminal by Refresh. Short and unambiguous so it
+// lands on setFlow rather than a prose answer.
+const REDRAW_PROMPT = "Redraw the flow for what you're working on.";
 
 export function CallgraphTab() {
   return (
@@ -58,6 +62,7 @@ function CallgraphTabInner() {
   const [searchQuery, setSearchQuery] = useAtom(callgraphSearchQueryAtom);
   const [connected, setConnected] = useAtom(connectedSessionAtom);
   const [sidebarVisible, setSidebarVisible] = useAtom(callgraphSidebarVisibleAtom);
+  const [terminalStatus] = useAtom(terminalStatusAtom);
   const [, selectNode] = useAtom(selectNodeAtom);
   const [, selectNodes] = useAtom(selectNodesAtom);
   const [, clearSelection] = useAtom(clearSelectionAtom);
@@ -78,17 +83,32 @@ function CallgraphTabInner() {
   }, [settings.directory]);
 
   useEffect(() => {
-    if (connected) return;
     refreshSessions();
     const id = setInterval(refreshSessions, 3000);
     return () => clearInterval(id);
-  }, [connected, refreshSessions]);
+  }, [refreshSessions]);
 
   useEffect(() => {
     if (connected && settings.directory && connected.directory !== settings.directory) {
       disconnect();
     }
   }, [connected, settings.directory, disconnect]);
+
+  // connected.pid goes stale when claude resumes under a new process, so take the
+  // pid from the live listing and only then look for the terminal hosting it.
+  const livePid = connected
+    ? sessions.find((s) => s.sessionId === connected.sessionId)?.pid ?? null
+    : null;
+  const hostTerminal = useMemo(() => {
+    if (livePid === null) return null;
+    const hit = Object.entries(terminalStatus).find(([, info]) => info.claudePid === livePid);
+    return hit ? { sessionId: hit[0], busy: hit[1].status === "claude" } : null;
+  }, [livePid, terminalStatus]);
+
+  const handleRedraw = useCallback(() => {
+    if (!hostTerminal || hostTerminal.busy) return;
+    window.pty.write(hostTerminal.sessionId, REDRAW_PROMPT + "\r");
+  }, [hostTerminal]);
 
   const handleSearchSubmit = useCallback(() => {
     setSearchQuery(localSearch);
@@ -262,6 +282,23 @@ function CallgraphTabInner() {
             <span className="text-[10px] mr-1" style={{ color: "var(--theme-fg-faint)" }}>
               {stepCount === 1 ? "1 step" : `${stepCount} steps`}
             </span>
+            {connected && (
+              <button
+                onClick={handleRedraw}
+                disabled={!hostTerminal || hostTerminal.busy}
+                className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] disabled:opacity-40 disabled:cursor-default"
+                style={{ color: "var(--theme-fg-faint)" }}
+                title={
+                  !hostTerminal
+                    ? "That Claude is running outside Bolt, so there is no terminal to ask"
+                    : hostTerminal.busy
+                      ? "Claude is mid-turn"
+                      : "Ask this session to redraw the flow"
+                }
+              >
+                <ArrowsClockwise size={14} />
+              </button>
+            )}
             <button
               onClick={() => setSidebarVisible(!sidebarVisible)}
               className="p-1 rounded cursor-pointer transition-colors"

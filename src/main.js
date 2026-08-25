@@ -783,7 +783,7 @@ ipcMain.handle("pty:status", async () => {
       const { label, needsInput } = isClaude
         ? await claudeInfo(tpgid)
         : { label: s.lastCommand, needsInput: false };
-      return [s.sessionId, { status, label: label || "", needsInput }];
+      return [s.sessionId, { status, label: label || "", needsInput, claudePid: isClaude ? tpgid : null }];
     }));
     return Object.fromEntries(entries);
   } catch {

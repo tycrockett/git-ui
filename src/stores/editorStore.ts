@@ -1276,7 +1276,14 @@ export type TermStatus = "idle" | "working" | "claude";
 // needsInput splits the overloaded `working` bucket: only ever true for Claude,
 // and only when it's waiting on the user rather than thinking. Rendered as an
 // outline over the existing color, not a color of its own.
-export type TermInfo = { status: TermStatus; label: string; needsInput: boolean };
+// claudePid is the terminal's foreground Claude process, when it has one — the
+// link from a Claude session back to the Bolt terminal hosting it.
+export type TermInfo = {
+  status: TermStatus;
+  label: string;
+  needsInput: boolean;
+  claudePid: number | null;
+};
 
 // Live per-terminal status/label. Polled once in App (gated on any terminal
 // existing) and read by both the workspaces sidebar and the editor terminal tabs.
