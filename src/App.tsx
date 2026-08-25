@@ -565,7 +565,7 @@ function App() {
         {/* Left pane: tabs (top) · mode content (scrolls) · footer (bottom) */}
         {sidebarVisible && (
           <div
-            className="flex flex-col overflow-hidden"
+            className="flex flex-col overflow-hidden flex-shrink-0"
             style={{ width: leftPaneWidth }}
           >
             <SidebarTabs
@@ -623,10 +623,14 @@ function App() {
           <>
             {sidebarVisible && (
               <div
-                className="w-px cursor-col-resize flex-shrink-0 transition-colors"
-                style={{ background: "var(--theme-border)" }}
+                className="w-1 -mx-0.5 z-10 cursor-col-resize flex-shrink-0"
                 onMouseDown={handleDividerMouseDown}
-              />
+              >
+                <div
+                  className="h-full w-px mx-auto"
+                  style={{ background: "var(--theme-border)" }}
+                />
+              </div>
             )}
             <div className="flex-1 min-w-[300px] overflow-hidden">
               <EditorPanel />
