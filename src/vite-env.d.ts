@@ -21,6 +21,15 @@ type BrowserTarget = {
   key: string;
 };
 
+type ClaudeSession = {
+  pid: number;
+  sessionId: string;
+  cwd: string;
+  status: string;
+  label: string | null;
+  mtimeMs: number;
+};
+
 interface Window {
   cli: {
     git: (
@@ -206,6 +215,9 @@ interface Window {
       }) => void
     ) => () => void;
     cleanup: () => void;
+  };
+  claude: {
+    sessions: (directory: string) => Promise<ClaudeSession[]>;
   };
   mcp: {
     onRequest: (

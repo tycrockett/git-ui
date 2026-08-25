@@ -1,7 +1,7 @@
 import { useRef, useCallback, useMemo } from "react";
 import { useAtom } from "jotai";
 import {
-  callGraphAtom,
+  displayGraphAtom,
   importGraphAtom,
   selectedNodesDataAtom,
   callgraphSidebarWidthAtom,
@@ -40,7 +40,7 @@ import {
 } from "@phosphor-icons/react";
 
 export function CallgraphSidebar() {
-  const [graph] = useAtom(callGraphAtom);
+  const [graph] = useAtom(displayGraphAtom);
   const [importGraph] = useAtom(importGraphAtom);
   const [selectedNodes] = useAtom(selectedNodesDataAtom);
   const [sidebarWidth, setSidebarWidth] = useAtom(callgraphSidebarWidthAtom);

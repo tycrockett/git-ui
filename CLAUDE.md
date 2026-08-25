@@ -53,6 +53,10 @@ Flow: CommandInput → `useCommandExecution` hook → `parseCommand()` → regis
 
 Dual system: Monaco editor themes (JSON files in `src/services/monaco/themes/`) + CSS custom properties (`--theme-*`). Colors extracted from theme and injected as CSS variables with computed lighter/darker variants via `lighten()`/`darken()`/`withAlpha()` helpers.
 
+## Working in Bolt
+
+When running inside Bolt (the IDE MCP tools are available), call `setCallgraphFocus` once you know which files a piece of work involves — after orienting, planning, tracing a bug, or reading into an unfamiliar area. Send the whole set each time, tagging central files `focus` and peripheral ones `context`.
+
 ## Code Conventions
 
 - **ESM only in `src/`**: All files in `src/` must use ESM (`import`/`export`). Never use CommonJS (`require`/`module.exports`) — Vite cannot resolve named CJS exports.
