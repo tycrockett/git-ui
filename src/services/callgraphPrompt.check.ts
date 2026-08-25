@@ -1,7 +1,7 @@
 // npx esbuild src/services/callgraphPrompt.check.ts --bundle --platform=node --outfile=/tmp/p.cjs && node /tmp/p.cjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { buildStepPrompt, shellQuote, forkCommand } from "./callgraphPrompt";
+import { buildStepPrompt, shellQuote, forkCommand, bracketedPaste } from "./callgraphPrompt";
 import type { FlowStep } from "../stores/callgraphStore";
 
 const step = (over: Partial<FlowStep>): FlowStep => ({
@@ -39,5 +39,10 @@ assert.ok(cmd.startsWith("claude --resume 'abc-123' --fork-session "));
 // The whole prompt stays inside one quoted argument.
 const argv = execFileSync("/bin/sh", ["-c", `set -- ${cmd}; echo $#`], { encoding: "utf8" }).trim();
 assert.equal(argv, "5");
+
+// Multi-line prompts must arrive as one paste, not as a line that submits early.
+const wrapped = bracketedPaste("line one\nline two");
+assert.equal(wrapped, "\x1b[200~line one\nline two\x1b[201~");
+assert.ok(wrapped.startsWith("\x1b[200~") && wrapped.endsWith("\x1b[201~"));
 
 console.log("callgraphPrompt checks passed");
