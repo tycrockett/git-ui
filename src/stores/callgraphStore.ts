@@ -57,6 +57,9 @@ export type CallgraphRecord = {
   // computed layout. Both are keyed to the flow's shape and dropped when it changes.
   viewport?: Viewport | null;
   positions?: Record<string, XY> | null;
+  // Step ids you have read. Kept by id across redraws, so a step that survives a
+  // redraw stays marked; ids that no longer exist are pruned.
+  viewed?: string[] | null;
 };
 
 export const callgraphByDirAtom = atom<Record<string, CallgraphRecord>>({});
@@ -102,6 +105,18 @@ export const viewportAtom = atom(
   (get) => get(callgraphByDirAtom)[get(settingsAtom).directory]?.viewport ?? null,
   (get, set, viewport: Viewport) => writeRecord(get, set, { viewport }),
 );
+
+export const viewedStepsAtom = atom(
+  (get) => new Set(get(callgraphByDirAtom)[get(settingsAtom).directory]?.viewed ?? []),
+);
+
+export const toggleViewedAtom = atom(null, (get, set, stepId: string) => {
+  const dir = get(settingsAtom).directory;
+  const current = new Set(get(callgraphByDirAtom)[dir]?.viewed ?? []);
+  if (current.has(stepId)) current.delete(stepId);
+  else current.add(stepId);
+  writeRecord(get, set, { viewed: [...current] });
+});
 
 export const nodePositionsAtom = atom(
   (get) => get(callgraphByDirAtom)[get(settingsAtom).directory]?.positions ?? null,
@@ -230,6 +245,10 @@ export const applyFlowAtom = atom(
     // the shape actually changes -- the old position would frame nothing.
     const sameShape =
       current.flow?.steps.map((s) => s.id).join() === flow.steps.map((s) => s.id).join();
+    // Viewed marks outlive a reshape -- a step you read is still read. Only ids
+    // that vanished from the flow are dropped.
+    const ids = new Set(flow.steps.map((s) => s.id));
+    const viewed = (current.viewed ?? []).filter((id) => ids.has(id));
     set(callgraphByDirAtom, {
       ...all,
       [directory]: {
@@ -237,6 +256,7 @@ export const applyFlowAtom = atom(
         flow: flow.steps.length > 0 ? flow : null,
         viewport: sameShape ? current.viewport : null,
         positions: sameShape ? current.positions : null,
+        viewed,
       },
     });
     debouncedSaveCallgraph();

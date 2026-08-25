@@ -15,6 +15,8 @@ import {
   hostTerminalAtom,
   askAboutStepsAtom,
   askModeAtom,
+  viewedStepsAtom,
+  toggleViewedAtom,
   type AskMode,
   type FlowStep,
 } from "../../stores/callgraphStore";
@@ -37,6 +39,8 @@ export function CallgraphSidebar() {
   const [hostTerminal] = useAtom(hostTerminalAtom);
   const [, askAboutSteps] = useAtom(askAboutStepsAtom);
   const [askMode, setAskMode] = useAtom(askModeAtom);
+  const [viewed] = useAtom(viewedStepsAtom);
+  const [, toggleViewed] = useAtom(toggleViewedAtom);
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
   const handleResizeStart = useCallback(
@@ -120,6 +124,8 @@ export function CallgraphSidebar() {
                 onToggle={toggleCollected}
                 onCollectAll={() => collectMany(step.files)}
                 onOpen={openFile}
+                isViewed={viewed.has(step.id)}
+                onToggleViewed={() => toggleViewed(step.id)}
               />
             ))
           )}
@@ -245,6 +251,8 @@ function StepDetails({
   onToggle,
   onCollectAll,
   onOpen,
+  isViewed,
+  onToggleViewed,
 }: {
   step: FlowStep;
   number: number;
@@ -252,6 +260,8 @@ function StepDetails({
   onToggle: (token: string) => void;
   onCollectAll: () => void;
   onOpen: (path: string) => void;
+  isViewed: boolean;
+  onToggleViewed: () => void;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -259,9 +269,24 @@ function StepDetails({
         <span className="text-[10px] font-bold tabular-nums" style={{ color: "var(--theme-accent)" }}>
           {number}
         </span>
-        <span className="text-xs font-medium leading-snug" style={{ color: "var(--theme-fg)" }}>
+        <span
+          className="text-xs font-medium leading-snug flex-1"
+          style={{ color: isViewed ? "var(--theme-fg-muted)" : "var(--theme-fg)" }}
+        >
           {step.label}
         </span>
+        <button
+          onClick={onToggleViewed}
+          className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded cursor-pointer flex-shrink-0 hover:bg-[var(--theme-bg-hover)]"
+          style={{
+            color: isViewed ? "var(--theme-accent)" : "var(--theme-fg-faint)",
+            border: `1px solid ${isViewed ? "var(--theme-accent)" : "var(--theme-border)"}`,
+          }}
+          title={isViewed ? "Mark unviewed" : "Mark viewed"}
+        >
+          <Check size={10} />
+          {isViewed ? "Viewed" : "View"}
+        </button>
       </div>
 
       {step.description && (

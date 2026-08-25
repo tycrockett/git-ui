@@ -85,6 +85,17 @@ export const useKeyboardShortcuts = ({
       // eats Space/Enter/Tab before the webview's URL bar ever sees them.
       if (document.activeElement?.hasAttribute("data-url-bar") && !e.metaKey && !e.ctrlKey) return;
 
+      // Same reason, for every other text field in the app: plain keys belong to
+      // whatever is focused. The command input is the one field this listener is
+      // for, so it stays. Meta/ctrl still get through, as with Monaco and xterm.
+      const active = document.activeElement;
+      const isTextField =
+        active instanceof HTMLTextAreaElement ||
+        (active instanceof HTMLInputElement &&
+          !["button", "checkbox", "radio", "submit", "range", "color", "file"].includes(active.type)) ||
+        (active instanceof HTMLElement && active.isContentEditable);
+      if (isTextField && active !== inputRef.current && !e.metaKey && !e.ctrlKey) return;
+
       // --- Autocomplete logic (Tab/Space/Enter) — kept as-is ---
       if ((e.key === " " || e.key === "Tab" || e.key === "Enter") && !e.metaKey && !e.ctrlKey) {
         // If Enter is pressed with empty command, submit and skip autocorrection

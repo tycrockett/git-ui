@@ -109,4 +109,16 @@ store.set(applyFlowAtom, { directory: "/c", steps: [{ id: "z", label: "Z" }] });
 assert.equal(store.get(callgraphByDirAtom)["/c"].viewport, null);
 assert.equal(store.get(callgraphByDirAtom)["/c"].positions, null);
 
+// Viewed marks outlive a reshape for steps that survive it, and only those.
+store.set(applyFlowAtom, {
+  directory: "/d",
+  steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }, { id: "c", label: "C" }],
+});
+store.set(callgraphByDirAtom, {
+  ...store.get(callgraphByDirAtom),
+  "/d": { ...store.get(callgraphByDirAtom)["/d"], viewed: ["a", "c"] },
+});
+store.set(applyFlowAtom, { directory: "/d", steps: [{ id: "a", label: "A" }, { id: "z", label: "Z" }] });
+assert.deepEqual(store.get(callgraphByDirAtom)["/d"].viewed, ["a"]);
+
 console.log("callgraphStore checks passed");
