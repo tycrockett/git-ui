@@ -455,6 +455,22 @@ class McpServer {
             required: ["steps", "cwd"],
           },
         },
+        {
+          name: "getSelectedFlow",
+          description:
+            "Read the flow currently drawn in Bolt and which of its steps the user has selected on the canvas. Call this whenever the user points at the diagram rather than naming a file \u2014 \"this step\", \"the selected node\", \"what I have highlighted\", \"here\" \u2014 and before answering a question that assumes you know where they are looking. Returns the whole flow in order plus the selected steps with their labels, descriptions and files.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              cwd: {
+                type: "string",
+                description:
+                  "Your working directory, absolute. Selection belongs to whichever project Bolt is showing; pass this to be told when that is not yours.",
+              },
+            },
+            required: ["cwd"],
+          },
+        },
       ],
     };
   }
