@@ -1188,6 +1188,10 @@ ipcMain.handle("mcp:response", async (_event, { requestId, result, error }) => {
   mcpServer.handleRendererResponse(requestId, result, error);
 });
 
+ipcMain.handle("mcp:selection", async (_event, params) => {
+  mcpServer.broadcastSelection(params);
+});
+
 ipcMain.handle("mcp:set-workspace", async (_event, { folders }) => {
   mcpServer.setWorkspaceFolders(folders);
 });

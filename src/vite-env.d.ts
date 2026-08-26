@@ -233,6 +233,14 @@ interface Window {
     ) => () => void;
     respond: (requestId: string, result: any, error?: string) => Promise<void>;
     setWorkspace: (folders: string[]) => Promise<void>;
+    selection: (params: {
+      filePath?: string;
+      text?: string;
+      selection: {
+        start: { line: number; character: number };
+        end: { line: number; character: number };
+      };
+    }) => Promise<void>;
   };
   permissions: {
     list: () => Promise<PermissionRow[]>;

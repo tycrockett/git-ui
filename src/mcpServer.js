@@ -584,6 +584,16 @@ class McpServer {
     }
   }
 
+  // The CLI renders whatever its ide websocket last reported as the selection, so
+  // this is the only way to put the flow's node in its prompt footer. Broadcast:
+  // a ws carries no session identity, and a stale indicator clears on the next one.
+  broadcastSelection(params) {
+    if (!this._wss) return;
+    for (const client of this._wss.clients) {
+      this._send(client, { jsonrpc: "2.0", method: "selection_changed", params });
+    }
+  }
+
   _send(ws, msg) {
     if (ws.readyState === ws.OPEN) {
       ws.send(JSON.stringify(msg));
