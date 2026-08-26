@@ -9,7 +9,14 @@ import {
   closeTabAtom,
   saveFileAtom,
 } from "../stores/editorStore";
-import { callgraphByDirAtom, applyFlowAtom, callgraphErrorAtom } from "../stores/callgraphStore";
+import {
+  callgraphByDirAtom,
+  applyFlowAtom,
+  callgraphErrorAtom,
+  flowAtom,
+  selectedStepsAtom,
+} from "../stores/callgraphStore";
+import { settingsAtom } from "../stores/directoryStore";
 
 const store = getDefaultStore();
 
@@ -49,6 +56,8 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleCloseAllDiffTabs();
     case "setFlow":
       return handleSetFlow(args);
+    case "getSelectedFlow":
+      return handleGetSelectedFlow(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
@@ -106,6 +115,28 @@ async function handleSetFlow(args: any): Promise<McpToolResult> {
   const drawn = store.set(applyFlowAtom, { directory: mine.directory, steps });
   if (!drawn) return refuse("No usable steps -- every step needs a label.");
   return textResult(`Flow drawn: ${drawn} step(s)`);
+}
+
+// Selection is not per-workspace: it only ever means the flow Bolt is showing.
+function handleGetSelectedFlow(args: any): McpToolResult {
+  const directory = store.get(settingsAtom).directory;
+  const asked = trimSlash(args?.cwd);
+  if (asked && trimSlash(directory) !== asked) {
+    return errorResult(`Bolt is showing ${directory}, not ${asked} -- no selection to read here.`);
+  }
+
+  const flow = store.get(flowAtom);
+  if (!flow) return textResult(JSON.stringify({ directory, selected: [], flow: [] }));
+
+  const step = (id: string) => flow.steps.findIndex((s) => s.id === id) + 1;
+  return textResult(
+    JSON.stringify({
+      directory,
+      total: flow.steps.length,
+      selected: store.get(selectedStepsAtom).map((s) => ({ ...s, step: step(s.id) })),
+      flow: flow.steps.map((s) => ({ id: s.id, label: s.label, step: step(s.id) })),
+    })
+  );
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {
