@@ -183,6 +183,7 @@ contextBridge.exposeInMainWorld("mcp", {
     ipcRenderer.invoke("mcp:response", { requestId, result, error }),
   setWorkspace: (folders) =>
     ipcRenderer.invoke("mcp:set-workspace", { folders }),
+  selection: (params) => ipcRenderer.invoke("mcp:selection", params),
 });
 
 contextBridge.exposeInMainWorld("lifecycle", {

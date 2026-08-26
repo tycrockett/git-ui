@@ -68,6 +68,19 @@ const nodeSizeFor = (steps: { files: string[] }[]) => ({
 // lands on setFlow rather than a prose answer.
 const REDRAW_PROMPT = "Redraw the flow for what you're working on.";
 
+// The CLI composes its own selection footer from these params: with `text` left
+// off it renders "In <filePath>", the only slot a step label reaches verbatim.
+// A slash there would be read as a path and truncated to the tail.
+const CARET = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+
+function selectionLabel(flow: Flow | null, ids: Set<string>): string | undefined {
+  if (!flow || ids.size === 0) return undefined;
+  const picked = flow.steps.map((s, i) => (ids.has(s.id) ? i + 1 : 0)).filter(Boolean);
+  if (picked.length === 0) return undefined;
+  if (picked.length > 1) return `Steps ${picked.join(", ")}`;
+  return `${picked[0]}. ${flow.steps[picked[0] - 1].label.replace(/\//g, "-")}`;
+}
+
 export function CallgraphTab() {
   return (
     <ReactFlowProvider>
@@ -116,6 +129,16 @@ function CallgraphTabInner() {
     const id = setInterval(refreshSessions, 3000);
     return () => clearInterval(id);
   }, [refreshSessions]);
+
+  // Mirror the canvas selection into claude's prompt footer, the way an IDE
+  // reports the file you are looking at.
+  useEffect(() => {
+    void window.mcp.selection({ filePath: selectionLabel(flow, selectedIds), selection: CARET });
+  }, [flow, selectedIds]);
+
+  // Leaving the flow leaves nothing selected; without this the footer keeps
+  // pointing at a node the user can no longer see.
+  useEffect(() => () => void window.mcp.selection({ selection: CARET }), []);
 
   useEffect(() => {
     refreshChangedFiles();
