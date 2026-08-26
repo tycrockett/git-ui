@@ -460,6 +460,8 @@ function routeUrl(url) {
 
 ipcMain.handle("browser:list", () => listTargets());
 
+ipcMain.handle("browser:route", (_event, url) => routeUrl(url));
+
 ipcMain.handle("browser:open", async (_event, { target, url }) => {
   try {
     await openIn(target, url);

@@ -251,6 +251,7 @@ interface Window {
     list: () => Promise<BrowserTarget[]>;
     thumbnails: () => Promise<{ name: string; dataUrl: string }[]>;
     open: (target: BrowserTarget | null, url: string) => Promise<void>;
+    route: (url: string) => Promise<void>;
     onPick: (callback: (url: string) => void) => () => void;
   };
   webview: {
