@@ -370,13 +370,11 @@ export const selectNodeAtom = atom(
     } else {
       set(selectedNodeIdsAtom, new Set([payload.nodeId]));
     }
-    set(callgraphSidebarVisibleAtom, true);
   },
 );
 
 export const selectNodesAtom = atom(null, (_get, set, nodeIds: string[]) => {
   set(selectedNodeIdsAtom, new Set(nodeIds));
-  if (nodeIds.length > 0) set(callgraphSidebarVisibleAtom, true);
 });
 
 export const clearSelectionAtom = atom(null, (_get, set) => {
