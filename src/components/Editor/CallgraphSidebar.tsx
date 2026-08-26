@@ -230,7 +230,7 @@ function AskPanel({
         }}
         rows={2}
         placeholder={blockedReason ?? "Enter to ask, Shift-Enter for a newline"}
-        className="text-[11px] px-2 py-1 rounded resize-none outline-none"
+        className="text-[11px] px-2 py-1 rounded resize-none outline-none field-sizing-content max-h-32 overflow-y-auto"
         style={{
           background: "var(--theme-bg-input)",
           color: "var(--theme-fg)",
