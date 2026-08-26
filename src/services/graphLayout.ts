@@ -14,18 +14,27 @@ export const NODE_WIDTH = 200;
 export const NODE_HEIGHT = 60;
 
 // Half the gap between the two columns of a staggered run. Doubled it spans one
-// card width plus a gutter -- the least that lets rows overlap without touching.
+// card width plus a gutter -- the least that lets rows sit side by side.
 const STAGGER_X = 122;
+// Breathing room between one row's lowest card and the next row's top.
+const ROW_GAP = 28;
 
 type Center = { x: number; y: number };
+type Size = { w: number; h: number };
 
 /**
- * Snakes a straight run of single-node ranks left and right and pulls it tighter,
- * so a long chain reads as a compact zigzag instead of a column taller than the
- * canvas. Ranks that hold more than one node keep dagre's placement -- a fork is
- * already spread horizontally and staggering it would only confuse the order.
+ * Re-spaces the graph on real card heights and snakes straight runs left and right.
+ * Rows never overlap vertically: a card that sits level with the one before it reads
+ * as a sibling rather than a successor, and its edge has to travel upwards to reach
+ * it. Ranks holding more than one node keep dagre's x -- a fork is already spread
+ * horizontally and staggering it would only confuse the order.
  */
-function applyStagger(place: Map<string, Center>, ranks: Map<number, string[]>, height: number) {
+function reflow(
+  place: Map<string, Center>,
+  ranks: Map<number, string[]>,
+  size: Map<string, Size>,
+  fallback: number,
+) {
   const order = [...ranks.keys()].sort((a, b) => a - b);
   const solo = order.map((y) => ranks.get(y)!.length === 1);
 
@@ -39,31 +48,35 @@ function applyStagger(place: Map<string, Center>, ranks: Map<number, string[]>, 
     i = j;
   }
 
-  const tight = Math.round(height * 0.62);
-  const full = height + 60;
-  let y = order[0] ?? 0;
+  let top = 20;
   let side = 0;
 
   for (let i = 0; i < order.length; i++) {
     const ids = ranks.get(order[i])!;
+    let tallest = 0;
+    for (const id of ids) {
+      const h = size.get(id)?.h ?? fallback;
+      if (h > tallest) tallest = h;
+      // Top-aligned within the rank, so a short card never floats mid-air beside a
+      // tall one.
+      place.get(id)!.y = top + h / 2;
+    }
     if (staggered[i]) {
-      const c = place.get(ids[0])!;
-      c.x += side % 2 === 0 ? -STAGGER_X : STAGGER_X;
-      c.y = y;
+      place.get(ids[0])!.x += side % 2 === 0 ? -STAGGER_X : STAGGER_X;
       side++;
     } else {
-      for (const id of ids) place.get(id)!.y = y;
       // A snake always restarts on the same side after a fork.
       side = 0;
     }
-    // Only close the gap between two rows that are actually offset from each other.
-    y += staggered[i] && staggered[i + 1] ? tight : full;
+    top += tallest + ROW_GAP;
   }
 }
 
 export function computeHierarchicalLayout(
   nodes: Node[],
   edges: Edge[],
+  // `stagger` is flow mode: measured card heights plus the snake. Without it the
+  // layout is dagre's, on one estimated size for every node.
   opts?: { width: number; height: number; stagger?: boolean },
 ): Node[] {
   const width = opts?.width ?? NODE_WIDTH;
@@ -86,8 +99,14 @@ export function computeHierarchicalLayout(
     connectedNodes.add(edge.target);
   }
 
+  // What the card actually measures once rendered, when the caller asked for it.
+  // Estimating from content undercounts wrapped descriptions by 50px and more.
+  const size = new Map<string, Size>();
   for (const node of nodes) {
-    g.setNode(node.id, { width: width + 10, height });
+    const w = (opts?.stagger && node.measured?.width) || width;
+    const h = (opts?.stagger && node.measured?.height) || height;
+    size.set(node.id, { w, h });
+    g.setNode(node.id, { width: w + 10, height: h });
   }
   for (const edge of edges) {
     g.setEdge(edge.source, edge.target);
@@ -113,14 +132,15 @@ export function computeHierarchicalLayout(
     else ranks.set(pos.y, [node.id]);
   }
 
-  if (opts?.stagger) applyStagger(place, ranks, height);
+  if (opts?.stagger) reflow(place, ranks, size, height);
 
   for (const node of nodes) {
     const c = place.get(node.id);
     if (!c) continue;
-    const y = c.y - height / 2;
-    if (y + height > maxY) maxY = y + height;
-    positioned.push({ ...node, position: { x: c.x - width / 2, y } });
+    const { w, h } = size.get(node.id)!;
+    const y = c.y - h / 2;
+    if (y + h > maxY) maxY = y + h;
+    positioned.push({ ...node, position: { x: c.x - w / 2, y } });
   }
 
   if (orphans.length > 0) {

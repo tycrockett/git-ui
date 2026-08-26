@@ -3,65 +3,109 @@ import assert from "node:assert/strict";
 import type { Node, Edge } from "@xyflow/react";
 import { computeHierarchicalLayout } from "./graphLayout";
 
-const SIZE = { width: 220, height: 112 };
-const node = (id: string) => ({ id, position: { x: 0, y: 0 }, data: {} }) as Node;
+const W = 220;
+const FALLBACK = 112;
+
+const node = (id: string, h?: number) =>
+  ({
+    id,
+    position: { x: 0, y: 0 },
+    data: {},
+    measured: h === undefined ? undefined : { width: W, height: h },
+  }) as Node;
 const edge = (source: string, target: string) =>
   ({ id: `${source}-${target}`, source, target }) as Edge;
 
-const lay = (ids: string[], links: [string, string][], stagger: boolean) => {
-  const out = computeHierarchicalLayout(ids.map(node), links.map(([a, b]) => edge(a, b)), {
-    ...SIZE,
+const lay = (ns: Node[], links: [string, string][], stagger: boolean) => {
+  const out = computeHierarchicalLayout(ns, links.map(([a, b]) => edge(a, b)), {
+    width: W,
+    height: FALLBACK,
     stagger,
   });
   return new Map(out.map((n) => [n.id, n.position]));
 };
 
-const chain = (n: number): [string[], [string, string][]] => {
-  const ids = Array.from({ length: n }, (_, i) => `s${i + 1}`);
-  return [ids, ids.slice(0, -1).map((id, i) => [id, ids[i + 1]] as [string, string])];
-};
+const heightOf = (n: Node) => (n.measured?.height as number | undefined) ?? FALLBACK;
+const box = (n: Node, p: { x: number; y: number }) => ({
+  l: p.x, r: p.x + W, t: p.y, b: p.y + heightOf(n),
+});
 
-// A nine-step chain snakes: x alternates between exactly two columns, y stays
-// strictly increasing, and the whole thing is shorter than the column it replaces.
+const chainLinks = (ids: string[]) =>
+  ids.slice(0, -1).map((id, i) => [id, ids[i + 1]] as [string, string]);
+
+// The real flow this broke on: nine steps, cards 110-163 tall against an estimate
+// of 112. Nothing may overlap, and every edge must still travel downwards.
 {
-  const [ids, links] = chain(9);
-  const p = lay(ids, links, true);
+  const heights = [135, 135, 124, 124, 110, 124, 110, 110, 163];
+  const ns = heights.map((h, i) => node(`s${i + 1}`, h));
+  const ids = ns.map((n) => n.id);
+  const links = chainLinks(ids);
+  const p = lay(ns, links, true);
+
+  for (let i = 0; i < ns.length; i++) {
+    for (let j = i + 1; j < ns.length; j++) {
+      const a = box(ns[i], p.get(ids[i])!);
+      const b = box(ns[j], p.get(ids[j])!);
+      const hits = a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+      assert.ok(!hits, `${ids[i]} overlaps ${ids[j]}`);
+    }
+  }
+  for (const [from, to] of links) {
+    const src = box(ns[ids.indexOf(from)], p.get(from)!);
+    const dst = box(ns[ids.indexOf(to)], p.get(to)!);
+    assert.ok(dst.t >= src.b, `${from} -> ${to} points upwards`);
+  }
+
   const xs = ids.map((id) => p.get(id)!.x);
-  const ys = ids.map((id) => p.get(id)!.y);
   const columns = [...new Set(xs)].sort((a, b) => a - b);
   assert.equal(columns.length, 2);
-  // Offset by more than a card width, so overlapping rows never collide.
-  assert.ok(columns[1] - columns[0] >= SIZE.width, `columns ${columns}`);
-  for (let i = 1; i < xs.length; i++) assert.notEqual(xs[i], xs[i - 1]);
-  for (let i = 1; i < ys.length; i++) assert.ok(ys[i] > ys[i - 1]);
+  assert.ok(columns[1] - columns[0] >= W, `columns ${columns}`);
 
-  const plain = lay(ids, links, false);
-  const height = (m: Map<string, { y: number }>) =>
+  // Rows are spaced off the taller card, not a single guess for the whole flow.
+  assert.equal(p.get("s2")!.y - p.get("s1")!.y, 135 + 28);
+  assert.equal(p.get("s6")!.y - p.get("s5")!.y, 110 + 28);
+
+  // Shorter than the same chain laid out the old way.
+  const plain = lay(ids.map((id) => node(id)), links, false);
+  const span = (m: Map<string, { y: number }>) =>
     Math.max(...ids.map((id) => m.get(id)!.y)) - Math.min(...ids.map((id) => m.get(id)!.y));
-  assert.ok(height(p) < height(plain) * 0.6, `${height(p)} vs ${height(plain)}`);
-  assert.equal(new Set(ids.map((id) => plain.get(id)!.x)).size, 1);
+  assert.ok(span(p) < span(plain), `${span(p)} vs ${span(plain)}`);
 }
 
 // Two steps stay a plain column -- a run only reads as a snake from three.
 {
-  const [ids, links] = chain(2);
-  const p = lay(ids, links, true);
-  assert.equal(p.get("s1")!.x, p.get("s2")!.x);
+  const ns = [node("a", 120), node("b", 120)];
+  const p = lay(ns, chainLinks(["a", "b"]), true);
+  assert.equal(p.get("a")!.x, p.get("b")!.x);
 }
 
-// A fork keeps dagre's side-by-side placement, and the chain below it resumes
-// staggering from the same side the run before it started on.
+// A fork keeps dagre's side-by-side placement and top-aligns the rank; the chain
+// below resumes staggering from the side the run before it started on.
 {
-  const ids = ["a", "b", "c", "d", "e", "f", "g"];
+  const ns = [
+    node("a", 100), node("b", 160), node("c", 90), node("d", 100),
+    node("e", 100), node("f", 100), node("g", 100),
+  ];
   const links: [string, string][] = [
     ["a", "b"], ["a", "c"], ["b", "d"], ["c", "d"], ["d", "e"], ["e", "f"], ["f", "g"],
   ];
-  const p = lay(ids, links, true);
+  const p = lay(ns, links, true);
   assert.equal(p.get("b")!.y, p.get("c")!.y);
   assert.notEqual(p.get("b")!.x, p.get("c")!.x);
+  // The rank clears its tallest member before the next one starts.
+  assert.equal(p.get("d")!.y - p.get("b")!.y, 160 + 28);
   const tail = ["e", "f", "g"].map((id) => p.get(id)!.x);
   assert.equal(new Set(tail).size, 2);
   assert.equal(tail[0], tail[2]);
+}
+
+// Without the flag nothing is measured or re-spaced, so Visualize is untouched.
+{
+  const ids = ["a", "b", "c", "d"];
+  const ns = ids.map((id) => node(id, 300));
+  const p = lay(ns, chainLinks(ids), false);
+  assert.equal(new Set(ids.map((id) => p.get(id)!.x)).size, 1);
+  assert.equal(p.get("b")!.y - p.get("a")!.y, FALLBACK + 90);
 }
 
 console.log("graphLayout checks passed");

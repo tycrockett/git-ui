@@ -9,6 +9,7 @@ import {
   SelectionMode,
   useNodesState,
   useReactFlow,
+  useNodesInitialized,
   ReactFlowProvider,
   MarkerType,
   type Node,
@@ -37,6 +38,7 @@ import {
   liveSessionsAtom,
   hostTerminalAtom,
   viewedStepsAtom,
+  type Flow,
   changedFilesAtom,
   refreshChangedFilesAtom,
   stepChange,
@@ -95,6 +97,7 @@ function CallgraphTabInner() {
   const [, clearPositions] = useAtom(clearPositionsAtom);
 
   const { fitView, setViewport } = useReactFlow();
+  const nodesInitialized = useNodesInitialized();
 
   const [nodes, setNodes, onNodesChange] = useNodesState([] as Node[]);
   const [edges, setEdges] = useState<Edge[]>([]);
@@ -169,6 +172,9 @@ function CallgraphTabInner() {
 
   const layoutRef = useRef<Node[]>([]);
   const programmaticMoveRef = useRef(false);
+  // Bumped by Reset so the canvas re-lays out now, not on the next open.
+  const [layoutEpoch, setLayoutEpoch] = useState(0);
+  const measuredRef = useRef<{ flow: Flow | null; epoch: number } | null>(null);
 
   useEffect(() => {
     if (baseNodes.length === 0) {
@@ -196,7 +202,24 @@ function CallgraphTabInner() {
       // Outlast fitView's animation, or its settle fires onMoveEnd and saves it.
       setTimeout(() => { programmaticMoveRef.current = false; }, 400);
     });
-  }, [baseNodes, baseEdges, flow, setNodes, setEdges, fitView, setViewport]);
+  }, [baseNodes, baseEdges, flow, layoutEpoch, setNodes, setEdges, fitView, setViewport]);
+
+  // Second pass once ReactFlow has measured the cards. The first one runs on an
+  // estimate that ignores how far a description wraps, which is most of the height.
+  useEffect(() => {
+    if (!nodesInitialized || baseNodes.length === 0) return;
+    if (measuredRef.current?.flow === flow && measuredRef.current.epoch === layoutEpoch) return;
+    measuredRef.current = { flow, epoch: layoutEpoch };
+
+    const saved = getDefaultStore().get(nodePositionsAtom);
+    setNodes((prev) =>
+      computeHierarchicalLayout(prev, baseEdges, {
+        ...nodeSizeFor(flow?.steps ?? []),
+        stagger: true,
+      }).map((n) => (saved?.[n.id] ? { ...n, position: saved[n.id] } : n)),
+    );
+    // Deliberately leaves the viewport alone -- the first pass already framed it.
+  }, [nodesInitialized, baseNodes, baseEdges, flow, layoutEpoch, setNodes]);
 
   useEffect(() => {
     if (layoutRef.current.length === 0) return;
@@ -327,7 +350,10 @@ function CallgraphTabInner() {
             </span>
             {hasPositions && (
               <button
-                onClick={() => clearPositions()}
+                onClick={() => {
+                  clearPositions();
+                  setLayoutEpoch((n) => n + 1);
+                }}
                 className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
                 style={{ color: "var(--theme-fg-faint)" }}
                 title="Reset the layout, dropping every node you moved"
