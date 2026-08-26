@@ -55,6 +55,7 @@ interface UseCommandExecutionProps {
   setStatus: (status: any) => void;
   getStatus: () => Promise<void>;
   onError?: (message: string) => void;
+  onEmpty?: () => void;
   requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<void>) => void;
 }
 
@@ -65,6 +66,7 @@ export const useCommandExecution = ({
   setStatus,
   getStatus,
   onError,
+  onEmpty,
   requestCloseTab,
 }: UseCommandExecutionProps) => {
   const [updatedAt, setUpdatedAt] = useState<number>(Date.now());
@@ -85,6 +87,7 @@ export const useCommandExecution = ({
     // actually cares about now.
     const myRun = ++runIdRef.current;
     const isStale = () => myRun !== runIdRef.current;
+    let emitted = false;
     setLoading(true);
 
     // Rewrite @path/to-file → edit path/to-file
@@ -101,6 +104,10 @@ export const useCommandExecution = ({
     };
 
     const _setResults = (item: any) => {
+      emitted = true;
+      // An error card is the one output worth forcing the palette back open for
+      // — commands on App's pre-close list would otherwise swallow it silently.
+      if (item.type === "error") onError?.(item.message);
       if (item.type === "metadata") {
         ports.update();
       }
@@ -137,6 +144,7 @@ export const useCommandExecution = ({
     setCmd("");
 
     const reportError = (error: unknown) => {
+      emitted = true;
       const message = error instanceof Error ? error.message : String(error);
       setResults((prev: any) => {
         const newObj = { ...prev };
@@ -162,7 +170,10 @@ export const useCommandExecution = ({
         reportError(error);
       } finally {
         setCmd("");
-        if (!isStale()) setLoading(false);
+        if (!isStale()) {
+          setLoading(false);
+          if (!emitted) onEmpty?.();
+        }
       }
       return;
     }
@@ -176,6 +187,9 @@ export const useCommandExecution = ({
       // A newer submit superseded this one — let it own the post-command
       // refresh, loading, and input so we don't stomp its state.
       if (isStale()) return;
+      // Before the git refresh below — that's ~30 spawns and the palette
+      // shouldn't sit open and empty waiting on it.
+      if (!emitted) onEmpty?.();
       const store = getDefaultStore();
       const currentDir = store.get(settingsAtom).directory;
       const inGit = await isInGit(currentDir);

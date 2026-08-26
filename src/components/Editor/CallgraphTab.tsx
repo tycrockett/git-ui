@@ -33,6 +33,7 @@ import {
   clearSelectionAtom,
   viewportAtom,
   nodePositionsAtom,
+  clearPositionsAtom,
   liveSessionsAtom,
   hostTerminalAtom,
   viewedStepsAtom,
@@ -44,7 +45,7 @@ import {
 import { settingsAtom } from "../../stores/directoryStore";
 import { FlowNode, MAX_NODE_FILES, type FlowNodeData } from "./FlowNode";
 import { CallgraphSidebar } from "./CallgraphSidebar";
-import { MagnifyingGlass, ArrowsClockwise, Graph, Sidebar, X } from "@phosphor-icons/react";
+import { MagnifyingGlass, ArrowsClockwise, Graph, Sidebar, X, ArrowsIn } from "@phosphor-icons/react";
 import "./VisualizeTab.css";
 
 const nodeTypes = { flowNode: FlowNode };
@@ -90,7 +91,8 @@ function CallgraphTabInner() {
   const [, selectNodes] = useAtom(selectNodesAtom);
   const [, clearSelection] = useAtom(clearSelectionAtom);
   const [, saveViewport] = useAtom(viewportAtom);
-  const [, savePositions] = useAtom(nodePositionsAtom);
+  const [positions, savePositions] = useAtom(nodePositionsAtom);
+  const [, clearPositions] = useAtom(clearPositionsAtom);
 
   const { fitView, setViewport } = useReactFlow();
 
@@ -178,7 +180,7 @@ function CallgraphTabInner() {
 
     const store = getDefaultStore();
     const savedPositions = store.get(nodePositionsAtom);
-    const laid = computeHierarchicalLayout(baseNodes, baseEdges, nodeSizeFor(flow?.steps ?? [])).map((n) =>
+    const laid = computeHierarchicalLayout(baseNodes, baseEdges, { ...nodeSizeFor(flow?.steps ?? []), stagger: true }).map((n) =>
       savedPositions?.[n.id] ? { ...n, position: savedPositions[n.id] } : n,
     );
     layoutRef.current = laid;
@@ -275,6 +277,7 @@ function CallgraphTabInner() {
   }, [clearSelection]);
 
   const stepCount = flow?.steps.length ?? 0;
+  const hasPositions = Object.keys(positions ?? {}).length > 0;
 
   return (
     <div className="flex-1 flex h-full" data-hint-group="graph" style={{ background: "var(--theme-bg)" }}>
@@ -322,6 +325,16 @@ function CallgraphTabInner() {
             <span className="text-[10px] mr-1" style={{ color: "var(--theme-fg-faint)" }}>
               {stepCount === 1 ? "1 step" : `${stepCount} steps`}
             </span>
+            {hasPositions && (
+              <button
+                onClick={() => clearPositions()}
+                className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+                style={{ color: "var(--theme-fg-faint)" }}
+                title="Reset the layout, dropping every node you moved"
+              >
+                <ArrowsIn size={14} />
+              </button>
+            )}
             {connected && (
               <button
                 onClick={handleRedraw}
