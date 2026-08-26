@@ -139,6 +139,12 @@ export const nodePositionsAtom = atom(
   },
 );
 
+// Drops every hand-placed node so the flow falls back to the computed layout. The
+// only way back once you have dragged something.
+export const clearPositionsAtom = atom(null, (get, set) => {
+  writeRecord(get, set, { positions: null });
+});
+
 // ---- What the branch changes ----
 // Not persisted: it is a read of the working tree, stale the moment it is saved.
 

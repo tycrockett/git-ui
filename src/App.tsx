@@ -235,6 +235,9 @@ function App() {
     // Surface command/PTY-spawn failures even for commands that normally keep
     // the results panel closed (terminal, :cmd).
     onError: () => setResultsOpen(true),
+    // ...and close it again when a command finished without emitting anything,
+    // so a tab-opening or silent command never leaves an empty panel behind.
+    onEmpty: () => setResultsOpen(false),
     requestCloseTab,
   });
 
@@ -253,7 +256,10 @@ function App() {
       });
       const trimmed = cmd.trim();
       const command = trimmed.split(/\s+/)[0].toLowerCase();
-      const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "visualize", "open", "web"]);
+      // Only avoids a visible flash for commands known to emit nothing; `onEmpty`
+      // is what actually keeps the palette closed, so a missing name here is
+      // self-correcting.
+      const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "visualize", "open", "web", "changes", "callgraph", "forge", "mkdir", "clear"]);
       const isNonResultCommand =
         nonResultCommands.has(command) || command.startsWith(":");
       if (isNonResultCommand) {

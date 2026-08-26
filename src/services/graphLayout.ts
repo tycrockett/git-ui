@@ -13,13 +13,61 @@ import type { Node, Edge } from "@xyflow/react";
 export const NODE_WIDTH = 200;
 export const NODE_HEIGHT = 60;
 
+// Half the gap between the two columns of a staggered run. Doubled it spans one
+// card width plus a gutter -- the least that lets rows overlap without touching.
+const STAGGER_X = 122;
+
+type Center = { x: number; y: number };
+
+/**
+ * Snakes a straight run of single-node ranks left and right and pulls it tighter,
+ * so a long chain reads as a compact zigzag instead of a column taller than the
+ * canvas. Ranks that hold more than one node keep dagre's placement -- a fork is
+ * already spread horizontally and staggering it would only confuse the order.
+ */
+function applyStagger(place: Map<string, Center>, ranks: Map<number, string[]>, height: number) {
+  const order = [...ranks.keys()].sort((a, b) => a - b);
+  const solo = order.map((y) => ranks.get(y)!.length === 1);
+
+  // Two lone steps in a row just look crooked; it only reads as a snake from three.
+  const staggered = new Array<boolean>(order.length).fill(false);
+  for (let i = 0; i < order.length; ) {
+    if (!solo[i]) { i++; continue; }
+    let j = i;
+    while (j < order.length && solo[j]) j++;
+    if (j - i >= 3) for (let k = i; k < j; k++) staggered[k] = true;
+    i = j;
+  }
+
+  const tight = Math.round(height * 0.62);
+  const full = height + 60;
+  let y = order[0] ?? 0;
+  let side = 0;
+
+  for (let i = 0; i < order.length; i++) {
+    const ids = ranks.get(order[i])!;
+    if (staggered[i]) {
+      const c = place.get(ids[0])!;
+      c.x += side % 2 === 0 ? -STAGGER_X : STAGGER_X;
+      c.y = y;
+      side++;
+    } else {
+      for (const id of ids) place.get(id)!.y = y;
+      // A snake always restarts on the same side after a fork.
+      side = 0;
+    }
+    // Only close the gap between two rows that are actually offset from each other.
+    y += staggered[i] && staggered[i + 1] ? tight : full;
+  }
+}
+
 export function computeHierarchicalLayout(
   nodes: Node[],
   edges: Edge[],
-  size?: { width: number; height: number },
+  opts?: { width: number; height: number; stagger?: boolean },
 ): Node[] {
-  const width = size?.width ?? NODE_WIDTH;
-  const height = size?.height ?? NODE_HEIGHT;
+  const width = opts?.width ?? NODE_WIDTH;
+  const height = opts?.height ?? NODE_HEIGHT;
   const g = new dagre.graphlib.Graph({ compound: true });
   g.setGraph({
     rankdir: "TB",
@@ -52,20 +100,27 @@ export function computeHierarchicalLayout(
   const orphans: Node[] = [];
   let maxY = 0;
 
+  // Centres, still in dagre's coordinates, grouped by rank. dagre gives every node
+  // in a rank the same y, so the raw value is the rank key.
+  const place = new Map<string, Center>();
+  const ranks = new Map<number, string[]>();
   for (const node of nodes) {
     const pos = g.node(node.id);
-    if (!pos) { orphans.push(node); continue; }
+    if (!pos || !connectedNodes.has(node.id)) { orphans.push(node); continue; }
+    place.set(node.id, { x: pos.x, y: pos.y });
+    const bucket = ranks.get(pos.y);
+    if (bucket) bucket.push(node.id);
+    else ranks.set(pos.y, [node.id]);
+  }
 
-    if (connectedNodes.has(node.id)) {
-      const y = pos.y - height / 2;
-      if (y + height > maxY) maxY = y + height;
-      positioned.push({
-        ...node,
-        position: { x: pos.x - width / 2, y },
-      });
-    } else {
-      orphans.push(node);
-    }
+  if (opts?.stagger) applyStagger(place, ranks, height);
+
+  for (const node of nodes) {
+    const c = place.get(node.id);
+    if (!c) continue;
+    const y = c.y - height / 2;
+    if (y + height > maxY) maxY = y + height;
+    positioned.push({ ...node, position: { x: c.x - width / 2, y } });
   }
 
   if (orphans.length > 0) {
