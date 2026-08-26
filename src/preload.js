@@ -211,6 +211,7 @@ contextBridge.exposeInMainWorld("browsers", {
   list: () => ipcRenderer.invoke("browser:list"),
   thumbnails: () => ipcRenderer.invoke("browser:thumbnails"),
   open: (target, url) => ipcRenderer.invoke("browser:open", { target, url }),
+  route: (url) => ipcRenderer.invoke("browser:route", url),
   onPick: (callback) => {
     const handler = (_event, url) => callback(url);
     ipcRenderer.on("browser:pick", handler);
