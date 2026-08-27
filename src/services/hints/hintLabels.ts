@@ -27,13 +27,16 @@ export const GROUP_PREFIXES: Record<string, string> = {
 
 export const FALLBACK_PREFIX = "Z";
 
-export function generateLabels(count: number): string[] {
+// `skip` drops characters a caller cannot use -- bare labels sharing a pass with
+// prefixed groups must not start with one of those prefixes.
+export function generateLabels(count: number, skip: string[] = []): string[] {
   if (count <= 0) return [];
+  const chars = [...CHARS].filter((c) => !skip.includes(c));
 
   // Uniform-length labels keep the set prefix-free, which matters because
   // matching is done with startsWith. Grow the length until it fits count.
   let length = 1;
-  while (Math.pow(CHARS.length, length) < count) {
+  while (Math.pow(chars.length, length) < count) {
     length++;
   }
 
@@ -44,7 +47,7 @@ export function generateLabels(count: number): string[] {
       labels.push(prefix);
       return;
     }
-    for (const c of CHARS) {
+    for (const c of chars) {
       build(prefix + c, depth - 1);
       if (labels.length >= count) return;
     }

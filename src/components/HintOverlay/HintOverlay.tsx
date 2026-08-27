@@ -3,7 +3,7 @@ import { useAtomValue } from "jotai";
 import { getDefaultStore } from "jotai";
 import { hintModeActiveAtom, hintFilterAtom, hintScopeAtom, deactivateHintsAtom } from "../../stores/hintStore";
 import { scanInteractiveElements } from "../../services/hints/hintScanner";
-import { labelsForGroup, generateLabels } from "../../services/hints/hintLabels";
+import { labelsForGroup, generateLabels, GROUP_PREFIXES, FALLBACK_PREFIX } from "../../services/hints/hintLabels";
 
 type HintEntry = {
   label: string;
@@ -34,11 +34,16 @@ export function HintOverlay() {
 
     const buckets = new Map<string, HTMLElement[]>();
     for (const { element, group } of scanInteractiveElements()) {
-      if (scope && group !== scope) continue;
+      if (scope && !scope.includes(group)) continue;
       const bucket = buckets.get(group);
       if (bucket) bucket.push(element);
       else buckets.set(group, [element]);
     }
+
+    // Everything but the first scoped group keeps its prefix, so the bare labels
+    // have to steer clear of those letters.
+    const bareGroup = scope?.[0];
+    const taken = (scope ?? []).slice(1).map((g) => GROUP_PREFIXES[g] ?? FALLBACK_PREFIX);
 
     const entries: HintEntry[] = [];
     for (const [group, elements] of buckets) {
@@ -49,7 +54,8 @@ export function HintOverlay() {
           Number(b.hasAttribute("data-hint-primary")) -
           Number(a.hasAttribute("data-hint-primary"))
       );
-      const labels = scope ? generateLabels(ordered.length) : labelsForGroup(group, ordered.length);
+      const labels =
+        group === bareGroup ? generateLabels(ordered.length, taken) : labelsForGroup(group, ordered.length);
       ordered.forEach((el, i) => {
         entries.push({ label: labels[i], element: el, rect: el.getBoundingClientRect(), group });
       });
