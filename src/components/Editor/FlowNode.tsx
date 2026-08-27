@@ -220,6 +220,7 @@ function FlowNodeComponent({ id, data }: NodeProps) {
 
   return (
     <div
+      data-hint-group="flow-card"
       style={{
         background: "var(--theme-bg-surface)",
         // All longhands: a `border` shorthand would wipe the change stripe on every
