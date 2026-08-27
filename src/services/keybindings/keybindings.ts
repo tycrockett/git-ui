@@ -125,8 +125,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+shift+o", command: "branch.openRemote" },
   { key: "cmd+'", command: "panes.activate" },
   { key: "ctrl+'", command: "panes.activate" },
-  { key: "cmd+;", command: "workspaces.activate" },
-  { key: "ctrl+;", command: "workspaces.activate" },
+  { key: "cmd+;", command: "hints.flow" },
+  { key: "ctrl+;", command: "hints.flow" },
   { key: "cmd+`",  command: "editor.openTerminal" },
   { key: "ctrl+`", command: "editor.openTerminal" },
   { key: "cmd+shift+u",  command: "sidebar.nudgeWidth" },
@@ -135,6 +135,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+shift+r", command: "app.restart" },
   { key: "cmd+enter", command: "hints.activate" },
   { key: "ctrl+enter", command: "hints.activate" },
+  { key: "cmd+/", command: "workspaces.activate" },
+  { key: "ctrl+/", command: "workspaces.activate" },
   { key: "cmd+0", command: "pinned.toggle" },
   { key: "ctrl+0", command: "pinned.toggle" },
   { key: "cmd+shift+x", command: "workspace.closeTab" },
@@ -244,6 +246,9 @@ export function createCommandHandlers(deps: {
     },
     "hints.activate": () => {
       store.set(activateHintsAtom);
+    },
+    "hints.flow": () => {
+      store.set(activateHintsAtom, "flow-node");
     },
     "pinned.toggle": () => {
       store.set(togglePinnedCollapsedAtom);

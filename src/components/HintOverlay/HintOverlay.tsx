@@ -1,9 +1,9 @@
 import { useEffect, useState, useRef } from "react";
 import { useAtomValue } from "jotai";
 import { getDefaultStore } from "jotai";
-import { hintModeActiveAtom, hintFilterAtom, deactivateHintsAtom } from "../../stores/hintStore";
+import { hintModeActiveAtom, hintFilterAtom, hintScopeAtom, deactivateHintsAtom } from "../../stores/hintStore";
 import { scanInteractiveElements } from "../../services/hints/hintScanner";
-import { labelsForGroup } from "../../services/hints/hintLabels";
+import { labelsForGroup, generateLabels } from "../../services/hints/hintLabels";
 
 type HintEntry = {
   label: string;
@@ -15,6 +15,7 @@ type HintEntry = {
 export function HintOverlay() {
   const active = useAtomValue(hintModeActiveAtom);
   const filter = useAtomValue(hintFilterAtom);
+  const scope = useAtomValue(hintScopeAtom);
   const [hints, setHints] = useState<HintEntry[]>([]);
   const store = useRef(getDefaultStore()).current;
   const guestRef = useRef<HTMLElement | null>(null);
@@ -33,6 +34,7 @@ export function HintOverlay() {
 
     const buckets = new Map<string, HTMLElement[]>();
     for (const { element, group } of scanInteractiveElements()) {
+      if (scope && group !== scope) continue;
       const bucket = buckets.get(group);
       if (bucket) bucket.push(element);
       else buckets.set(group, [element]);
@@ -47,13 +49,18 @@ export function HintOverlay() {
           Number(b.hasAttribute("data-hint-primary")) -
           Number(a.hasAttribute("data-hint-primary"))
       );
-      const labels = labelsForGroup(group, ordered.length);
+      const labels = scope ? generateLabels(ordered.length) : labelsForGroup(group, ordered.length);
       ordered.forEach((el, i) => {
         entries.push({ label: labels[i], element: el, rect: el.getBoundingClientRect(), group });
       });
     }
+    // Nothing to label: staying active would swallow every key until Escape.
+    if (entries.length === 0) {
+      store.set(deactivateHintsAtom);
+      return;
+    }
     setHints(entries);
-  }, [active]);
+  }, [active, scope, store]);
 
   // Keyboard capture
   useEffect(() => {
