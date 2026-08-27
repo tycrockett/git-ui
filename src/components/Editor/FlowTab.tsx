@@ -60,10 +60,11 @@ import {
   type FlowEdge,
 } from "../../stores/flowStore";
 import { settingsAtom } from "../../stores/directoryStore";
+import { hintModeActiveAtom } from "../../stores/hintStore";
 import { FlowNode, MAX_NODE_FILES, type FlowNodeData } from "./FlowNode";
 import { FlowEdge as FlowEdgeView, FlowEdgeMarkers, type FlowEdgeData } from "./FlowEdge";
 import { FlowSidebar } from "./FlowSidebar";
-import { MagnifyingGlass, ArrowsClockwise, CircleNotch, Graph, Sidebar, X, ArrowsIn, Plus, PaperPlaneTilt, Trash } from "@phosphor-icons/react";
+import { MagnifyingGlass, ArrowsClockwise, CircleNotch, Graph, Sidebar, X, ArrowsIn, Plus, PaperPlaneTilt, Trash, SelectionSlash, CaretDown } from "@phosphor-icons/react";
 import "./VisualizeTab.css";
 
 const nodeTypes = { flowNode: FlowNode };
@@ -317,9 +318,14 @@ function FlowTabInner() {
 
   const onNodeClick: NodeMouseHandler = useCallback(
     (event, node) => {
-      selectNode({ nodeId: node.id, additive: event.metaKey || event.ctrlKey });
+      const additive = event.metaKey || event.ctrlKey;
+      selectNode({ nodeId: node.id, additive });
+      // A label jump has no cursor to orient by, so frame the card it landed on.
+      if (!additive && getDefaultStore().get(hintModeActiveAtom)) {
+        fitView({ nodes: [{ id: node.id }], duration: 300, minZoom: 1, maxZoom: 1 });
+      }
     },
-    [selectNode],
+    [selectNode, fitView],
   );
 
   const onSelectionChange = useCallback(
@@ -442,7 +448,7 @@ function FlowTabInner() {
   const hasPositions = Object.keys(positions ?? {}).length > 0;
 
   return (
-    <div className="flex-1 flex h-full" data-hint-group="graph" style={{ background: "var(--theme-bg)" }}>
+    <div className="flex-1 flex h-full" data-hint-group="flow" style={{ background: "var(--theme-bg)" }}>
       <div className="flex-1 flex flex-col min-w-0">
         <div
           className="flex items-center gap-2 px-3 py-1.5 flex-shrink-0"
@@ -491,6 +497,16 @@ function FlowTabInner() {
                   ? "1 step"
                   : `${stepCount} steps`}
             </span>
+            {selectedIds.size > 0 && (
+              <button
+                onClick={() => clearSelection()}
+                className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+                style={{ color: "var(--theme-fg-faint)" }}
+                title="Clear the selection"
+              >
+                <SelectionSlash size={14} />
+              </button>
+            )}
             <button
               onClick={handleAddStep}
               className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
@@ -569,7 +585,7 @@ function FlowTabInner() {
           </div>
         </div>
 
-        <div ref={canvasRef} className="flex-1 visualize-flow relative">
+        <div ref={canvasRef} className="flex-1 visualize-flow relative" data-hint-group="flow-node">
           <FlowEdgeMarkers />
           {nodes.length > 0 ? (
             <ReactFlow
@@ -598,8 +614,10 @@ function FlowTabInner() {
               maxZoom={2}
               proOptions={{ hideAttribution: true }}
             >
-              <MiniMap nodeStrokeWidth={3} style={{ backgroundColor: "var(--theme-bg-surface)" }} />
-              <Controls />
+              <div data-hint-group="flow">
+                <MiniMap nodeStrokeWidth={3} style={{ backgroundColor: "var(--theme-bg-surface)" }} />
+                <Controls />
+              </div>
               <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--theme-border-subtle)" />
             </ReactFlow>
           ) : (
@@ -640,30 +658,84 @@ function ActiveSession({
     );
   }
 
+  return <SessionPicker sessions={sessions} onPin={onPin} onRefresh={onRefresh} />;
+}
+
+// Buttons, not a <select>: the OS draws native options, so label mode can't reach them.
+function SessionPicker({
+  sessions,
+  onPin,
+  onRefresh,
+}: {
+  sessions: ClaudeSession[];
+  onPin: (sessionId: string) => void;
+  onRefresh: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as HTMLElement)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
   return (
-    <select
-      value=""
-      onFocus={onRefresh}
-      onChange={(e) => {
-        if (e.target.value) onPin(e.target.value);
-      }}
-      className="text-[11px] px-2 py-1 rounded cursor-pointer outline-none flex-shrink-0"
-      style={{
-        background: "var(--theme-bg-input)",
-        color: "var(--theme-fg)",
-        border: "1px solid var(--theme-border)",
-        maxWidth: 260,
-      }}
-    >
-      <option value="">
-        {sessions.length === 0 ? "No Claude sessions here" : "Pick a Claude session"}
-      </option>
-      {sessions.map((s) => (
-        <option key={s.pid} value={s.sessionId}>
-          {s.label ?? `pid ${s.pid}`}
-        </option>
-      ))}
-    </select>
+    <div className="relative flex-shrink-0" ref={ref}>
+      <button
+        onClick={() => {
+          if (!open) onRefresh();
+          setOpen(!open);
+        }}
+        className="flex items-center gap-1 text-[11px] px-2 py-1 rounded cursor-pointer outline-none"
+        style={{
+          background: "var(--theme-bg-input)",
+          color: "var(--theme-fg)",
+          border: "1px solid var(--theme-border)",
+          maxWidth: 260,
+        }}
+        title="Pin a Claude session to this flow"
+      >
+        <span className="truncate">
+          {sessions.length === 0 ? "No Claude sessions here" : "Pick a Claude session"}
+        </span>
+        <CaretDown size={10} className="flex-shrink-0" />
+      </button>
+      {open && sessions.length > 0 && (
+        <div
+          data-hint-group="overlay"
+          className="absolute left-0 top-full mt-1 z-50 min-w-[220px] max-w-[340px] rounded-md shadow-lg py-1 dropdown-animate-in"
+          style={{ background: "var(--theme-bg-widget)", border: "1px solid var(--theme-border)" }}
+        >
+          <div className="max-h-[60vh] overflow-y-auto">
+            {sessions.map((s) => (
+              <button
+                key={s.pid}
+                onClick={() => {
+                  onPin(s.sessionId);
+                  setOpen(false);
+                }}
+                title={s.label ?? s.sessionId}
+                className="flex w-full items-center gap-2 px-2 py-1 text-left text-[11px] cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                style={{ color: "var(--theme-fg-muted)" }}
+              >
+                <span className="truncate">{s.label ?? `pid ${s.pid}`}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
