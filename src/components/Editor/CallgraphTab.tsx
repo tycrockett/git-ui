@@ -63,7 +63,7 @@ import { settingsAtom } from "../../stores/directoryStore";
 import { FlowNode, MAX_NODE_FILES, type FlowNodeData } from "./FlowNode";
 import { FlowEdge as FlowEdgeView, FlowEdgeMarkers, type FlowEdgeData } from "./FlowEdge";
 import { CallgraphSidebar } from "./CallgraphSidebar";
-import { MagnifyingGlass, ArrowsClockwise, Graph, Sidebar, X, ArrowsIn, Plus, PaperPlaneTilt, Trash } from "@phosphor-icons/react";
+import { MagnifyingGlass, ArrowsClockwise, CircleNotch, Graph, Sidebar, X, ArrowsIn, Plus, PaperPlaneTilt, Trash } from "@phosphor-icons/react";
 import "./VisualizeTab.css";
 
 const nodeTypes = { flowNode: FlowNode };
@@ -530,17 +530,28 @@ function CallgraphTabInner() {
                 <ArrowsIn size={14} />
               </button>
             )}
-            {connected && (
-              <button
-                onClick={handleRedraw}
-                disabled={redrawing}
-                className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] disabled:cursor-default"
-                style={{ color: redrawing ? "var(--theme-accent)" : "var(--theme-fg-faint)" }}
-                title={redrawing ? "Redrawing…" : "Redraw the flow without touching the conversation"}
-              >
-                <ArrowsClockwise size={14} className={redrawing ? "animate-spin" : undefined} />
-              </button>
-            )}
+            {connected &&
+              // The redraw runs headless now, so the button is the only place the
+              // work is visible at all -- swap it for a loader rather than spinning
+              // the refresh glyph, which reads as a restless button.
+              (redrawing ? (
+                <span
+                  className="p-1 flex items-center"
+                  style={{ color: "var(--theme-accent)" }}
+                  title="Redrawing…"
+                >
+                  <CircleNotch size={14} className="animate-spin" />
+                </span>
+              ) : (
+                <button
+                  onClick={handleRedraw}
+                  className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+                  style={{ color: "var(--theme-fg-faint)" }}
+                  title="Redraw the flow without touching the conversation"
+                >
+                  <ArrowsClockwise size={14} />
+                </button>
+              ))}
             <button
               onClick={() => setSidebarVisible(!sidebarVisible)}
               className="p-1 rounded cursor-pointer transition-colors"
