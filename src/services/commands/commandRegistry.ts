@@ -48,7 +48,7 @@ import { notesCommand } from "./commandHandlers/notesCommand";
 import { snippetsCommand } from "./commandHandlers/snippetsCommand";
 import { changesCommand } from "./commandHandlers/changesCommand";
 import { visualizeCommand } from "./commandHandlers/visualizeCommand";
-import { callgraphCommand } from "./commandHandlers/callgraphCommand";
+import { flowCommand } from "./commandHandlers/flowCommand";
 import { forgeCommand } from "./commandHandlers/forgeCommand";
 
 // Verbs whose first positional argument is a branch name — drives argument
@@ -288,10 +288,10 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
         await visualizeCommand(context);
       },
     },
-    callgraph: {
+    flow: {
       type: "built-in",
       execute: async (context) => {
-        await callgraphCommand(context);
+        await flowCommand(context);
       },
     },
     forge: {

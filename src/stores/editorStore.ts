@@ -15,7 +15,7 @@ import {
   type PaneAction,
 } from "../services/panes/paneActions";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "callgraph" | "buildsdk" | "web" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "flow" | "buildsdk" | "web" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -683,13 +683,13 @@ export const openVisualizeAtom = atom(null, (get, set) => {
 });
 
 // Returns true when it created the tab, false when it revealed an existing one —
-// the caller resets the callgraph's session only on a fresh tab.
-export const openCallgraphAtom = atom(null, (get, set) => {
+// the caller resets the flow's session only on a fresh tab.
+export const openFlowAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
-  const callgraphId = "callgraph:panel";
+  const flowId = "flow:panel";
 
   for (const group of state.groups) {
-    const existingIndex = group.tabs.findIndex((t) => t.id === callgraphId);
+    const existingIndex = group.tabs.findIndex((t) => t.id === flowId);
     if (existingIndex !== -1) {
       set(columnsStateAtom, {
         ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
@@ -700,8 +700,8 @@ export const openCallgraphAtom = atom(null, (get, set) => {
   }
 
   const newTab: Tab = {
-    id: callgraphId,
-    mode: "callgraph",
+    id: flowId,
+    mode: "flow",
     filePath: "",
     content: "",
     language: "",

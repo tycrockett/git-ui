@@ -1,4 +1,4 @@
-import type { Draft, Flow, FlowStep } from "../stores/callgraphStore";
+import type { Draft, Flow, FlowStep } from "../stores/flowStore";
 
 // The prompt a step question carries. It has to survive a long session, so it
 // names where it came from, which step by id and position, and keeps the question
@@ -180,7 +180,7 @@ export function buildDraftPrompt(flow: Flow | null, draft: Draft): string {
     "getSelectedFlow when you need the rest of the flow -- their labels, what they do, and",
     "the files behind them.",
     "",
-    "Once the code changes are made, call setFlow with the updated flow so Bolt's callgraph",
+    "Once the code changes are made, call setFlow with the updated flow so Bolt's flow view",
     "matches what you actually built.",
   );
   return lines.join("\n");

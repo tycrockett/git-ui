@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { dropTab, loadSettingsAtom, restoreTab, settingsAtom, type RemovedTab } from "./stores/directoryStore";
-import { loadCallgraphAtom, initCallgraphListeners } from "./stores/callgraphStore";
+import { loadFlowAtom, initFlowListeners } from "./stores/flowStore";
 import { loadThemeAtom } from "./stores/themeStore";
 import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
 import { loadSnippetsAtom } from "./services/snippets/snippetStore";
@@ -109,7 +109,7 @@ function App() {
   const [, loadKeybindings] = useAtom(loadKeybindingsAtom);
   const [, loadSession] = useAtom(loadSessionAtom);
   const [, loadTreeState] = useAtom(loadTreeStateAtom);
-  const [, loadCallgraph] = useAtom(loadCallgraphAtom);
+  const [, loadFlow] = useAtom(loadFlowAtom);
   const [, loadSnippets] = useAtom(loadSnippetsAtom);
   const [, loadMru] = useAtom(loadMruAtom);
   const [, loadCommandHistory] = useAtom(loadCommandHistoryAtom);
@@ -120,11 +120,11 @@ function App() {
     void loadKeybindings();
     void loadSession();
     void loadTreeState();
-    void loadCallgraph();
+    void loadFlow();
     void loadSnippets();
     void loadMru();
     void loadCommandHistory();
-  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadCallgraph, loadSnippets, loadMru, loadCommandHistory]);
+  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadFlow, loadSnippets, loadMru, loadCommandHistory]);
 
   // LSP diagnostics listener
   useLspDiagnostics();
@@ -143,7 +143,7 @@ function App() {
   useEffect(() => {
     initSessionListeners();
     initTreeListeners();
-    initCallgraphListeners();
+    initFlowListeners();
     initMruListeners();
     initCommandHistoryListeners();
     const store = getDefaultStore();
@@ -259,7 +259,7 @@ function App() {
       // Only avoids a visible flash for commands known to emit nothing; `onEmpty`
       // is what actually keeps the palette closed, so a missing name here is
       // self-correcting.
-      const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "visualize", "open", "web", "changes", "callgraph", "forge", "mkdir", "clear"]);
+      const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "visualize", "open", "web", "changes", "flow", "forge", "mkdir", "clear"]);
       const isNonResultCommand =
         nonResultCommands.has(command) || command.startsWith(":");
       if (isNonResultCommand) {

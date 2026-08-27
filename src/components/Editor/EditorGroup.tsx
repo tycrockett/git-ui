@@ -22,7 +22,7 @@ import { DebugTab } from "./DebugTab";
 import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
 import { VisualizeTab } from "./VisualizeTab";
-import { CallgraphTab } from "./CallgraphTab";
+import { FlowTab } from "./FlowTab";
 import { BuildSdkTab } from "./BuildSdkTab";
 import { WebTab } from "./WebTab";
 import { Breadcrumbs } from "./Breadcrumbs";
@@ -262,7 +262,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                         ? "Changes"
                         : tab.mode === "visualize"
                           ? "Visualize"
-                          : tab.mode === "callgraph"
+                          : tab.mode === "flow"
                             ? "Call Graph"
                             : tab.mode === "buildsdk"
                               ? "Forge"
@@ -318,7 +318,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                       {tab.mode === "visualize" && (
                         <TreeStructure size={12} className="flex-shrink-0" />
                       )}
-                      {tab.mode === "callgraph" && (
+                      {tab.mode === "flow" && (
                         <GraphIcon size={12} className="flex-shrink-0" />
                       )}
                       {tab.mode === "buildsdk" && (
@@ -482,7 +482,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         {activeTab?.mode === "debug" && <DebugTab />}
         {activeTab?.mode === "changes" && <ChangesTab />}
         {activeTab?.mode === "visualize" && <VisualizeTab />}
-        {activeTab?.mode === "callgraph" && <CallgraphTab />}
+        {activeTab?.mode === "flow" && <FlowTab />}
         {activeTab?.mode === "buildsdk" && <BuildSdkTab />}
         {activeTab?.mode === "image" && <ImageTab tab={activeTab} />}
         {group.tabs

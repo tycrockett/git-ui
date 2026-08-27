@@ -7,7 +7,7 @@ import {
   type EdgeProps,
 } from "@xyflow/react";
 import { X, Plus } from "@phosphor-icons/react";
-import { toggleDraftEdgeAtom, type EdgeMark } from "../../stores/callgraphStore";
+import { toggleDraftEdgeAtom, type EdgeMark } from "../../stores/flowStore";
 
 export type FlowEdgeData = {
   mark: EdgeMark;

@@ -23,12 +23,12 @@ import "@xyflow/react/dist/style.css";
 import { computeHierarchicalLayout } from "../../services/graphLayout";
 import {
   flowAtom,
-  callgraphErrorAtom,
+  flowErrorAtom,
   filteredNodeIdsAtom,
   selectedNodeIdsAtom,
-  callgraphSearchQueryAtom,
+  flowSearchQueryAtom,
   connectedSessionAtom,
-  callgraphSidebarVisibleAtom,
+  flowSidebarVisibleAtom,
   selectNodeAtom,
   selectNodesAtom,
   clearSelectionAtom,
@@ -58,11 +58,11 @@ import {
   pairKey,
   type ClaudeSessionRef,
   type FlowEdge,
-} from "../../stores/callgraphStore";
+} from "../../stores/flowStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { FlowNode, MAX_NODE_FILES, type FlowNodeData } from "./FlowNode";
 import { FlowEdge as FlowEdgeView, FlowEdgeMarkers, type FlowEdgeData } from "./FlowEdge";
-import { CallgraphSidebar } from "./CallgraphSidebar";
+import { FlowSidebar } from "./FlowSidebar";
 import { MagnifyingGlass, ArrowsClockwise, CircleNotch, Graph, Sidebar, X, ArrowsIn, Plus, PaperPlaneTilt, Trash } from "@phosphor-icons/react";
 import "./VisualizeTab.css";
 
@@ -96,23 +96,23 @@ function selectionLabel(flow: Flow | null, ids: Set<string>): string | undefined
   return `${picked[0]}. ${flow.steps[picked[0] - 1].label.replace(/\//g, "-")}`;
 }
 
-export function CallgraphTab() {
+export function FlowTab() {
   return (
     <ReactFlowProvider>
-      <CallgraphTabInner />
+      <FlowTabInner />
     </ReactFlowProvider>
   );
 }
 
-function CallgraphTabInner() {
+function FlowTabInner() {
   const [flow] = useAtom(flowAtom);
   const [settings] = useAtom(settingsAtom);
-  const [error] = useAtom(callgraphErrorAtom);
+  const [error] = useAtom(flowErrorAtom);
   const [filteredIds] = useAtom(filteredNodeIdsAtom);
   const [selectedIds] = useAtom(selectedNodeIdsAtom);
-  const [searchQuery, setSearchQuery] = useAtom(callgraphSearchQueryAtom);
+  const [searchQuery, setSearchQuery] = useAtom(flowSearchQueryAtom);
   const [connected, setConnected] = useAtom(connectedSessionAtom);
-  const [sidebarVisible, setSidebarVisible] = useAtom(callgraphSidebarVisibleAtom);
+  const [sidebarVisible, setSidebarVisible] = useAtom(flowSidebarVisibleAtom);
   const [redrawing] = useAtom(redrawingAtom);
   const [, redrawFlow] = useAtom(redrawFlowAtom);
   const [viewed] = useAtom(viewedStepsAtom);
@@ -605,7 +605,7 @@ function CallgraphTabInner() {
         </div>
       </div>
 
-      {sidebarVisible && <CallgraphSidebar />}
+      {sidebarVisible && <FlowSidebar />}
     </div>
   );
 }

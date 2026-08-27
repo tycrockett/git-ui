@@ -10,12 +10,12 @@ import {
   saveFileAtom,
 } from "../stores/editorStore";
 import {
-  callgraphByDirAtom,
+  flowByDirAtom,
   applyFlowAtom,
-  callgraphErrorAtom,
+  flowErrorAtom,
   flowAtom,
   selectedStepsAtom,
-} from "../stores/callgraphStore";
+} from "../stores/flowStore";
 import { settingsAtom } from "../stores/directoryStore";
 
 const store = getDefaultStore();
@@ -66,7 +66,7 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
 // Rejections surface on the canvas too -- returning them only to the caller left
 // the user staring at an empty graph with no reason for it.
 function refuse(reason: string): McpToolResult {
-  store.set(callgraphErrorAtom, reason);
+  store.set(flowErrorAtom, reason);
   return errorResult(reason);
 }
 
@@ -81,7 +81,7 @@ async function handleSetFlow(args: any): Promise<McpToolResult> {
   const steps = Array.isArray(args?.steps) ? args.steps : null;
   if (!steps) return errorResult("steps is required");
 
-  const records = Object.entries(store.get(callgraphByDirAtom)).filter(([, r]) => r.session);
+  const records = Object.entries(store.get(flowByDirAtom)).filter(([, r]) => r.session);
   if (records.length === 0) return refuse("No Claude session is connected to a flow.");
 
   const live = await window.claude.sessions("");
@@ -111,7 +111,7 @@ async function handleSetFlow(args: any): Promise<McpToolResult> {
   }
   if (!mine) return refuse("Could not tell which workspace this flow belongs to -- pass your cwd.");
 
-  store.set(callgraphErrorAtom, null);
+  store.set(flowErrorAtom, null);
   const drawn = store.set(applyFlowAtom, { directory: mine.directory, steps });
   if (!drawn) return refuse("No usable steps -- every step needs a label.");
   return textResult(`Flow drawn: ${drawn} step(s)`);
