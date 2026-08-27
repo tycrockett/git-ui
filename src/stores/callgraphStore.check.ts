@@ -1,5 +1,5 @@
 // The store reaches editorStore, which reads window.env at module scope, hence the banner:
-// npx esbuild src/stores/callgraphStore.check.ts --bundle --platform=node --banner:js='globalThis.window={env:{},store:{write:async()=>{}}};globalThis.document={documentElement:{toggleAttribute(){}}};' --outfile=/tmp/c.cjs && node /tmp/c.cjs
+// npx esbuild src/stores/callgraphStore.check.ts --bundle --platform=node --format=esm --banner:js='globalThis.window={env:{},store:{write:async()=>{}}};globalThis.document={documentElement:{toggleAttribute(){}}};' --outfile=/tmp/c.mjs && node /tmp/c.mjs
 import assert from "node:assert/strict";
 import { createStore } from "jotai";
 import { settingsAtom } from "./directoryStore";
@@ -18,6 +18,10 @@ import {
   setDraftEdgesAtom,
   discardDraftAtom,
   draftBlockedReasonAtom,
+  connectedSessionAtom,
+  redrawingAtom,
+  redrawFlowAtom,
+  callgraphErrorAtom,
 } from "./callgraphStore";
 
 const DIR = "/Users/me/repo";
@@ -228,5 +232,36 @@ redrawn.set(addDraftStepAtom);
 assert.equal(redrawn.get(isDraftingAtom), true);
 redrawn.set(applyFlowAtom, { directory: DIR, steps: [{ id: "z", label: "Z" }] });
 assert.equal(redrawn.get(draftAtom), null);
+
+// ---- redrawFlowAtom ----
+
+const redraw = createStore();
+void redraw.set(settingsAtom, { directory: DIR, home: "/Users/me" });
+
+// No session connected: nothing runs, and the spinner never starts.
+let ran: string[] = [];
+(globalThis as any).window.cli = {
+  run: async (_cmd: string, args: string[]) => {
+    ran.push(args[0]);
+    return { stdout: "", stderr: "", code: 0 };
+  },
+};
+assert.equal(await redraw.set(redrawFlowAtom), false);
+assert.equal(ran.length, 0);
+
+redraw.set(connectedSessionAtom, { pid: 1, sessionId: "sess-1", label: null, directory: DIR });
+assert.equal(await redraw.set(redrawFlowAtom), true);
+assert.equal(ran.length, 1);
+assert.ok(ran[0].includes("--resume 'sess-1' --fork-session"));
+// The spinner always comes back down, success or not.
+assert.equal(redraw.get(redrawingAtom), false);
+
+// A failed run says why on the canvas rather than only to the caller.
+(globalThis as any).window.cli.run = async () => {
+  throw new Error("claude: command not found");
+};
+assert.equal(await redraw.set(redrawFlowAtom), false);
+assert.equal(redraw.get(callgraphErrorAtom), "claude: command not found");
+assert.equal(redraw.get(redrawingAtom), false);
 
 console.log("callgraphStore checks passed");

@@ -7,7 +7,13 @@ import {
   moveTabToGroupAtom,
   columnsStateAtom,
 } from "./editorStore";
-import { buildStepPrompt, buildDraftPrompt, forkCommand, bracketedPaste } from "../services/callgraphPrompt";
+import {
+  buildStepPrompt,
+  buildDraftPrompt,
+  forkCommand,
+  headlessRedrawCommand,
+  bracketedPaste,
+} from "../services/callgraphPrompt";
 import { getChangedFiles, type FileChange } from "../services/git/gitStatusOperations";
 
 // A flow is what one Claude session reports it is working on: the steps of a
@@ -433,6 +439,43 @@ export const disconnectCallgraphAtom = atom(null, (_get, set) => {
   set(callgraphErrorAtom, null);
   set(selectedNodeIdsAtom, new Set<string>());
   set(callgraphSearchQueryAtom, "");
+});
+
+// ---- Redraw ----
+
+export const redrawingAtom = atom(false);
+
+// cli:run never times out, so a wedged fork would pin the spinner for the rest of
+// the session.
+const REDRAW_TIMEOUT_MS = 120_000;
+
+// The fork draws through setFlow, so there is nothing to read out of stdout here
+// -- this only reports that the run itself failed.
+export const redrawFlowAtom = atom(null, async (get, set) => {
+  const connected = get(connectedSessionAtom);
+  const directory = get(settingsAtom).directory;
+  if (!connected || !directory || get(redrawingAtom)) return false;
+
+  set(redrawingAtom, true);
+  set(callgraphErrorAtom, null);
+  // Losing the race does not cancel the timer, and an uncleared one holds the
+  // event loop open for two minutes after every redraw.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      window.cli.run("claude", [headlessRedrawCommand(connected.sessionId, directory)], directory),
+      new Promise((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error("Redraw timed out")), REDRAW_TIMEOUT_MS);
+      }),
+    ]);
+    return true;
+  } catch (err: any) {
+    set(callgraphErrorAtom, err?.message || "Redraw failed");
+    return false;
+  } finally {
+    clearTimeout(timer);
+    set(redrawingAtom, false);
+  }
 });
 
 // ---- Derived views ----

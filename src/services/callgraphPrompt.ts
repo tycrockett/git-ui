@@ -50,6 +50,30 @@ export function forkCommand(sessionId: string, prompt: string): string {
   return `claude --resume ${shellQuote(sessionId)} --fork-session ${shellQuote(prompt)}`;
 }
 
+// A redraw the connected session never sees: a headless fork inherits its whole
+// transcript, so it already knows the flow, and draws it into the same record --
+// setFlow keys off cwd, not the caller's session id. Read-only tools only.
+export function headlessRedrawCommand(sessionId: string, cwd: string): string {
+  const prompt = [
+    "Redraw Bolt's flow for what this session is working on.",
+    `Call mcp__bolt__setFlow with cwd ${cwd}, sending the whole flow.`,
+    "Draw the current understanding, not a history of the conversation.",
+    "Reply with nothing else.",
+  ].join(" ");
+  return [
+    // With CLAUDE_CODE_SSE_PORT inherited, the child attaches to the parent's IDE
+    // socket and loads no configured MCP servers at all -- so no setFlow to call.
+    // Bolt inherits it whenever it was itself launched from a Claude session.
+    "env -u CLAUDE_CODE_SSE_PORT claude --resume",
+    shellQuote(sessionId),
+    // Permission mode is inherited, and plan mode refuses every tool call. Comma-
+    // separated tools, not space-separated: --allowedTools is variadic and a bare
+    // list swallows the -p that follows it.
+    "--fork-session --permission-mode default --allowedTools mcp__bolt__setFlow,Read,Grep,Glob -p",
+    shellQuote(prompt),
+  ].join(" ");
+}
+
 // Claude's input submits on Enter, so a multi-line prompt typed raw would fire off
 // its first line and leave the rest behind. Bracketed paste makes the terminal
 // deliver it as one pasted block, exactly as if you had pasted it yourself.
