@@ -287,6 +287,12 @@ export const helpGroups: HelpGroup[] = [
         flags: [],
       },
       {
+        name: "flows",
+        description: "Every flow ever drawn, including sessions that are gone",
+        icon: GraphIcon,
+        flags: [],
+      },
+      {
         name: "forge",
         description: "Build a Claude agent from your tools, skills & subagents",
         icon: HammerIcon,

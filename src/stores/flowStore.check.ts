@@ -39,6 +39,17 @@ import {
   setStepStatusAtom,
   selectNodesAtom,
   selectedNodeIdsAtom,
+  flowAtom,
+  flowDirectoryAtom,
+  browsedSessionAtom,
+  isBrowsingAtom,
+  displayedSessionIdAtom,
+  storedFlowsAtom,
+  openStoredFlowAtom,
+  deleteFlowRecordAtom,
+  askAboutStepsAtom,
+  viewedStepsAtom,
+  toggleViewedAtom,
 } from "./flowStore";
 
 const DIR = "/Users/me/repo";
@@ -583,5 +594,84 @@ prog.set(setStepStatusAtom, {
 });
 prog.set(applyFlowAtom, { sessionId: "sess-1", directory: DIR, steps: [{ id: "a", label: "A" }] });
 assert.deepEqual(prog.get(stepStatusAtom), { a: "done" });
+
+// ---- Browsing a stored flow ----
+
+const gallery = focused();
+gallery.set(applyFlowAtom, { sessionId: "sess-1", directory: DIR, steps: twoSteps });
+gallery.set(applyFlowAtom, {
+  sessionId: "gone-1",
+  directory: "/other/repo",
+  label: "Old work",
+  steps: [{ id: "x", label: "X" }],
+});
+
+// The focused session is on screen until a stored one is asked for by name.
+assert.equal(gallery.get(displayedSessionIdAtom), "sess-1");
+assert.equal(gallery.get(isBrowsingAtom), false);
+
+gallery.set(browsedSessionAtom, "gone-1");
+assert.equal(gallery.get(isBrowsingAtom), true);
+assert.deepEqual(gallery.get(flowAtom)?.steps.map((s) => s.id), ["x"]);
+// Files are shown against the stored cwd, not the focused session's.
+assert.equal(gallery.get(flowDirectoryAtom), "/other/repo");
+
+// Pan/zoom and viewed marks land on the record being looked at.
+gallery.set(viewportAtom, { x: 4, y: 5, zoom: 2 });
+gallery.set(toggleViewedAtom, "x");
+assert.deepEqual(gallery.get(flowBySessionAtom)["gone-1"].viewport, { x: 4, y: 5, zoom: 2 });
+assert.deepEqual([...gallery.get(viewedStepsAtom)], ["x"]);
+assert.equal(gallery.get(flowBySessionAtom)["sess-1"].viewport ?? null, null);
+
+// Nothing may talk to the focused session about a flow it did not draw.
+assert.equal(await gallery.set(redrawFlowAtom), false);
+assert.equal(
+  await gallery.set(askAboutStepsAtom, { steps: [], question: "why", mode: "same" }),
+  false,
+);
+
+// Clearing hands the canvas back to whoever is focused.
+gallery.set(browsedSessionAtom, null);
+assert.equal(gallery.get(isBrowsingAtom), false);
+assert.deepEqual(gallery.get(flowAtom)?.steps.map((s) => s.id), ["a", "b"]);
+
+// Browsing the session already on screen is not browsing.
+gallery.set(browsedSessionAtom, "sess-1");
+assert.equal(gallery.get(isBrowsingAtom), false);
+
+// Opening from the gallery browses it and puts the flow tab up.
+gallery.set(openStoredFlowAtom, "gone-1");
+assert.equal(gallery.get(browsedSessionAtom), "gone-1");
+assert.ok(
+  gallery.get(columnsStateAtom).groups.some((g) => g.tabs.some((t) => t.id === "flow:panel")),
+);
+
+// Forgetting a record drops it and stops browsing it.
+assert.equal(gallery.set(deleteFlowRecordAtom, "gone-1"), true);
+assert.equal(gallery.get(browsedSessionAtom), null);
+assert.deepEqual(Object.keys(gallery.get(flowBySessionAtom)), ["sess-1"]);
+assert.equal(gallery.set(deleteFlowRecordAtom, "gone-1"), false);
+
+// ---- The gallery listing ----
+
+const listing = createStore();
+listing.set(liveSessionsAtom, [SESSION]);
+listing.set(flowBySessionAtom, {
+  "sess-1": { directory: DIR, label: "Running", flow: null, draft: null, updatedAt: 1 },
+  "old-1": {
+    directory: "/a",
+    label: "Older",
+    flow: { steps: [{ id: "a", label: "A", files: [] }], edges: [] },
+    updatedAt: 10,
+  },
+  "old-2": { directory: "/b", label: null, flow: null, draft: { steps: [], edges: [] }, updatedAt: 20 },
+});
+const rows = listing.get(storedFlowsAtom);
+// Live first, then most recently drawn.
+assert.deepEqual(rows.map((r) => r.sessionId), ["sess-1", "old-2", "old-1"]);
+assert.deepEqual(rows.map((r) => r.live), [true, false, false]);
+assert.equal(rows[2].steps, 1);
+assert.equal(rows[1].hasDraft, true);
+assert.equal(rows[1].label, null);
 
 console.log("flowStore checks passed");

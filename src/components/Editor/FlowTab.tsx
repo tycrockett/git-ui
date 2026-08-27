@@ -31,6 +31,9 @@ import {
   flowSearchQueryAtom,
   activeSessionAtom,
   pinnedSessionAtom,
+  isBrowsingAtom,
+  browsedSessionAtom,
+  activeRecordAtom,
   flowSidebarVisibleAtom,
   selectNodeAtom,
   selectNodesAtom,
@@ -118,6 +121,9 @@ function FlowTabInner() {
   const [searchQuery, setSearchQuery] = useAtom(flowSearchQueryAtom);
   const [active] = useAtom(activeSessionAtom);
   const [, setPinned] = useAtom(pinnedSessionAtom);
+  const [browsing] = useAtom(isBrowsingAtom);
+  const [, setBrowsed] = useAtom(browsedSessionAtom);
+  const [record] = useAtom(activeRecordAtom);
   const [sidebarVisible, setSidebarVisible] = useAtom(flowSidebarVisibleAtom);
   const [redrawing] = useAtom(redrawingAtom);
   const [, redrawFlow] = useAtom(redrawFlowAtom);
@@ -144,7 +150,9 @@ function FlowTabInner() {
 
   // The flow follows the focused claude, which can be running anywhere. A session
   // outside this workspace is shown as disconnected rather than acted on.
-  const disconnected = !!active && active.cwd !== settings.directory;
+  // A browsed flow is the one you asked for, so where the focused claude happens
+  // to be running says nothing about it.
+  const disconnected = !browsing && !!active && active.cwd !== settings.directory;
 
   const { fitView, setViewport, getViewport, screenToFlowPosition } = useReactFlow();
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -174,9 +182,11 @@ function FlowTabInner() {
   // reports the file you are looking at.
   useEffect(() => {
     void window.mcp.selection(
-      disconnected ? { selection: CARET } : { filePath: selectionLabel(flow, selectedIds), selection: CARET },
+      disconnected || browsing
+        ? { selection: CARET }
+        : { filePath: selectionLabel(flow, selectedIds), selection: CARET },
     );
-  }, [flow, selectedIds, disconnected]);
+  }, [flow, selectedIds, disconnected, browsing]);
 
   // Leaving the flow leaves nothing selected; without this the footer keeps
   // pointing at a node the user can no longer see.
@@ -308,35 +318,37 @@ function FlowTabInner() {
     // Deliberately leaves the viewport alone -- the first pass already framed it.
   }, [nodesInitialized, baseNodes, baseEdges, layoutSize, flow, draft, layoutEpoch, setNodes]);
 
-  useEffect(() => {
-    if (layoutRef.current.length === 0) return;
+  // Selection, claude's pointer and its progress marks are derived at render rather
+  // than written into node data: the layout effect rebuilds `nodes` wholesale
+  // whenever baseNodes changes, so anything an effect wrote there loses the race and
+  // the ring disappears under a drag. They stay out of the baseNodes memo for the
+  // opposite reason -- that memo drives the layout, and re-laying out on every status
+  // change would re-frame the canvas.
+  const viewNodes = useMemo(
+    () =>
+      nodes.map((n) => {
+        const d = n.data as FlowNodeData;
+        const isSelected = selectedIds.has(n.id);
+        const isHighlighted = highlightedIds.has(n.id);
+        const status = stepStatus?.[n.id] ?? null;
+        // Same object back when nothing changed, so a drag frame re-renders one card.
+        return d.isSelected === isSelected && d.isHighlighted === isHighlighted && d.status === status
+          ? n
+          : { ...n, data: { ...d, isSelected, isHighlighted, status } };
+      }),
+    [nodes, selectedIds, highlightedIds, stepStatus],
+  );
 
-    // Selection, claude's pointer and its progress marks all land here rather than
-    // in the baseNodes memo: that memo drives the layout, so writing them there
-    // would re-lay out and re-frame the canvas every time a step changed status.
-    setNodes((prev) =>
-      prev.map((node) => ({
-        ...node,
-        data: {
-          ...node.data,
-          isSelected: selectedIds.has(node.id),
-          isHighlighted: highlightedIds.has(node.id),
-          status: stepStatus?.[node.id] ?? null,
-        },
-      })),
-    );
-
-    // Colour is the edge component's now; this only says which wires are in scope.
-    setEdges((prev) =>
-      prev.map((edge) => ({
-        ...edge,
-        data: {
-          ...edge.data,
-          isHighlighted: selectedIds.has(edge.source) || selectedIds.has(edge.target),
-        },
-      })),
-    );
-  }, [selectedIds, highlightedIds, stepStatus, setNodes, setEdges]);
+  // Colour is the edge component's; this only says which wires are in scope.
+  const viewEdges = useMemo(
+    () =>
+      edges.map((e) => {
+        const on = selectedIds.has(e.source) || selectedIds.has(e.target);
+        const d = (e.data ?? {}) as FlowEdgeData;
+        return d.isHighlighted === on ? e : { ...e, data: { ...d, isHighlighted: on } };
+      }),
+    [edges, selectedIds],
+  );
 
   // Claude pointing gives the user no cursor to orient by, so frame what it pointed
   // at. Flagged like every other programmatic move, or fitView's settle fires
@@ -520,12 +532,21 @@ function FlowTabInner() {
           className="flex items-center gap-2 px-3 py-1.5 flex-shrink-0"
           style={{ borderBottom: "1px solid var(--theme-border)" }}
         >
-          <ActiveSession
-            active={active}
-            sessions={sessions.filter((s) => s.cwd === settings.directory)}
-            onPin={setPinned}
-            onRefresh={refreshSessions}
-          />
+          {browsing ? (
+            <BrowsedSession
+              label={record?.label ?? null}
+              directory={record?.directory ?? ""}
+              home={settings.home}
+              onClear={() => setBrowsed(null)}
+            />
+          ) : (
+            <ActiveSession
+              active={active}
+              sessions={sessions.filter((s) => s.cwd === settings.directory)}
+              onPin={setPinned}
+              onRefresh={refreshSessions}
+            />
+          )}
 
           <div
             className="flex items-center gap-1 flex-1 px-2 py-1 rounded"
@@ -615,7 +636,7 @@ function FlowTabInner() {
                 <ArrowsIn size={14} />
               </button>
             )}
-            {active &&
+            {active && !browsing &&
               // The redraw runs headless now, so the button is the only place the
               // work is visible at all -- swap it for a loader rather than spinning
               // the refresh glyph, which reads as a restless button.
@@ -655,8 +676,8 @@ function FlowTabInner() {
           <FlowEdgeMarkers />
           {nodes.length > 0 ? (
             <ReactFlow
-              nodes={nodes}
-              edges={edges}
+              nodes={viewNodes}
+              edges={viewEdges}
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
               onNodesChange={onNodesChange}
@@ -732,6 +753,39 @@ function ActiveSession({
   }
 
   return <SessionPicker sessions={sessions} onPin={onPin} onRefresh={onRefresh} />;
+}
+
+// A stored flow, opened from the gallery. Clearing it hands the canvas back to
+// whatever session is focused.
+function BrowsedSession({
+  label,
+  directory,
+  home,
+  onClear,
+}: {
+  label: string | null;
+  directory: string;
+  home: string;
+  onClear: () => void;
+}) {
+  return (
+    <div
+      className="flex items-center gap-1.5 text-[11px] px-2 py-1 rounded flex-shrink-0"
+      style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)", maxWidth: 300 }}
+      title={directory}
+    >
+      <Graph size={11} className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }} />
+      <span className="truncate">{label ?? (home ? directory.replace(home, "~") : directory)}</span>
+      <button
+        onClick={onClear}
+        className="cursor-pointer flex-shrink-0"
+        style={{ color: "var(--theme-fg-faint)" }}
+        title="Stop viewing this stored flow"
+      >
+        <X size={10} />
+      </button>
+    </div>
+  );
 }
 
 // Buttons, not a <select>: the OS draws native options, so label mode can't reach them.

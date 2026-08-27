@@ -13,6 +13,7 @@ import {
   collectedPromptAtom,
   activeSessionAtom,
   hostTerminalAtom,
+  isBrowsingAtom,
   askAboutStepsAtom,
   askModeAtom,
   viewedStepsAtom,
@@ -39,6 +40,7 @@ export function FlowSidebar() {
   const [, openStepFile] = useAtom(openStepFileAtom);
   const [active] = useAtom(activeSessionAtom);
   const [hostTerminal] = useAtom(hostTerminalAtom);
+  const [browsing] = useAtom(isBrowsingAtom);
   const [, askAboutSteps] = useAtom(askAboutStepsAtom);
   const [askMode, setAskMode] = useAtom(askModeAtom);
   const [viewed] = useAtom(viewedStepsAtom);
@@ -164,11 +166,13 @@ export function FlowSidebar() {
             mode={askMode}
             onModeChange={setAskMode}
             blockedReason={
-              !active
-                ? "Focus a Claude session to ask about a step"
-                : !hostTerminal
-                  ? "That Claude is running outside Bolt, so there is no terminal to send to"
-                  : null
+              browsing
+                ? "You are viewing another session's flow"
+                : !active
+                  ? "Focus a Claude session to ask about a step"
+                  : !hostTerminal
+                    ? "That Claude is running outside Bolt, so there is no terminal to send to"
+                    : null
             }
             onSend={(question) =>
               askAboutSteps({ steps: selectedSteps, question, mode: askMode })
