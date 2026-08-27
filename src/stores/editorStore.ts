@@ -15,7 +15,7 @@ import {
   type PaneAction,
 } from "../services/panes/paneActions";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "flow" | "buildsdk" | "web" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "flow" | "flows" | "buildsdk" | "web" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -732,6 +732,42 @@ export const openFlowAtom = atom(null, (get, set) => {
     }))
   );
   return true;
+});
+
+export const openFlowsAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const flowsId = "flows:panel";
+
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === flowsId);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id: flowsId,
+    mode: "flows",
+    filePath: "",
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
 });
 
 export const openBuildSdkAtom = atom(null, (get, set) => {

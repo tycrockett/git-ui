@@ -5,6 +5,7 @@ import {
   focusedTerminalAtom,
   openTerminalAtom,
   openFileAtom,
+  openFlowAtom,
   moveTabToGroupAtom,
   columnsStateAtom,
 } from "./editorStore";
@@ -83,6 +84,8 @@ export type FlowRecord = {
   // Steps the user sketched but claude has not drawn yet. Kept out of `flow`
   // because setFlow replaces that wholesale on every redraw.
   draft?: Draft | null;
+  // When the flow was last drawn. Records written before it existed sort last.
+  updatedAt?: number | null;
 };
 
 export const flowBySessionAtom = atom<Record<string, FlowRecord>>({});
@@ -105,8 +108,23 @@ export const activeSessionAtom = atom<ClaudeSession | null>((get) => {
   return (pinned ? live.find((s) => s.sessionId === pinned) : null) ?? null;
 });
 
+// A record opened from the gallery. Its session may be gone, so it wins over
+// whatever is focused -- you asked to look at this one.
+export const browsedSessionAtom = atom<string | null>(null);
+
+export const displayedSessionIdAtom = atom(
+  (get) => get(browsedSessionAtom) ?? get(activeSessionAtom)?.sessionId ?? null,
+);
+
+// Browsing means the canvas is not the focused session's, so anything that talks
+// to a session would be aimed at the wrong one.
+export const isBrowsingAtom = atom((get) => {
+  const browsed = get(browsedSessionAtom);
+  return !!browsed && browsed !== get(activeSessionAtom)?.sessionId;
+});
+
 export const activeRecordAtom = atom((get) => {
-  const id = get(activeSessionAtom)?.sessionId;
+  const id = get(displayedSessionIdAtom);
   return id ? get(flowBySessionAtom)[id] ?? null : null;
 });
 
@@ -129,7 +147,7 @@ export const highlightAtom = atom<Highlight | null>(null);
 // point at a canvas showing somebody else's flow.
 const activeHighlightAtom = atom((get) => {
   const h = get(highlightAtom);
-  return h && h.sessionId === get(activeSessionAtom)?.sessionId ? h : null;
+  return h && h.sessionId === get(displayedSessionIdAtom) ? h : null;
 });
 
 export const highlightedIdsAtom = atom((get) => new Set(get(activeHighlightAtom)?.ids ?? []));
@@ -168,17 +186,18 @@ export const setStepStatusAtom = atom(
 );
 
 function writeRecord(get: Getter, set: Setter, patch: Partial<FlowRecord>) {
-  const session = get(activeSessionAtom);
-  if (!session) return; // nothing focused, so there is no record to write to
+  const id = get(displayedSessionIdAtom);
+  if (!id) return;
   const all = get(flowBySessionAtom);
-  const current = all[session.sessionId] ?? {
-    directory: session.cwd,
-    label: session.label,
-    flow: null,
-  };
+  const session = get(activeSessionAtom);
+  const live = session && session.sessionId === id ? session : null;
+  // A browsed record already exists; only a live session can start a new one.
+  const current: FlowRecord | null =
+    all[id] ?? (live ? { directory: live.cwd, label: live.label, flow: null } : null);
+  if (!current) return;
   set(flowBySessionAtom, {
     ...all,
-    [session.sessionId]: { ...current, label: session.label ?? current.label, ...patch },
+    [id]: { ...current, label: live?.label ?? current.label, ...patch },
   });
   debouncedSaveFlow();
 }
@@ -594,10 +613,11 @@ export const applyFlowAtom = atom(
         positions: sameShape ? current.positions : null,
         viewed,
         status: kept.length ? Object.fromEntries(kept) : null,
+        updatedAt: Date.now(),
       },
     });
     debouncedSaveFlow();
-    if (sessionId === get(activeSessionAtom)?.sessionId) set(selectedNodeIdsAtom, new Set<string>());
+    if (sessionId === get(displayedSessionIdAtom)) set(selectedNodeIdsAtom, new Set<string>());
     return flow.steps.length;
   },
 );
@@ -615,7 +635,7 @@ const REDRAW_TIMEOUT_MS = 120_000;
 export const redrawFlowAtom = atom(null, async (get, set) => {
   const active = get(activeSessionAtom);
   const directory = get(flowDirectoryAtom);
-  if (!active || !directory || get(redrawingAtom)) return false;
+  if (!active || !directory || get(redrawingAtom) || get(isBrowsingAtom)) return false;
 
   set(redrawingAtom, true);
   set(flowErrorAtom, null);
@@ -733,6 +753,7 @@ export const askAboutStepsAtom = atom(
     const host = get(hostTerminalAtom);
     const directory = get(flowDirectoryAtom);
     if (!active || !host || !directory || !payload.question.trim()) return false;
+    if (get(isBrowsingAtom)) return false;
 
     // Position in the flow is part of naming the step, so read it here rather than
     // making every caller work it out.
@@ -767,6 +788,50 @@ export const askAboutStepsAtom = atom(
     return true;
   },
 );
+
+// ---- Every flow ever drawn ----
+
+export type StoredFlow = {
+  sessionId: string;
+  label: string | null;
+  directory: string;
+  steps: number;
+  hasDraft: boolean;
+  updatedAt: number | null;
+  live: boolean;
+};
+
+export const storedFlowsAtom = atom<StoredFlow[]>((get) => {
+  const live = new Set(get(liveSessionsAtom).map((s) => s.sessionId));
+  return Object.entries(get(flowBySessionAtom))
+    .map(([sessionId, rec]) => ({
+      sessionId,
+      label: rec.label ?? null,
+      directory: rec.directory,
+      steps: rec.flow?.steps.length ?? 0,
+      hasDraft: !!rec.draft,
+      updatedAt: rec.updatedAt ?? null,
+      live: live.has(sessionId),
+    }))
+    .sort((a, b) => Number(b.live) - Number(a.live) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+});
+
+export const openStoredFlowAtom = atom(null, (_get, set, sessionId: string) => {
+  set(browsedSessionAtom, sessionId);
+  set(selectedNodeIdsAtom, new Set<string>());
+  set(openFlowAtom);
+});
+
+export const deleteFlowRecordAtom = atom(null, (get, set, sessionId: string) => {
+  const all = get(flowBySessionAtom);
+  if (!all[sessionId]) return false;
+  const { [sessionId]: _gone, ...rest } = all;
+  set(flowBySessionAtom, rest);
+  if (get(browsedSessionAtom) === sessionId) set(browsedSessionAtom, null);
+  if (get(pinnedSessionAtom) === sessionId) set(pinnedSessionAtom, null);
+  debouncedSaveFlow();
+  return true;
+});
 
 // ---- Persistence (mirrors fileTreeStore) ----
 
@@ -822,6 +887,7 @@ export const loadFlowAtom = atom(null, async (_get, set) => {
           viewed: rec.viewed ?? null,
           status: rec.status ?? null,
           draft: rec.draft ?? null,
+          updatedAt: rec.updatedAt ?? null,
         };
       }
       set(flowBySessionAtom, kept);

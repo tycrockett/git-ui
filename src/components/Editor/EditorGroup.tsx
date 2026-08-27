@@ -23,6 +23,7 @@ import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
 import { VisualizeTab } from "./VisualizeTab";
 import { FlowTab } from "./FlowTab";
+import { FlowGallery } from "./FlowGallery";
 import { BuildSdkTab } from "./BuildSdkTab";
 import { WebTab } from "./WebTab";
 import { Breadcrumbs } from "./Breadcrumbs";
@@ -264,13 +265,15 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                           ? "Visualize"
                           : tab.mode === "flow"
                             ? "Call Graph"
-                            : tab.mode === "buildsdk"
-                              ? "Forge"
-                              : tab.mode === "web"
-                                ? webTabLabel(tab.url || "")
-                                : tab.mode === "image"
-                                  ? fileName
-                                  : fileName;
+                            : tab.mode === "flows"
+                              ? "Flows"
+                              : tab.mode === "buildsdk"
+                                ? "Forge"
+                                : tab.mode === "web"
+                                  ? webTabLabel(tab.url || "")
+                                  : tab.mode === "image"
+                                    ? fileName
+                                    : fileName;
 
             return (
               <div key={tab.id} className="flex items-center relative flex-shrink-0">
@@ -319,6 +322,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                         <TreeStructure size={12} className="flex-shrink-0" />
                       )}
                       {tab.mode === "flow" && (
+                        <GraphIcon size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "flows" && (
                         <GraphIcon size={12} className="flex-shrink-0" />
                       )}
                       {tab.mode === "buildsdk" && (
@@ -483,6 +489,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         {activeTab?.mode === "changes" && <ChangesTab />}
         {activeTab?.mode === "visualize" && <VisualizeTab />}
         {activeTab?.mode === "flow" && <FlowTab />}
+        {activeTab?.mode === "flows" && <FlowGallery />}
         {activeTab?.mode === "buildsdk" && <BuildSdkTab />}
         {activeTab?.mode === "image" && <ImageTab tab={activeTab} />}
         {group.tabs

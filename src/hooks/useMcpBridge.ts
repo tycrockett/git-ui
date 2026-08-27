@@ -13,7 +13,7 @@ import {
   flowBySessionAtom,
   applyFlowAtom,
   flowErrorAtom,
-  activeSessionAtom,
+  displayedSessionIdAtom,
   selectedStepsAtom,
   selectNodesAtom,
   highlightAtom,
@@ -149,7 +149,7 @@ async function handleGetSelectedFlow(args: any): Promise<McpToolResult> {
     return textResult(JSON.stringify({ directory: cwd, onScreen: false, selected: [], flow: [] }));
   }
 
-  const onScreen = store.get(activeSessionAtom)?.sessionId === sessionId;
+  const onScreen = store.get(displayedSessionIdAtom) === sessionId;
   const step = (id: string) => flow.steps.findIndex((s) => s.id === id) + 1;
   const draft = record.draft;
   return textResult(
@@ -180,7 +180,7 @@ async function handleShowInFlow(args: any): Promise<McpToolResult> {
 
   const flow = store.get(flowBySessionAtom)[sessionId]?.flow;
   if (!flow) return refuse("You have not drawn a flow yet -- call setFlow first.");
-  if (store.get(activeSessionAtom)?.sessionId !== sessionId)
+  if (store.get(displayedSessionIdAtom) !== sessionId)
     return refuse("The user is looking at a different session's flow, so there is nothing to point at.");
 
   const known = new Set(flow.steps.map((s) => s.id));
