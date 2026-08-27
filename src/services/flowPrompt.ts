@@ -50,13 +50,14 @@ export function forkCommand(sessionId: string, prompt: string): string {
   return `claude --resume ${shellQuote(sessionId)} --fork-session ${shellQuote(prompt)}`;
 }
 
-// A redraw the connected session never sees: a headless fork inherits its whole
-// transcript, so it already knows the flow, and draws it into the same record --
-// setFlow keys off cwd, not the caller's session id. Read-only tools only.
+// A redraw the session never sees: a headless fork inherits its whole transcript,
+// so it already knows the flow. The fork is its own session with its own id, so it
+// has to name the parent's or the flow lands under a session nobody is watching.
+// Read-only tools only.
 export function headlessRedrawCommand(sessionId: string, cwd: string): string {
   const prompt = [
     "Redraw Bolt's flow for what this session is working on.",
-    `Call mcp__bolt__setFlow with cwd ${cwd}, sending the whole flow.`,
+    `Call mcp__bolt__setFlow with cwd ${cwd} and sessionId ${sessionId}, sending the whole flow.`,
     "Draw the current understanding, not a history of the conversation.",
     "Reply with nothing else.",
   ].join(" ");

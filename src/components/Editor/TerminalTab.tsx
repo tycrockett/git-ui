@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { useAtom } from "jotai";
+import { useAtom, useSetAtom } from "jotai";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { themeAtom } from "../../stores/themeStore";
+import { focusedTerminalAtom } from "../../stores/editorStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
 import { monacoToXtermTheme } from "../../services/monaco/xtermTheme";
 import { registerTerminal, unregisterTerminal, pendingScrollback } from "../../services/terminalBuffer";
@@ -95,6 +96,7 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
   const [theme] = useAtom(themeAtom);
+  const setFocusedTerminal = useSetAtom(focusedTerminalAtom);
 
   // Keep exit callback current without re-running effects
   const onExitRef = useRef(onExit);
@@ -281,6 +283,11 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
       return () => clearTimeout(timer);
     }
   }, [visible, groupActive, sessionId]);
+
+  // The flow tab reads this to know which Claude session the user is working in.
+  useEffect(() => {
+    if (visible && groupActive) setFocusedTerminal(sessionId);
+  }, [visible, groupActive, sessionId, setFocusedTerminal]);
 
   return (
     <div

@@ -1,9 +1,10 @@
 import { atom, getDefaultStore, type Getter, type Setter } from "jotai";
 import Fuse from "fuse.js";
-import { settingsAtom } from "./directoryStore";
 import {
   terminalStatusAtom,
+  focusedTerminalAtom,
   openTerminalAtom,
+  openFileAtom,
   moveTabToGroupAtom,
   columnsStateAtom,
 } from "./editorStore";
@@ -51,27 +52,22 @@ export const flowSearchQueryAtom = atom("");
 export const flowSidebarVisibleAtom = atom(true);
 export const flowSidebarWidthAtom = atom(320);
 
-// ---- Claude session drive ----
-// The flow is a view onto one claude session. Picked once when the tab opens;
-// re-picking means closing the tab and running /flow again.
+// ---- Which session the flow belongs to ----
+// A flow is a view onto one claude session, and the one on screen is the one you
+// are working in: the claude running in the terminal you last focused. Nothing to
+// connect and nothing to pick -- moving to another session moves the canvas with
+// it, and a session that has drawn nothing shows nothing.
 
-// `directory` is where the connection was made -- the picker's listing is scoped
-// to it, so the connection dies when Bolt moves elsewhere.
-export type ClaudeSessionRef = {
-  pid: number;
-  sessionId: string;
-  label: string | null;
-  directory: string;
-};
-
-// One record per workspace, the way workspacesAtom holds each directory's tabs.
-// The session here is the last one attached, not proof it is still running --
-// liveness is decided by matching sessionId against the polled session list, so
-// a session that outlived a Bolt restart reconnects with no extra bookkeeping.
 export type Viewport = { x: number; y: number; zoom: number };
 export type XY = { x: number; y: number };
+
+// One record per claude session, keyed by sessionId -- stable across a resume,
+// unlike the pid. `directory` is the session's cwd, which is what files are shown
+// relative to; `label` its last known name, so a record still says who drew it
+// after that session is gone.
 export type FlowRecord = {
-  session: ClaudeSessionRef | null;
+  directory: string;
+  label: string | null;
   flow: Flow | null;
   // Where the user left the canvas: pan/zoom, plus any node they dragged off the
   // computed layout. Both are keyed to the flow's shape and dropped when it changes.
@@ -85,80 +81,100 @@ export type FlowRecord = {
   draft?: Draft | null;
 };
 
-export const flowByDirAtom = atom<Record<string, FlowRecord>>({});
+export const flowBySessionAtom = atom<Record<string, FlowRecord>>({});
+
+// Filled by the tab's poll; every session-facing atom below reads it.
+export const liveSessionsAtom = atom<ClaudeSession[]>([]);
+
+// A session picked by hand. Only claudes running outside Bolt need it -- they have
+// no terminal, so focus can never land on them. Consulted only when focus finds
+// nothing, so picking one and then clicking into a terminal does the obvious thing.
+export const pinnedSessionAtom = atom<string | null>(null);
+
+export const activeSessionAtom = atom<ClaudeSession | null>((get) => {
+  const live = get(liveSessionsAtom);
+  const terminal = get(focusedTerminalAtom);
+  const pid = terminal ? get(terminalStatusAtom)[terminal]?.claudePid : null;
+  const focused = pid ? live.find((s) => s.pid === pid) : null;
+  if (focused) return focused;
+  const pinned = get(pinnedSessionAtom);
+  return (pinned ? live.find((s) => s.sessionId === pinned) : null) ?? null;
+});
+
+export const activeRecordAtom = atom((get) => {
+  const id = get(activeSessionAtom)?.sessionId;
+  return id ? get(flowBySessionAtom)[id] ?? null : null;
+});
+
+// What the flow on screen is about -- the session's cwd, which is not always the
+// workspace Bolt happens to be showing.
+export const flowDirectoryAtom = atom(
+  (get) => get(activeRecordAtom)?.directory || get(activeSessionAtom)?.cwd || "",
+);
 
 function writeRecord(get: Getter, set: Setter, patch: Partial<FlowRecord>) {
-  const dir = get(settingsAtom).directory;
-  if (!dir) return; // settings load async; a write before then would key on ""
-  const all = get(flowByDirAtom);
-  const current = all[dir] ?? { session: null, flow: null };
-  set(flowByDirAtom, { ...all, [dir]: { ...current, ...patch } });
+  const session = get(activeSessionAtom);
+  if (!session) return; // nothing focused, so there is no record to write to
+  const all = get(flowBySessionAtom);
+  const current = all[session.sessionId] ?? {
+    directory: session.cwd,
+    label: session.label,
+    flow: null,
+  };
+  set(flowBySessionAtom, {
+    ...all,
+    [session.sessionId]: { ...current, label: session.label ?? current.label, ...patch },
+  });
   debouncedSaveFlow();
 }
 
-// Filled by the tab's poll; the sidebar needs it too, so it lives here rather
-// than in component state.
-export const liveSessionsAtom = atom<ClaudeSession[]>([]);
-
-// The Bolt terminal running the connected session, if Bolt is hosting it at all.
-// pid comes from the live listing, never the one captured at connect time, since
-// a resumed claude keeps its sessionId and gets a new process.
+// The Bolt terminal running the active session, if Bolt is hosting it at all. A
+// session pinned from outside Bolt has none. pid comes from the live listing, never
+// one captured earlier: a resumed claude keeps its sessionId and gets a new process.
 export const hostTerminalAtom = atom((get) => {
-  const connected = get(connectedSessionAtom);
-  if (!connected) return null;
-  const live = get(liveSessionsAtom).find((s) => s.sessionId === connected.sessionId);
-  if (!live) return null;
+  const active = get(activeSessionAtom);
+  if (!active) return null;
   const hit = Object.entries(get(terminalStatusAtom)).find(
-    ([, info]) => info.claudePid === live.pid,
+    ([, info]) => info.claudePid === active.pid,
   );
   return hit ? { sessionId: hit[0], busy: hit[1].status === "claude" } : null;
 });
 
-export const connectedSessionAtom = atom(
-  (get) => get(flowByDirAtom)[get(settingsAtom).directory]?.session ?? null,
-  (get, set, session: ClaudeSessionRef | null) => writeRecord(get, set, { session }),
-);
-
 export const flowAtom = atom(
-  (get) => get(flowByDirAtom)[get(settingsAtom).directory]?.flow ?? null,
+  (get) => get(activeRecordAtom)?.flow ?? null,
   (get, set, flow: Flow | null) => writeRecord(get, set, { flow }),
 );
 
 export const viewportAtom = atom(
   (get) => {
-    const vp = get(flowByDirAtom)[get(settingsAtom).directory]?.viewport;
+    const vp = get(activeRecordAtom)?.viewport;
     // A viewport is only meaningful against the layout it was saved for. Zero or
     // non-finite zoom would park the canvas somewhere unreachable.
     return vp && Number.isFinite(vp.zoom) && vp.zoom > 0 ? vp : null;
   },
   (get, set, viewport: Viewport) => {
-    // Never record a viewport for a workspace with nothing on the canvas: those
-    // writes are how one workspace's pan leaked into every other one. A draft
+    // Never record a viewport for a session with nothing on the canvas: those
+    // writes are how one session's pan leaked into every other one. A draft
     // counts -- without it every commit on a blank canvas re-fits the view.
-    const dir = get(settingsAtom).directory;
-    const rec = get(flowByDirAtom)[dir];
+    const rec = get(activeRecordAtom);
     if (!rec?.flow?.steps.length && !rec?.draft?.steps.length) return;
     writeRecord(get, set, { viewport });
   },
 );
 
-export const viewedStepsAtom = atom(
-  (get) => new Set(get(flowByDirAtom)[get(settingsAtom).directory]?.viewed ?? []),
-);
+export const viewedStepsAtom = atom((get) => new Set(get(activeRecordAtom)?.viewed ?? []));
 
 export const toggleViewedAtom = atom(null, (get, set, stepId: string) => {
-  const dir = get(settingsAtom).directory;
-  const current = new Set(get(flowByDirAtom)[dir]?.viewed ?? []);
+  const current = new Set(get(activeRecordAtom)?.viewed ?? []);
   if (current.has(stepId)) current.delete(stepId);
   else current.add(stepId);
   writeRecord(get, set, { viewed: [...current] });
 });
 
 export const nodePositionsAtom = atom(
-  (get) => get(flowByDirAtom)[get(settingsAtom).directory]?.positions ?? null,
+  (get) => get(activeRecordAtom)?.positions ?? null,
   (get, set, moved: Record<string, XY>) => {
-    const dir = get(settingsAtom).directory;
-    const current = get(flowByDirAtom)[dir]?.positions ?? {};
+    const current = get(activeRecordAtom)?.positions ?? {};
     writeRecord(get, set, { positions: { ...current, ...moved } });
   },
 );
@@ -171,9 +187,7 @@ export const clearPositionsAtom = atom(null, (get, set) => {
 
 // ---- Draft mode ----
 
-export const draftAtom = atom(
-  (get) => get(flowByDirAtom)[get(settingsAtom).directory]?.draft ?? null,
-);
+export const draftAtom = atom((get) => get(activeRecordAtom)?.draft ?? null);
 
 export const isDraftingAtom = atom((get) => get(draftAtom) !== null);
 
@@ -324,7 +338,7 @@ export const draftBlockedReasonAtom = atom((get) => {
       get(hasWiringChangesAtom));
   if (!hasAnything) return "Nothing changed yet";
   if (draft!.steps.some((s) => !s.prompt.trim())) return "Every new step needs a prompt";
-  if (!get(connectedSessionAtom)) return "Connect a Claude session first";
+  if (!get(activeSessionAtom)) return "Focus a Claude session first";
   const host = get(hostTerminalAtom);
   if (!host) return "That Claude is running outside Bolt, so there is no terminal to ask";
   if (host.busy) return "Claude is mid-turn";
@@ -351,7 +365,7 @@ export const submitDraftAtom = atom(null, (get) => {
 export const changedFilesAtom = atom<Record<string, FileChange>>({});
 
 export const refreshChangedFilesAtom = atom(null, async (get, set) => {
-  set(changedFilesAtom, await getChangedFiles(get(settingsAtom).directory));
+  set(changedFilesAtom, await getChangedFiles(get(flowDirectoryAtom)));
 });
 
 export type StepChange = FileChange | null;
@@ -409,6 +423,19 @@ export function toRepoRelative(raw: string, dir: string): string {
   if (p.startsWith("./")) p = p.slice(2);
   return p;
 }
+
+// The inverse of toRepoRelative, and the only way a step's file should be opened:
+// they are stored relative for display, and main.js resolves a relative path
+// against wherever Electron was launched, which is rarely the repo.
+export const openStepFileAtom = atom(
+  null,
+  (get, set, payload: { file: string; background?: boolean }) => {
+    const dir = get(flowDirectoryAtom).replace(/\/+$/, "");
+    const file = payload.file;
+    const filePath = !dir || file.startsWith("/") ? file : `${dir}/${file}`;
+    return set(openFileAtom, { filePath, background: !!payload.background });
+  },
+);
 
 export type RawStep = {
   id?: string;
@@ -473,16 +500,20 @@ export function buildFlow(raw: RawStep[], dir: string): Flow {
   return { steps, edges };
 }
 
-// Targets a directory explicitly: the call can land while another workspace is
-// in front, and it belongs to the session's workspace, not the visible one.
+// Targets a session explicitly: the call can land while another session is on
+// screen, and the flow belongs to whoever drew it, not to whoever is being watched.
 export const applyFlowAtom = atom(
   null,
-  (get, set, payload: { directory: string; steps: RawStep[] }) => {
-    const { directory, steps } = payload;
-    if (!directory) return 0;
+  (
+    get,
+    set,
+    payload: { sessionId: string; directory: string; label?: string | null; steps: RawStep[] },
+  ) => {
+    const { sessionId, directory, steps } = payload;
+    if (!sessionId) return 0;
     const flow = buildFlow(steps, directory);
-    const all = get(flowByDirAtom);
-    const current = all[directory] ?? { session: null, flow: null };
+    const all = get(flowBySessionAtom);
+    const current = all[sessionId] ?? { directory, label: payload.label ?? null, flow: null };
     // Keep the saved viewport across a redraw of the same steps, but drop it when
     // the shape actually changes -- the old position would frame nothing.
     const sameShape =
@@ -491,10 +522,12 @@ export const applyFlowAtom = atom(
     // that vanished from the flow are dropped.
     const ids = new Set(flow.steps.map((s) => s.id));
     const viewed = (current.viewed ?? []).filter((id) => ids.has(id));
-    set(flowByDirAtom, {
+    set(flowBySessionAtom, {
       ...all,
-      [directory]: {
+      [sessionId]: {
         ...current,
+        directory,
+        label: payload.label ?? current.label,
         flow: flow.steps.length > 0 ? flow : null,
         // The redraw is the answer to whatever was drafted, and its edges point at
         // step ids this flow may no longer have. Keeping it would wire to nothing.
@@ -505,19 +538,10 @@ export const applyFlowAtom = atom(
       },
     });
     debouncedSaveFlow();
-    if (directory === get(settingsAtom).directory) set(selectedNodeIdsAtom, new Set<string>());
+    if (sessionId === get(activeSessionAtom)?.sessionId) set(selectedNodeIdsAtom, new Set<string>());
     return flow.steps.length;
   },
 );
-
-// Clears the attachment only. The flow is a durable artifact now -- a diagram
-// from an hour ago still reads, and the picker sits above it.
-export const disconnectFlowAtom = atom(null, (_get, set) => {
-  set(connectedSessionAtom, null);
-  set(flowErrorAtom, null);
-  set(selectedNodeIdsAtom, new Set<string>());
-  set(flowSearchQueryAtom, "");
-});
 
 // ---- Redraw ----
 
@@ -530,9 +554,9 @@ const REDRAW_TIMEOUT_MS = 120_000;
 // The fork draws through setFlow, so there is nothing to read out of stdout here
 // -- this only reports that the run itself failed.
 export const redrawFlowAtom = atom(null, async (get, set) => {
-  const connected = get(connectedSessionAtom);
-  const directory = get(settingsAtom).directory;
-  if (!connected || !directory || get(redrawingAtom)) return false;
+  const active = get(activeSessionAtom);
+  const directory = get(flowDirectoryAtom);
+  if (!active || !directory || get(redrawingAtom)) return false;
 
   set(redrawingAtom, true);
   set(flowErrorAtom, null);
@@ -544,7 +568,7 @@ export const redrawFlowAtom = atom(null, async (get, set) => {
       // The whole line is the command. cli:run spawns with shell:true, which just
       // concatenates cmd and args -- naming "claude" here put a second one in front
       // of the `env -u` prefix the line already starts with, so the fork never ran.
-      window.cli.run(headlessRedrawCommand(connected.sessionId, directory), [], directory),
+      window.cli.run(headlessRedrawCommand(active.sessionId, directory), [], directory),
       new Promise((_resolve, reject) => {
         timer = setTimeout(() => reject(new Error("Redraw timed out")), REDRAW_TIMEOUT_MS);
       }),
@@ -646,10 +670,10 @@ export const askModeAtom = atom<AskMode>("same");
 export const askAboutStepsAtom = atom(
   null,
   async (get, set, payload: { steps: FlowStep[]; question: string; mode: AskMode }) => {
-    const connected = get(connectedSessionAtom);
+    const active = get(activeSessionAtom);
     const host = get(hostTerminalAtom);
-    const directory = get(settingsAtom).directory;
-    if (!connected || !host || !directory || !payload.question.trim()) return false;
+    const directory = get(flowDirectoryAtom);
+    if (!active || !host || !directory || !payload.question.trim()) return false;
 
     // Position in the flow is part of naming the step, so read it here rather than
     // making every caller work it out.
@@ -680,7 +704,7 @@ export const askAboutStepsAtom = atom(
       });
     }
 
-    window.pty.write(sessionId, forkCommand(connected.sessionId, prompt) + "\r");
+    window.pty.write(sessionId, forkCommand(active.sessionId, prompt) + "\r");
     return true;
   },
 );
@@ -694,7 +718,7 @@ export function flushFlowSave() {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
   if (!ready) return;
-  window.store.write("flow.json", { records: getDefaultStore().get(flowByDirAtom) });
+  window.store.write("flow.json", { records: getDefaultStore().get(flowBySessionAtom) });
 }
 
 export function debouncedSaveFlow() {
@@ -719,18 +743,28 @@ export const loadFlowAtom = atom(null, async (_get, set) => {
       (await window.store.read("callgraph.json"));
     const records = saved?.records;
     if (records && typeof records === "object") {
-      const live = await window.claude.sessions("");
       const kept: Record<string, FlowRecord> = {};
-      for (const [dir, rec] of Object.entries(records as Record<string, FlowRecord>)) {
+      for (const [key, rec] of Object.entries(records as Record<string, any>)) {
         if (!rec) continue;
-        const stillRunning =
-          !!rec.session && live.some((s) => s.sessionId === rec.session!.sessionId);
+        // Records used to be keyed by directory and name their session inside. The
+        // session is the key now, so re-key by the id the old record already carried;
+        // one with no session was only ever reachable through a picker that is gone.
+        const legacy = "session" in rec;
+        const id = legacy ? rec.session?.sessionId : key;
+        if (!id || (!rec.flow && !rec.draft)) continue;
         // Repair records written before viewports were gated on having a flow.
-        const clean = rec.flow?.steps.length ? rec : { ...rec, viewport: null, positions: null };
-        // Drop records that have nothing to show and no session to come back to.
-        if (rec.flow || rec.draft || stillRunning) kept[dir] = clean;
+        const framed = rec.flow?.steps?.length;
+        kept[id] = {
+          directory: (legacy ? key : rec.directory) ?? "",
+          label: (legacy ? rec.session?.label : rec.label) ?? null,
+          flow: rec.flow ?? null,
+          viewport: framed ? rec.viewport ?? null : null,
+          positions: framed ? rec.positions ?? null : null,
+          viewed: rec.viewed ?? null,
+          draft: rec.draft ?? null,
+        };
       }
-      set(flowByDirAtom, kept);
+      set(flowBySessionAtom, kept);
     }
   } catch {
     // A corrupt or missing file just means no saved flows.

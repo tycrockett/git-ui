@@ -2,12 +2,16 @@
 // npx esbuild src/stores/flowStore.check.ts --bundle --platform=node --format=esm --banner:js='globalThis.window={env:{},store:{write:async()=>{}}};globalThis.document={documentElement:{toggleAttribute(){}}};' --outfile=/tmp/c.mjs && node /tmp/c.mjs
 import assert from "node:assert/strict";
 import { createStore } from "jotai";
-import { settingsAtom } from "./directoryStore";
+import { columnsStateAtom, focusedTerminalAtom, terminalStatusAtom } from "./editorStore";
 import {
   toRepoRelative,
   buildFlow,
   applyFlowAtom,
-  flowByDirAtom,
+  flowBySessionAtom,
+  activeSessionAtom,
+  liveSessionsAtom,
+  pinnedSessionAtom,
+  hostTerminalAtom,
   viewportAtom,
   stepChange,
   draftAtom,
@@ -23,10 +27,11 @@ import {
   stepPromptsAtom,
   discardDraftAtom,
   draftBlockedReasonAtom,
-  connectedSessionAtom,
+  openStepFileAtom,
   redrawingAtom,
   redrawFlowAtom,
   flowErrorAtom,
+  loadFlowAtom,
 } from "./flowStore";
 
 const DIR = "/Users/me/repo";
@@ -92,74 +97,144 @@ assert.equal(withFiles.steps[0].description, undefined);
 assert.deepEqual(pairs(buildFlow([{ label: "Only" }], DIR)), []);
 assert.deepEqual(buildFlow([], DIR).steps, []);
 
-// Flows are keyed by the directory they belong to, not the visible workspace.
+// ---- the session on screen ----
+
+const SESSION: ClaudeSession = {
+  pid: 7,
+  sessionId: "sess-1",
+  cwd: DIR,
+  status: "idle",
+  label: "Drawing the flow",
+  mtimeMs: 0,
+};
+const OTHER: ClaudeSession = { ...SESSION, pid: 8, sessionId: "sess-2", label: "Elsewhere" };
+
+// A store with SESSION running in a focused Bolt terminal, which is the only way
+// a session ends up on screen.
+function focused(session: ClaudeSession = SESSION) {
+  const st = createStore();
+  st.set(liveSessionsAtom, [session, OTHER]);
+  st.set(focusedTerminalAtom, "term-1");
+  st.set(terminalStatusAtom, {
+    "term-1": { status: "idle", label: "", needsInput: false, claudePid: session.pid },
+  });
+  return st;
+}
+
+const active = focused();
+assert.equal(active.get(activeSessionAtom)?.sessionId, "sess-1");
+assert.deepEqual(active.get(hostTerminalAtom), { sessionId: "term-1", busy: false });
+
+// Focus wins over a hand-picked session: clicking into a terminal is the louder
+// gesture, and the pin only exists for claudes Bolt is not hosting.
+active.set(pinnedSessionAtom, "sess-2");
+assert.equal(active.get(activeSessionAtom)?.sessionId, "sess-1");
+
+// With no terminal focused the pin is what is left, and it has no host terminal.
+const pinned = createStore();
+pinned.set(liveSessionsAtom, [SESSION, OTHER]);
+pinned.set(pinnedSessionAtom, "sess-2");
+assert.equal(pinned.get(activeSessionAtom)?.sessionId, "sess-2");
+assert.equal(pinned.get(hostTerminalAtom), null);
+
+// A terminal running no claude, and a pin naming a session that has since died,
+// both leave nothing on screen.
+const quiet = createStore();
+quiet.set(liveSessionsAtom, [SESSION]);
+quiet.set(focusedTerminalAtom, "term-1");
+quiet.set(terminalStatusAtom, {
+  "term-1": { status: "idle", label: "", needsInput: false, claudePid: null },
+});
+quiet.set(pinnedSessionAtom, "sess-gone");
+assert.equal(quiet.get(activeSessionAtom), null);
+
+// ---- applyFlowAtom ----
+
+// Flows are keyed by the session that drew them, not by the one being watched.
 const store = createStore();
-assert.equal(store.set(applyFlowAtom, { directory: "/a", steps: [{ label: "One" }, { label: "Two" }] }), 2);
-assert.equal(store.set(applyFlowAtom, { directory: "/b", steps: [{ label: "Only" }] }), 1);
-const byDir = store.get(flowByDirAtom);
-assert.deepEqual(Object.keys(byDir).sort(), ["/a", "/b"]);
-assert.equal(byDir["/a"].flow?.steps.length, 2);
-assert.equal(byDir["/b"].flow?.steps.length, 1);
-assert.equal(byDir["/a"].session, null);
+assert.equal(
+  store.set(applyFlowAtom, { sessionId: "s-a", directory: "/a", steps: [{ label: "One" }, { label: "Two" }] }),
+  2,
+);
+assert.equal(store.set(applyFlowAtom, { sessionId: "s-b", directory: "/b", steps: [{ label: "Only" }] }), 1);
+const bySession = store.get(flowBySessionAtom);
+assert.deepEqual(Object.keys(bySession).sort(), ["s-a", "s-b"]);
+assert.equal(bySession["s-a"].flow?.steps.length, 2);
+assert.equal(bySession["s-a"].directory, "/a");
+assert.equal(bySession["s-b"].flow?.steps.length, 1);
 
-// A second call replaces that directory's flow and leaves the other alone.
-store.set(applyFlowAtom, { directory: "/a", steps: [{ label: "Replaced" }] });
-assert.equal(store.get(flowByDirAtom)["/a"].flow?.steps[0].label, "Replaced");
-assert.equal(store.get(flowByDirAtom)["/b"].flow?.steps.length, 1);
+// A second call replaces that session's flow and leaves the other alone.
+store.set(applyFlowAtom, { sessionId: "s-a", directory: "/a", steps: [{ label: "Replaced" }] });
+assert.equal(store.get(flowBySessionAtom)["s-a"].flow?.steps[0].label, "Replaced");
+assert.equal(store.get(flowBySessionAtom)["s-b"].flow?.steps.length, 1);
 
-// No directory means no write -- never let a flow land under "".
-assert.equal(store.set(applyFlowAtom, { directory: "", steps: [{ label: "Nope" }] }), 0);
-assert.deepEqual(Object.keys(store.get(flowByDirAtom)).sort(), ["/a", "/b"]);
+// No session means no write -- never let a flow land under "".
+assert.equal(store.set(applyFlowAtom, { sessionId: "", directory: "/a", steps: [{ label: "Nope" }] }), 0);
+assert.deepEqual(Object.keys(store.get(flowBySessionAtom)).sort(), ["s-a", "s-b"]);
 
-// Every step unusable clears that directory's flow rather than saving an empty one.
-store.set(applyFlowAtom, { directory: "/b", steps: [{ description: "no label" }] });
-assert.equal(store.get(flowByDirAtom)["/b"].flow, null);
+// Every step unusable clears that session's flow rather than saving an empty one.
+store.set(applyFlowAtom, { sessionId: "s-b", directory: "/b", steps: [{ description: "no label" }] });
+assert.equal(store.get(flowBySessionAtom)["s-b"].flow, null);
 
 // Pan/zoom and dragged nodes survive a redraw of the same steps...
-store.set(applyFlowAtom, { directory: "/c", steps: [{ id: "x", label: "X" }, { id: "y", label: "Y" }] });
-store.set(flowByDirAtom, {
-  ...store.get(flowByDirAtom),
-  "/c": {
-    ...store.get(flowByDirAtom)["/c"],
+store.set(applyFlowAtom, {
+  sessionId: "s-c",
+  directory: "/c",
+  steps: [{ id: "x", label: "X" }, { id: "y", label: "Y" }],
+});
+store.set(flowBySessionAtom, {
+  ...store.get(flowBySessionAtom),
+  "s-c": {
+    ...store.get(flowBySessionAtom)["s-c"],
     viewport: { x: 10, y: 20, zoom: 1.5 },
     positions: { x: { x: 5, y: 6 } },
   },
 });
-store.set(applyFlowAtom, { directory: "/c", steps: [{ id: "x", label: "X renamed" }, { id: "y", label: "Y" }] });
-assert.deepEqual(store.get(flowByDirAtom)["/c"].viewport, { x: 10, y: 20, zoom: 1.5 });
-assert.deepEqual(store.get(flowByDirAtom)["/c"].positions, { x: { x: 5, y: 6 } });
+store.set(applyFlowAtom, {
+  sessionId: "s-c",
+  directory: "/c",
+  steps: [{ id: "x", label: "X renamed" }, { id: "y", label: "Y" }],
+});
+assert.deepEqual(store.get(flowBySessionAtom)["s-c"].viewport, { x: 10, y: 20, zoom: 1.5 });
+assert.deepEqual(store.get(flowBySessionAtom)["s-c"].positions, { x: { x: 5, y: 6 } });
 
 // ...and are dropped when the shape changes, so nothing frames a stale layout.
-store.set(applyFlowAtom, { directory: "/c", steps: [{ id: "z", label: "Z" }] });
-assert.equal(store.get(flowByDirAtom)["/c"].viewport, null);
-assert.equal(store.get(flowByDirAtom)["/c"].positions, null);
+store.set(applyFlowAtom, { sessionId: "s-c", directory: "/c", steps: [{ id: "z", label: "Z" }] });
+assert.equal(store.get(flowBySessionAtom)["s-c"].viewport, null);
+assert.equal(store.get(flowBySessionAtom)["s-c"].positions, null);
 
 // Viewed marks outlive a reshape for steps that survive it, and only those.
 store.set(applyFlowAtom, {
+  sessionId: "s-d",
   directory: "/d",
   steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }, { id: "c", label: "C" }],
 });
-store.set(flowByDirAtom, {
-  ...store.get(flowByDirAtom),
-  "/d": { ...store.get(flowByDirAtom)["/d"], viewed: ["a", "c"] },
+store.set(flowBySessionAtom, {
+  ...store.get(flowBySessionAtom),
+  "s-d": { ...store.get(flowBySessionAtom)["s-d"], viewed: ["a", "c"] },
 });
-store.set(applyFlowAtom, { directory: "/d", steps: [{ id: "a", label: "A" }, { id: "z", label: "Z" }] });
-assert.deepEqual(store.get(flowByDirAtom)["/d"].viewed, ["a"]);
+store.set(applyFlowAtom, {
+  sessionId: "s-d",
+  directory: "/d",
+  steps: [{ id: "a", label: "A" }, { id: "z", label: "Z" }],
+});
+assert.deepEqual(store.get(flowBySessionAtom)["s-d"].viewed, ["a"]);
 
-// A workspace with nothing drawn must never record a viewport -- that write is
-// how one workspace's pan leaked into every other one.
-const empty = createStore();
+// A session with nothing drawn must never record a viewport -- that write is how
+// one session's pan leaked into every other one.
+const empty = focused();
 empty.set(viewportAtom, { x: 1, y: 2, zoom: 1 });
-assert.deepEqual(empty.get(flowByDirAtom), {});
+assert.deepEqual(empty.get(flowBySessionAtom), {});
 
 // A zoom that would park the canvas out of reach is ignored on read.
-const bad = createStore();
-bad.set(flowByDirAtom, {
-  "": { session: null, flow: { steps: [{ id: "a", label: "A", files: [] }], edges: [] }, viewport: { x: 0, y: 0, zoom: 0 } },
+const bad = focused();
+const framed = { steps: [{ id: "a", label: "A", files: [] }], edges: [] };
+bad.set(flowBySessionAtom, {
+  "sess-1": { directory: DIR, label: null, flow: framed, viewport: { x: 0, y: 0, zoom: 0 } },
 });
 assert.equal(bad.get(viewportAtom), null);
-bad.set(flowByDirAtom, {
-  "": { session: null, flow: { steps: [{ id: "a", label: "A", files: [] }], edges: [] }, viewport: { x: 5, y: 6, zoom: 1.4 } },
+bad.set(flowBySessionAtom, {
+  "sess-1": { directory: DIR, label: null, flow: framed, viewport: { x: 5, y: 6, zoom: 1.4 } },
 });
 assert.deepEqual(bad.get(viewportAtom), { x: 5, y: 6, zoom: 1.4 });
 
@@ -175,11 +250,17 @@ assert.equal(stepChange([], changed), null);
 
 // ---- draft mode ----
 
-// writeRecord refuses to key a record on an empty directory, so a draft store
-// needs a real one -- unlike applyFlowAtom, which is told its directory outright.
-const draftStore = createStore();
-void draftStore.set(settingsAtom, { directory: DIR, home: "/Users/me" });
+// Every draft edit is a write to the active session's record, so with nothing on
+// screen there is nowhere to put one and the gesture is dropped whole.
+const noSession = createStore();
+noSession.set(applyFlowAtom, { sessionId: "sess-1", directory: DIR, steps: [{ id: "a", label: "A" }] });
+noSession.set(addDraftStepAtom);
+assert.equal(noSession.get(draftAtom), null);
+assert.equal(noSession.get(draftBlockedReasonAtom), "Nothing changed yet");
+
+const draftStore = focused();
 draftStore.set(applyFlowAtom, {
+  sessionId: SESSION.sessionId,
   directory: DIR,
   steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }],
 });
@@ -198,8 +279,18 @@ draftStore.set(patchDraftStepAtom, { id: first, patch: { label: "Cache it", prom
 assert.deepEqual(draftStore.get(draftAtom)!.steps, [
   { id: "draft-1", label: "Cache it", prompt: "keyed by sessionId" },
 ]);
-// Prompt written, so the only thing left is the session -- never the draft itself.
-assert.equal(draftStore.get(draftBlockedReasonAtom), "Connect a Claude session first");
+// Prompt written and the session is right here in a Bolt terminal: nothing left.
+assert.equal(draftStore.get(draftBlockedReasonAtom), null);
+
+// Mid-turn is the last thing that holds it back -- a paste would land in the middle
+// of claude's own output.
+draftStore.set(terminalStatusAtom, {
+  "term-1": { status: "claude", label: "", needsInput: false, claudePid: SESSION.pid },
+});
+assert.equal(draftStore.get(draftBlockedReasonAtom), "Claude is mid-turn");
+draftStore.set(terminalStatusAtom, {
+  "term-1": { status: "idle", label: "", needsInput: false, claudePid: SESSION.pid },
+});
 
 const second = draftStore.set(addDraftStepAtom);
 assert.equal(second, "draft-2");
@@ -230,20 +321,23 @@ draftStore.set(discardDraftAtom);
 assert.equal(draftStore.get(draftAtom), null);
 
 // A redraw answers the draft, and its edges may point at ids this flow dropped.
-const redrawn = createStore();
-void redrawn.set(settingsAtom, { directory: DIR, home: "/Users/me" });
-redrawn.set(applyFlowAtom, { directory: DIR, steps: [{ id: "a", label: "A" }] });
+const redrawn = focused();
+redrawn.set(applyFlowAtom, { sessionId: SESSION.sessionId, directory: DIR, steps: [{ id: "a", label: "A" }] });
 redrawn.set(addDraftStepAtom);
 assert.equal(redrawn.get(isDraftingAtom), true);
-redrawn.set(applyFlowAtom, { directory: DIR, steps: [{ id: "z", label: "Z" }] });
+redrawn.set(applyFlowAtom, { sessionId: SESSION.sessionId, directory: DIR, steps: [{ id: "z", label: "Z" }] });
 assert.equal(redrawn.get(draftAtom), null);
+
+// Another session redrawing does not touch the draft on screen.
+const bystander = focused();
+bystander.set(applyFlowAtom, { sessionId: SESSION.sessionId, directory: DIR, steps: [{ id: "a", label: "A" }] });
+bystander.set(addDraftStepAtom);
+bystander.set(applyFlowAtom, { sessionId: "sess-2", directory: DIR, steps: [{ id: "q", label: "Q" }] });
+assert.equal(bystander.get(isDraftingAtom), true);
 
 // ---- redrawFlowAtom ----
 
-const redraw = createStore();
-void redraw.set(settingsAtom, { directory: DIR, home: "/Users/me" });
-
-// No session connected: nothing runs, and the spinner never starts.
+// Nothing on screen: nothing runs, and the spinner never starts.
 // cli:run spawns with shell:true, which concatenates cmd and args -- so what the
 // shell actually gets is the whole `cmd args...` line, and that is what to assert.
 let ran: string[] = [];
@@ -253,10 +347,11 @@ let ran: string[] = [];
     return { stdout: "", stderr: "", code: 0 };
   },
 };
-assert.equal(await redraw.set(redrawFlowAtom), false);
+const noOne = createStore();
+assert.equal(await noOne.set(redrawFlowAtom), false);
 assert.equal(ran.length, 0);
 
-redraw.set(connectedSessionAtom, { pid: 1, sessionId: "sess-1", label: null, directory: DIR });
+const redraw = focused();
 assert.equal(await redraw.set(redrawFlowAtom), true);
 assert.equal(ran.length, 1);
 assert.ok(ran[0].includes("--resume 'sess-1' --fork-session"));
@@ -280,9 +375,9 @@ assert.equal(redraw.get(redrawingAtom), false);
 const marks = (st: ReturnType<typeof createStore>) =>
   st.get(displayEdgesAtom).map((e) => `${e.source}->${e.target}:${e.mark}`);
 
-const wires = createStore();
-void wires.set(settingsAtom, { directory: DIR, home: "/Users/me" });
+const wires = focused();
 wires.set(applyFlowAtom, {
+  sessionId: SESSION.sessionId,
   directory: DIR,
   steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }, { id: "c", label: "C" }],
 });
@@ -296,7 +391,7 @@ assert.deepEqual(marks(wires), ["a->b:removed", "b->c:null"]);
 assert.equal(wires.get(isDraftingAtom), true);
 assert.equal(wires.get(hasWiringChangesAtom), true);
 // Rewiring alone is submittable: it says what actually connects to what.
-assert.equal(wires.get(draftBlockedReasonAtom), "Connect a Claude session first");
+assert.equal(wires.get(draftBlockedReasonAtom), null);
 
 // Toggling back restores it, and nothing is left marked.
 wires.set(toggleDraftEdgeAtom, { source: "a", target: "b" });
@@ -317,9 +412,12 @@ wires.set(toggleDraftEdgeAtom, { source: "a", target: "a" });
 assert.deepEqual(marks(wires), ["a->b:null", "b->c:null"]);
 
 // Drawing a wire is enough to start a draft on its own -- no step needed first.
-const fromWire = createStore();
-void fromWire.set(settingsAtom, { directory: DIR, home: "/Users/me" });
-fromWire.set(applyFlowAtom, { directory: DIR, steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }] });
+const fromWire = focused();
+fromWire.set(applyFlowAtom, {
+  sessionId: SESSION.sessionId,
+  directory: DIR,
+  steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }],
+});
 assert.equal(fromWire.get(isDraftingAtom), false);
 fromWire.set(toggleDraftEdgeAtom, { source: "b", target: "a" });
 assert.equal(fromWire.get(isDraftingAtom), true);
@@ -331,9 +429,12 @@ assert.deepEqual(marks(fromWire), ["a->b:null"]);
 
 // ---- prompts on existing steps ----
 
-const notes = createStore();
-void notes.set(settingsAtom, { directory: DIR, home: "/Users/me" });
-notes.set(applyFlowAtom, { directory: DIR, steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }] });
+const notes = focused();
+notes.set(applyFlowAtom, {
+  sessionId: SESSION.sessionId,
+  directory: DIR,
+  steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }],
+});
 assert.deepEqual(notes.get(stepPromptsAtom), {});
 
 // Writing on a step claude drew is enough to start a draft, and is submittable on
@@ -342,11 +443,83 @@ notes.set(setStepPromptAtom, { id: "a", prompt: "make it cache" });
 assert.equal(notes.get(isDraftingAtom), true);
 assert.deepEqual(notes.get(stepPromptsAtom), { a: "make it cache" });
 assert.deepEqual(notes.get(draftAtom)!.steps, []);
-assert.equal(notes.get(draftBlockedReasonAtom), "Connect a Claude session first");
+assert.equal(notes.get(draftBlockedReasonAtom), null);
 
 // Clearing the box drops the key: an empty prompt must never read as a request.
 notes.set(setStepPromptAtom, { id: "a", prompt: "   " });
 assert.deepEqual(notes.get(stepPromptsAtom), {});
 assert.equal(notes.get(draftBlockedReasonAtom), "Nothing changed yet");
+
+// ---- opening a step's files ----
+
+// Step files are stored repo-relative for display, and main.js resolves a relative
+// path against wherever Electron was launched -- so they have to go back to
+// absolute on the way to disk, against the session's directory and not Bolt's.
+const opener = focused();
+opener.set(applyFlowAtom, { sessionId: SESSION.sessionId, directory: DIR, steps: [{ id: "a", label: "A" }] });
+(globalThis as any).window.file = { read: async () => "contents" };
+await opener.set(openStepFileAtom, { file: "src/a.ts" });
+const openTabs = () => opener.get(columnsStateAtom).groups.flatMap((g) => g.tabs);
+assert.deepEqual(openTabs().map((t) => t.filePath), [`${DIR}/src/a.ts`]);
+
+// An absolute path is already where it needs to be.
+await opener.set(openStepFileAtom, { file: "/elsewhere/b.ts" });
+assert.deepEqual(openTabs().map((t) => t.filePath), [`${DIR}/src/a.ts`, "/elsewhere/b.ts"]);
+
+// A background open lands the tab without taking the screen away from whatever
+// you were reading -- that is the whole point of the modifier.
+const group = () => opener.get(columnsStateAtom).groups[0];
+const wasActive = group().activeIndex;
+await opener.set(openStepFileAtom, { file: "src/c.ts", background: true });
+assert.equal(group().tabs.length, 3);
+assert.equal(group().activeIndex, wasActive);
+
+// ---- loading a saved file ----
+// Last: loadFlowAtom flips the module's `ready` flag, after which every write
+// schedules a save.
+
+const legacy = createStore();
+(globalThis as any).window.store.read = async (name: string) =>
+  name === "flow.json"
+    ? {
+        records: {
+          [DIR]: {
+            session: { pid: 3, sessionId: "sess-old", label: "Old run", directory: DIR },
+            flow: { steps: [{ id: "a", label: "A", files: [] }], edges: [] },
+            viewport: { x: 1, y: 2, zoom: 1 },
+            viewed: ["a"],
+          },
+          "/gone": { session: null, flow: { steps: [{ id: "b", label: "B", files: [] }], edges: [] } },
+          "/nothing": { session: { pid: 4, sessionId: "sess-blank", label: null, directory: "/nothing" }, flow: null },
+        },
+      }
+    : null;
+await legacy.set(loadFlowAtom);
+const loaded = legacy.get(flowBySessionAtom);
+// Records were keyed by directory and named their session inside; the session is
+// the key now, and the old directory key becomes the record's own directory.
+assert.deepEqual(Object.keys(loaded), ["sess-old"]);
+assert.equal(loaded["sess-old"].directory, DIR);
+assert.equal(loaded["sess-old"].label, "Old run");
+assert.deepEqual(loaded["sess-old"].viewed, ["a"]);
+assert.deepEqual(loaded["sess-old"].viewport, { x: 1, y: 2, zoom: 1 });
+
+// Already-migrated records load as they are.
+const current = createStore();
+(globalThis as any).window.store.read = async (name: string) =>
+  name === "flow.json"
+    ? {
+        records: {
+          "sess-1": {
+            directory: DIR,
+            label: "Live",
+            flow: { steps: [{ id: "a", label: "A", files: [] }], edges: [] },
+          },
+        },
+      }
+    : null;
+await current.set(loadFlowAtom);
+assert.deepEqual(Object.keys(current.get(flowBySessionAtom)), ["sess-1"]);
+assert.equal(current.get(flowBySessionAtom)["sess-1"].directory, DIR);
 
 console.log("flowStore checks passed");

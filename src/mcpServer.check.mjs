@@ -29,7 +29,8 @@ const list = await post({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {
 const names = list.json.result.tools.map((t) => t.name);
 assert.ok(names.includes("setFlow"), names.join(","));
 const tool = list.json.result.tools.find((t) => t.name === "setFlow");
-assert.deepEqual(tool.inputSchema.required, ["steps"]);
+// cwd is required: it is the only thing telling one running Claude from another.
+assert.deepEqual(tool.inputSchema.required, ["steps", "cwd"]);
 const step = tool.inputSchema.properties.steps.items;
 assert.deepEqual(step.required, ["label"]);
 assert.deepEqual(Object.keys(step.properties).sort(), ["description", "files", "id", "label", "next"]);

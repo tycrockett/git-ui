@@ -27,7 +27,8 @@ import {
   filteredNodeIdsAtom,
   selectedNodeIdsAtom,
   flowSearchQueryAtom,
-  connectedSessionAtom,
+  activeSessionAtom,
+  pinnedSessionAtom,
   flowSidebarVisibleAtom,
   selectNodeAtom,
   selectNodesAtom,
@@ -56,7 +57,6 @@ import {
   stepPromptsAtom,
   toggleDraftEdgeAtom,
   pairKey,
-  type ClaudeSessionRef,
   type FlowEdge,
 } from "../../stores/flowStore";
 import { settingsAtom } from "../../stores/directoryStore";
@@ -111,7 +111,8 @@ function FlowTabInner() {
   const [filteredIds] = useAtom(filteredNodeIdsAtom);
   const [selectedIds] = useAtom(selectedNodeIdsAtom);
   const [searchQuery, setSearchQuery] = useAtom(flowSearchQueryAtom);
-  const [connected, setConnected] = useAtom(connectedSessionAtom);
+  const [active] = useAtom(activeSessionAtom);
+  const [, setPinned] = useAtom(pinnedSessionAtom);
   const [sidebarVisible, setSidebarVisible] = useAtom(flowSidebarVisibleAtom);
   const [redrawing] = useAtom(redrawingAtom);
   const [, redrawFlow] = useAtom(redrawFlowAtom);
@@ -149,8 +150,10 @@ function FlowTabInner() {
   const [sessions, setSessions] = useAtom(liveSessionsAtom);
 
   const refreshSessions = useCallback(() => {
-    window.claude.sessions(settings.directory).then(setSessions).catch(() => setSessions([]));
-  }, [settings.directory, setSessions]);
+    // Every session, not just this workspace's: the terminal you are focused in
+    // may be running claude somewhere else entirely.
+    window.claude.sessions("").then(setSessions).catch(() => setSessions([]));
+  }, [setSessions]);
 
   useEffect(() => {
     refreshSessions();
@@ -445,10 +448,10 @@ function FlowTabInner() {
           className="flex items-center gap-2 px-3 py-1.5 flex-shrink-0"
           style={{ borderBottom: "1px solid var(--theme-border)" }}
         >
-          <SessionSelect
-            sessions={sessions}
-            connected={connected}
-            onConnect={setConnected}
+          <ActiveSession
+            active={active}
+            sessions={sessions.filter((s) => s.cwd === settings.directory)}
+            onPin={setPinned}
             onRefresh={refreshSessions}
           />
 
@@ -530,7 +533,7 @@ function FlowTabInner() {
                 <ArrowsIn size={14} />
               </button>
             )}
-            {connected &&
+            {active &&
               // The redraw runs headless now, so the button is the only place the
               // work is visible at all -- swap it for a loader rather than spinning
               // the refresh glyph, which reads as a restless button.
@@ -600,7 +603,7 @@ function FlowTabInner() {
               <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--theme-border-subtle)" />
             </ReactFlow>
           ) : (
-            <EmptyState connected={connected} sessionCount={sessions.length} error={error} />
+            <EmptyState active={active} sessionCount={sessions.length} error={error} />
           )}
         </div>
       </div>
@@ -610,48 +613,39 @@ function FlowTabInner() {
   );
 }
 
-function SessionSelect({
+// No picking while a Bolt terminal has focus: the session you are working in is
+// the session on screen, and the chip only says which one that is. The select is
+// the way to reach a claude running outside Bolt, which no amount of focus finds.
+function ActiveSession({
+  active,
   sessions,
-  connected,
-  onConnect,
+  onPin,
   onRefresh,
 }: {
+  active: ClaudeSession | null;
   sessions: ClaudeSession[];
-  connected: ClaudeSessionRef | null;
-  onConnect: (s: ClaudeSessionRef) => void;
+  onPin: (sessionId: string) => void;
   onRefresh: () => void;
 }) {
-  // The connection outlives the tab now, so the chip has to be the way back to
-  // the picker -- otherwise the first session you pick is the only one you get.
-  const [picking, setPicking] = useState(false);
-
-  if (connected && !picking) {
+  if (active) {
     return (
-      <button
-        onClick={() => {
-          onRefresh();
-          setPicking(true);
-        }}
-        className="flex items-center gap-1.5 text-[11px] px-2 py-1 rounded flex-shrink-0 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+      <div
+        className="flex items-center gap-1.5 text-[11px] px-2 py-1 rounded flex-shrink-0"
         style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)", maxWidth: 260 }}
-        title={`${connected.label ?? connected.sessionId} \u2014 click to connect a different session`}
+        title={active.label ?? active.sessionId}
       >
         <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
-        <span className="truncate">{connected.label ?? `pid ${connected.pid}`}</span>
-      </button>
+        <span className="truncate">{active.label ?? `pid ${active.pid}`}</span>
+      </div>
     );
   }
 
   return (
     <select
-      autoFocus={picking}
       value=""
       onFocus={onRefresh}
-      onBlur={() => setPicking(false)}
       onChange={(e) => {
-        setPicking(false);
-        const s = sessions.find((x) => String(x.pid) === e.target.value);
-        if (s) onConnect({ pid: s.pid, sessionId: s.sessionId, label: s.label, directory: s.cwd });
+        if (e.target.value) onPin(e.target.value);
       }}
       className="text-[11px] px-2 py-1 rounded cursor-pointer outline-none flex-shrink-0"
       style={{
@@ -662,42 +656,36 @@ function SessionSelect({
       }}
     >
       <option value="">
-        {sessions.length === 0
-          ? "No Claude sessions here"
-          : connected
-            ? "Keep the current session"
-            : "Connect a Claude session"}
+        {sessions.length === 0 ? "No Claude sessions here" : "Pick a Claude session"}
       </option>
-      {sessions
-        .filter((s) => s.sessionId !== connected?.sessionId)
-        .map((s) => (
-          <option key={s.pid} value={String(s.pid)}>
-            {s.label ?? `pid ${s.pid}`}
-          </option>
-        ))}
+      {sessions.map((s) => (
+        <option key={s.pid} value={s.sessionId}>
+          {s.label ?? `pid ${s.pid}`}
+        </option>
+      ))}
     </select>
   );
 }
 
 function EmptyState({
-  connected,
+  active,
   sessionCount,
   error,
 }: {
-  connected: ClaudeSessionRef | null;
+  active: ClaudeSession | null;
   sessionCount: number;
   error: string | null;
 }) {
   let message: string;
   if (error) {
     message = error;
-  } else if (!connected) {
+  } else if (!active) {
     message =
       sessionCount === 0
-        ? "No Claude session is running in this directory. Start one, then connect it."
-        : "Connect a Claude session to see the flow it's working on.";
+        ? "No Claude session is running. Start one in a terminal, then focus it."
+        : "Focus a terminal running Claude to see the flow it's working on.";
   } else {
-    message = `Waiting on ${connected.label ?? `pid ${connected.pid}`} to describe what it's working on.`;
+    message = `Waiting on ${active.label ?? `pid ${active.pid}`} to describe what it's working on.`;
   }
 
   return (

@@ -74,8 +74,8 @@ export function equalWidths(state: PaneState): Record<string, number> {
   return Object.fromEntries(state.groups.map((g) => [g.id, frac]));
 }
 
-// ponytail: fixed 60/40 split, not a tunable — make it a setting if anyone asks.
-export const MAXIMIZED_FRACTION = 0.6;
+// ponytail: fixed 75/25 split, not a tunable — make it a setting if anyone asks.
+export const MAXIMIZED_FRACTION = 0.75;
 
 export function maximizedWidths(state: PaneState): Record<string, number> {
   const n = state.groups.length;

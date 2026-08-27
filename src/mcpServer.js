@@ -449,7 +449,12 @@ class McpServer {
               cwd: {
                 type: "string",
                 description:
-                  "Your working directory, absolute. Decides which project the flow is drawn in \u2014 without it the IDE has to guess and can draw it in the wrong one.",
+                  "Your working directory, absolute. It is how the IDE tells your session apart from every other Claude running \u2014 without it the flow can be filed under someone else's session, or refused outright.",
+              },
+              sessionId: {
+                type: "string",
+                description:
+                  "The session this flow belongs to. Pass it only when you were told to, which means you are a fork drawing on behalf of the session you came from; otherwise leave it out and let cwd decide.",
               },
             },
             required: ["steps", "cwd"],
@@ -458,14 +463,14 @@ class McpServer {
         {
           name: "getSelectedFlow",
           description:
-            "Read the flow currently drawn in Bolt and which of its steps the user has selected on the canvas. Call this whenever the user points at the diagram rather than naming a file \u2014 \"this step\", \"the selected node\", \"what I have highlighted\", \"here\" \u2014 and before answering a question that assumes you know where they are looking. Returns the whole flow in order plus the selected steps with their labels, descriptions and files.",
+            "Read your own flow as drawn in Bolt and which of its steps the user has selected on the canvas. Bolt shows the flow of whichever Claude session the user has focused, so a selection exists only while that is you. Call this whenever the user points at the diagram rather than naming a file \u2014 \"this step\", \"the selected node\", \"what I have highlighted\", \"here\" \u2014 and before answering a question that assumes you know where they are looking. Returns the whole flow in order plus the selected steps with their labels, descriptions and files.",
           inputSchema: {
             type: "object",
             properties: {
               cwd: {
                 type: "string",
                 description:
-                  "Your working directory, absolute. Selection belongs to whichever project Bolt is showing; pass this to be told when that is not yours.",
+                  "Your working directory, absolute. It identifies your session, whose flow this returns. `onScreen` is false when the user is looking at a different session, in which case nothing is selected.",
               },
             },
             required: ["cwd"],
