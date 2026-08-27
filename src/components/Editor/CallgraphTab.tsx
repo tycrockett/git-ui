@@ -37,7 +37,8 @@ import {
   nodePositionsAtom,
   clearPositionsAtom,
   liveSessionsAtom,
-  hostTerminalAtom,
+  redrawingAtom,
+  redrawFlowAtom,
   viewedStepsAtom,
   type Flow,
   type Draft,
@@ -78,10 +79,6 @@ const nodeSizeFor = (steps: { files: string[] }[]) => ({
         ...steps.map((s) => Math.min(s.files.length, MAX_NODE_FILES) + (s.files.length > MAX_NODE_FILES ? 1 : 0)),
       ),
 });
-// Typed into the session's terminal by Refresh. Short and unambiguous so it
-// lands on setFlow rather than a prose answer.
-const REDRAW_PROMPT = "Redraw the flow for what you're working on.";
-
 // The CLI composes its own selection footer from these params: with `text` left
 // off it renders "In <filePath>", the only slot a step label reaches verbatim.
 // A slash there would be read as a path and truncated to the tail.
@@ -112,7 +109,8 @@ function CallgraphTabInner() {
   const [searchQuery, setSearchQuery] = useAtom(callgraphSearchQueryAtom);
   const [connected, setConnected] = useAtom(connectedSessionAtom);
   const [sidebarVisible, setSidebarVisible] = useAtom(callgraphSidebarVisibleAtom);
-  const [hostTerminal] = useAtom(hostTerminalAtom);
+  const [redrawing] = useAtom(redrawingAtom);
+  const [, redrawFlow] = useAtom(redrawFlowAtom);
   const [viewed] = useAtom(viewedStepsAtom);
   const [changedFiles] = useAtom(changedFilesAtom);
   const [, refreshChangedFiles] = useAtom(refreshChangedFilesAtom);
@@ -167,9 +165,8 @@ function CallgraphTabInner() {
   }, [refreshChangedFiles, settings.directory, flow]);
 
   const handleRedraw = useCallback(() => {
-    if (!hostTerminal || hostTerminal.busy) return;
-    window.pty.write(hostTerminal.sessionId, REDRAW_PROMPT + "\r");
-  }, [hostTerminal]);
+    void redrawFlow();
+  }, [redrawFlow]);
 
   const handleSearchSubmit = useCallback(() => {
     setSearchQuery(localSearch);
@@ -507,18 +504,12 @@ function CallgraphTabInner() {
             {connected && (
               <button
                 onClick={handleRedraw}
-                disabled={!hostTerminal || hostTerminal.busy}
-                className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] disabled:opacity-40 disabled:cursor-default"
-                style={{ color: "var(--theme-fg-faint)" }}
-                title={
-                  !hostTerminal
-                    ? "That Claude is running outside Bolt, so there is no terminal to ask"
-                    : hostTerminal.busy
-                      ? "Claude is mid-turn"
-                      : "Ask this session to redraw the flow"
-                }
+                disabled={redrawing}
+                className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] disabled:cursor-default"
+                style={{ color: redrawing ? "var(--theme-accent)" : "var(--theme-fg-faint)" }}
+                title={redrawing ? "Redrawing…" : "Redraw the flow without touching the conversation"}
               >
-                <ArrowsClockwise size={14} />
+                <ArrowsClockwise size={14} className={redrawing ? "animate-spin" : undefined} />
               </button>
             )}
             <button

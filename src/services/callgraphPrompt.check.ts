@@ -1,7 +1,14 @@
 // npx esbuild src/services/callgraphPrompt.check.ts --bundle --platform=node --outfile=/tmp/p.cjs && node /tmp/p.cjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { buildStepPrompt, buildDraftPrompt, shellQuote, forkCommand, bracketedPaste } from "./callgraphPrompt";
+import {
+  buildStepPrompt,
+  buildDraftPrompt,
+  shellQuote,
+  forkCommand,
+  headlessRedrawCommand,
+  bracketedPaste,
+} from "./callgraphPrompt";
 import type { Draft, Flow, FlowStep } from "../stores/callgraphStore";
 
 const step = (over: Partial<FlowStep>): FlowStep => ({
@@ -59,6 +66,21 @@ assert.ok(cmd.startsWith("claude --resume 'abc-123' --fork-session "));
 // The whole prompt stays inside one quoted argument.
 const argv = execFileSync("/bin/sh", ["-c", `set -- ${cmd}; echo $#`], { encoding: "utf8" }).trim();
 assert.equal(argv, "5");
+
+const headless = headlessRedrawCommand("sess-1", "/tmp/it's a repo");
+assert.ok(
+  headless.includes(
+    "--fork-session --permission-mode default --allowedTools mcp__bolt__setFlow,Read,Grep,Glob -p",
+  ),
+);
+// Without this the fork loads no MCP servers, so there is no setFlow to call.
+assert.ok(headless.startsWith("env -u CLAUDE_CODE_SSE_PORT claude --resume 'sess-1'"));
+// The prompt is one argument, and the cwd inside it survives the quote in it.
+const hArgv = execFileSync("/bin/sh", ["-c", `set -- ${headless}; echo $#; shift $(($# - 1)); echo "$1"`], {
+  encoding: "utf8",
+}).split("\n");
+assert.equal(hArgv[0], "13");
+assert.ok(hArgv[1].includes("cwd /tmp/it's a repo"));
 
 // Multi-line prompts must arrive as one paste, not as a line that submits early.
 const wrapped = bracketedPaste("line one\nline two");

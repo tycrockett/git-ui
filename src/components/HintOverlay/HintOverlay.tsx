@@ -17,6 +17,7 @@ export function HintOverlay() {
   const filter = useAtomValue(hintFilterAtom);
   const [hints, setHints] = useState<HintEntry[]>([]);
   const store = useRef(getDefaultStore()).current;
+  const guestRef = useRef<HTMLElement | null>(null);
 
   // Scan DOM when activated
   useEffect(() => {
@@ -24,6 +25,11 @@ export function HintOverlay() {
       setHints([]);
       return;
     }
+
+    // ponytail: a focused <webview> keeps unmodified keys in the guest process, so hint letters never reach the host listener.
+    const focused = document.activeElement as HTMLElement | null;
+    guestRef.current = focused?.tagName === "WEBVIEW" ? focused : null;
+    guestRef.current?.blur();
 
     const buckets = new Map<string, HTMLElement[]>();
     for (const { element, group } of scanInteractiveElements()) {
@@ -58,6 +64,7 @@ export function HintOverlay() {
       e.stopPropagation();
 
       if (e.key === "Escape") {
+        guestRef.current?.focus();
         store.set(deactivateHintsAtom);
         return;
       }
