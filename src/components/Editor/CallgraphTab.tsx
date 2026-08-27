@@ -17,6 +17,7 @@ import {
   type OnSelectionChangeParams,
   type NodeMouseHandler,
   type OnNodeDrag,
+  type Connection,
   type Viewport,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -39,18 +40,31 @@ import {
   hostTerminalAtom,
   viewedStepsAtom,
   type Flow,
+  type Draft,
   changedFilesAtom,
   refreshChangedFilesAtom,
   stepChange,
+  draftAtom,
+  isDraftingAtom,
+  addDraftStepAtom,
+  removeDraftStepAtom,
+  setDraftEdgesAtom,
+  discardDraftAtom,
+  submitDraftAtom,
+  draftBlockedReasonAtom,
   type ClaudeSessionRef,
+  type FlowEdge,
 } from "../../stores/callgraphStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { FlowNode, MAX_NODE_FILES, type FlowNodeData } from "./FlowNode";
 import { CallgraphSidebar } from "./CallgraphSidebar";
-import { MagnifyingGlass, ArrowsClockwise, Graph, Sidebar, X, ArrowsIn } from "@phosphor-icons/react";
+import { MagnifyingGlass, ArrowsClockwise, Graph, Sidebar, X, ArrowsIn, Plus, PaperPlaneTilt, Trash } from "@phosphor-icons/react";
 import "./VisualizeTab.css";
 
 const nodeTypes = { flowNode: FlowNode };
+// Stable empty list: a fresh [] every render would rebuild every edit handler.
+const NO_EDGES: FlowEdge[] = [];
+const pairKey = (e: { source: string; target: string }) => `${e.source}->${e.target}`;
 const NODE_WIDTH = 220;
 // dagre takes one size for every node, so reserve for the tallest card in the
 // flow rather than sizing each one.
@@ -108,6 +122,14 @@ function CallgraphTabInner() {
   const [, saveViewport] = useAtom(viewportAtom);
   const [positions, savePositions] = useAtom(nodePositionsAtom);
   const [, clearPositions] = useAtom(clearPositionsAtom);
+  const [draft] = useAtom(draftAtom);
+  const [drafting] = useAtom(isDraftingAtom);
+  const [draftBlocked] = useAtom(draftBlockedReasonAtom);
+  const [, addDraftStep] = useAtom(addDraftStepAtom);
+  const [, removeDraftStep] = useAtom(removeDraftStepAtom);
+  const [, setDraftEdges] = useAtom(setDraftEdgesAtom);
+  const [, discardDraft] = useAtom(discardDraftAtom);
+  const [, submitDraft] = useAtom(submitDraftAtom);
 
   const { fitView, setViewport } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
@@ -159,9 +181,7 @@ function CallgraphTabInner() {
   }, [setSearchQuery]);
 
   const { baseNodes, baseEdges } = useMemo(() => {
-    if (!flow) return { baseNodes: [], baseEdges: [] };
-
-    const bn: Node[] = flow.steps.map((step, i) => {
+    const bn: Node[] = (flow?.steps ?? []).map((step, i) => {
       const data: FlowNodeData = {
         index: i + 1,
         label: step.label,
@@ -173,11 +193,30 @@ function CallgraphTabInner() {
         // Search dims the misses rather than removing them, so the flow stays whole.
         isDimmed: !filteredIds.has(step.id),
       };
-      return { id: step.id, type: "flowNode", position: { x: 0, y: 0 }, data };
+      // Claude's steps are its own to redraw; the delete key only ever takes drafts.
+      return { id: step.id, type: "flowNode", position: { x: 0, y: 0 }, deletable: false, data };
     });
 
-    const be: Edge[] = flow.edges.map((e, i) => ({
-      id: `e-${i}`,
+    const dn: Node[] = (draft?.steps ?? []).map((step) => {
+      const data: FlowNodeData = {
+        index: 0,
+        label: step.label,
+        files: [],
+        isViewed: false,
+        change: null,
+        isSelected: false,
+        isDimmed: false,
+        isDraft: true,
+        prompt: step.prompt,
+      };
+      return { id: step.id, type: "flowNode", position: { x: 0, y: 0 }, deletable: true, data };
+    });
+
+    // Drafting takes over the whole edge set, so rewiring claude's arrows is the
+    // same edit as drawing a new one.
+    const wires: FlowEdge[] = draft ? draft.edges : (flow?.edges ?? []);
+    const be: Edge[] = wires.map((e) => ({
+      id: `${e.source}->${e.target}`,
       source: e.source,
       target: e.target,
       type: "smoothstep",
@@ -190,14 +229,21 @@ function CallgraphTabInner() {
       },
     }));
 
-    return { baseNodes: bn, baseEdges: be };
-  }, [flow, filteredIds, viewed, changedFiles]);
+    return { baseNodes: [...bn, ...dn], baseEdges: be };
+  }, [flow, draft, filteredIds, viewed, changedFiles]);
+
+  // Draft cards carry a textarea, so the estimate the first layout pass runs on
+  // has to reserve for them; the measured pass then corrects it.
+  const layoutSize = useMemo(() => {
+    const size = nodeSizeFor(flow?.steps ?? []);
+    return draft?.steps.length ? { ...size, height: Math.max(size.height, 150) } : size;
+  }, [flow, draft]);
 
   const layoutRef = useRef<Node[]>([]);
   const programmaticMoveRef = useRef(false);
   // Bumped by Reset so the canvas re-lays out now, not on the next open.
   const [layoutEpoch, setLayoutEpoch] = useState(0);
-  const measuredRef = useRef<{ flow: Flow | null; epoch: number } | null>(null);
+  const measuredRef = useRef<{ flow: Flow | null; draft: Draft | null; epoch: number } | null>(null);
 
   useEffect(() => {
     if (baseNodes.length === 0) {
@@ -209,7 +255,7 @@ function CallgraphTabInner() {
 
     const store = getDefaultStore();
     const savedPositions = store.get(nodePositionsAtom);
-    const laid = computeHierarchicalLayout(baseNodes, baseEdges, { ...nodeSizeFor(flow?.steps ?? []), stagger: true }).map((n) =>
+    const laid = computeHierarchicalLayout(baseNodes, baseEdges, { ...layoutSize, stagger: true }).map((n) =>
       savedPositions?.[n.id] ? { ...n, position: savedPositions[n.id] } : n,
     );
     layoutRef.current = laid;
@@ -225,24 +271,24 @@ function CallgraphTabInner() {
       // Outlast fitView's animation, or its settle fires onMoveEnd and saves it.
       setTimeout(() => { programmaticMoveRef.current = false; }, 400);
     });
-  }, [baseNodes, baseEdges, flow, layoutEpoch, setNodes, setEdges, fitView, setViewport]);
+  }, [baseNodes, baseEdges, layoutSize, flow, layoutEpoch, setNodes, setEdges, fitView, setViewport]);
 
   // Second pass once ReactFlow has measured the cards. The first one runs on an
   // estimate that ignores how far a description wraps, which is most of the height.
   useEffect(() => {
     if (!nodesInitialized || baseNodes.length === 0) return;
-    if (measuredRef.current?.flow === flow && measuredRef.current.epoch === layoutEpoch) return;
-    measuredRef.current = { flow, epoch: layoutEpoch };
+    const m = measuredRef.current;
+    if (m?.flow === flow && m.draft === draft && m.epoch === layoutEpoch) return;
+    measuredRef.current = { flow, draft, epoch: layoutEpoch };
 
     const saved = getDefaultStore().get(nodePositionsAtom);
     setNodes((prev) =>
-      computeHierarchicalLayout(prev, baseEdges, {
-        ...nodeSizeFor(flow?.steps ?? []),
-        stagger: true,
-      }).map((n) => (saved?.[n.id] ? { ...n, position: saved[n.id] } : n)),
+      computeHierarchicalLayout(prev, baseEdges, { ...layoutSize, stagger: true }).map((n) =>
+        saved?.[n.id] ? { ...n, position: saved[n.id] } : n,
+      ),
     );
     // Deliberately leaves the viewport alone -- the first pass already framed it.
-  }, [nodesInitialized, baseNodes, baseEdges, flow, layoutEpoch, setNodes]);
+  }, [nodesInitialized, baseNodes, baseEdges, layoutSize, flow, draft, layoutEpoch, setNodes]);
 
   useEffect(() => {
     if (layoutRef.current.length === 0) return;
@@ -302,6 +348,46 @@ function CallgraphTabInner() {
     [saveViewport],
   );
 
+  // Connect, reconnect and delete are all the same edit: recompute the pair list
+  // and hand it over whole. Edge ids are `source->target`, so the mapping back to
+  // a stored pair needs no lookup.
+  const draftEdges = draft?.edges ?? NO_EDGES;
+
+  const onConnect = useCallback(
+    (c: Connection) => {
+      if (!c.source || !c.target) return;
+      setDraftEdges([...draftEdges, { source: c.source, target: c.target }]);
+    },
+    [draftEdges, setDraftEdges],
+  );
+
+  const onReconnect = useCallback(
+    (oldEdge: Edge, c: Connection) => {
+      if (!c.source || !c.target) return;
+      setDraftEdges([
+        ...draftEdges.filter((e) => pairKey(e) !== pairKey(oldEdge)),
+        { source: c.source, target: c.target },
+      ]);
+    },
+    [draftEdges, setDraftEdges],
+  );
+
+  const onEdgesDelete = useCallback(
+    (deleted: Edge[]) => {
+      const gone = new Set(deleted.map(pairKey));
+      setDraftEdges(draftEdges.filter((e) => !gone.has(pairKey(e))));
+    },
+    [draftEdges, setDraftEdges],
+  );
+
+  // Only drafts get here: claude's nodes carry `deletable: false`.
+  const onNodesDelete = useCallback(
+    (deleted: Node[]) => {
+      for (const n of deleted) removeDraftStep(n.id);
+    },
+    [removeDraftStep],
+  );
+
   // Records every node in the drag, so moving a multi-selection saves all of them.
   const onNodeDragStop: OnNodeDrag = useCallback(
     (_event, _node, dragged) => {
@@ -323,6 +409,7 @@ function CallgraphTabInner() {
   }, [clearSelection]);
 
   const stepCount = flow?.steps.length ?? 0;
+  const draftCount = draft?.steps.length ?? 0;
   const hasPositions = Object.keys(positions ?? {}).length > 0;
 
   return (
@@ -369,8 +456,41 @@ function CallgraphTabInner() {
 
           <div className="ml-auto flex items-center gap-1">
             <span className="text-[10px] mr-1" style={{ color: "var(--theme-fg-faint)" }}>
-              {stepCount === 1 ? "1 step" : `${stepCount} steps`}
+              {drafting
+                ? `Draft \u00b7 ${draftCount} new`
+                : stepCount === 1
+                  ? "1 step"
+                  : `${stepCount} steps`}
             </span>
+            <button
+              onClick={() => addDraftStep()}
+              className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+              style={{ color: drafting ? "var(--theme-accent)" : "var(--theme-fg-faint)" }}
+              title="Sketch a step onto the flow"
+            >
+              <Plus size={14} />
+            </button>
+            {drafting && (
+              <>
+                <button
+                  onClick={() => submitDraft()}
+                  disabled={!!draftBlocked}
+                  className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] disabled:opacity-40 disabled:cursor-default"
+                  style={{ color: draftBlocked ? "var(--theme-fg-faint)" : "var(--theme-accent)" }}
+                  title={draftBlocked ?? "Send the flow to Claude and have it plan the new steps"}
+                >
+                  <PaperPlaneTilt size={14} />
+                </button>
+                <button
+                  onClick={() => discardDraft()}
+                  className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+                  style={{ color: "var(--theme-fg-faint)" }}
+                  title="Throw the draft away and go back to the flow as drawn"
+                >
+                  <Trash size={14} />
+                </button>
+              </>
+            )}
             {hasPositions && (
               <button
                 onClick={() => {
@@ -427,10 +547,14 @@ function CallgraphTabInner() {
               onPaneClick={onPaneClick}
               onMoveEnd={onMoveEnd}
               onNodeDragStop={onNodeDragStop}
-              nodesConnectable={false}
-              edgesFocusable={false}
-              edgesReconnectable={false}
-              deleteKeyCode={null}
+              onConnect={onConnect}
+              onReconnect={onReconnect}
+              onEdgesDelete={onEdgesDelete}
+              onNodesDelete={onNodesDelete}
+              nodesConnectable={drafting}
+              edgesFocusable={drafting}
+              edgesReconnectable={drafting}
+              deleteKeyCode={drafting ? ["Backspace", "Delete"] : null}
               selectionMode={SelectionMode.Partial}
               selectionOnDrag
               multiSelectionKeyCode="Meta"

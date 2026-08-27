@@ -1,6 +1,8 @@
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
+import { useSetAtom } from "jotai";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Check } from "@phosphor-icons/react";
+import { Check, X } from "@phosphor-icons/react";
+import { patchDraftStepAtom, removeDraftStepAtom } from "../../stores/callgraphStore";
 
 export type FlowNodeData = {
   index: number;
@@ -11,6 +13,10 @@ export type FlowNodeData = {
   isSelected: boolean;
   isDimmed: boolean;
   change: "new" | "changed" | null;
+  // Set on steps the user sketched: the card becomes editable and carries the
+  // prompt for what the step should become.
+  isDraft?: boolean;
+  prompt?: string;
   [key: string]: unknown;
 };
 
@@ -28,32 +34,87 @@ function basename(p: string): string {
   return i === -1 ? p : p.slice(i + 1);
 }
 
-function FlowNodeComponent({ data }: NodeProps) {
-  const d = data as unknown as FlowNodeData;
-  const edge = d.isSelected ? "var(--theme-accent)" : "var(--theme-border)";
+const HANDLE_STYLE = {
+  background: "var(--theme-border)",
+  width: 6,
+  height: 6,
+  border: "none",
+} as const;
+
+// `nodrag` so a click-drag selects text instead of towing the node, `nowheel` so a
+// scroll inside the box scrolls it rather than zooming the canvas.
+const FIELD_CLASS = "nodrag nowheel w-full bg-transparent outline-none resize-none";
+const fieldStyle = { color: "var(--theme-fg)" };
+
+function DraftBody({ id, data }: { id: string; data: FlowNodeData }) {
+  const patch = useSetAtom(patchDraftStepAtom);
+  const remove = useSetAtom(removeDraftStepAtom);
+  // ponytail: local state committed on blur, not per keystroke -- the canvas
+  // relayouts whenever a node's data identity changes, so typing straight into
+  // the store re-fits the viewport under the cursor. Lift to a structure-keyed
+  // layout effect if a commit is ever seen to drop text.
+  const [label, setLabel] = useState(data.label);
+  const [prompt, setPrompt] = useState(data.prompt ?? "");
+
+  useEffect(() => {
+    setLabel(data.label);
+    setPrompt(data.prompt ?? "");
+  }, [id]);
+
+  const commit = () => patch({ id, patch: { label, prompt } });
+
+  // Backspace and Delete are the canvas's delete keys while drafting; without this
+  // editing a word would remove the node out from under the cursor.
+  const keys = (e: React.KeyboardEvent) => {
+    e.stopPropagation();
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      commit();
+      (e.target as HTMLElement).blur();
+    }
+  };
 
   return (
-    <div
-      style={{
-        background: "var(--theme-bg-surface)",
-        // All longhands: a `border` shorthand would wipe the change stripe on every
-        // selection flip, since React only reapplies the properties that changed.
-        borderStyle: "solid",
-        borderWidth: d.change ? "1px 1px 1px 3px" : "1px",
-        borderColor: d.change ? `${edge} ${edge} ${edge} ${CHANGE_COLOR[d.change]}` : edge,
-        borderRadius: 6,
-        padding: d.change ? "8px 10px 8px 8px" : "8px 10px",
-        opacity: d.isDimmed ? 0.35 : 1,
-        width: 220,
-        transition: "opacity 200ms ease, border-color 200ms ease",
-        cursor: "pointer",
-      }}
-    >
-      <Handle
-        type="target"
-        position={Position.Top}
-        style={{ background: "var(--theme-border)", width: 6, height: 6, border: "none" }}
+    <>
+      <div className="flex items-center gap-1.5">
+        <span className="text-[9px] font-bold flex-shrink-0" style={{ color: "var(--theme-accent)" }}>
+          ◆
+        </span>
+        <input
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          onBlur={commit}
+          onKeyDown={keys}
+          placeholder="New step"
+          className={`${FIELD_CLASS} text-xs font-medium leading-snug`}
+          style={fieldStyle}
+        />
+        <button
+          onClick={() => remove(id)}
+          className="nodrag flex-shrink-0 cursor-pointer"
+          style={{ color: "var(--theme-fg-faint)" }}
+          title="Remove this step"
+        >
+          <X size={10} />
+        </button>
+      </div>
+      <textarea
+        value={prompt}
+        onChange={(e) => setPrompt(e.target.value)}
+        onBlur={commit}
+        onKeyDown={keys}
+        placeholder="What should this step do?"
+        rows={3}
+        className={`${FIELD_CLASS} text-[10px] leading-snug mt-1.5 max-h-40 overflow-y-auto`}
+        style={fieldStyle}
       />
+    </>
+  );
+}
+
+function ReadBody({ d }: { d: FlowNodeData }) {
+  return (
+    <>
       <div className="flex items-baseline gap-1.5">
         {d.isViewed ? (
           <Check size={10} weight="bold" className="flex-shrink-0 self-center" style={{ color: "var(--theme-fg-faint)" }} />
@@ -94,11 +155,40 @@ function FlowNodeComponent({ data }: NodeProps) {
           )}
         </div>
       )}
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        style={{ background: "var(--theme-border)", width: 6, height: 6, border: "none" }}
-      />
+    </>
+  );
+}
+
+function FlowNodeComponent({ id, data }: NodeProps) {
+  const d = data as unknown as FlowNodeData;
+  const edge = d.isSelected ? "var(--theme-accent)" : "var(--theme-border)";
+  // An unwritten prompt is what blocks Submit, so the card that owes one says so.
+  const draftEdge = d.prompt?.trim() ? "var(--theme-accent)" : "var(--theme-warning)";
+
+  return (
+    <div
+      style={{
+        background: "var(--theme-bg-surface)",
+        // All longhands: a `border` shorthand would wipe the change stripe on every
+        // selection flip, since React only reapplies the properties that changed.
+        borderStyle: d.isDraft ? "dashed" : "solid",
+        borderWidth: d.change && !d.isDraft ? "1px 1px 1px 3px" : "1px",
+        borderColor: d.isDraft
+          ? draftEdge
+          : d.change
+            ? `${edge} ${edge} ${edge} ${CHANGE_COLOR[d.change]}`
+            : edge,
+        borderRadius: 6,
+        padding: d.change && !d.isDraft ? "8px 10px 8px 8px" : "8px 10px",
+        opacity: d.isDimmed ? 0.35 : 1,
+        width: 220,
+        transition: "opacity 200ms ease, border-color 200ms ease",
+        cursor: d.isDraft ? "default" : "pointer",
+      }}
+    >
+      <Handle type="target" position={Position.Top} style={HANDLE_STYLE} />
+      {d.isDraft ? <DraftBody id={id} data={d} /> : <ReadBody d={d} />}
+      <Handle type="source" position={Position.Bottom} style={HANDLE_STYLE} />
     </div>
   );
 }
