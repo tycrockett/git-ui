@@ -244,10 +244,12 @@ const redraw = createStore();
 void redraw.set(settingsAtom, { directory: DIR, home: "/Users/me" });
 
 // No session connected: nothing runs, and the spinner never starts.
+// cli:run spawns with shell:true, which concatenates cmd and args -- so what the
+// shell actually gets is the whole `cmd args...` line, and that is what to assert.
 let ran: string[] = [];
 (globalThis as any).window.cli = {
-  run: async (_cmd: string, args: string[]) => {
-    ran.push(args[0]);
+  run: async (cmd: string, args: string[]) => {
+    ran.push([cmd, ...args].join(" "));
     return { stdout: "", stderr: "", code: 0 };
   },
 };
@@ -258,6 +260,10 @@ redraw.set(connectedSessionAtom, { pid: 1, sessionId: "sess-1", label: null, dir
 assert.equal(await redraw.set(redrawFlowAtom), true);
 assert.equal(ran.length, 1);
 assert.ok(ran[0].includes("--resume 'sess-1' --fork-session"));
+// The line has to START with the env prefix. Naming "claude" as the command put a
+// second one in front of it, and the fork never ran -- two seconds, no setFlow.
+assert.ok(ran[0].startsWith("env -u CLAUDE_CODE_SSE_PORT claude "));
+assert.ok(!ran[0].startsWith("claude env"));
 // The spinner always comes back down, success or not.
 assert.equal(redraw.get(redrawingAtom), false);
 
