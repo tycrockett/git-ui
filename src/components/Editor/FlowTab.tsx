@@ -26,6 +26,8 @@ import {
   flowErrorAtom,
   filteredNodeIdsAtom,
   selectedNodeIdsAtom,
+  highlightedIdsAtom,
+  stepStatusAtom,
   flowSearchQueryAtom,
   activeSessionAtom,
   pinnedSessionAtom,
@@ -111,6 +113,8 @@ function FlowTabInner() {
   const [error] = useAtom(flowErrorAtom);
   const [filteredIds] = useAtom(filteredNodeIdsAtom);
   const [selectedIds] = useAtom(selectedNodeIdsAtom);
+  const [highlightedIds] = useAtom(highlightedIdsAtom);
+  const [stepStatus] = useAtom(stepStatusAtom);
   const [searchQuery, setSearchQuery] = useAtom(flowSearchQueryAtom);
   const [active] = useAtom(activeSessionAtom);
   const [, setPinned] = useAtom(pinnedSessionAtom);
@@ -185,6 +189,10 @@ function FlowTabInner() {
   const handleRedraw = useCallback(() => {
     void redrawFlow();
   }, [redrawFlow]);
+
+  // The box is seeded from the atom at mount, but claude can set the query too --
+  // without this a tool-set filter dims the canvas while the input still reads empty.
+  useEffect(() => setLocalSearch(searchQuery), [searchQuery]);
 
   const handleSearchSubmit = useCallback(() => {
     setSearchQuery(localSearch);
@@ -303,10 +311,18 @@ function FlowTabInner() {
   useEffect(() => {
     if (layoutRef.current.length === 0) return;
 
+    // Selection, claude's pointer and its progress marks all land here rather than
+    // in the baseNodes memo: that memo drives the layout, so writing them there
+    // would re-lay out and re-frame the canvas every time a step changed status.
     setNodes((prev) =>
       prev.map((node) => ({
         ...node,
-        data: { ...node.data, isSelected: selectedIds.has(node.id) },
+        data: {
+          ...node.data,
+          isSelected: selectedIds.has(node.id),
+          isHighlighted: highlightedIds.has(node.id),
+          status: stepStatus?.[node.id] ?? null,
+        },
       })),
     );
 
@@ -320,7 +336,24 @@ function FlowTabInner() {
         },
       })),
     );
-  }, [selectedIds, setNodes, setEdges]);
+  }, [selectedIds, highlightedIds, stepStatus, setNodes, setEdges]);
+
+  // Claude pointing gives the user no cursor to orient by, so frame what it pointed
+  // at. Flagged like every other programmatic move, or fitView's settle fires
+  // onMoveEnd and saves claude's camera as the user's viewport.
+  const highlightKey = [...highlightedIds].join();
+  useEffect(() => {
+    if (!highlightKey || layoutRef.current.length === 0) return;
+    programmaticMoveRef.current = true;
+    fitView({
+      nodes: highlightKey.split(",").map((id) => ({ id })),
+      duration: 300,
+      padding: 0.3,
+      maxZoom: 1,
+    });
+    const t = setTimeout(() => { programmaticMoveRef.current = false; }, 400);
+    return () => clearTimeout(t);
+  }, [highlightKey, fitView]);
 
   const onNodeClick: NodeMouseHandler = useCallback(
     (event, node) => {

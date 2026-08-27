@@ -32,6 +32,13 @@ import {
   redrawFlowAtom,
   flowErrorAtom,
   loadFlowAtom,
+  highlightAtom,
+  highlightedIdsAtom,
+  highlightNoteAtom,
+  stepStatusAtom,
+  setStepStatusAtom,
+  selectNodesAtom,
+  selectedNodeIdsAtom,
 } from "./flowStore";
 
 const DIR = "/Users/me/repo";
@@ -521,5 +528,60 @@ const current = createStore();
 await current.set(loadFlowAtom);
 assert.deepEqual(Object.keys(current.get(flowBySessionAtom)), ["sess-1"]);
 assert.equal(current.get(flowBySessionAtom)["sess-1"].directory, DIR);
+
+// ---- Highlight: claude's pointer, kept apart from the user's selection ----
+
+const point = focused();
+const twoSteps = [{ id: "a", label: "A" }, { id: "b", label: "B" }];
+point.set(applyFlowAtom, { sessionId: "sess-1", directory: DIR, steps: twoSteps });
+
+point.set(selectNodesAtom, ["a"]);
+point.set(highlightAtom, { sessionId: "sess-1", ids: ["b"], note: "look here" });
+// The whole point of two channels: pointing at b leaves a selected.
+assert.deepEqual([...point.get(selectedNodeIdsAtom)], ["a"]);
+assert.deepEqual([...point.get(highlightedIdsAtom)], ["b"]);
+assert.equal(point.get(highlightNoteAtom), "look here");
+
+// A background session's pointer never paints over the flow on screen.
+point.set(highlightAtom, { sessionId: "sess-2", ids: ["b"], note: "elsewhere" });
+assert.deepEqual([...point.get(highlightedIdsAtom)], []);
+assert.equal(point.get(highlightNoteAtom), null);
+
+// A redraw replaces the steps the pointer described, so it points at nothing.
+point.set(highlightAtom, { sessionId: "sess-1", ids: ["b"], note: "look here" });
+point.set(applyFlowAtom, { sessionId: "sess-1", directory: DIR, steps: [{ id: "a", label: "A" }] });
+assert.equal(point.get(highlightAtom), null);
+
+// ---- Step status ----
+
+const prog = focused();
+prog.set(applyFlowAtom, { sessionId: "sess-1", directory: DIR, steps: twoSteps });
+
+// A session that has drawn nothing has no record to mark.
+assert.equal(
+  prog.set(setStepStatusAtom, { sessionId: "nobody", steps: [{ id: "a", status: "done" }] }),
+  false,
+);
+
+prog.set(setStepStatusAtom, {
+  sessionId: "sess-1",
+  steps: [{ id: "a", status: "done" }, { id: "b", status: "working" }],
+});
+assert.deepEqual(prog.get(stepStatusAtom), { a: "done", b: "working" });
+
+// Only the named steps move; "none" clears one, and clearing the last leaves null
+// rather than an empty object nobody can tell from "never marked".
+prog.set(setStepStatusAtom, { sessionId: "sess-1", steps: [{ id: "b", status: "none" }] });
+assert.deepEqual(prog.get(stepStatusAtom), { a: "done" });
+prog.set(setStepStatusAtom, { sessionId: "sess-1", steps: [{ id: "a", status: "none" }] });
+assert.equal(prog.get(stepStatusAtom), null);
+
+// A mark survives a reshape, but only for steps the new flow still has.
+prog.set(setStepStatusAtom, {
+  sessionId: "sess-1",
+  steps: [{ id: "a", status: "done" }, { id: "b", status: "working" }],
+});
+prog.set(applyFlowAtom, { sessionId: "sess-1", directory: DIR, steps: [{ id: "a", label: "A" }] });
+assert.deepEqual(prog.get(stepStatusAtom), { a: "done" });
 
 console.log("flowStore checks passed");

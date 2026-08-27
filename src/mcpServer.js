@@ -476,6 +476,75 @@ class McpServer {
             required: ["cwd"],
           },
         },
+        {
+          name: "showInFlow",
+          description:
+            "Point at your own flow in the IDE so the user can see which step you mean. Use it whenever your answer is about a specific part of the flow — \"the node that does x\", \"where that happens\", \"this is the step that breaks\" — instead of describing where to look. Step ids come from getSelectedFlow or from the flow you sent to setFlow; ids that are not in the flow are rejected, so read them back rather than guessing. Highlighting and selecting are different: highlight is you pointing, select is you moving the user's own selection. Only works while the user is looking at your session's flow.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              highlight: {
+                type: "array",
+                items: { type: "string" },
+                description:
+                  "Step ids to point at. This is the usual one: it rings the steps and moves the canvas to them, and leaves the user's selection untouched. Replaces any previous highlight; send an empty array to clear it.",
+              },
+              select: {
+                type: "array",
+                items: { type: "string" },
+                description:
+                  "Step ids to actually select, exactly as if the user had clicked them — it replaces whatever they had selected, and getSelectedFlow will read it back. Only when they asked you to select something; to merely draw attention, use highlight.",
+              },
+              note: {
+                type: "string",
+                description:
+                  "One line shown beside the highlight saying why you are pointing there. A few words: 'this is where the token is refreshed'.",
+              },
+              filter: {
+                type: "string",
+                description:
+                  "Dim every step that does not match this text, the same as the user typing it into the flow's search box. Pass an empty string to clear it.",
+              },
+              cwd: {
+                type: "string",
+                description:
+                  "Your working directory, absolute. It identifies whose flow to point at.",
+              },
+            },
+            required: ["cwd"],
+          },
+        },
+        {
+          name: "setFlowStepStatus",
+          description:
+            "Mark where you are in your own flow while you work, so the diagram shows progress rather than going stale. Call it as you go: mark a step 'working' when you start on it and 'done' when you finish, and the user can watch the work move through the flow they are looking at. Step ids come from the flow you drew with setFlow. Unlike showInFlow this works whether or not your session is the one on screen.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              steps: {
+                type: "array",
+                description: "Only the steps whose status changed; the rest are left alone.",
+                items: {
+                  type: "object",
+                  properties: {
+                    id: { type: "string", description: "The step's id in your flow" },
+                    status: {
+                      type: "string",
+                      enum: ["working", "done", "none"],
+                      description: "'none' clears the mark and leaves the step plain",
+                    },
+                  },
+                  required: ["id", "status"],
+                },
+              },
+              cwd: {
+                type: "string",
+                description: "Your working directory, absolute. It identifies whose flow to mark.",
+              },
+            },
+            required: ["steps", "cwd"],
+          },
+        },
       ],
     };
   }

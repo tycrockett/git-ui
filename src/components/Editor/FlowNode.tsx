@@ -1,12 +1,13 @@
 import { memo, useEffect, useState } from "react";
 import { useSetAtom } from "jotai";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { Check, X } from "@phosphor-icons/react";
+import { Check, X, DotsSixVertical, Circle, CheckCircle } from "@phosphor-icons/react";
 import {
   patchDraftStepAtom,
   removeDraftStepAtom,
   setStepPromptAtom,
   openStepFileAtom,
+  type StepStatus,
 } from "../../stores/flowStore";
 
 export type FlowNodeData = {
@@ -18,6 +19,12 @@ export type FlowNodeData = {
   isSelected: boolean;
   isDimmed: boolean;
   change: "new" | "changed" | null;
+  // Claude pointing at this step. Deliberately a ring rather than a border colour:
+  // the border already says selected / draft / edited / changed, and a pointer has
+  // to be legible stacked on any of them.
+  isHighlighted?: boolean;
+  // Where claude says it is right now, drawn in the step-number slot.
+  status?: StepStatus | null;
   // Set on steps the user sketched: the card becomes editable and carries the
   // prompt for what the step should become.
   isDraft?: boolean;
@@ -173,20 +180,46 @@ function FileList({ files }: { files: string[] }) {
   );
 }
 
+// The step-number slot, which claude's progress mark takes over when it has one.
+// Status outranks viewed: what is happening now beats what you read earlier.
+function StepGlyph({ d }: { d: FlowNodeData }) {
+  if (d.status === "working")
+    return (
+      <Circle
+        size={9}
+        weight="fill"
+        className="flex-shrink-0 self-center animate-pulse"
+        style={{ color: "var(--theme-accent)" }}
+      />
+    );
+  if (d.status === "done")
+    return (
+      <CheckCircle
+        size={11}
+        weight="fill"
+        className="flex-shrink-0 self-center"
+        style={{ color: "var(--theme-success)" }}
+      />
+    );
+  if (d.isViewed)
+    return (
+      <Check size={10} weight="bold" className="flex-shrink-0 self-center" style={{ color: "var(--theme-fg-faint)" }} />
+    );
+  return (
+    <span
+      className="text-[9px] font-bold flex-shrink-0 tabular-nums"
+      style={{ color: "var(--theme-accent)" }}
+    >
+      {d.index}
+    </span>
+  );
+}
+
 function ReadBody({ d }: { d: FlowNodeData }) {
   return (
     <>
       <div className="flex items-baseline gap-1.5">
-        {d.isViewed ? (
-          <Check size={10} weight="bold" className="flex-shrink-0 self-center" style={{ color: "var(--theme-fg-faint)" }} />
-        ) : (
-          <span
-            className="text-[9px] font-bold flex-shrink-0 tabular-nums"
-            style={{ color: "var(--theme-accent)" }}
-          >
-            {d.index}
-          </span>
-        )}
+        <StepGlyph d={d} />
         <span
           className="text-xs font-medium leading-snug"
           style={{ color: d.isViewed ? "var(--theme-fg-muted)" : "var(--theme-fg)" }}
@@ -236,9 +269,13 @@ function FlowNodeComponent({ id, data }: NodeProps) {
               : edge,
         borderRadius: 6,
         padding: d.change && !pending ? "8px 10px 8px 8px" : "8px 10px",
-        opacity: d.isDimmed ? 0.35 : 1,
+        // A pointed-at step is never dimmed: claude filtering and then pointing at
+        // something outside the filter is exactly how you ask "and look at this one".
+        opacity: d.isDimmed && !d.isHighlighted ? 0.35 : 1,
+        boxShadow: d.isHighlighted ? "0 0 0 2px var(--theme-info)" : undefined,
         width: 220,
-        transition: "opacity 200ms ease, border-color 200ms ease",
+        position: "relative",
+        transition: "opacity 200ms ease, border-color 200ms ease, box-shadow 200ms ease",
         cursor: d.isDraft ? "default" : "pointer",
       }}
     >
@@ -252,6 +289,14 @@ function FlowNodeComponent({ id, data }: NodeProps) {
             <StepPrompt id={id} value={d.prompt ?? ""} />
           )}
         </>
+      )}
+      {/* Every field on a draft card is nodrag, so say where the card can be towed from. */}
+      {d.isDraft && (
+        <DotsSixVertical
+          size={11}
+          className="absolute cursor-grab"
+          style={{ bottom: 2, right: 3, color: "var(--theme-fg-faint)" }}
+        />
       )}
       <Handle type="source" position={Position.Bottom} style={HANDLE_STYLE} />
     </div>
