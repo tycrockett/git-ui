@@ -138,6 +138,10 @@ function FlowTabInner() {
   const [stepPrompts] = useAtom(stepPromptsAtom);
   const [, toggleDraftEdge] = useAtom(toggleDraftEdgeAtom);
 
+  // The flow follows the focused claude, which can be running anywhere. A session
+  // outside this workspace is shown as disconnected rather than acted on.
+  const disconnected = !!active && active.cwd !== settings.directory;
+
   const { fitView, setViewport, getViewport, screenToFlowPosition } = useReactFlow();
   const canvasRef = useRef<HTMLDivElement>(null);
   const nodesInitialized = useNodesInitialized();
@@ -165,8 +169,10 @@ function FlowTabInner() {
   // Mirror the canvas selection into claude's prompt footer, the way an IDE
   // reports the file you are looking at.
   useEffect(() => {
-    void window.mcp.selection({ filePath: selectionLabel(flow, selectedIds), selection: CARET });
-  }, [flow, selectedIds]);
+    void window.mcp.selection(
+      disconnected ? { selection: CARET } : { filePath: selectionLabel(flow, selectedIds), selection: CARET },
+    );
+  }, [flow, selectedIds, disconnected]);
 
   // Leaving the flow leaves nothing selected; without this the footer keeps
   // pointing at a node the user can no longer see.
@@ -447,6 +453,33 @@ function FlowTabInner() {
   ]);
   const hasPositions = Object.keys(positions ?? {}).length > 0;
 
+  if (disconnected) {
+    return (
+      <div className="flex-1 flex flex-col h-full" data-hint-group="flow" style={{ background: "var(--theme-bg)" }}>
+        <div
+          className="flex items-center gap-2 px-3 py-1.5 flex-shrink-0"
+          style={{ borderBottom: "1px solid var(--theme-border)" }}
+        >
+          <ActiveSession
+            active={active}
+            disconnected
+            sessions={[]}
+            onPin={setPinned}
+            onRefresh={refreshSessions}
+          />
+        </div>
+        <div className="flex-1 relative">
+          <EmptyState
+            active={active}
+            sessionCount={sessions.length}
+            error={error}
+            foreignDir={active?.cwd.replace(settings.home, "~")}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 flex h-full" data-hint-group="flow" style={{ background: "var(--theme-bg)" }}>
       <div className="flex-1 flex flex-col min-w-0">
@@ -639,21 +672,28 @@ function ActiveSession({
   sessions,
   onPin,
   onRefresh,
+  disconnected,
 }: {
   active: ClaudeSession | null;
   sessions: ClaudeSession[];
   onPin: (sessionId: string) => void;
   onRefresh: () => void;
+  disconnected?: boolean;
 }) {
   if (active) {
     return (
       <div
         className="flex items-center gap-1.5 text-[11px] px-2 py-1 rounded flex-shrink-0"
         style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)", maxWidth: 260 }}
-        title={active.label ?? active.sessionId}
+        title={disconnected ? active.cwd : active.label ?? active.sessionId}
       >
-        <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
-        <span className="truncate">{active.label ?? `pid ${active.pid}`}</span>
+        <span
+          className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+          style={{ background: disconnected ? "var(--theme-warning)" : "var(--theme-accent)" }}
+        />
+        <span className="truncate">
+          {disconnected ? "Disconnected" : active.label ?? `pid ${active.pid}`}
+        </span>
       </div>
     );
   }
@@ -743,13 +783,17 @@ function EmptyState({
   active,
   sessionCount,
   error,
+  foreignDir,
 }: {
   active: ClaudeSession | null;
   sessionCount: number;
   error: string | null;
+  foreignDir?: string;
 }) {
   let message: string;
-  if (error) {
+  if (foreignDir) {
+    message = `Claude is running in ${foreignDir}, not this workspace.`;
+  } else if (error) {
     message = error;
   } else if (!active) {
     message =

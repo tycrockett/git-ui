@@ -248,7 +248,7 @@ export function createCommandHandlers(deps: {
       store.set(activateHintsAtom);
     },
     "hints.flow": () => {
-      store.set(activateHintsAtom, "flow-node");
+      store.set(activateHintsAtom, ["flow-node", "flow", "flow-card", "overlay"]);
     },
     "pinned.toggle": () => {
       store.set(togglePinnedCollapsedAtom);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { GROUP_PREFIXES, FALLBACK_PREFIX, labelsForGroup } from "./hintLabels.ts";
+import { GROUP_PREFIXES, FALLBACK_PREFIX, labelsForGroup, generateLabels } from "./hintLabels.ts";
 
 const tabs = labelsForGroup("editor-tabs", 3);
 assert.deepEqual(tabs, ["FA", "FS", "FD"], `editor tabs drifted: ${tabs}`);
@@ -19,6 +19,19 @@ const all = [...Object.keys(GROUP_PREFIXES), "nope"].flatMap((g) => labelsForGro
 for (const a of all) {
   for (const b of all) {
     assert.ok(a === b || !b.startsWith(a), `${a} is a prefix of ${b} — startsWith matching breaks`);
+  }
+}
+
+const skipped = generateLabels(3, ["A"]);
+assert.deepEqual(skipped, ["S", "D", "F"], `skip dropped the wrong chars: ${skipped}`);
+
+// A scoped pass: flow nodes bare, the rest of the flow prefixed.
+const scoped = ["flow", "flow-card", "overlay"];
+const bare = generateLabels(30, scoped.map((g) => GROUP_PREFIXES[g]));
+const pass = [...bare, ...scoped.flatMap((g) => labelsForGroup(g, 30))];
+for (const a of pass) {
+  for (const b of pass) {
+    assert.ok(a === b || !b.startsWith(a), `scoped pass: ${a} is a prefix of ${b}`);
   }
 }
 
