@@ -11,16 +11,16 @@ import {
   removeCollectedAtom,
   clearCollectedAtom,
   collectedPromptAtom,
-  connectedSessionAtom,
+  activeSessionAtom,
   hostTerminalAtom,
   askAboutStepsAtom,
   askModeAtom,
   viewedStepsAtom,
   toggleViewedAtom,
+  openStepFileAtom,
   type AskMode,
   type FlowStep,
 } from "../../stores/flowStore";
-import { openFileAtom } from "../../stores/editorStore";
 import { X, Copy, Trash, Plus, Check, ArrowSquareOut, PaperPlaneRight } from "@phosphor-icons/react";
 
 export function FlowSidebar() {
@@ -34,8 +34,8 @@ export function FlowSidebar() {
   const [, removeCollected] = useAtom(removeCollectedAtom);
   const [, clearCollected] = useAtom(clearCollectedAtom);
   const [prompt] = useAtom(collectedPromptAtom);
-  const [, openFile] = useAtom(openFileAtom);
-  const [connected] = useAtom(connectedSessionAtom);
+  const [, openStepFile] = useAtom(openStepFileAtom);
+  const [active] = useAtom(activeSessionAtom);
   const [hostTerminal] = useAtom(hostTerminalAtom);
   const [, askAboutSteps] = useAtom(askAboutStepsAtom);
   const [askMode, setAskMode] = useAtom(askModeAtom);
@@ -123,7 +123,7 @@ export function FlowSidebar() {
                 collected={collected}
                 onToggle={toggleCollected}
                 onCollectAll={() => collectMany(step.files)}
-                onOpen={openFile}
+                onOpen={(file) => openStepFile({ file })}
                 isViewed={viewed.has(step.id)}
                 onToggleViewed={() => toggleViewed(step.id)}
               />
@@ -137,8 +137,8 @@ export function FlowSidebar() {
             mode={askMode}
             onModeChange={setAskMode}
             blockedReason={
-              !connected
-                ? "Connect a Claude session to ask about a step"
+              !active
+                ? "Focus a Claude session to ask about a step"
                 : !hostTerminal
                   ? "That Claude is running outside Bolt, so there is no terminal to send to"
                   : null
@@ -199,7 +199,7 @@ function AskPanel({
                 }}
                 title={
                   m === "same"
-                    ? "Ask in the connected session, in its own terminal"
+                    ? "Ask in the active session, in its own terminal"
                     : "Ask in a session forked from it, in a new terminal"
                 }
               >

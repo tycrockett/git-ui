@@ -241,69 +241,82 @@ export const setActiveGroupAtom = atom(null, (get, set, groupId: string) => {
   }
 });
 
-export const openFileAtom = atom(null, async (get, set, filePath: string) => {
-  const state = get(columnsStateAtom);
+// `background` opens the tab without switching to it -- the file is there when you
+// want it and whatever you were reading stays on screen.
+export const openFileAtom = atom(
+  null,
+  async (get, set, payload: string | { filePath: string; background?: boolean }) => {
+    const filePath = typeof payload === "string" ? payload : payload.filePath;
+    const background = typeof payload === "string" ? false : !!payload.background;
+    // A group that has nothing in it yet has activeIndex -1, and leaving it there
+    // would show an empty pane rather than the tab just added.
+    const landing = (g: { tabs: unknown[]; activeIndex: number }) =>
+      background && g.tabs.length > 0 ? g.activeIndex : g.tabs.length;
+    const state = get(columnsStateAtom);
 
-  // Check all groups for existing tab
-  for (const group of state.groups) {
-    const existingIndex = group.tabs.findIndex((t) => t.id === filePath);
-    if (existingIndex !== -1) {
-      set(columnsStateAtom, {
-        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
-        activeGroupId: group.id,
-      });
+    // Check all groups for existing tab
+    for (const group of state.groups) {
+      const existingIndex = group.tabs.findIndex((t) => t.id === filePath);
+      if (existingIndex !== -1) {
+        if (!background) {
+          set(columnsStateAtom, {
+            ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+            activeGroupId: group.id,
+          });
+        }
+        set(addToMruAtom, filePath);
+        return;
+      }
+    }
+
+    // Image files get a special tab mode
+    if (isImageFile(filePath)) {
+      const newTab: Tab = {
+        id: filePath,
+        mode: "image",
+        filePath,
+        content: filePath,
+        language: "",
+        isDirty: false,
+        diff: null,
+      };
+      const { state: ensured, groupId } = ensureGroup(state);
+      set(
+        columnsStateAtom,
+        updateGroup(ensured, groupId, (g) => ({
+          ...g,
+          tabs: [...g.tabs, newTab],
+          activeIndex: landing(g),
+        }))
+      );
       set(addToMruAtom, filePath);
       return;
     }
-  }
 
-  // Image files get a special tab mode
-  if (isImageFile(filePath)) {
+    const content = await window.file.read(filePath);
+    const language = detectLanguage(filePath);
     const newTab: Tab = {
       id: filePath,
-      mode: "image",
+      mode: "file",
       filePath,
-      content: filePath,
-      language: "",
+      content,
+      language,
       isDirty: false,
       diff: null,
     };
+
     const { state: ensured, groupId } = ensureGroup(state);
     set(
       columnsStateAtom,
       updateGroup(ensured, groupId, (g) => ({
         ...g,
         tabs: [...g.tabs, newTab],
-        activeIndex: g.tabs.length,
+        activeIndex: landing(g),
       }))
     );
     set(addToMruAtom, filePath);
-    return;
-  }
-
-  const content = await window.file.read(filePath);
-  const language = detectLanguage(filePath);
-  const newTab: Tab = {
-    id: filePath,
-    mode: "file",
-    filePath,
-    content,
-    language,
-    isDirty: false,
-    diff: null,
-  };
-
-  const { state: ensured, groupId } = ensureGroup(state);
-  set(
-    columnsStateAtom,
-    updateGroup(ensured, groupId, (g) => ({
-      ...g,
-      tabs: [...g.tabs, newTab],
-      activeIndex: g.tabs.length,
-    }))
-  );
-  set(addToMruAtom, filePath);
-});
+  },
+);
 
 export const openContentTabAtom = atom(
   null,
@@ -1288,6 +1301,12 @@ export type TermInfo = {
 // Live per-terminal status/label. Polled once in App (gated on any terminal
 // existing) and read by both the workspaces sidebar and the editor terminal tabs.
 export const terminalStatusAtom = atom<Record<string, TermInfo>>({});
+
+// The terminal the user last put focus in, sticky: clicking a file, the flow
+// canvas or the sidebar leaves it alone, so "the session you are working in"
+// survives every gesture except focusing another terminal. A closed terminal
+// falls out of terminalStatusAtom, so readers self-heal without clearing this.
+export const focusedTerminalAtom = atom<string | null>(null);
 
 export const termBg = (status: TermStatus): string =>
   status === "claude"

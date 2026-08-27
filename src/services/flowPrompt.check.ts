@@ -81,6 +81,9 @@ const hArgv = execFileSync("/bin/sh", ["-c", `set -- ${headless}; echo $#; shift
 }).split("\n");
 assert.equal(hArgv[0], "13");
 assert.ok(hArgv[1].includes("cwd /tmp/it's a repo"));
+// The fork is its own session; without the parent's id the flow it draws lands
+// under a session nobody is watching, and the redraw looks like it did nothing.
+assert.ok(hArgv[1].includes("sessionId sess-1"));
 
 // Multi-line prompts must arrive as one paste, not as a line that submits early.
 const wrapped = bracketedPaste("line one\nline two");

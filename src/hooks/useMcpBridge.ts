@@ -10,13 +10,12 @@ import {
   saveFileAtom,
 } from "../stores/editorStore";
 import {
-  flowByDirAtom,
+  flowBySessionAtom,
   applyFlowAtom,
   flowErrorAtom,
-  flowAtom,
+  activeSessionAtom,
   selectedStepsAtom,
 } from "../stores/flowStore";
-import { settingsAtom } from "../stores/directoryStore";
 
 const store = getDefaultStore();
 
@@ -71,69 +70,86 @@ function refuse(reason: string): McpToolResult {
 }
 
 // The tool call carries no transport-level identity, so the caller names its cwd
-// and that decides the workspace -- the flow belongs to the session's project, not
-// whichever one Bolt happens to be showing. Without a cwd, fall back to activity:
-// a lone candidate, or the single session mid-turn. Matched on sessionId, never
-// pid: a resumed claude keeps the session and gets a new process.
+// and that decides whose flow this is: a flow belongs to the session that drew it,
+// not to whichever one Bolt happens to be showing. Without a cwd, fall back to
+// activity -- a lone session, or the single one mid-turn.
 const trimSlash = (p: unknown) => (typeof p === "string" ? p.trim().replace(/\/+$/, "") : "");
+
+type Caller = { session: ClaudeSession } | { error: string };
+
+async function callerSession(args: any): Promise<Caller> {
+  const live = await window.claude.sessions("");
+  const asked = trimSlash(args?.cwd);
+  const pool = asked ? live.filter((s) => trimSlash(s.cwd) === asked) : live;
+  if (pool.length === 0) {
+    return {
+      error: asked
+        ? `No Claude session is running in ${asked}.`
+        : "No Claude session is running.",
+    };
+  }
+  if (pool.length === 1) return { session: pool[0] };
+  // Two sessions mid-turn look identical from here; guessing is how a flow lands
+  // on the wrong session.
+  const busy = pool.filter((s) => s.status === "busy");
+  if (busy.length === 1) return { session: busy[0] };
+  return { error: "More than one Claude session here -- pass your cwd so I know which is yours." };
+}
 
 async function handleSetFlow(args: any): Promise<McpToolResult> {
   const steps = Array.isArray(args?.steps) ? args.steps : null;
   if (!steps) return errorResult("steps is required");
 
-  const records = Object.entries(store.get(flowByDirAtom)).filter(([, r]) => r.session);
-  if (records.length === 0) return refuse("No Claude session is connected to a flow.");
+  // The headless redraw runs in a fork, which is its own session with its own id.
+  // It names the session it came from, or the flow would land under one nobody is
+  // watching. Nothing else has any business claiming a session.
+  const claimed = typeof args?.sessionId === "string" ? args.sessionId.trim() : "";
+  let sessionId = claimed;
+  let directory = trimSlash(args?.cwd);
+  let label: string | null = null;
 
-  const live = await window.claude.sessions("");
-  const candidates = records
-    .map(([directory, r]) => {
-      const hit = live.find((s) => s.sessionId === r.session!.sessionId);
-      return hit ? { directory, status: hit.status, cwd: hit.cwd } : null;
-    })
-    .filter((c): c is { directory: string; status: string; cwd: string } => c !== null);
-
-  if (candidates.length === 0) {
-    return refuse("The Claude session connected to this flow is gone. Pick another one.");
-  }
-
-  const asked = trimSlash(args?.cwd);
-  let mine: { directory: string } | undefined;
-  if (asked) {
-    mine = candidates.find((c) => trimSlash(c.cwd) === asked || trimSlash(c.directory) === asked);
-    if (!mine) return refuse(`No flow here is connected to a Claude session in ${asked}.`);
-  } else if (candidates.length === 1) {
-    mine = candidates[0];
+  if (claimed) {
+    const known = store.get(flowBySessionAtom)[claimed];
+    directory = directory || known?.directory || "";
+    label = known?.label ?? null;
+    if (!directory) return refuse("A claimed sessionId needs a cwd alongside it.");
   } else {
-    const busy = candidates.filter((c) => c.status === "busy");
-    // Two sessions mid-turn look identical from here; guessing is how a flow lands
-    // in the wrong project.
-    if (busy.length === 1) mine = busy[0];
+    const caller = await callerSession(args);
+    if ("error" in caller) return refuse(caller.error);
+    sessionId = caller.session.sessionId;
+    directory = caller.session.cwd;
+    label = caller.session.label;
   }
-  if (!mine) return refuse("Could not tell which workspace this flow belongs to -- pass your cwd.");
 
   store.set(flowErrorAtom, null);
-  const drawn = store.set(applyFlowAtom, { directory: mine.directory, steps });
+  const drawn = store.set(applyFlowAtom, { sessionId, directory, label, steps });
   if (!drawn) return refuse("No usable steps -- every step needs a label.");
   return textResult(`Flow drawn: ${drawn} step(s)`);
 }
 
-// Selection is not per-workspace: it only ever means the flow Bolt is showing.
-function handleGetSelectedFlow(args: any): McpToolResult {
-  const directory = store.get(settingsAtom).directory;
-  const asked = trimSlash(args?.cwd);
-  if (asked && trimSlash(directory) !== asked) {
-    return errorResult(`Bolt is showing ${directory}, not ${asked} -- no selection to read here.`);
+// The caller gets its own flow back, whether or not it is the one on screen. Only
+// the focused session's flow is drawn, so only that one can carry a selection.
+async function handleGetSelectedFlow(args: any): Promise<McpToolResult> {
+  const caller = await callerSession(args);
+  if ("error" in caller) return errorResult(caller.error);
+
+  const { sessionId, cwd } = caller.session;
+  const record = store.get(flowBySessionAtom)[sessionId];
+  const flow = record?.flow;
+  if (!flow) {
+    return textResult(JSON.stringify({ directory: cwd, onScreen: false, selected: [], flow: [] }));
   }
 
-  const flow = store.get(flowAtom);
-  if (!flow) return textResult(JSON.stringify({ directory, selected: [], flow: [] }));
-
+  const onScreen = store.get(activeSessionAtom)?.sessionId === sessionId;
   const step = (id: string) => flow.steps.findIndex((s) => s.id === id) + 1;
   return textResult(
     JSON.stringify({
-      directory,
+      directory: record.directory,
       total: flow.steps.length,
-      selected: store.get(selectedStepsAtom).map((s) => ({ ...s, step: step(s.id) })),
+      onScreen,
+      selected: onScreen
+        ? store.get(selectedStepsAtom).map((s) => ({ ...s, step: step(s.id) }))
+        : [],
       flow: flow.steps.map((s) => ({ id: s.id, label: s.label, step: step(s.id) })),
     })
   );

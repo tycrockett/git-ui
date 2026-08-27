@@ -6,6 +6,7 @@ import {
   GearIcon,
   SpinnerIcon,
   TerminalIcon,
+  GraphIcon,
 } from "@phosphor-icons/react";
 import { useSetAtom } from "jotai";
 import { openSettingsAtom } from "../../stores/editorStore";
@@ -174,6 +175,19 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
           title="Open command palette (⌘T)"
         >
           <TerminalIcon size={14} weight="bold" />
+        </button>
+        <button
+          onClick={() => onRunCommand?.("flow")}
+          className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+          style={{
+            color: "var(--theme-fg-muted)",
+            background: "var(--theme-bg-surface)",
+            border: "1px solid var(--theme-border)",
+            borderRadius: 6,
+          }}
+          title="Open flow"
+        >
+          <GraphIcon size={14} weight="bold" />
         </button>
 
         {currentBranch &&

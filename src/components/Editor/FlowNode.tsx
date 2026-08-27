@@ -6,6 +6,7 @@ import {
   patchDraftStepAtom,
   removeDraftStepAtom,
   setStepPromptAtom,
+  openStepFileAtom,
 } from "../../stores/flowStore";
 
 export type FlowNodeData = {
@@ -145,6 +146,33 @@ function DraftBody({ id, data }: { id: string; data: FlowNodeData }) {
   );
 }
 
+// `nodrag` so pressing a name does not tow the card, and stopPropagation so it
+// does not also count as clicking the step -- opening a file is not selecting one.
+function FileList({ files }: { files: string[] }) {
+  const openStepFile = useSetAtom(openStepFileAtom);
+
+  return (
+    <div className="flex flex-col mt-1.5" style={{ color: "var(--theme-fg-faint)" }}>
+      {files.slice(0, MAX_NODE_FILES).map((file) => (
+        <button
+          key={file}
+          onClick={(e) => {
+            e.stopPropagation();
+            void openStepFile({ file, background: e.metaKey || e.ctrlKey });
+          }}
+          className="nodrag text-[9px] truncate leading-tight text-left cursor-pointer hover:underline"
+          title={`${file} \u2014 \u2318 click to open it behind this one`}
+        >
+          {basename(file)}
+        </button>
+      ))}
+      {files.length > MAX_NODE_FILES && (
+        <span className="text-[9px] leading-tight">+{files.length - MAX_NODE_FILES} more</span>
+      )}
+    </div>
+  );
+}
+
 function ReadBody({ d }: { d: FlowNodeData }) {
   return (
     <>
@@ -174,20 +202,7 @@ function ReadBody({ d }: { d: FlowNodeData }) {
           {d.description}
         </div>
       )}
-      {d.files.length > 0 && (
-        <div className="flex flex-col mt-1.5" style={{ color: "var(--theme-fg-faint)" }}>
-          {d.files.slice(0, MAX_NODE_FILES).map((file) => (
-            <span key={file} className="text-[9px] truncate leading-tight" title={file}>
-              {basename(file)}
-            </span>
-          ))}
-          {d.files.length > MAX_NODE_FILES && (
-            <span className="text-[9px] leading-tight">
-              +{d.files.length - MAX_NODE_FILES} more
-            </span>
-          )}
-        </div>
-      )}
+      {d.files.length > 0 && <FileList files={d.files} />}
     </>
   );
 }
@@ -195,8 +210,13 @@ function ReadBody({ d }: { d: FlowNodeData }) {
 function FlowNodeComponent({ id, data }: NodeProps) {
   const d = data as unknown as FlowNodeData;
   const edge = d.isSelected ? "var(--theme-accent)" : "var(--theme-border)";
-  // An unwritten prompt is what blocks Submit, so the card that owes one says so.
-  const draftEdge = d.prompt?.trim() ? "var(--theme-accent)" : "var(--theme-warning)";
+  // An unwritten prompt is a hard block on Submit, not a warning, so it reads as one.
+  const draftEdge = d.prompt?.trim() ? "var(--theme-accent)" : "var(--theme-error)";
+  // A step claude drew that the user has written on. Dashed like a new card, since
+  // both are asks rather than fact -- but amber, so pre-existing stays legible as
+  // pre-existing. Holds regardless of selection: the mark-up is the durable state.
+  const isEdited = !d.isDraft && !!d.prompt?.trim();
+  const pending = d.isDraft || isEdited;
 
   return (
     <div
@@ -204,15 +224,17 @@ function FlowNodeComponent({ id, data }: NodeProps) {
         background: "var(--theme-bg-surface)",
         // All longhands: a `border` shorthand would wipe the change stripe on every
         // selection flip, since React only reapplies the properties that changed.
-        borderStyle: d.isDraft ? "dashed" : "solid",
-        borderWidth: d.change && !d.isDraft ? "1px 1px 1px 3px" : "1px",
+        borderStyle: pending ? "dashed" : "solid",
+        borderWidth: d.change && !pending ? "1px 1px 1px 3px" : "1px",
         borderColor: d.isDraft
           ? draftEdge
-          : d.change
-            ? `${edge} ${edge} ${edge} ${CHANGE_COLOR[d.change]}`
-            : edge,
+          : isEdited
+            ? "var(--theme-warning)"
+            : d.change
+              ? `${edge} ${edge} ${edge} ${CHANGE_COLOR[d.change]}`
+              : edge,
         borderRadius: 6,
-        padding: d.change && !d.isDraft ? "8px 10px 8px 8px" : "8px 10px",
+        padding: d.change && !pending ? "8px 10px 8px 8px" : "8px 10px",
         opacity: d.isDimmed ? 0.35 : 1,
         width: 220,
         transition: "opacity 200ms ease, border-color 200ms ease",
@@ -225,7 +247,9 @@ function FlowNodeComponent({ id, data }: NodeProps) {
       ) : (
         <>
           <ReadBody d={d} />
-          {d.isDrafting && d.isSelected && <StepPrompt id={id} value={d.prompt ?? ""} />}
+          {d.isDrafting && (d.isSelected || isEdited) && (
+            <StepPrompt id={id} value={d.prompt ?? ""} />
+          )}
         </>
       )}
       <Handle type="source" position={Position.Bottom} style={HANDLE_STYLE} />
