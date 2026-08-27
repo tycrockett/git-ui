@@ -21,13 +21,12 @@ import { SettingsTab } from "./SettingsTab";
 import { DebugTab } from "./DebugTab";
 import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
-import { VisualizeTab } from "./VisualizeTab";
 import { FlowTab } from "./FlowTab";
 import { FlowGallery } from "./FlowGallery";
 import { BuildSdkTab } from "./BuildSdkTab";
 import { WebTab } from "./WebTab";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, TreeStructure, Graph as GraphIcon, Hammer as HammerIcon, Globe } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Hammer as HammerIcon, Globe } from "@phosphor-icons/react";
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
 export const webTabLabel = (url: string) => {
@@ -261,19 +260,17 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                       ? "Debug"
                       : tab.mode === "changes"
                         ? "Changes"
-                        : tab.mode === "visualize"
-                          ? "Visualize"
-                          : tab.mode === "flow"
-                            ? "Call Graph"
-                            : tab.mode === "flows"
-                              ? "Flows"
-                              : tab.mode === "buildsdk"
-                                ? "Forge"
-                                : tab.mode === "web"
-                                  ? webTabLabel(tab.url || "")
-                                  : tab.mode === "image"
-                                    ? fileName
-                                    : fileName;
+                        : tab.mode === "flow"
+                          ? "Call Graph"
+                          : tab.mode === "flows"
+                            ? "Flows"
+                            : tab.mode === "buildsdk"
+                              ? "Forge"
+                              : tab.mode === "web"
+                                ? webTabLabel(tab.url || "")
+                                : tab.mode === "image"
+                                  ? fileName
+                                  : fileName;
 
             return (
               <div key={tab.id} className="flex items-center relative flex-shrink-0">
@@ -317,9 +314,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                       )}
                       {tab.mode === "changes" && (
                         <GitDiffIcon size={12} className="flex-shrink-0" />
-                      )}
-                      {tab.mode === "visualize" && (
-                        <TreeStructure size={12} className="flex-shrink-0" />
                       )}
                       {tab.mode === "flow" && (
                         <GraphIcon size={12} className="flex-shrink-0" />
@@ -487,7 +481,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         {activeTab?.mode === "settings" && <SettingsTab />}
         {activeTab?.mode === "debug" && <DebugTab />}
         {activeTab?.mode === "changes" && <ChangesTab />}
-        {activeTab?.mode === "visualize" && <VisualizeTab />}
         {activeTab?.mode === "flow" && <FlowTab />}
         {activeTab?.mode === "flows" && <FlowGallery />}
         {activeTab?.mode === "buildsdk" && <BuildSdkTab />}

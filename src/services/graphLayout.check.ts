@@ -99,7 +99,7 @@ const chainLinks = (ids: string[]) =>
   assert.equal(tail[0], tail[2]);
 }
 
-// Without the flag nothing is measured or re-spaced, so Visualize is untouched.
+// Without the stagger flag nothing is measured or re-spaced.
 {
   const ids = ["a", "b", "c", "d"];
   const ns = ids.map((id) => node(id, 300));

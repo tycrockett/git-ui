@@ -1,9 +1,12 @@
 import type { FullCommandContext } from "../../../types/commands";
 import { getDefaultStore } from "jotai";
-import { openFlowAtom } from "../../../stores/editorStore";
+import { openFlowAtom, openFlowsAtom } from "../../../stores/editorStore";
+import { getFlag } from "../../git/gitUtils";
 
 export const flowCommand = async (
-  _context: FullCommandContext
+  context: FullCommandContext
 ): Promise<void> => {
-  getDefaultStore().set(openFlowAtom);
+  const store = getDefaultStore();
+  if (getFlag(context, "--list", "-l").present) store.set(openFlowsAtom);
+  else store.set(openFlowAtom);
 };
