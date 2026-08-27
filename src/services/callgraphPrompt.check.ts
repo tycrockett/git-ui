@@ -9,7 +9,7 @@ import {
   headlessRedrawCommand,
   bracketedPaste,
 } from "./callgraphPrompt";
-import type { Draft, Flow, FlowStep } from "../stores/callgraphStore";
+import type { Flow, FlowStep } from "../stores/callgraphStore";
 
 const step = (over: Partial<FlowStep>): FlowStep => ({
   id: "s",
@@ -92,71 +92,71 @@ assert.ok(wrapped.startsWith("\x1b[200~") && wrapped.endsWith("\x1b[201~"));
 const flow: Flow = {
   steps: [
     step({ id: "a", label: "Attribute the call", description: "pid to sessionId", files: ["src/main.js"] }),
-    step({ id: "b", label: "Render the picker" }),
+    step({ id: "b", label: "Render the picker", files: ["src/components/Editor/CallgraphTab.tsx"] }),
   ],
   edges: [{ source: "a", target: "b" }],
 };
 
-const draft: Draft = {
+const drafted = buildDraftPrompt(flow, {
   steps: [{ id: "draft-1", label: "Cache the label", prompt: "key it by sessionId" }],
   edges: [
     { source: "a", target: "draft-1" },
     { source: "draft-1", target: "b" },
   ],
-};
+});
 
-const drafted = buildDraftPrompt(flow, draft);
 // Plan mode is the first thing claude reads: a session already running has no
 // flag left to switch it with.
 assert.ok(drafted.startsWith("Enter plan mode, then plan the work below."));
-assert.ok(drafted.includes("1 new step onto Bolt's flow canvas"));
-// The draft's edges decide the order, not the flow's array position.
-assert.ok(drafted.includes("1. Attribute the call"));
-assert.ok(drafted.includes("2. NEW -- Cache the label"));
-assert.ok(drafted.includes("3. Render the picker"));
-// Existing steps carry their context, drafted ones carry their prompt.
-assert.ok(drafted.includes("   pid to sessionId"));
-assert.ok(drafted.includes("   src/main.js"));
+assert.ok(drafted.includes("NEW -- Cache the label"));
 assert.ok(drafted.includes("   key it by sessionId"));
-// A linear run says nothing about its wiring -- every arrow is the obvious one.
-assert.ok(!drafted.includes("-> feeds:"));
+// Where a new step sits is the part claude cannot look up for itself.
+assert.ok(drafted.includes("   after: Attribute the call"));
+assert.ok(drafted.includes("   before: Render the picker"));
+// Untouched steps are NOT repeated -- claude reads them over MCP if it needs them.
+assert.ok(!drafted.includes("pid to sessionId"));
+assert.ok(drafted.includes("Call"));
+assert.ok(drafted.includes("getSelectedFlow"));
+// And the flow has to end up matching whatever actually got built.
+assert.ok(drafted.includes("setFlow"));
+assert.ok(drafted.trimEnd().endsWith("matches what you actually built."));
 
-// A fork is the one shape the numbered list cannot carry on its own.
-const forkPrompt = buildDraftPrompt(flow, {
-  steps: [
-    { id: "draft-1", label: "Warn on stale", prompt: "surface it" },
-    { id: "draft-2", label: "Refetch", prompt: "re-read the transcript" },
-  ],
-  edges: [
-    { source: "a", target: "draft-1" },
-    { source: "a", target: "draft-2" },
-    { source: "draft-1", target: "b" },
-  ],
+// An unwired step says so rather than silently claiming a position.
+const orphan = buildDraftPrompt(flow, {
+  steps: [{ id: "draft-1", label: "", prompt: "figure it out" }],
+  edges: [{ source: "a", target: "b" }],
 });
-assert.ok(forkPrompt.includes("2 new steps onto Bolt's flow canvas"));
-assert.ok(forkPrompt.includes("-> feeds: Warn on stale, Refetch"));
-
-// An unwired step is still work the user asked for, so it never falls out.
-const orphan = buildDraftPrompt(flow, { steps: [{ id: "draft-1", label: "", prompt: "figure it out" }], edges: [] });
 assert.ok(orphan.includes("NEW -- New step"));
-assert.ok(orphan.includes("   figure it out"));
+assert.ok(orphan.includes("not wired to anything yet"));
+
+// A prompt on a step claude already drew is a change request, with its files named.
+const edited = buildDraftPrompt(flow, {
+  steps: [],
+  edges: [{ source: "a", target: "b" }],
+  prompts: { b: "paginate it" },
+});
+assert.ok(edited.includes("Changes asked for on existing steps:"));
+assert.ok(edited.includes("  Render the picker"));
+assert.ok(edited.includes("   paginate it"));
+assert.ok(edited.includes("   files: src/components/Editor/CallgraphTab.tsx"));
+assert.ok(!edited.includes("New steps to build:"));
+
+// A cut wire is named as cut: the shape alone cannot show what was removed.
+const rewired = buildDraftPrompt(flow, {
+  steps: [],
+  edges: [{ source: "b", target: "a" }],
+});
+assert.ok(rewired.includes("Attribute the call -> Render the picker   (removed)"));
+assert.ok(rewired.includes("Render the picker -> Attribute the call   (added)"));
+
+// Untouched wiring says nothing about wiring at all.
+assert.ok(!edited.includes("Wiring changes:"));
 
 // Nothing drawn yet: the draft is the whole flow, and this must not throw.
 const scratch = buildDraftPrompt(null, {
   steps: [{ id: "draft-1", label: "Start here", prompt: "the first thing" }],
   edges: [],
 });
-assert.ok(scratch.includes("1. NEW -- Start here"));
-
-// A cycle has no entry to start from; every node still gets emitted exactly once.
-const cyclic = buildDraftPrompt(flow, {
-  steps: [{ id: "draft-1", label: "Loop", prompt: "round again" }],
-  edges: [
-    { source: "a", target: "draft-1" },
-    { source: "draft-1", target: "b" },
-    { source: "b", target: "a" },
-  ],
-});
-assert.equal(cyclic.match(/^\d+\. /gm)!.length, 3);
+assert.ok(scratch.includes("NEW -- Start here"));
 
 console.log("callgraphPrompt checks passed");

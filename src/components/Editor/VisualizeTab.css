@@ -54,3 +54,28 @@
 .visualize-flow .react-flow__attribution {
   display: none;
 }
+
+/* The remove/restore button on a wire. EdgeLabelRenderer portals it out of the
+   edge's own group, so a `.react-flow__edge:hover` rule would never match it --
+   it sits faint at all times instead, which is also the only affordance saying a
+   wire is clickable. A marked wire pins it opaque via an inline opacity. */
+.flow-edge-button {
+  position: absolute;
+  pointer-events: all;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 1px solid;
+  background: var(--theme-bg-surface);
+  cursor: pointer;
+  opacity: 0.35;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.flow-edge-button:hover,
+.flow-edge-button:focus-visible {
+  opacity: 1;
+}

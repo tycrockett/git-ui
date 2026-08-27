@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import {
   parseCommand,
   createCommandContext,
@@ -56,7 +56,7 @@ interface UseCommandExecutionProps {
   getStatus: () => Promise<void>;
   onError?: (message: string) => void;
   onEmpty?: () => void;
-  requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<void>) => void;
+  requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<boolean>) => void;
 }
 
 export const useCommandExecution = ({
@@ -72,12 +72,7 @@ export const useCommandExecution = ({
   const [updatedAt, setUpdatedAt] = useState<number>(Date.now());
   const [loading, setLoading] = useState<boolean>(false);
   const [results, setResults] = useState<Record<string, CommandResult>>({});
-  const settingsRef = useRef(settings);
   const runIdRef = useRef(0);
-
-  useEffect(() => {
-    settingsRef.current = settings;
-  }, [settings]);
 
   const submit = async (cmd: string, setCmd: (cmd: string) => void) => {
     // Switching directories (tab clicks) and every command all funnel through
@@ -100,7 +95,9 @@ export const useCommandExecution = ({
     const _setDirectory = (newDirectory: string) => {
       dir = newDirectory;
       if (isStale()) return;
-      setSettings({ ...settingsRef.current, directory: newDirectory });
+      // Read the store, not the captured `settings`: a command can run in the
+      // same tick as another settings write (the optimistic tab close).
+      setSettings({ ...getDefaultStore().get(settingsAtom), directory: newDirectory });
     };
 
     const _setResults = (item: any) => {

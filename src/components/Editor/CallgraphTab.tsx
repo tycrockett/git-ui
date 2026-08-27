@@ -11,7 +11,6 @@ import {
   useReactFlow,
   useNodesInitialized,
   ReactFlowProvider,
-  MarkerType,
   type Node,
   type Edge,
   type OnSelectionChangeParams,
@@ -53,19 +52,24 @@ import {
   discardDraftAtom,
   submitDraftAtom,
   draftBlockedReasonAtom,
+  displayEdgesAtom,
+  stepPromptsAtom,
+  toggleDraftEdgeAtom,
+  pairKey,
   type ClaudeSessionRef,
   type FlowEdge,
 } from "../../stores/callgraphStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { FlowNode, MAX_NODE_FILES, type FlowNodeData } from "./FlowNode";
+import { FlowEdge as FlowEdgeView, FlowEdgeMarkers, type FlowEdgeData } from "./FlowEdge";
 import { CallgraphSidebar } from "./CallgraphSidebar";
 import { MagnifyingGlass, ArrowsClockwise, Graph, Sidebar, X, ArrowsIn, Plus, PaperPlaneTilt, Trash } from "@phosphor-icons/react";
 import "./VisualizeTab.css";
 
 const nodeTypes = { flowNode: FlowNode };
+const edgeTypes = { flowEdge: FlowEdgeView };
 // Stable empty list: a fresh [] every render would rebuild every edit handler.
 const NO_EDGES: FlowEdge[] = [];
-const pairKey = (e: { source: string; target: string }) => `${e.source}->${e.target}`;
 const NODE_WIDTH = 220;
 // dagre takes one size for every node, so reserve for the tallest card in the
 // flow rather than sizing each one.
@@ -128,8 +132,12 @@ function CallgraphTabInner() {
   const [, setDraftEdges] = useAtom(setDraftEdgesAtom);
   const [, discardDraft] = useAtom(discardDraftAtom);
   const [, submitDraft] = useAtom(submitDraftAtom);
+  const [displayEdges] = useAtom(displayEdgesAtom);
+  const [stepPrompts] = useAtom(stepPromptsAtom);
+  const [, toggleDraftEdge] = useAtom(toggleDraftEdgeAtom);
 
-  const { fitView, setViewport } = useReactFlow();
+  const { fitView, setViewport, getViewport, screenToFlowPosition } = useReactFlow();
+  const canvasRef = useRef<HTMLDivElement>(null);
   const nodesInitialized = useNodesInitialized();
 
   const [nodes, setNodes, onNodesChange] = useNodesState([] as Node[]);
@@ -189,6 +197,9 @@ function CallgraphTabInner() {
         isSelected: false,
         // Search dims the misses rather than removing them, so the flow stays whole.
         isDimmed: !filteredIds.has(step.id),
+        // A prompt box opens on this card once it is selected during a draft.
+        isDrafting: drafting,
+        prompt: stepPrompts[step.id] ?? "",
       };
       // Claude's steps are its own to redraw; the delete key only ever takes drafts.
       return { id: step.id, type: "flowNode", position: { x: 0, y: 0 }, deletable: false, data };
@@ -209,25 +220,17 @@ function CallgraphTabInner() {
       return { id: step.id, type: "flowNode", position: { x: 0, y: 0 }, deletable: true, data };
     });
 
-    // Drafting takes over the whole edge set, so rewiring claude's arrows is the
-    // same edit as drawing a new one.
-    const wires: FlowEdge[] = draft ? draft.edges : (flow?.edges ?? []);
-    const be: Edge[] = wires.map((e) => ({
-      id: `${e.source}->${e.target}`,
+    // A cut wire is still drawn, marked "removed" -- that mark IS the edit.
+    const be: Edge[] = displayEdges.map((e) => ({
+      id: pairKey(e),
       source: e.source,
       target: e.target,
-      type: "smoothstep",
-      style: { stroke: "var(--theme-fg-faint)", strokeWidth: 1.5, opacity: 0.6 },
-      markerEnd: {
-        type: MarkerType.ArrowClosed,
-        color: "var(--theme-fg-faint)",
-        width: 15,
-        height: 15,
-      },
+      type: "flowEdge",
+      data: { mark: e.mark, isHighlighted: false } as FlowEdgeData,
     }));
 
     return { baseNodes: [...bn, ...dn], baseEdges: be };
-  }, [flow, draft, filteredIds, viewed, changedFiles]);
+  }, [flow, draft, drafting, stepPrompts, displayEdges, filteredIds, viewed, changedFiles]);
 
   // Draft cards carry a textarea, so the estimate the first layout pass runs on
   // has to reserve for them; the measured pass then corrects it.
@@ -297,24 +300,15 @@ function CallgraphTabInner() {
       })),
     );
 
+    // Colour is the edge component's now; this only says which wires are in scope.
     setEdges((prev) =>
-      prev.map((edge) => {
-        const isHighlighted = selectedIds.has(edge.source) || selectedIds.has(edge.target);
-        return {
-          ...edge,
-          style: {
-            stroke: isHighlighted ? "var(--theme-accent)" : "var(--theme-fg-faint)",
-            strokeWidth: isHighlighted ? 2 : 1.5,
-            opacity: isHighlighted ? 1 : 0.6,
-          },
-          markerEnd: {
-            type: MarkerType.ArrowClosed,
-            color: isHighlighted ? "var(--theme-accent)" : "var(--theme-fg-faint)",
-            width: 15,
-            height: 15,
-          },
-        };
-      }),
+      prev.map((edge) => ({
+        ...edge,
+        data: {
+          ...edge.data,
+          isHighlighted: selectedIds.has(edge.source) || selectedIds.has(edge.target),
+        },
+      })),
     );
   }, [selectedIds, setNodes, setEdges]);
 
@@ -350,12 +344,14 @@ function CallgraphTabInner() {
   // a stored pair needs no lookup.
   const draftEdges = draft?.edges ?? NO_EDGES;
 
+  // A hand-drawn wire is green from the first frame, and drawing one is enough to
+  // start a draft -- there is no mode to enter first.
   const onConnect = useCallback(
     (c: Connection) => {
       if (!c.source || !c.target) return;
-      setDraftEdges([...draftEdges, { source: c.source, target: c.target }]);
+      toggleDraftEdge({ source: c.source, target: c.target });
     },
-    [draftEdges, setDraftEdges],
+    [toggleDraftEdge],
   );
 
   const onReconnect = useCallback(
@@ -407,6 +403,39 @@ function CallgraphTabInner() {
 
   const stepCount = flow?.steps.length ?? 0;
   const draftCount = draft?.steps.length ?? 0;
+
+  // Spawn the card where the user is looking, and leave the view where it is.
+  const handleAddStep = useCallback(() => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const vp = getViewport();
+    const empty = baseNodes.length === 0;
+    const id = addDraftStep();
+    if (!rect || empty) return; // nothing framed yet -- let the first pass fitView it
+    // Pin the view before the layout effect re-runs, or it re-fits and the card
+    // lands somewhere other than where the user was looking.
+    saveViewport(vp);
+    const c = screenToFlowPosition({
+      x: rect.x + rect.width / 2,
+      y: rect.y + rect.height / 2,
+    });
+    // Successive adds cascade rather than stacking exactly on top of each other.
+    const nudge = draftCount * 28;
+    savePositions({
+      [id]: {
+        x: c.x - layoutSize.width / 2 + nudge,
+        y: c.y - layoutSize.height / 2 + nudge,
+      },
+    });
+  }, [
+    baseNodes.length,
+    draftCount,
+    layoutSize,
+    addDraftStep,
+    saveViewport,
+    savePositions,
+    getViewport,
+    screenToFlowPosition,
+  ]);
   const hasPositions = Object.keys(positions ?? {}).length > 0;
 
   return (
@@ -460,7 +489,7 @@ function CallgraphTabInner() {
                   : `${stepCount} steps`}
             </span>
             <button
-              onClick={() => addDraftStep()}
+              onClick={handleAddStep}
               className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
               style={{ color: drafting ? "var(--theme-accent)" : "var(--theme-fg-faint)" }}
               title="Sketch a step onto the flow"
@@ -526,12 +555,14 @@ function CallgraphTabInner() {
           </div>
         </div>
 
-        <div className="flex-1 visualize-flow relative">
+        <div ref={canvasRef} className="flex-1 visualize-flow relative">
+          <FlowEdgeMarkers />
           {nodes.length > 0 ? (
             <ReactFlow
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
               onNodesChange={onNodesChange}
               onNodeClick={onNodeClick}
               onSelectionChange={onSelectionChange}
@@ -542,7 +573,7 @@ function CallgraphTabInner() {
               onReconnect={onReconnect}
               onEdgesDelete={onEdgesDelete}
               onNodesDelete={onNodesDelete}
-              nodesConnectable={drafting}
+              nodesConnectable
               edgesFocusable={drafting}
               edgesReconnectable={drafting}
               deleteKeyCode={drafting ? ["Backspace", "Delete"] : null}
