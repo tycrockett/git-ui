@@ -1,4 +1,4 @@
-// npx esbuild src/services/callgraphPrompt.check.ts --bundle --platform=node --outfile=/tmp/p.cjs && node /tmp/p.cjs
+// npx esbuild src/services/flowPrompt.check.ts --bundle --platform=node --outfile=/tmp/p.cjs && node /tmp/p.cjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -8,8 +8,8 @@ import {
   forkCommand,
   headlessRedrawCommand,
   bracketedPaste,
-} from "./callgraphPrompt";
-import type { Flow, FlowStep } from "../stores/callgraphStore";
+} from "./flowPrompt";
+import type { Flow, FlowStep } from "../stores/flowStore";
 
 const step = (over: Partial<FlowStep>): FlowStep => ({
   id: "s",
@@ -92,7 +92,7 @@ assert.ok(wrapped.startsWith("\x1b[200~") && wrapped.endsWith("\x1b[201~"));
 const flow: Flow = {
   steps: [
     step({ id: "a", label: "Attribute the call", description: "pid to sessionId", files: ["src/main.js"] }),
-    step({ id: "b", label: "Render the picker", files: ["src/components/Editor/CallgraphTab.tsx"] }),
+    step({ id: "b", label: "Render the picker", files: ["src/components/Editor/FlowTab.tsx"] }),
   ],
   edges: [{ source: "a", target: "b" }],
 };
@@ -138,7 +138,7 @@ const edited = buildDraftPrompt(flow, {
 assert.ok(edited.includes("Changes asked for on existing steps:"));
 assert.ok(edited.includes("  Render the picker"));
 assert.ok(edited.includes("   paginate it"));
-assert.ok(edited.includes("   files: src/components/Editor/CallgraphTab.tsx"));
+assert.ok(edited.includes("   files: src/components/Editor/FlowTab.tsx"));
 assert.ok(!edited.includes("New steps to build:"));
 
 // A cut wire is named as cut: the shape alone cannot show what was removed.
@@ -159,4 +159,4 @@ const scratch = buildDraftPrompt(null, {
 });
 assert.ok(scratch.includes("NEW -- Start here"));
 
-console.log("callgraphPrompt checks passed");
+console.log("flowPrompt checks passed");

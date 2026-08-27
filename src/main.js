@@ -719,7 +719,7 @@ function pidAlive(pid) {
 }
 
 // Live claude sessions whose cwd is `directory`, most recently touched first.
-// Powers the callgraph session picker and the busy gate on its focus tool.
+// Powers the flow session picker and the busy gate on its focus tool.
 ipcMain.handle("claude:sessions", async (_event, directory) => {
   let files;
   try { files = await fs.readdir(CLAUDE_SESSIONS_DIR); } catch { return []; }

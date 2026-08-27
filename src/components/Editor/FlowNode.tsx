@@ -6,7 +6,7 @@ import {
   patchDraftStepAtom,
   removeDraftStepAtom,
   setStepPromptAtom,
-} from "../../stores/callgraphStore";
+} from "../../stores/flowStore";
 
 export type FlowNodeData = {
   index: number;

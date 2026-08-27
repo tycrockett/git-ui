@@ -13,7 +13,7 @@ import {
   forkCommand,
   headlessRedrawCommand,
   bracketedPaste,
-} from "../services/callgraphPrompt";
+} from "../services/flowPrompt";
 import { getChangedFiles, type FileChange } from "../services/git/gitStatusOperations";
 
 // A flow is what one Claude session reports it is working on: the steps of a
@@ -43,17 +43,17 @@ export type Draft = {
   prompts?: Record<string, string>;
 };
 
-export const callgraphErrorAtom = atom<string | null>(null);
+export const flowErrorAtom = atom<string | null>(null);
 
 export const selectedNodeIdsAtom = atom<Set<string>>(new Set<string>());
-export const callgraphSearchQueryAtom = atom("");
+export const flowSearchQueryAtom = atom("");
 
-export const callgraphSidebarVisibleAtom = atom(true);
-export const callgraphSidebarWidthAtom = atom(320);
+export const flowSidebarVisibleAtom = atom(true);
+export const flowSidebarWidthAtom = atom(320);
 
 // ---- Claude session drive ----
 // The flow is a view onto one claude session. Picked once when the tab opens;
-// re-picking means closing the tab and running /callgraph again.
+// re-picking means closing the tab and running /flow again.
 
 // `directory` is where the connection was made -- the picker's listing is scoped
 // to it, so the connection dies when Bolt moves elsewhere.
@@ -70,7 +70,7 @@ export type ClaudeSessionRef = {
 // a session that outlived a Bolt restart reconnects with no extra bookkeeping.
 export type Viewport = { x: number; y: number; zoom: number };
 export type XY = { x: number; y: number };
-export type CallgraphRecord = {
+export type FlowRecord = {
   session: ClaudeSessionRef | null;
   flow: Flow | null;
   // Where the user left the canvas: pan/zoom, plus any node they dragged off the
@@ -85,15 +85,15 @@ export type CallgraphRecord = {
   draft?: Draft | null;
 };
 
-export const callgraphByDirAtom = atom<Record<string, CallgraphRecord>>({});
+export const flowByDirAtom = atom<Record<string, FlowRecord>>({});
 
-function writeRecord(get: Getter, set: Setter, patch: Partial<CallgraphRecord>) {
+function writeRecord(get: Getter, set: Setter, patch: Partial<FlowRecord>) {
   const dir = get(settingsAtom).directory;
   if (!dir) return; // settings load async; a write before then would key on ""
-  const all = get(callgraphByDirAtom);
+  const all = get(flowByDirAtom);
   const current = all[dir] ?? { session: null, flow: null };
-  set(callgraphByDirAtom, { ...all, [dir]: { ...current, ...patch } });
-  debouncedSaveCallgraph();
+  set(flowByDirAtom, { ...all, [dir]: { ...current, ...patch } });
+  debouncedSaveFlow();
 }
 
 // Filled by the tab's poll; the sidebar needs it too, so it lives here rather
@@ -115,18 +115,18 @@ export const hostTerminalAtom = atom((get) => {
 });
 
 export const connectedSessionAtom = atom(
-  (get) => get(callgraphByDirAtom)[get(settingsAtom).directory]?.session ?? null,
+  (get) => get(flowByDirAtom)[get(settingsAtom).directory]?.session ?? null,
   (get, set, session: ClaudeSessionRef | null) => writeRecord(get, set, { session }),
 );
 
 export const flowAtom = atom(
-  (get) => get(callgraphByDirAtom)[get(settingsAtom).directory]?.flow ?? null,
+  (get) => get(flowByDirAtom)[get(settingsAtom).directory]?.flow ?? null,
   (get, set, flow: Flow | null) => writeRecord(get, set, { flow }),
 );
 
 export const viewportAtom = atom(
   (get) => {
-    const vp = get(callgraphByDirAtom)[get(settingsAtom).directory]?.viewport;
+    const vp = get(flowByDirAtom)[get(settingsAtom).directory]?.viewport;
     // A viewport is only meaningful against the layout it was saved for. Zero or
     // non-finite zoom would park the canvas somewhere unreachable.
     return vp && Number.isFinite(vp.zoom) && vp.zoom > 0 ? vp : null;
@@ -136,29 +136,29 @@ export const viewportAtom = atom(
     // writes are how one workspace's pan leaked into every other one. A draft
     // counts -- without it every commit on a blank canvas re-fits the view.
     const dir = get(settingsAtom).directory;
-    const rec = get(callgraphByDirAtom)[dir];
+    const rec = get(flowByDirAtom)[dir];
     if (!rec?.flow?.steps.length && !rec?.draft?.steps.length) return;
     writeRecord(get, set, { viewport });
   },
 );
 
 export const viewedStepsAtom = atom(
-  (get) => new Set(get(callgraphByDirAtom)[get(settingsAtom).directory]?.viewed ?? []),
+  (get) => new Set(get(flowByDirAtom)[get(settingsAtom).directory]?.viewed ?? []),
 );
 
 export const toggleViewedAtom = atom(null, (get, set, stepId: string) => {
   const dir = get(settingsAtom).directory;
-  const current = new Set(get(callgraphByDirAtom)[dir]?.viewed ?? []);
+  const current = new Set(get(flowByDirAtom)[dir]?.viewed ?? []);
   if (current.has(stepId)) current.delete(stepId);
   else current.add(stepId);
   writeRecord(get, set, { viewed: [...current] });
 });
 
 export const nodePositionsAtom = atom(
-  (get) => get(callgraphByDirAtom)[get(settingsAtom).directory]?.positions ?? null,
+  (get) => get(flowByDirAtom)[get(settingsAtom).directory]?.positions ?? null,
   (get, set, moved: Record<string, XY>) => {
     const dir = get(settingsAtom).directory;
-    const current = get(callgraphByDirAtom)[dir]?.positions ?? {};
+    const current = get(flowByDirAtom)[dir]?.positions ?? {};
     writeRecord(get, set, { positions: { ...current, ...moved } });
   },
 );
@@ -172,7 +172,7 @@ export const clearPositionsAtom = atom(null, (get, set) => {
 // ---- Draft mode ----
 
 export const draftAtom = atom(
-  (get) => get(callgraphByDirAtom)[get(settingsAtom).directory]?.draft ?? null,
+  (get) => get(flowByDirAtom)[get(settingsAtom).directory]?.draft ?? null,
 );
 
 export const isDraftingAtom = atom((get) => get(draftAtom) !== null);
@@ -481,7 +481,7 @@ export const applyFlowAtom = atom(
     const { directory, steps } = payload;
     if (!directory) return 0;
     const flow = buildFlow(steps, directory);
-    const all = get(callgraphByDirAtom);
+    const all = get(flowByDirAtom);
     const current = all[directory] ?? { session: null, flow: null };
     // Keep the saved viewport across a redraw of the same steps, but drop it when
     // the shape actually changes -- the old position would frame nothing.
@@ -491,7 +491,7 @@ export const applyFlowAtom = atom(
     // that vanished from the flow are dropped.
     const ids = new Set(flow.steps.map((s) => s.id));
     const viewed = (current.viewed ?? []).filter((id) => ids.has(id));
-    set(callgraphByDirAtom, {
+    set(flowByDirAtom, {
       ...all,
       [directory]: {
         ...current,
@@ -504,7 +504,7 @@ export const applyFlowAtom = atom(
         viewed,
       },
     });
-    debouncedSaveCallgraph();
+    debouncedSaveFlow();
     if (directory === get(settingsAtom).directory) set(selectedNodeIdsAtom, new Set<string>());
     return flow.steps.length;
   },
@@ -512,11 +512,11 @@ export const applyFlowAtom = atom(
 
 // Clears the attachment only. The flow is a durable artifact now -- a diagram
 // from an hour ago still reads, and the picker sits above it.
-export const disconnectCallgraphAtom = atom(null, (_get, set) => {
+export const disconnectFlowAtom = atom(null, (_get, set) => {
   set(connectedSessionAtom, null);
-  set(callgraphErrorAtom, null);
+  set(flowErrorAtom, null);
   set(selectedNodeIdsAtom, new Set<string>());
-  set(callgraphSearchQueryAtom, "");
+  set(flowSearchQueryAtom, "");
 });
 
 // ---- Redraw ----
@@ -535,7 +535,7 @@ export const redrawFlowAtom = atom(null, async (get, set) => {
   if (!connected || !directory || get(redrawingAtom)) return false;
 
   set(redrawingAtom, true);
-  set(callgraphErrorAtom, null);
+  set(flowErrorAtom, null);
   // Losing the race does not cancel the timer, and an uncleared one holds the
   // event loop open for two minutes after every redraw.
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -551,7 +551,7 @@ export const redrawFlowAtom = atom(null, async (get, set) => {
     ]);
     return true;
   } catch (err: any) {
-    set(callgraphErrorAtom, err?.message || "Redraw failed");
+    set(flowErrorAtom, err?.message || "Redraw failed");
     return false;
   } finally {
     clearTimeout(timer);
@@ -586,7 +586,7 @@ export const filteredNodeIdsAtom = atom((get) => {
   const flow = get(flowAtom);
   if (!flow) return new Set<string>();
 
-  const query = get(callgraphSearchQueryAtom).trim();
+  const query = get(flowSearchQueryAtom).trim();
   if (!query) return new Set(flow.steps.map((s) => s.id));
 
   const fuse = get(searchIndexAtom);
@@ -690,34 +690,38 @@ export const askAboutStepsAtom = atom(
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let ready = false;
 
-export function flushCallgraphSave() {
+export function flushFlowSave() {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
   if (!ready) return;
-  window.store.write("callgraph.json", { records: getDefaultStore().get(callgraphByDirAtom) });
+  window.store.write("flow.json", { records: getDefaultStore().get(flowByDirAtom) });
 }
 
-export function debouncedSaveCallgraph() {
+export function debouncedSaveFlow() {
   if (!ready) return;
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(flushCallgraphSave, 500);
+  saveTimer = setTimeout(flushFlowSave, 500);
 }
 
-export function initCallgraphListeners() {
-  window.addEventListener("beforeunload", flushCallgraphSave);
+export function initFlowListeners() {
+  window.addEventListener("beforeunload", flushFlowSave);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") flushCallgraphSave();
+    if (document.visibilityState === "hidden") flushFlowSave();
   });
 }
 
-export const loadCallgraphAtom = atom(null, async (_get, set) => {
+export const loadFlowAtom = atom(null, async (_get, set) => {
   try {
-    const saved = await window.store.read("callgraph.json");
+    // Named callgraph.json before the feature was. Fall back to it once so an
+    // upgrade keeps every saved flow; the next debounced save writes the new name.
+    const saved =
+      (await window.store.read("flow.json")) ??
+      (await window.store.read("callgraph.json"));
     const records = saved?.records;
     if (records && typeof records === "object") {
       const live = await window.claude.sessions("");
-      const kept: Record<string, CallgraphRecord> = {};
-      for (const [dir, rec] of Object.entries(records as Record<string, CallgraphRecord>)) {
+      const kept: Record<string, FlowRecord> = {};
+      for (const [dir, rec] of Object.entries(records as Record<string, FlowRecord>)) {
         if (!rec) continue;
         const stillRunning =
           !!rec.session && live.some((s) => s.sessionId === rec.session!.sessionId);
@@ -726,7 +730,7 @@ export const loadCallgraphAtom = atom(null, async (_get, set) => {
         // Drop records that have nothing to show and no session to come back to.
         if (rec.flow || rec.draft || stillRunning) kept[dir] = clean;
       }
-      set(callgraphByDirAtom, kept);
+      set(flowByDirAtom, kept);
     }
   } catch {
     // A corrupt or missing file just means no saved flows.

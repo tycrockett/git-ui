@@ -1,9 +1,9 @@
 import type { FullCommandContext } from "../../../types/commands";
 import { getDefaultStore } from "jotai";
-import { openCallgraphAtom } from "../../../stores/editorStore";
+import { openFlowAtom } from "../../../stores/editorStore";
 
-export const callgraphCommand = async (
+export const flowCommand = async (
   _context: FullCommandContext
 ): Promise<void> => {
-  getDefaultStore().set(openCallgraphAtom);
+  getDefaultStore().set(openFlowAtom);
 };

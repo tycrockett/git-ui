@@ -3,8 +3,8 @@ import { useAtom } from "jotai";
 import {
   flowAtom,
   selectedStepsAtom,
-  callgraphSidebarWidthAtom,
-  callgraphSidebarVisibleAtom,
+  flowSidebarWidthAtom,
+  flowSidebarVisibleAtom,
   collectedAtom,
   toggleCollectedAtom,
   collectManyAtom,
@@ -19,15 +19,15 @@ import {
   toggleViewedAtom,
   type AskMode,
   type FlowStep,
-} from "../../stores/callgraphStore";
+} from "../../stores/flowStore";
 import { openFileAtom } from "../../stores/editorStore";
 import { X, Copy, Trash, Plus, Check, ArrowSquareOut, PaperPlaneRight } from "@phosphor-icons/react";
 
-export function CallgraphSidebar() {
+export function FlowSidebar() {
   const [flow] = useAtom(flowAtom);
   const [selectedSteps] = useAtom(selectedStepsAtom);
-  const [sidebarWidth, setSidebarWidth] = useAtom(callgraphSidebarWidthAtom);
-  const [, closeSidebar] = useAtom(callgraphSidebarVisibleAtom);
+  const [sidebarWidth, setSidebarWidth] = useAtom(flowSidebarWidthAtom);
+  const [, closeSidebar] = useAtom(flowSidebarVisibleAtom);
   const [collected] = useAtom(collectedAtom);
   const [, toggleCollected] = useAtom(toggleCollectedAtom);
   const [, collectMany] = useAtom(collectManyAtom);

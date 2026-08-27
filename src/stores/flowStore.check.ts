@@ -1,5 +1,5 @@
 // The store reaches editorStore, which reads window.env at module scope, hence the banner:
-// npx esbuild src/stores/callgraphStore.check.ts --bundle --platform=node --format=esm --banner:js='globalThis.window={env:{},store:{write:async()=>{}}};globalThis.document={documentElement:{toggleAttribute(){}}};' --outfile=/tmp/c.mjs && node /tmp/c.mjs
+// npx esbuild src/stores/flowStore.check.ts --bundle --platform=node --format=esm --banner:js='globalThis.window={env:{},store:{write:async()=>{}}};globalThis.document={documentElement:{toggleAttribute(){}}};' --outfile=/tmp/c.mjs && node /tmp/c.mjs
 import assert from "node:assert/strict";
 import { createStore } from "jotai";
 import { settingsAtom } from "./directoryStore";
@@ -7,7 +7,7 @@ import {
   toRepoRelative,
   buildFlow,
   applyFlowAtom,
-  callgraphByDirAtom,
+  flowByDirAtom,
   viewportAtom,
   stepChange,
   draftAtom,
@@ -26,8 +26,8 @@ import {
   connectedSessionAtom,
   redrawingAtom,
   redrawFlowAtom,
-  callgraphErrorAtom,
-} from "./callgraphStore";
+  flowErrorAtom,
+} from "./flowStore";
 
 const DIR = "/Users/me/repo";
 
@@ -96,7 +96,7 @@ assert.deepEqual(buildFlow([], DIR).steps, []);
 const store = createStore();
 assert.equal(store.set(applyFlowAtom, { directory: "/a", steps: [{ label: "One" }, { label: "Two" }] }), 2);
 assert.equal(store.set(applyFlowAtom, { directory: "/b", steps: [{ label: "Only" }] }), 1);
-const byDir = store.get(callgraphByDirAtom);
+const byDir = store.get(flowByDirAtom);
 assert.deepEqual(Object.keys(byDir).sort(), ["/a", "/b"]);
 assert.equal(byDir["/a"].flow?.steps.length, 2);
 assert.equal(byDir["/b"].flow?.steps.length, 1);
@@ -104,61 +104,61 @@ assert.equal(byDir["/a"].session, null);
 
 // A second call replaces that directory's flow and leaves the other alone.
 store.set(applyFlowAtom, { directory: "/a", steps: [{ label: "Replaced" }] });
-assert.equal(store.get(callgraphByDirAtom)["/a"].flow?.steps[0].label, "Replaced");
-assert.equal(store.get(callgraphByDirAtom)["/b"].flow?.steps.length, 1);
+assert.equal(store.get(flowByDirAtom)["/a"].flow?.steps[0].label, "Replaced");
+assert.equal(store.get(flowByDirAtom)["/b"].flow?.steps.length, 1);
 
 // No directory means no write -- never let a flow land under "".
 assert.equal(store.set(applyFlowAtom, { directory: "", steps: [{ label: "Nope" }] }), 0);
-assert.deepEqual(Object.keys(store.get(callgraphByDirAtom)).sort(), ["/a", "/b"]);
+assert.deepEqual(Object.keys(store.get(flowByDirAtom)).sort(), ["/a", "/b"]);
 
 // Every step unusable clears that directory's flow rather than saving an empty one.
 store.set(applyFlowAtom, { directory: "/b", steps: [{ description: "no label" }] });
-assert.equal(store.get(callgraphByDirAtom)["/b"].flow, null);
+assert.equal(store.get(flowByDirAtom)["/b"].flow, null);
 
 // Pan/zoom and dragged nodes survive a redraw of the same steps...
 store.set(applyFlowAtom, { directory: "/c", steps: [{ id: "x", label: "X" }, { id: "y", label: "Y" }] });
-store.set(callgraphByDirAtom, {
-  ...store.get(callgraphByDirAtom),
+store.set(flowByDirAtom, {
+  ...store.get(flowByDirAtom),
   "/c": {
-    ...store.get(callgraphByDirAtom)["/c"],
+    ...store.get(flowByDirAtom)["/c"],
     viewport: { x: 10, y: 20, zoom: 1.5 },
     positions: { x: { x: 5, y: 6 } },
   },
 });
 store.set(applyFlowAtom, { directory: "/c", steps: [{ id: "x", label: "X renamed" }, { id: "y", label: "Y" }] });
-assert.deepEqual(store.get(callgraphByDirAtom)["/c"].viewport, { x: 10, y: 20, zoom: 1.5 });
-assert.deepEqual(store.get(callgraphByDirAtom)["/c"].positions, { x: { x: 5, y: 6 } });
+assert.deepEqual(store.get(flowByDirAtom)["/c"].viewport, { x: 10, y: 20, zoom: 1.5 });
+assert.deepEqual(store.get(flowByDirAtom)["/c"].positions, { x: { x: 5, y: 6 } });
 
 // ...and are dropped when the shape changes, so nothing frames a stale layout.
 store.set(applyFlowAtom, { directory: "/c", steps: [{ id: "z", label: "Z" }] });
-assert.equal(store.get(callgraphByDirAtom)["/c"].viewport, null);
-assert.equal(store.get(callgraphByDirAtom)["/c"].positions, null);
+assert.equal(store.get(flowByDirAtom)["/c"].viewport, null);
+assert.equal(store.get(flowByDirAtom)["/c"].positions, null);
 
 // Viewed marks outlive a reshape for steps that survive it, and only those.
 store.set(applyFlowAtom, {
   directory: "/d",
   steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }, { id: "c", label: "C" }],
 });
-store.set(callgraphByDirAtom, {
-  ...store.get(callgraphByDirAtom),
-  "/d": { ...store.get(callgraphByDirAtom)["/d"], viewed: ["a", "c"] },
+store.set(flowByDirAtom, {
+  ...store.get(flowByDirAtom),
+  "/d": { ...store.get(flowByDirAtom)["/d"], viewed: ["a", "c"] },
 });
 store.set(applyFlowAtom, { directory: "/d", steps: [{ id: "a", label: "A" }, { id: "z", label: "Z" }] });
-assert.deepEqual(store.get(callgraphByDirAtom)["/d"].viewed, ["a"]);
+assert.deepEqual(store.get(flowByDirAtom)["/d"].viewed, ["a"]);
 
 // A workspace with nothing drawn must never record a viewport -- that write is
 // how one workspace's pan leaked into every other one.
 const empty = createStore();
 empty.set(viewportAtom, { x: 1, y: 2, zoom: 1 });
-assert.deepEqual(empty.get(callgraphByDirAtom), {});
+assert.deepEqual(empty.get(flowByDirAtom), {});
 
 // A zoom that would park the canvas out of reach is ignored on read.
 const bad = createStore();
-bad.set(callgraphByDirAtom, {
+bad.set(flowByDirAtom, {
   "": { session: null, flow: { steps: [{ id: "a", label: "A", files: [] }], edges: [] }, viewport: { x: 0, y: 0, zoom: 0 } },
 });
 assert.equal(bad.get(viewportAtom), null);
-bad.set(callgraphByDirAtom, {
+bad.set(flowByDirAtom, {
   "": { session: null, flow: { steps: [{ id: "a", label: "A", files: [] }], edges: [] }, viewport: { x: 5, y: 6, zoom: 1.4 } },
 });
 assert.deepEqual(bad.get(viewportAtom), { x: 5, y: 6, zoom: 1.4 });
@@ -272,7 +272,7 @@ assert.equal(redraw.get(redrawingAtom), false);
   throw new Error("claude: command not found");
 };
 assert.equal(await redraw.set(redrawFlowAtom), false);
-assert.equal(redraw.get(callgraphErrorAtom), "claude: command not found");
+assert.equal(redraw.get(flowErrorAtom), "claude: command not found");
 assert.equal(redraw.get(redrawingAtom), false);
 
 // ---- wiring diff ----
@@ -349,4 +349,4 @@ notes.set(setStepPromptAtom, { id: "a", prompt: "   " });
 assert.deepEqual(notes.get(stepPromptsAtom), {});
 assert.equal(notes.get(draftBlockedReasonAtom), "Nothing changed yet");
 
-console.log("callgraphStore checks passed");
+console.log("flowStore checks passed");

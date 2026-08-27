@@ -281,8 +281,8 @@ export const helpGroups: HelpGroup[] = [
         flags: [{ flag: "--commit <hash>" }, { flag: "--since <hash>" }],
       },
       {
-        name: "callgraph",
-        description: "Map files, functions & components; collect for a prompt",
+        name: "flow",
+        description: "Draw the flow, sketch new steps, submit as a plan",
         icon: GraphIcon,
         flags: [],
       },
