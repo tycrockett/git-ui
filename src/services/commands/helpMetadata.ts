@@ -284,13 +284,7 @@ export const helpGroups: HelpGroup[] = [
         name: "flow",
         description: "Draw the flow, sketch new steps, submit as a plan",
         icon: GraphIcon,
-        flags: [],
-      },
-      {
-        name: "flows",
-        description: "Every flow ever drawn, including sessions that are gone",
-        icon: GraphIcon,
-        flags: [],
+        flags: [{ flag: "-l" }, { flag: "--list" }],
       },
       {
         name: "forge",

@@ -1,13 +1,4 @@
 import dagre from "dagre";
-import {
-  forceSimulation,
-  forceLink,
-  forceManyBody,
-  forceCenter,
-  forceCollide,
-  type SimulationNodeDatum,
-  type SimulationLinkDatum,
-} from "d3-force";
 import type { Node, Edge } from "@xyflow/react";
 
 export const NODE_WIDTH = 200;
@@ -160,39 +151,4 @@ export function computeHierarchicalLayout(
   }
 
   return positioned;
-}
-
-type ForceNode = SimulationNodeDatum & { id: string };
-type ForceLink = SimulationLinkDatum<ForceNode>;
-
-export function computeForceLayout(nodes: Node[], edges: Edge[]): Node[] {
-  const spread = Math.sqrt(nodes.length) * 80;
-  const simNodes: ForceNode[] = nodes.map((n, i) => ({
-    id: n.id,
-    x: Math.cos(i * 2.399) * spread * Math.sqrt(i + 1) / Math.sqrt(nodes.length),
-    y: Math.sin(i * 2.399) * spread * Math.sqrt(i + 1) / Math.sqrt(nodes.length),
-  }));
-  const simLinks: ForceLink[] = edges.map((e) => ({ source: e.source, target: e.target }));
-
-  const simulation = forceSimulation(simNodes)
-    .force("link", forceLink<ForceNode, ForceLink>(simLinks).id((d) => d.id).distance(180))
-    .force("charge", forceManyBody().strength(-500))
-    .force("center", forceCenter(0, 0))
-    .force("collide", forceCollide(NODE_WIDTH / 2 + 20))
-    .stop();
-
-  for (let i = 0; i < 300; i++) simulation.tick();
-
-  const posMap = new Map<string, { x: number; y: number }>();
-  for (const sn of simNodes) {
-    posMap.set(sn.id, { x: sn.x ?? 0, y: sn.y ?? 0 });
-  }
-
-  return nodes.map((node) => {
-    const pos = posMap.get(node.id);
-    return {
-      ...node,
-      position: pos ? { x: pos.x - NODE_WIDTH / 2, y: pos.y - NODE_HEIGHT / 2 } : node.position,
-    };
-  });
 }

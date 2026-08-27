@@ -14,7 +14,6 @@ State & persistence for **workspace directory tabs** (a tab = a CWD): where the 
 - `editorStore.ts:1237` `pruneDeadTerminalsAtom` (+ `pruneColumns` helper) — drops terminal tabs whose PTY the daemon no longer has, from `columnsStateAtom` **and** every `workspacesAtom` snapshot, and returns the dropped ids. Only a mounted `TerminalTab` hears `pty:exit`, so this is the *sole* thing that reaps a terminal that died in a background workspace. Driven by the status poll (`../App.tsx:155`), which decides deadness on **two consecutive** absences and never on a `null` (unreachable daemon) response.
 - `editorStore.ts:1305` `SerializedTab` / `:1325` `serializeSession` / `:1423` `restoreSession` — the `session.json` contract.
 - `editorStore.ts:1648` `renameTabPathAtom` — editor **file** tabs, not workspace tabs.
-- `visualizeStore.ts:121` — the only *store* consumer of fs timestamps (`readdirStats`, sorts by `recencyKey`); the tab strip fetches `window.file.stat` in the component instead.
 
 ## Flow
 

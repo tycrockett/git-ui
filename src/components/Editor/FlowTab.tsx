@@ -70,7 +70,7 @@ import { FlowNode, MAX_NODE_FILES, type FlowNodeData } from "./FlowNode";
 import { FlowEdge as FlowEdgeView, FlowEdgeMarkers, type FlowEdgeData } from "./FlowEdge";
 import { FlowSidebar } from "./FlowSidebar";
 import { MagnifyingGlass, ArrowsClockwise, CircleNotch, Graph, Sidebar, X, ArrowsIn, Plus, PaperPlaneTilt, Trash, SelectionSlash, CaretDown } from "@phosphor-icons/react";
-import "./VisualizeTab.css";
+import "./FlowTab.css";
 
 const nodeTypes = { flowNode: FlowNode };
 const edgeTypes = { flowEdge: FlowEdgeView };
@@ -672,7 +672,7 @@ function FlowTabInner() {
           </div>
         </div>
 
-        <div ref={canvasRef} className="flex-1 visualize-flow relative" data-hint-group="flow-node">
+        <div ref={canvasRef} className="flex-1 flow-canvas relative" data-hint-group="flow-node">
           <FlowEdgeMarkers />
           {nodes.length > 0 ? (
             <ReactFlow
