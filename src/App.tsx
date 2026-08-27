@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { loadSettingsAtom, settingsAtom } from "./stores/directoryStore";
+import { dropTab, loadSettingsAtom, restoreTab, settingsAtom, type RemovedTab } from "./stores/directoryStore";
 import { loadCallgraphAtom, initCallgraphListeners } from "./stores/callgraphStore";
 import { loadThemeAtom } from "./stores/themeStore";
 import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
@@ -81,7 +81,7 @@ function App() {
   const orphanedWorkspaces = useAtomValue(orphanedWorkspacesAtom);
   const [closeModal, setCloseModal] = useState<{
     tab: Tab;
-    onConfirm?: () => Promise<void>;
+    onConfirm?: () => Promise<boolean>;
   } | null>(null);
 
   // Single entry point for opening the CloseTabModal — used by the tab's X
@@ -89,7 +89,7 @@ function App() {
   // `onConfirm` is supplied it runs for both "Close all" and "Close tab"; only
   // "Cancel" skips it.
   const requestCloseTab = useCallback(
-    (tab: Tab, onConfirm?: () => Promise<void>) => {
+    (tab: Tab, onConfirm?: () => Promise<boolean>) => {
       setCloseModal({ tab: normalizeTab(tab), onConfirm });
     },
     [],
@@ -348,14 +348,18 @@ function App() {
     requestCloseTab(tab);
   };
 
-  // Read the freshest settings: a confirm step (e.g. `del -b`'s worktree
-  // deletion) may have switched the active directory before we drop the tab, so
-  // spreading the captured `settings` here would revert it.
-  const dropTabFromSettings = (tab: Tab) => {
+  // Both re-read the store rather than the captured `settings`: an in-flight
+  // `cd` (or `del -b`'s own directory switch) would otherwise be reverted.
+  const dropTabFromSettings = (tab: Tab): RemovedTab | null => {
     const latest = getDefaultStore().get(settingsAtom);
-    const tabs = (latest.tabs || []).map(normalizeTab).filter((item) => item.path !== tab.path);
-    const pinned = (latest.pinned || []).map(normalizeTab).filter((item) => item.path !== tab.path);
-    setSettings({ ...latest, tabs, pinned });
+    const { settings: next, removed } = dropTab(latest, tab.path);
+    setSettings(next);
+    return removed;
+  };
+
+  const restoreTabInSettings = (removed: RemovedTab | null) => {
+    if (!removed) return;
+    setSettings(restoreTab(getDefaultStore().get(settingsAtom), removed));
   };
 
   // Hide a tab: flag it in place instead of removing it, so it persists and
@@ -368,24 +372,26 @@ function App() {
     setSettings({ ...latest, tabs, pinned });
   };
 
+  // The tab goes first so the strip reacts to the answer, not to the git work
+  // behind it; onConfirm reporting false puts it back where it was.
   const handleCloseTabOnly = async () => {
     const m = closeModal;
     if (!m) return;
     setCloseModal(null);
-    if (m.onConfirm) await m.onConfirm();
-    dropTabFromSettings(m.tab);
+    const removed = dropTabFromSettings(m.tab);
+    if (m.onConfirm && (await m.onConfirm()) === false) restoreTabInSettings(removed);
   };
 
   const handleCloseAll = async () => {
     const m = closeModal;
     if (!m) return;
     setCloseModal(null);
+    const removed = dropTabFromSettings(m.tab);
     // Tear down the workspace while still in it (kills its live terminals)
     // before onConfirm switches the active directory away.
     const activeDirectory = getDefaultStore().get(settingsAtom).directory;
     closeWorkspace({ path: m.tab.path, activeDirectory });
-    if (m.onConfirm) await m.onConfirm();
-    dropTabFromSettings(m.tab);
+    if (m.onConfirm && (await m.onConfirm()) === false) restoreTabInSettings(removed);
   };
 
   // The panel only reorders visible tabs; re-append the hidden ones so a drag

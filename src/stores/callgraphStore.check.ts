@@ -16,6 +16,11 @@ import {
   patchDraftStepAtom,
   removeDraftStepAtom,
   setDraftEdgesAtom,
+  toggleDraftEdgeAtom,
+  displayEdgesAtom,
+  hasWiringChangesAtom,
+  setStepPromptAtom,
+  stepPromptsAtom,
   discardDraftAtom,
   draftBlockedReasonAtom,
   connectedSessionAtom,
@@ -179,7 +184,7 @@ draftStore.set(applyFlowAtom, {
   steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }],
 });
 assert.equal(draftStore.get(isDraftingAtom), false);
-assert.equal(draftStore.get(draftBlockedReasonAtom), "Add a step first");
+assert.equal(draftStore.get(draftBlockedReasonAtom), "Nothing changed yet");
 
 // Entering the draft snapshots the flow's edges, so claude's arrows become editable.
 const first = draftStore.set(addDraftStepAtom);
@@ -263,5 +268,79 @@ assert.equal(redraw.get(redrawingAtom), false);
 assert.equal(await redraw.set(redrawFlowAtom), false);
 assert.equal(redraw.get(callgraphErrorAtom), "claude: command not found");
 assert.equal(redraw.get(redrawingAtom), false);
+
+// ---- wiring diff ----
+
+const marks = (st: ReturnType<typeof createStore>) =>
+  st.get(displayEdgesAtom).map((e) => `${e.source}->${e.target}:${e.mark}`);
+
+const wires = createStore();
+void wires.set(settingsAtom, { directory: DIR, home: "/Users/me" });
+wires.set(applyFlowAtom, {
+  directory: DIR,
+  steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }, { id: "c", label: "C" }],
+});
+// No draft: the canvas is just what claude drew.
+assert.deepEqual(marks(wires), ["a->b:null", "b->c:null"]);
+assert.equal(wires.get(hasWiringChangesAtom), false);
+
+// Cutting a wire marks it, it does NOT disappear -- the mark is the edit.
+wires.set(toggleDraftEdgeAtom, { source: "a", target: "b" });
+assert.deepEqual(marks(wires), ["a->b:removed", "b->c:null"]);
+assert.equal(wires.get(isDraftingAtom), true);
+assert.equal(wires.get(hasWiringChangesAtom), true);
+// Rewiring alone is submittable: it says what actually connects to what.
+assert.equal(wires.get(draftBlockedReasonAtom), "Connect a Claude session first");
+
+// Toggling back restores it, and nothing is left marked.
+wires.set(toggleDraftEdgeAtom, { source: "a", target: "b" });
+assert.deepEqual(marks(wires), ["a->b:null", "b->c:null"]);
+assert.equal(wires.get(hasWiringChangesAtom), false);
+assert.equal(wires.get(draftBlockedReasonAtom), "Nothing changed yet");
+
+// A hand-drawn wire is "added"; claude's order is untouched so nothing jumps.
+wires.set(toggleDraftEdgeAtom, { source: "a", target: "c" });
+assert.deepEqual(marks(wires), ["a->b:null", "b->c:null", "a->c:added"]);
+
+// An added wire toggled off vanishes outright -- there is nothing to diff it against.
+wires.set(toggleDraftEdgeAtom, { source: "a", target: "c" });
+assert.deepEqual(marks(wires), ["a->b:null", "b->c:null"]);
+
+// A wire to itself is not a connection.
+wires.set(toggleDraftEdgeAtom, { source: "a", target: "a" });
+assert.deepEqual(marks(wires), ["a->b:null", "b->c:null"]);
+
+// Drawing a wire is enough to start a draft on its own -- no step needed first.
+const fromWire = createStore();
+void fromWire.set(settingsAtom, { directory: DIR, home: "/Users/me" });
+fromWire.set(applyFlowAtom, { directory: DIR, steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }] });
+assert.equal(fromWire.get(isDraftingAtom), false);
+fromWire.set(toggleDraftEdgeAtom, { source: "b", target: "a" });
+assert.equal(fromWire.get(isDraftingAtom), true);
+assert.deepEqual(fromWire.get(draftAtom)!.steps, []);
+
+// Discarding clears every mark back to the flow as drawn.
+fromWire.set(discardDraftAtom);
+assert.deepEqual(marks(fromWire), ["a->b:null"]);
+
+// ---- prompts on existing steps ----
+
+const notes = createStore();
+void notes.set(settingsAtom, { directory: DIR, home: "/Users/me" });
+notes.set(applyFlowAtom, { directory: DIR, steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }] });
+assert.deepEqual(notes.get(stepPromptsAtom), {});
+
+// Writing on a step claude drew is enough to start a draft, and is submittable on
+// its own -- it says something the flow as drawn does not.
+notes.set(setStepPromptAtom, { id: "a", prompt: "make it cache" });
+assert.equal(notes.get(isDraftingAtom), true);
+assert.deepEqual(notes.get(stepPromptsAtom), { a: "make it cache" });
+assert.deepEqual(notes.get(draftAtom)!.steps, []);
+assert.equal(notes.get(draftBlockedReasonAtom), "Connect a Claude session first");
+
+// Clearing the box drops the key: an empty prompt must never read as a request.
+notes.set(setStepPromptAtom, { id: "a", prompt: "   " });
+assert.deepEqual(notes.get(stepPromptsAtom), {});
+assert.equal(notes.get(draftBlockedReasonAtom), "Nothing changed yet");
 
 console.log("callgraphStore checks passed");

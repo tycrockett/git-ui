@@ -105,62 +105,83 @@ export function buildDraftPrompt(flow: Flow | null, draft: Draft): string {
     });
   }
 
-  const outgoing = new Map<string, string[]>();
-  const indeg = new Map<string, number>();
-  for (const id of nodes.keys()) {
-    outgoing.set(id, []);
-    indeg.set(id, 0);
-  }
+  const label = (id: string) => nodes.get(id)?.label ?? id;
+  const key = (e: { source: string; target: string }) => `${e.source}->${e.target}`;
+
+  // Neighbours come from the intended wiring, not the drawn one: what the user
+  // says a step sits between is the part claude cannot look up for itself.
+  const before = new Map<string, string[]>();
+  const after = new Map<string, string[]>();
+  const push = (m: Map<string, string[]>, k: string, v: string) => {
+    const list = m.get(k);
+    if (list) list.push(v);
+    else m.set(k, [v]);
+  };
   for (const e of draft.edges) {
     if (!nodes.has(e.source) || !nodes.has(e.target)) continue;
-    outgoing.get(e.source)!.push(e.target);
-    indeg.set(e.target, (indeg.get(e.target) ?? 0) + 1);
+    push(after, e.source, e.target);
+    push(before, e.target, e.source);
   }
-
-  const ids = [...nodes.keys()];
-  const entries = ids.filter((id) => (indeg.get(id) ?? 0) === 0);
-
-  const order: string[] = [];
-  const visited = new Set<string>();
-  const walk = (id: string) => {
-    if (visited.has(id)) return;
-    visited.add(id);
-    order.push(id);
-    for (const k of outgoing.get(id) ?? []) walk(k);
+  const neighbours = (id: string): string[] => {
+    const out: string[] = [];
+    const b = before.get(id) ?? [];
+    const a = after.get(id) ?? [];
+    if (b.length) out.push(`   after: ${b.map(label).join(", ")}`);
+    if (a.length) out.push(`   before: ${a.map(label).join(", ")}`);
+    if (!b.length && !a.length) out.push("   not wired to anything yet");
+    return out;
   };
-  // Entries first so the flow reads from its start; the second sweep picks up
-  // anything unreachable -- a pure cycle, or a node dropped on the canvas unwired.
-  for (const r of entries) walk(r);
-  for (const id of ids) walk(id);
 
-  const newCount = draft.steps.length;
+  const prompts = draft.prompts ?? {};
+  const edited = (flow?.steps ?? []).filter((s) => prompts[s.id]?.trim());
+
+  const drawn = flow?.edges ?? [];
+  const kept = new Set(draft.edges.map(key));
+  const wasDrawn = new Set(drawn.map(key));
+  const wiring = [
+    ...drawn
+      .filter((e) => !kept.has(key(e)))
+      .map((e) => `  ${label(e.source)} -> ${label(e.target)}   (removed)`),
+    ...draft.edges
+      .filter((e) => !wasDrawn.has(key(e)))
+      .map((e) => `  ${label(e.source)} -> ${label(e.target)}   (added)`),
+  ];
+
   const lines: string[] = [
     "Enter plan mode, then plan the work below.",
     "",
-    `[Bolt flow] The user drew ${newCount === 1 ? "1 new step" : `${newCount} new steps`} onto Bolt's flow canvas and wired them in.`,
-    "Here is the intended flow, in order. Steps marked NEW do not exist yet -- they are what to plan.",
+    "[Bolt flow] The user marked up the flow on Bolt's canvas. Only what they changed is below.",
   ];
 
-  order.forEach((id, i) => {
-    const n = nodes.get(id)!;
-    lines.push("", `${i + 1}. ${n.isDraft ? "NEW -- " : ""}${n.label}`);
-    if (n.description) lines.push(`   ${n.description}`);
-    if (n.prompt) lines.push(`   ${n.prompt}`);
-    for (const f of n.files ?? []) lines.push(`   ${f}`);
-
-    // Only where the wiring is not the plain "and then the next one": a fork, a
-    // jump backwards, or a branch that ends. Linear runs stay quiet.
-    const kids = outgoing.get(id) ?? [];
-    const isPlain = kids.length === 1 && kids[0] === order[i + 1];
-    if (kids.length > 0 && !isPlain) {
-      lines.push(`   -> feeds: ${kids.map((k) => nodes.get(k)!.label).join(", ")}`);
+  if (draft.steps.length > 0) {
+    lines.push("", "New steps to build:");
+    for (const s of draft.steps) {
+      const n = nodes.get(s.id)!;
+      lines.push("", `  NEW -- ${n.label}`);
+      lines.push(`   ${n.prompt || "(no prompt given)"}`);
+      lines.push(...neighbours(s.id));
     }
-  });
+  }
+
+  if (edited.length > 0) {
+    lines.push("", "Changes asked for on existing steps:");
+    for (const s of edited) {
+      lines.push("", `  ${s.label}`);
+      lines.push(`   ${prompts[s.id].trim()}`);
+      if (s.files.length) lines.push(`   files: ${s.files.join(", ")}`);
+    }
+  }
+
+  if (wiring.length > 0) lines.push("", "Wiring changes:", ...wiring);
 
   lines.push(
     "",
-    "Plan how to build the NEW steps in that shape. The existing steps are context; leave them",
-    "alone unless the new work forces a change.",
+    "Every other step in the flow is unchanged and deliberately not repeated here. Call",
+    "getSelectedFlow when you need the rest of the flow -- their labels, what they do, and",
+    "the files behind them.",
+    "",
+    "Once the code changes are made, call setFlow with the updated flow so Bolt's callgraph",
+    "matches what you actually built.",
   );
   return lines.join("\n");
 }

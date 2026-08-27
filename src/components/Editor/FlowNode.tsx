@@ -2,7 +2,11 @@ import { memo, useEffect, useState } from "react";
 import { useSetAtom } from "jotai";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { Check, X } from "@phosphor-icons/react";
-import { patchDraftStepAtom, removeDraftStepAtom } from "../../stores/callgraphStore";
+import {
+  patchDraftStepAtom,
+  removeDraftStepAtom,
+  setStepPromptAtom,
+} from "../../stores/callgraphStore";
 
 export type FlowNodeData = {
   index: number;
@@ -17,6 +21,9 @@ export type FlowNodeData = {
   // prompt for what the step should become.
   isDraft?: boolean;
   prompt?: string;
+  // A draft is open somewhere on the canvas, so a selected existing step can take
+  // a prompt too -- "change this one to do X".
+  isDrafting?: boolean;
   [key: string]: unknown;
 };
 
@@ -34,10 +41,11 @@ function basename(p: string): string {
   return i === -1 ? p : p.slice(i + 1);
 }
 
+// Big enough to grab: these are the only way to draw a new connection.
 const HANDLE_STYLE = {
   background: "var(--theme-border)",
-  width: 6,
-  height: 6,
+  width: 9,
+  height: 9,
   border: "none",
 } as const;
 
@@ -45,6 +53,41 @@ const HANDLE_STYLE = {
 // scroll inside the box scrolls it rather than zooming the canvas.
 const FIELD_CLASS = "nodrag nowheel w-full bg-transparent outline-none resize-none";
 const fieldStyle = { color: "var(--theme-fg)" };
+
+// Backspace and Delete are the canvas's delete keys while drafting; without this
+// editing a word would remove the node out from under the cursor.
+function stopKeys(commit: () => void) {
+  return (e: React.KeyboardEvent) => {
+    e.stopPropagation();
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      commit();
+      (e.target as HTMLElement).blur();
+    }
+  };
+}
+
+// The prompt box a selected existing step gets while a draft is open. Same
+// commit-on-blur rule as a draft card, for the same reason.
+function StepPrompt({ id, value }: { id: string; value: string }) {
+  const setStepPrompt = useSetAtom(setStepPromptAtom);
+  const [prompt, setPrompt] = useState(value);
+  useEffect(() => setPrompt(value), [id]);
+  const commit = () => setStepPrompt({ id, prompt });
+
+  return (
+    <textarea
+      value={prompt}
+      onChange={(e) => setPrompt(e.target.value)}
+      onBlur={commit}
+      onKeyDown={stopKeys(commit)}
+      placeholder="Change this step to..."
+      rows={2}
+      className={`${FIELD_CLASS} text-[10px] leading-snug mt-2 pt-1.5 max-h-40 overflow-y-auto`}
+      style={{ ...fieldStyle, borderTop: "1px dashed var(--theme-border)" }}
+    />
+  );
+}
 
 function DraftBody({ id, data }: { id: string; data: FlowNodeData }) {
   const patch = useSetAtom(patchDraftStepAtom);
@@ -62,17 +105,7 @@ function DraftBody({ id, data }: { id: string; data: FlowNodeData }) {
   }, [id]);
 
   const commit = () => patch({ id, patch: { label, prompt } });
-
-  // Backspace and Delete are the canvas's delete keys while drafting; without this
-  // editing a word would remove the node out from under the cursor.
-  const keys = (e: React.KeyboardEvent) => {
-    e.stopPropagation();
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault();
-      commit();
-      (e.target as HTMLElement).blur();
-    }
-  };
+  const keys = stopKeys(commit);
 
   return (
     <>
@@ -187,7 +220,14 @@ function FlowNodeComponent({ id, data }: NodeProps) {
       }}
     >
       <Handle type="target" position={Position.Top} style={HANDLE_STYLE} />
-      {d.isDraft ? <DraftBody id={id} data={d} /> : <ReadBody d={d} />}
+      {d.isDraft ? (
+        <DraftBody id={id} data={d} />
+      ) : (
+        <>
+          <ReadBody d={d} />
+          {d.isDrafting && d.isSelected && <StepPrompt id={id} value={d.prompt ?? ""} />}
+        </>
+      )}
       <Handle type="source" position={Position.Bottom} style={HANDLE_STYLE} />
     </div>
   );

@@ -127,8 +127,9 @@ export const deleteBranch = async (context: FullCommandContext): Promise<void> =
 
     // Remove the worktree and delete the branch. Switches to the main repo
     // first when we're standing inside the worktree being removed. Reports its
-    // own outcome and never throws, so it can be safely deferred behind a modal.
-    const performDeletion = async () => {
+    // own outcome and never throws, so it can be safely deferred behind a modal;
+    // false tells the caller its optimistic tab removal has to be undone.
+    const performDeletion = async (): Promise<boolean> => {
       const mainContext = { ...context, directory: mainDir };
       try {
         if (inWorktree) {
@@ -147,6 +148,7 @@ export const deleteBranch = async (context: FullCommandContext): Promise<void> =
             message: `Removed worktree at ${worktreePath} and deleted branch ${branchToDelete}`,
           });
         }
+        return true;
       } catch (error) {
         if (context.add) {
           context.add({
@@ -155,6 +157,7 @@ export const deleteBranch = async (context: FullCommandContext): Promise<void> =
             message: error instanceof Error ? error.message : String(error),
           });
         }
+        return false;
       } finally {
         // When gated behind the modal this runs after the command's post-run
         // git refresh, so refresh the branch list explicitly.

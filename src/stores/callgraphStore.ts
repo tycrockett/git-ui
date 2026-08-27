@@ -35,7 +35,13 @@ export type Flow = { steps: FlowStep[]; edges: FlowEdge[] };
 // while drafting -- seeded from the flow so connecting, reconnecting and deleting
 // are edits to one flat array rather than an override layer over claude's.
 export type DraftStep = { id: string; label: string; prompt: string };
-export type Draft = { steps: DraftStep[]; edges: FlowEdge[] };
+export type Draft = {
+  steps: DraftStep[];
+  edges: FlowEdge[];
+  // Prompts written onto steps claude already drew, keyed by step id -- "change
+  // this one to do X". Absent key means the step is being left alone.
+  prompts?: Record<string, string>;
+};
 
 export const callgraphErrorAtom = atom<string | null>(null);
 
@@ -171,6 +177,15 @@ export const draftAtom = atom(
 
 export const isDraftingAtom = atom((get) => get(draftAtom) !== null);
 
+export const pairKey = (e: FlowEdge) => `${e.source}->${e.target}`;
+
+// Entering a draft snapshots the flow's edges, so every wire on the canvas becomes
+// something the user can mark. Whichever gesture comes first does the seeding.
+function seedDraft(get: Getter): Draft {
+  const flow = get(flowAtom);
+  return get(draftAtom) ?? { steps: [], edges: [...(flow?.edges ?? [])] };
+}
+
 // Claude names its step ids freely, so a draft id has to be checked against them
 // rather than just counted -- a collision would merge two nodes into one.
 function nextDraftId(draft: Draft, flow: Flow | null): string {
@@ -183,12 +198,9 @@ function nextDraftId(draft: Draft, flow: Flow | null): string {
   return `draft-${n}`;
 }
 
-// First call is what enters draft mode: it snapshots the flow's edges so every
-// edge on the canvas becomes editable from then on.
 export const addDraftStepAtom = atom(null, (get, set) => {
-  const flow = get(flowAtom);
-  const draft = get(draftAtom) ?? { steps: [], edges: [...(flow?.edges ?? [])] };
-  const id = nextDraftId(draft, flow);
+  const draft = seedDraft(get);
+  const id = nextDraftId(draft, get(flowAtom));
   writeRecord(get, set, {
     draft: { ...draft, steps: [...draft.steps, { id, label: "", prompt: "" }] },
   });
@@ -222,14 +234,31 @@ export const removeDraftStepAtom = atom(null, (get, set, id: string) => {
   });
 });
 
-// Connect, reconnect and delete all land here: the canvas computes the next set
-// and hands it over whole.
+// Every wire gesture is this one toggle, and the diff mark follows from it:
+// unchanged -> out -> "removed" (red, still drawn); "removed" -> in -> unchanged;
+// "added" -> out -> gone, since there is nothing left to diff it against.
+export const toggleDraftEdgeAtom = atom(null, (get, set, pair: FlowEdge) => {
+  if (pair.source === pair.target) return;
+  const draft = seedDraft(get);
+  const key = pairKey(pair);
+  const has = draft.edges.some((e) => pairKey(e) === key);
+  writeRecord(get, set, {
+    draft: {
+      ...draft,
+      edges: has
+        ? draft.edges.filter((e) => pairKey(e) !== key)
+        : [...draft.edges, { source: pair.source, target: pair.target }],
+    },
+  });
+});
+
+// Reconnect still hands over the whole set: it is two toggles at once.
 export const setDraftEdgesAtom = atom(null, (get, set, edges: FlowEdge[]) => {
   const draft = get(draftAtom);
   if (!draft) return;
   const seen = new Set<string>();
   const clean = edges.filter((e) => {
-    const key = e.source + " " + e.target;
+    const key = pairKey(e);
     if (e.source === e.target || seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -237,15 +266,64 @@ export const setDraftEdgesAtom = atom(null, (get, set, edges: FlowEdge[]) => {
   writeRecord(get, set, { draft: { ...draft, edges: clean } });
 });
 
+// A prompt on a step claude already drew. Writing one is enough to start a draft;
+// clearing it drops the key so an empty box never reads as a requested change.
+export const setStepPromptAtom = atom(
+  null,
+  (get, set, payload: { id: string; prompt: string }) => {
+    const draft = seedDraft(get);
+    const prompts = { ...(draft.prompts ?? {}) };
+    if (payload.prompt.trim()) prompts[payload.id] = payload.prompt;
+    else delete prompts[payload.id];
+    writeRecord(get, set, { draft: { ...draft, prompts } });
+  },
+);
+
+export const stepPromptsAtom = atom((get) => get(draftAtom)?.prompts ?? {});
+
 export const discardDraftAtom = atom(null, (get, set) => {
   writeRecord(get, set, { draft: null });
 });
 
+// The wiring the canvas draws, and how each wire differs from what claude drew.
+// A cut wire stays on screen marked "removed" -- that IS the edit, and a wire that
+// simply vanished would tell neither the user nor claude that anything was cut.
+export type EdgeMark = "added" | "removed" | null;
+export type DisplayEdge = FlowEdge & { mark: EdgeMark };
+
+export const displayEdgesAtom = atom<DisplayEdge[]>((get) => {
+  const flow = get(flowAtom);
+  const draft = get(draftAtom);
+  const drawn = flow?.edges ?? [];
+  if (!draft) return drawn.map((e) => ({ ...e, mark: null }));
+
+  const kept = new Set(draft.edges.map(pairKey));
+  const wasDrawn = new Set(drawn.map(pairKey));
+  return [
+    // Claude's order first, so marking a wire never makes the others jump.
+    ...drawn.map((e) => ({ ...e, mark: (kept.has(pairKey(e)) ? null : "removed") as EdgeMark })),
+    ...draft.edges
+      .filter((e) => !wasDrawn.has(pairKey(e)))
+      .map((e) => ({ ...e, mark: "added" as EdgeMark })),
+  ];
+});
+
+export const hasWiringChangesAtom = atom((get) =>
+  get(displayEdgesAtom).some((e) => e.mark !== null),
+);
+
 // One place for why Submit is off, so the button and its tooltip cannot disagree.
 export const draftBlockedReasonAtom = atom((get) => {
   const draft = get(draftAtom);
-  if (!draft || draft.steps.length === 0) return "Add a step first";
-  if (draft.steps.some((s) => !s.prompt.trim())) return "Every new step needs a prompt";
+  // Rewiring alone, or a note on one existing step, is a legitimate submission --
+  // each says something about the shape that the flow as drawn does not.
+  const hasAnything =
+    !!draft &&
+    (draft.steps.length > 0 ||
+      Object.keys(draft.prompts ?? {}).length > 0 ||
+      get(hasWiringChangesAtom));
+  if (!hasAnything) return "Nothing changed yet";
+  if (draft!.steps.some((s) => !s.prompt.trim())) return "Every new step needs a prompt";
   if (!get(connectedSessionAtom)) return "Connect a Claude session first";
   const host = get(hostTerminalAtom);
   if (!host) return "That Claude is running outside Bolt, so there is no terminal to ask";
