@@ -35,6 +35,8 @@ export type Flow = { steps: FlowStep[]; edges: FlowEdge[] };
 // carrying the prompt for what it should become. `edges` is the COMPLETE edge set
 // while drafting -- seeded from the flow so connecting, reconnecting and deleting
 // are edits to one flat array rather than an override layer over claude's.
+export type StepStatus = "working" | "done";
+
 export type DraftStep = { id: string; label: string; prompt: string };
 export type Draft = {
   steps: DraftStep[];
@@ -76,6 +78,8 @@ export type FlowRecord = {
   // Step ids you have read. Kept by id across redraws, so a step that survives a
   // redraw stays marked; ids that no longer exist are pruned.
   viewed?: string[] | null;
+  // Where claude says it is in the flow right now. Pruned on redraw like `viewed`.
+  status?: Record<string, StepStatus> | null;
   // Steps the user sketched but claude has not drawn yet. Kept out of `flow`
   // because setFlow replaces that wholesale on every redraw.
   draft?: Draft | null;
@@ -110,6 +114,57 @@ export const activeRecordAtom = atom((get) => {
 // workspace Bolt happens to be showing.
 export const flowDirectoryAtom = atom(
   (get) => get(activeRecordAtom)?.directory || get(activeSessionAtom)?.cwd || "",
+);
+
+// ---- Claude's pointer ----
+// A highlight is not a selection. The selection is the user's -- it feeds the
+// sidebar, the ask box and getSelectedFlow -- so claude saying "look here" must
+// leave it alone. Transient by design: a pointer is about this moment, so it never
+// reaches flow.json.
+export type Highlight = { sessionId: string; ids: string[]; note: string | null };
+
+export const highlightAtom = atom<Highlight | null>(null);
+
+// Scoped to the session on screen, or a claude working in the background would
+// point at a canvas showing somebody else's flow.
+const activeHighlightAtom = atom((get) => {
+  const h = get(highlightAtom);
+  return h && h.sessionId === get(activeSessionAtom)?.sessionId ? h : null;
+});
+
+export const highlightedIdsAtom = atom((get) => new Set(get(activeHighlightAtom)?.ids ?? []));
+
+export const highlightNoteAtom = atom((get) => get(activeHighlightAtom)?.note ?? null);
+
+export const stepStatusAtom = atom((get) => get(activeRecordAtom)?.status ?? null);
+
+// Targets a session explicitly, the way applyFlowAtom does: progress belongs to
+// whoever is doing the work, watched or not, and shows up when you switch to it.
+export const setStepStatusAtom = atom(
+  null,
+  (
+    get,
+    set,
+    payload: { sessionId: string; steps: { id: string; status: StepStatus | "none" }[] },
+  ) => {
+    const all = get(flowBySessionAtom);
+    const current = all[payload.sessionId];
+    if (!current) return false;
+    const status = { ...(current.status ?? {}) };
+    for (const s of payload.steps) {
+      if (s.status === "none") delete status[s.id];
+      else status[s.id] = s.status;
+    }
+    set(flowBySessionAtom, {
+      ...all,
+      [payload.sessionId]: {
+        ...current,
+        status: Object.keys(status).length ? status : null,
+      },
+    });
+    debouncedSaveFlow();
+    return true;
+  },
 );
 
 function writeRecord(get: Getter, set: Setter, patch: Partial<FlowRecord>) {
@@ -522,6 +577,9 @@ export const applyFlowAtom = atom(
     // that vanished from the flow are dropped.
     const ids = new Set(flow.steps.map((s) => s.id));
     const viewed = (current.viewed ?? []).filter((id) => ids.has(id));
+    const kept = Object.entries(current.status ?? {}).filter(([id]) => ids.has(id));
+    // The pointer described the flow being replaced, so it points at nothing now.
+    if (get(highlightAtom)?.sessionId === sessionId) set(highlightAtom, null);
     set(flowBySessionAtom, {
       ...all,
       [sessionId]: {
@@ -535,6 +593,7 @@ export const applyFlowAtom = atom(
         viewport: sameShape ? current.viewport : null,
         positions: sameShape ? current.positions : null,
         viewed,
+        status: kept.length ? Object.fromEntries(kept) : null,
       },
     });
     debouncedSaveFlow();
@@ -761,6 +820,7 @@ export const loadFlowAtom = atom(null, async (_get, set) => {
           viewport: framed ? rec.viewport ?? null : null,
           positions: framed ? rec.positions ?? null : null,
           viewed: rec.viewed ?? null,
+          status: rec.status ?? null,
           draft: rec.draft ?? null,
         };
       }

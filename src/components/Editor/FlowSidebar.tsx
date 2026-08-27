@@ -18,6 +18,8 @@ import {
   viewedStepsAtom,
   toggleViewedAtom,
   openStepFileAtom,
+  highlightAtom,
+  highlightNoteAtom,
   type AskMode,
   type FlowStep,
 } from "../../stores/flowStore";
@@ -41,6 +43,8 @@ export function FlowSidebar() {
   const [askMode, setAskMode] = useAtom(askModeAtom);
   const [viewed] = useAtom(viewedStepsAtom);
   const [, toggleViewed] = useAtom(toggleViewedAtom);
+  const [note] = useAtom(highlightNoteAtom);
+  const [, setHighlight] = useAtom(highlightAtom);
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
   const handleResizeStart = useCallback(
@@ -99,6 +103,29 @@ export function FlowSidebar() {
             <X size={14} />
           </button>
         </div>
+
+        {note && (
+          <div
+            className="flex items-start gap-2 px-3 py-2 flex-shrink-0"
+            style={{
+              borderBottom: "1px solid var(--theme-border)",
+              borderLeft: "2px solid var(--theme-info)",
+              background: "var(--theme-bg-surface)",
+            }}
+          >
+            <span className="text-[11px] leading-snug flex-1" style={{ color: "var(--theme-fg-muted)" }}>
+              {note}
+            </span>
+            <button
+              onClick={() => setHighlight(null)}
+              className="p-0.5 cursor-pointer flex-shrink-0"
+              style={{ color: "var(--theme-fg-faint)" }}
+              title="Clear what Claude pointed at"
+            >
+              <X size={10} />
+            </button>
+          </div>
+        )}
 
         <CollectedPanel
           tokens={[...collected]}

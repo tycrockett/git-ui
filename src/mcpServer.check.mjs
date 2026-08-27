@@ -35,6 +35,22 @@ const step = tool.inputSchema.properties.steps.items;
 assert.deepEqual(step.required, ["label"]);
 assert.deepEqual(Object.keys(step.properties).sort(), ["description", "files", "id", "label", "next"]);
 
+// The write direction: claude pointing at its own flow, and marking progress on it.
+const show = list.json.result.tools.find((t) => t.name === "showInFlow");
+assert.deepEqual(show.inputSchema.required, ["cwd"]);
+// select and highlight are separate keys on purpose -- pointing must not move the
+// user's own selection, so collapsing them would be a behaviour change.
+assert.deepEqual(
+  Object.keys(show.inputSchema.properties).sort(),
+  ["cwd", "filter", "highlight", "note", "select"],
+);
+const status = list.json.result.tools.find((t) => t.name === "setFlowStepStatus");
+assert.deepEqual(status.inputSchema.required, ["steps", "cwd"]);
+assert.deepEqual(
+  status.inputSchema.properties.steps.items.properties.status.enum,
+  ["working", "done", "none"],
+);
+
 const bad = await post({ jsonrpc: "2.0", id: 3, method: "nope" });
 assert.equal(bad.json.error.code, -32601);
 
