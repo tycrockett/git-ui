@@ -1,4 +1,4 @@
-import type { FlowStep } from "../stores/callgraphStore";
+import type { Draft, Flow, FlowStep } from "../stores/callgraphStore";
 
 // The prompt a step question carries. It has to survive a long session, so it
 // names where it came from, which step by id and position, and keeps the question
@@ -55,4 +55,88 @@ export function forkCommand(sessionId: string, prompt: string): string {
 // deliver it as one pasted block, exactly as if you had pasted it yourself.
 export function bracketedPaste(text: string): string {
   return `\x1b[200~${text}\x1b[201~`;
+}
+
+// The prompt a draft submission carries: the whole graph regenerated in order,
+// existing steps for context and the drafted ones marked NEW. Plan mode is asked
+// for in the text -- a session already running has no flag to switch it.
+type Emitted = {
+  id: string;
+  label: string;
+  description?: string;
+  files?: string[];
+  prompt?: string;
+  isDraft: boolean;
+};
+
+export function buildDraftPrompt(flow: Flow | null, draft: Draft): string {
+  const nodes = new Map<string, Emitted>();
+  for (const s of flow?.steps ?? []) nodes.set(s.id, { ...s, isDraft: false });
+  for (const s of draft.steps) {
+    nodes.set(s.id, {
+      id: s.id,
+      label: s.label.trim() || "New step",
+      prompt: s.prompt.trim(),
+      isDraft: true,
+    });
+  }
+
+  const outgoing = new Map<string, string[]>();
+  const indeg = new Map<string, number>();
+  for (const id of nodes.keys()) {
+    outgoing.set(id, []);
+    indeg.set(id, 0);
+  }
+  for (const e of draft.edges) {
+    if (!nodes.has(e.source) || !nodes.has(e.target)) continue;
+    outgoing.get(e.source)!.push(e.target);
+    indeg.set(e.target, (indeg.get(e.target) ?? 0) + 1);
+  }
+
+  const ids = [...nodes.keys()];
+  const entries = ids.filter((id) => (indeg.get(id) ?? 0) === 0);
+
+  const order: string[] = [];
+  const visited = new Set<string>();
+  const walk = (id: string) => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    order.push(id);
+    for (const k of outgoing.get(id) ?? []) walk(k);
+  };
+  // Entries first so the flow reads from its start; the second sweep picks up
+  // anything unreachable -- a pure cycle, or a node dropped on the canvas unwired.
+  for (const r of entries) walk(r);
+  for (const id of ids) walk(id);
+
+  const newCount = draft.steps.length;
+  const lines: string[] = [
+    "Enter plan mode, then plan the work below.",
+    "",
+    `[Bolt flow] The user drew ${newCount === 1 ? "1 new step" : `${newCount} new steps`} onto Bolt's flow canvas and wired them in.`,
+    "Here is the intended flow, in order. Steps marked NEW do not exist yet -- they are what to plan.",
+  ];
+
+  order.forEach((id, i) => {
+    const n = nodes.get(id)!;
+    lines.push("", `${i + 1}. ${n.isDraft ? "NEW -- " : ""}${n.label}`);
+    if (n.description) lines.push(`   ${n.description}`);
+    if (n.prompt) lines.push(`   ${n.prompt}`);
+    for (const f of n.files ?? []) lines.push(`   ${f}`);
+
+    // Only where the wiring is not the plain "and then the next one": a fork, a
+    // jump backwards, or a branch that ends. Linear runs stay quiet.
+    const kids = outgoing.get(id) ?? [];
+    const isPlain = kids.length === 1 && kids[0] === order[i + 1];
+    if (kids.length > 0 && !isPlain) {
+      lines.push(`   -> feeds: ${kids.map((k) => nodes.get(k)!.label).join(", ")}`);
+    }
+  });
+
+  lines.push(
+    "",
+    "Plan how to build the NEW steps in that shape. The existing steps are context; leave them",
+    "alone unless the new work forces a change.",
+  );
+  return lines.join("\n");
 }

@@ -1,7 +1,8 @@
 // The store reaches editorStore, which reads window.env at module scope, hence the banner:
-// npx esbuild src/stores/callgraphStore.check.ts --bundle --platform=node --banner:js='globalThis.window={env:{}};' --outfile=/tmp/c.cjs && node /tmp/c.cjs
+// npx esbuild src/stores/callgraphStore.check.ts --bundle --platform=node --banner:js='globalThis.window={env:{},store:{write:async()=>{}}};globalThis.document={documentElement:{toggleAttribute(){}}};' --outfile=/tmp/c.cjs && node /tmp/c.cjs
 import assert from "node:assert/strict";
 import { createStore } from "jotai";
+import { settingsAtom } from "./directoryStore";
 import {
   toRepoRelative,
   buildFlow,
@@ -9,6 +10,14 @@ import {
   callgraphByDirAtom,
   viewportAtom,
   stepChange,
+  draftAtom,
+  isDraftingAtom,
+  addDraftStepAtom,
+  patchDraftStepAtom,
+  removeDraftStepAtom,
+  setDraftEdgesAtom,
+  discardDraftAtom,
+  draftBlockedReasonAtom,
 } from "./callgraphStore";
 
 const DIR = "/Users/me/repo";
@@ -154,5 +163,70 @@ assert.equal(stepChange(["src/new.ts", "src/old.ts"], changed), "changed");
 assert.equal(stepChange(["src/new.ts", "src/untouched.ts"], changed), "new");
 assert.equal(stepChange(["src/untouched.ts"], changed), null);
 assert.equal(stepChange([], changed), null);
+
+// ---- draft mode ----
+
+// writeRecord refuses to key a record on an empty directory, so a draft store
+// needs a real one -- unlike applyFlowAtom, which is told its directory outright.
+const draftStore = createStore();
+void draftStore.set(settingsAtom, { directory: DIR, home: "/Users/me" });
+draftStore.set(applyFlowAtom, {
+  directory: DIR,
+  steps: [{ id: "a", label: "A" }, { id: "b", label: "B" }],
+});
+assert.equal(draftStore.get(isDraftingAtom), false);
+assert.equal(draftStore.get(draftBlockedReasonAtom), "Add a step first");
+
+// Entering the draft snapshots the flow's edges, so claude's arrows become editable.
+const first = draftStore.set(addDraftStepAtom);
+assert.equal(first, "draft-1");
+assert.equal(draftStore.get(isDraftingAtom), true);
+assert.deepEqual(draftStore.get(draftAtom)!.edges, [{ source: "a", target: "b" }]);
+// A step with no prompt yet is exactly what holds Submit back.
+assert.equal(draftStore.get(draftBlockedReasonAtom), "Every new step needs a prompt");
+
+draftStore.set(patchDraftStepAtom, { id: first, patch: { label: "Cache it", prompt: "keyed by sessionId" } });
+assert.deepEqual(draftStore.get(draftAtom)!.steps, [
+  { id: "draft-1", label: "Cache it", prompt: "keyed by sessionId" },
+]);
+// Prompt written, so the only thing left is the session -- never the draft itself.
+assert.equal(draftStore.get(draftBlockedReasonAtom), "Connect a Claude session first");
+
+const second = draftStore.set(addDraftStepAtom);
+assert.equal(second, "draft-2");
+assert.equal(draftStore.get(draftAtom)!.steps.length, 2);
+
+// Self-edges and repeats never reach the graph.
+draftStore.set(setDraftEdgesAtom, [
+  { source: "a", target: "draft-1" },
+  { source: "a", target: "draft-1" },
+  { source: "draft-1", target: "draft-1" },
+  { source: "draft-1", target: "b" },
+]);
+assert.deepEqual(draftStore.get(draftAtom)!.edges, [
+  { source: "a", target: "draft-1" },
+  { source: "draft-1", target: "b" },
+]);
+
+// Removing a step takes its wiring with it -- a dangling edge would render as an
+// arrow to nowhere and reach the prompt as real.
+draftStore.set(removeDraftStepAtom, "draft-1");
+assert.deepEqual(draftStore.get(draftAtom)!.steps.map((s) => s.id), ["draft-2"]);
+assert.deepEqual(draftStore.get(draftAtom)!.edges, []);
+
+// An id freed by a delete is not handed out again while its neighbour still holds one.
+assert.equal(draftStore.set(addDraftStepAtom), "draft-3");
+
+draftStore.set(discardDraftAtom);
+assert.equal(draftStore.get(draftAtom), null);
+
+// A redraw answers the draft, and its edges may point at ids this flow dropped.
+const redrawn = createStore();
+void redrawn.set(settingsAtom, { directory: DIR, home: "/Users/me" });
+redrawn.set(applyFlowAtom, { directory: DIR, steps: [{ id: "a", label: "A" }] });
+redrawn.set(addDraftStepAtom);
+assert.equal(redrawn.get(isDraftingAtom), true);
+redrawn.set(applyFlowAtom, { directory: DIR, steps: [{ id: "z", label: "Z" }] });
+assert.equal(redrawn.get(draftAtom), null);
 
 console.log("callgraphStore checks passed");

@@ -7,7 +7,7 @@ import {
   moveTabToGroupAtom,
   columnsStateAtom,
 } from "./editorStore";
-import { buildStepPrompt, forkCommand, bracketedPaste } from "../services/callgraphPrompt";
+import { buildStepPrompt, buildDraftPrompt, forkCommand, bracketedPaste } from "../services/callgraphPrompt";
 import { getChangedFiles, type FileChange } from "../services/git/gitStatusOperations";
 
 // A flow is what one Claude session reports it is working on: the steps of a
@@ -23,6 +23,13 @@ export type FlowStep = {
 export type FlowEdge = { source: string; target: string };
 
 export type Flow = { steps: FlowStep[]; edges: FlowEdge[] };
+
+// A draft is the other direction: steps the user sketched onto the canvas, each
+// carrying the prompt for what it should become. `edges` is the COMPLETE edge set
+// while drafting -- seeded from the flow so connecting, reconnecting and deleting
+// are edits to one flat array rather than an override layer over claude's.
+export type DraftStep = { id: string; label: string; prompt: string };
+export type Draft = { steps: DraftStep[]; edges: FlowEdge[] };
 
 export const callgraphErrorAtom = atom<string | null>(null);
 
@@ -61,6 +68,9 @@ export type CallgraphRecord = {
   // Step ids you have read. Kept by id across redraws, so a step that survives a
   // redraw stays marked; ids that no longer exist are pruned.
   viewed?: string[] | null;
+  // Steps the user sketched but claude has not drawn yet. Kept out of `flow`
+  // because setFlow replaces that wholesale on every redraw.
+  draft?: Draft | null;
 };
 
 export const callgraphByDirAtom = atom<Record<string, CallgraphRecord>>({});
@@ -110,10 +120,12 @@ export const viewportAtom = atom(
     return vp && Number.isFinite(vp.zoom) && vp.zoom > 0 ? vp : null;
   },
   (get, set, viewport: Viewport) => {
-    // Never record a viewport for a workspace with nothing drawn: those writes are
-    // how one workspace's pan leaked into every other one.
+    // Never record a viewport for a workspace with nothing on the canvas: those
+    // writes are how one workspace's pan leaked into every other one. A draft
+    // counts -- without it every commit on a blank canvas re-fits the view.
     const dir = get(settingsAtom).directory;
-    if (!get(callgraphByDirAtom)[dir]?.flow?.steps.length) return;
+    const rec = get(callgraphByDirAtom)[dir];
+    if (!rec?.flow?.steps.length && !rec?.draft?.steps.length) return;
     writeRecord(get, set, { viewport });
   },
 );
@@ -143,6 +155,110 @@ export const nodePositionsAtom = atom(
 // only way back once you have dragged something.
 export const clearPositionsAtom = atom(null, (get, set) => {
   writeRecord(get, set, { positions: null });
+});
+
+// ---- Draft mode ----
+
+export const draftAtom = atom(
+  (get) => get(callgraphByDirAtom)[get(settingsAtom).directory]?.draft ?? null,
+);
+
+export const isDraftingAtom = atom((get) => get(draftAtom) !== null);
+
+// Claude names its step ids freely, so a draft id has to be checked against them
+// rather than just counted -- a collision would merge two nodes into one.
+function nextDraftId(draft: Draft, flow: Flow | null): string {
+  const taken = new Set([
+    ...(flow?.steps ?? []).map((s) => s.id),
+    ...draft.steps.map((s) => s.id),
+  ]);
+  let n = draft.steps.length + 1;
+  while (taken.has(`draft-${n}`)) n++;
+  return `draft-${n}`;
+}
+
+// First call is what enters draft mode: it snapshots the flow's edges so every
+// edge on the canvas becomes editable from then on.
+export const addDraftStepAtom = atom(null, (get, set) => {
+  const flow = get(flowAtom);
+  const draft = get(draftAtom) ?? { steps: [], edges: [...(flow?.edges ?? [])] };
+  const id = nextDraftId(draft, flow);
+  writeRecord(get, set, {
+    draft: { ...draft, steps: [...draft.steps, { id, label: "", prompt: "" }] },
+  });
+  return id;
+});
+
+export const patchDraftStepAtom = atom(
+  null,
+  (get, set, payload: { id: string; patch: Partial<DraftStep> }) => {
+    const draft = get(draftAtom);
+    if (!draft) return;
+    writeRecord(get, set, {
+      draft: {
+        ...draft,
+        steps: draft.steps.map((s) => (s.id === payload.id ? { ...s, ...payload.patch } : s)),
+      },
+    });
+  },
+);
+
+export const removeDraftStepAtom = atom(null, (get, set, id: string) => {
+  const draft = get(draftAtom);
+  if (!draft) return;
+  writeRecord(get, set, {
+    draft: {
+      steps: draft.steps.filter((s) => s.id !== id),
+      // Edges to a step that no longer exists would render as arrows to nowhere
+      // and reach the prompt as dangling wiring.
+      edges: draft.edges.filter((e) => e.source !== id && e.target !== id),
+    },
+  });
+});
+
+// Connect, reconnect and delete all land here: the canvas computes the next set
+// and hands it over whole.
+export const setDraftEdgesAtom = atom(null, (get, set, edges: FlowEdge[]) => {
+  const draft = get(draftAtom);
+  if (!draft) return;
+  const seen = new Set<string>();
+  const clean = edges.filter((e) => {
+    const key = e.source + " " + e.target;
+    if (e.source === e.target || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  writeRecord(get, set, { draft: { ...draft, edges: clean } });
+});
+
+export const discardDraftAtom = atom(null, (get, set) => {
+  writeRecord(get, set, { draft: null });
+});
+
+// One place for why Submit is off, so the button and its tooltip cannot disagree.
+export const draftBlockedReasonAtom = atom((get) => {
+  const draft = get(draftAtom);
+  if (!draft || draft.steps.length === 0) return "Add a step first";
+  if (draft.steps.some((s) => !s.prompt.trim())) return "Every new step needs a prompt";
+  if (!get(connectedSessionAtom)) return "Connect a Claude session first";
+  const host = get(hostTerminalAtom);
+  if (!host) return "That Claude is running outside Bolt, so there is no terminal to ask";
+  if (host.busy) return "Claude is mid-turn";
+  return null;
+});
+
+// Goes to the session that drew the flow rather than a fork: the plan belongs in
+// the conversation that already has the context. Plan mode is asked for in the
+// prompt -- a session already running has no flag left to switch it with.
+export const submitDraftAtom = atom(null, (get) => {
+  const draft = get(draftAtom);
+  const host = get(hostTerminalAtom);
+  if (!draft || get(draftBlockedReasonAtom) || !host) return false;
+  window.pty.write(
+    host.sessionId,
+    bracketedPaste(buildDraftPrompt(get(flowAtom), draft)) + "\r",
+  );
+  return true;
 });
 
 // ---- What the branch changes ----
@@ -296,6 +412,9 @@ export const applyFlowAtom = atom(
       [directory]: {
         ...current,
         flow: flow.steps.length > 0 ? flow : null,
+        // The redraw is the answer to whatever was drafted, and its edges point at
+        // step ids this flow may no longer have. Keeping it would wire to nothing.
+        draft: null,
         viewport: sameShape ? current.viewport : null,
         positions: sameShape ? current.positions : null,
         viewed,
@@ -481,7 +600,7 @@ export const loadCallgraphAtom = atom(null, async (_get, set) => {
         // Repair records written before viewports were gated on having a flow.
         const clean = rec.flow?.steps.length ? rec : { ...rec, viewport: null, positions: null };
         // Drop records that have nothing to show and no session to come back to.
-        if (rec.flow || stillRunning) kept[dir] = clean;
+        if (rec.flow || rec.draft || stillRunning) kept[dir] = clean;
       }
       set(callgraphByDirAtom, kept);
     }
