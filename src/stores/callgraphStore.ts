@@ -541,7 +541,10 @@ export const redrawFlowAtom = atom(null, async (get, set) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
-      window.cli.run("claude", [headlessRedrawCommand(connected.sessionId, directory)], directory),
+      // The whole line is the command. cli:run spawns with shell:true, which just
+      // concatenates cmd and args -- naming "claude" here put a second one in front
+      // of the `env -u` prefix the line already starts with, so the fork never ran.
+      window.cli.run(headlessRedrawCommand(connected.sessionId, directory), [], directory),
       new Promise((_resolve, reject) => {
         timer = setTimeout(() => reject(new Error("Redraw timed out")), REDRAW_TIMEOUT_MS);
       }),
