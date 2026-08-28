@@ -83,6 +83,7 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
     <div className="h-full overflow-y-auto p-6" style={{ background: "var(--theme-bg)" }}>
       <div
         className="flex max-w-md items-center gap-1 pb-2 text-sm"
+        data-hint-group="bookmark-nav"
         style={{ borderBottom: "1px solid var(--theme-border)" }}
       >
         <button
@@ -126,7 +127,7 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
         )}
       </div>
 
-      <div className="max-w-md py-2">
+      <div className="max-w-md py-2" data-hint-group="bookmarks">
         {error && (
           <p className="px-2 py-1 text-sm" style={{ color: "var(--theme-fg-muted)" }}>
             {error}
@@ -164,6 +165,7 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
                 drill(entry.path);
               }}
               title="Open this folder"
+              data-hint-group="bookmark-open"
               className="flex-shrink-0 rounded px-2 py-0.5 text-xs opacity-60 transition-opacity cursor-pointer group-hover:opacity-100 hover:bg-[var(--theme-bg-surface)]"
               style={{ border: "1px solid var(--theme-border)", color: "var(--theme-fg-muted)" }}
             >
@@ -175,6 +177,7 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
                 openAsTab(entry.path);
               }}
               title="Open as a workspace tab"
+              data-hint-group="bookmark-tab"
               className="flex flex-shrink-0 items-center gap-1 rounded px-2 py-0.5 text-xs opacity-60 transition-opacity cursor-pointer group-hover:opacity-100 hover:bg-[var(--theme-bg-surface)]"
               style={{ border: "1px solid var(--theme-border)", color: "var(--theme-fg-muted)" }}
             >

@@ -22,6 +22,10 @@ export const GROUP_PREFIXES: Record<string, string> = {
   "flow-card": "N",
   debug: "B",
   settings: "P",
+  bookmarks: "O",
+  "bookmark-open": "I",
+  "bookmark-tab": "T",
+  "bookmark-nav": "U",
 };
 
 export const FALLBACK_PREFIX = "Z";
