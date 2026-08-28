@@ -11,6 +11,16 @@ export function splitFact(fact: string): [string, string] {
   return i > 0 && i <= 14 ? [fact.slice(0, i + 1), fact.slice(i + 1).trim()] : ["", fact];
 }
 
+// The code is the source of truth, so a highlight that states a likely reason
+// rather than established behaviour says so, and is drawn as the guess it is.
+// Presenting inferred intent as confirmed is the failure this exists to prevent.
+const INFERRED = /^likely(\s+purpose)?\s*:\s*/i;
+
+export function splitInferred(text: string): [boolean, string] {
+  const rest = text.replace(INFERRED, "");
+  return rest === text ? [false, text] : [true, rest];
+}
+
 // An anchor is only openable when it names a file and a line. A bare symbol like
 // submitTMobilePorts() has nowhere to go, and a link that does nothing is worse
 // than plain text.

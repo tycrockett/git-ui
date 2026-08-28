@@ -22,21 +22,31 @@ import { getChangedFiles, type FileChange } from "../services/git/gitStatusOpera
 // A flow is what one Claude session reports it is working on: the steps of a
 // system, in order, with the files behind each step as metadata.
 
+// A step is one PM-sized unit of system behaviour, and the card has to answer
+// three things at a glance: what this is doing, what rule or trigger defines it,
+// and where to jump into the code. Everything past that is detail -- kept, but
+// never drawn on the card. The card caps live in FlowNode; nothing is dropped
+// here, so a verbose step degrades to a compact card instead of losing text.
 export type FlowStep = {
   id: string;
   label: string;
-  description?: string;
-  // How this unit runs, as a scan anchor rather than a sentence: "CRON · every 6
-  // min", "API · T-Mobile", "GUARD". Drawn as a chip, which is the whole point --
-  // buried in prose it stops being something you can find by scanning.
-  tag?: string;
-  // The structured half of a node: "Loads: pending ports", "Writes: port.status".
-  // A lead word before the colon is emphasised, so the facts line up down the card.
-  facts?: string[];
-  // Where an engineer enters this code: "submitTMobilePorts()",
-  // "port_submitter.dart:182". The way in, not every function touched.
+  // Two sentences at most. What the unit does in the system, not how it is built.
+  summary?: string;
+  // Scan anchors, not a taxonomy: "CRON · EVERY 6 MIN", "DB · ATOMIC CLAIM",
+  // "GUARD". Drawn as chips, because buried in prose they stop being findable.
+  tags?: string[];
+  // The one or two things that are materially important and not obvious from the
+  // summary -- "SKIP LOCKED prevents concurrent claims". Not a checklist of every
+  // read and write; that is what `facts` is for.
+  highlights?: string[];
+  // Where an engineer enters this code: "claimCarrierLine()", "db.dart:613".
+  // The way in, not every function touched.
   anchors?: string[];
   files: string[];
+  // The detail layer: full reads and writes, guards, SQL conditions, exceptions,
+  // emitted events. Shown in the sidebar and never on the card -- keeping it off
+  // the card is what stops a node turning back into a code listing.
+  facts?: string[];
 };
 
 export type FlowEdge = { source: string; target: string };
@@ -528,10 +538,11 @@ export const openStepFileAtom = atom(
 export type RawStep = {
   id?: string;
   label?: string;
-  description?: string;
-  tag?: string;
-  facts?: string[];
+  summary?: string;
+  tags?: string[];
+  highlights?: string[];
   anchors?: string[];
+  facts?: string[];
   files?: string[];
   next?: string[];
 };
@@ -597,11 +608,12 @@ export function buildFlow(raw: RawStep[], dir: string): Flow {
     steps.push({
       id,
       label,
-      description: text(r.description),
-      tag: text(r.tag),
-      facts: list(r.facts),
+      summary: text(r.summary),
+      tags: list(r.tags),
+      highlights: list(r.highlights),
       anchors: list(r.anchors),
       files: stepFiles(r.files, dir),
+      facts: list(r.facts),
     });
 
     // An explicit empty `next` ends the branch; only an absent one falls through
@@ -679,10 +691,11 @@ export const applyFlowAtom = atom(
 export type EditStep = {
   id?: string;
   label?: string;
-  description?: string;
-  tag?: string;
-  facts?: string[];
+  summary?: string;
+  tags?: string[];
+  highlights?: string[];
   anchors?: string[];
+  facts?: string[];
   files?: string[];
   next?: string[];
   after?: string;
@@ -731,11 +744,12 @@ export const patchFlowAtom = atom(
         const step = steps[i];
         if (typeof raw.label === "string" && raw.label.trim()) step.label = raw.label.trim();
         // Sending a key is what changes it, so an empty string or array is how a
-        // step's tag or facts get cleared; an absent key is "leave this alone".
-        if (typeof raw.description === "string") step.description = text(raw.description);
-        if (typeof raw.tag === "string") step.tag = text(raw.tag);
-        if (Array.isArray(raw.facts)) step.facts = list(raw.facts);
+        // step's tags or highlights get cleared; an absent key is "leave it alone".
+        if (typeof raw.summary === "string") step.summary = text(raw.summary);
+        if (Array.isArray(raw.tags)) step.tags = list(raw.tags);
+        if (Array.isArray(raw.highlights)) step.highlights = list(raw.highlights);
         if (Array.isArray(raw.anchors)) step.anchors = list(raw.anchors);
+        if (Array.isArray(raw.facts)) step.facts = list(raw.facts);
         if (Array.isArray(raw.files)) step.files = stepFiles(raw.files, dir);
         if (Array.isArray(raw.next)) {
           edges = edges.filter((e) => e.source !== id);
@@ -761,11 +775,12 @@ export const patchFlowAtom = atom(
       steps.splice(a + 1, 0, {
         id,
         label,
-        description: text(raw.description),
-        tag: text(raw.tag),
-        facts: list(raw.facts),
+        summary: text(raw.summary),
+        tags: list(raw.tags),
+        highlights: list(raw.highlights),
         anchors: list(raw.anchors),
         files: stepFiles(raw.files, dir),
+        facts: list(raw.facts),
       });
       counts.inserted++;
 
@@ -870,13 +885,15 @@ export const searchIndexAtom = atom((get) => {
   const records = flow.steps.map((s) => ({
     id: s.id,
     label: s.label,
-    description: s.description ?? "",
-    files: s.files.join(" "),
+    // A tag is how you find a step you remember by its mechanism rather than its
+    // name -- "the cron one" -- so it is weighted alongside the summary.
+    summary: [s.summary ?? "", ...(s.tags ?? []), ...(s.highlights ?? [])].join(" "),
+    files: [...s.files, ...(s.anchors ?? []), ...(s.facts ?? [])].join(" "),
   }));
   return new Fuse(records, {
     keys: [
       { name: "label", weight: 2 },
-      { name: "description", weight: 1.5 },
+      { name: "summary", weight: 1.5 },
       { name: "files", weight: 1 },
     ],
     threshold: 0.4,
@@ -1064,6 +1081,24 @@ export function initFlowListeners() {
   });
 }
 
+// Steps used to carry a `description` and a single `tag`. Both were renamed once
+// the card grew its own budget, and a saved flow would otherwise come back with
+// its prose gone -- the one thing nobody would think to look for.
+function migrateFlow(flow: any): Flow | null {
+  if (!flow?.steps?.length) return null;
+  return {
+    ...flow,
+    steps: flow.steps.map((s: any) => {
+      const { description, tag, ...rest } = s ?? {};
+      return {
+        ...rest,
+        summary: s?.summary ?? description ?? undefined,
+        tags: s?.tags ?? (tag ? [tag] : undefined),
+      };
+    }),
+  };
+}
+
 export const loadFlowAtom = atom(null, async (_get, set) => {
   try {
     // Named callgraph.json before the feature was. Fall back to it once so an
@@ -1087,7 +1122,7 @@ export const loadFlowAtom = atom(null, async (_get, set) => {
         kept[id] = {
           directory: (legacy ? key : rec.directory) ?? "",
           label: (legacy ? rec.session?.label : rec.label) ?? null,
-          flow: rec.flow ?? null,
+          flow: migrateFlow(rec.flow),
           viewport: framed ? rec.viewport ?? null : null,
           positions: framed ? rec.positions ?? null : null,
           viewed: rec.viewed ?? null,
