@@ -55,7 +55,17 @@ Dual system: Monaco editor themes (JSON files in `src/services/monaco/themes/`) 
 
 ## Working in Bolt
 
-When running inside Bolt (the IDE MCP tools are available), call `setFlow` once you understand how something works or what a change involves — after orienting, planning, tracing a bug, or reading into an unfamiliar area. Describe it as 4-10 steps with a label, one line of explanation, and the files behind each. It is a diagram, not a file listing.
+When running inside Bolt (the IDE MCP tools are available), call `setFlow` once you understand how something works or what a change involves — after orienting, planning, tracing a bug, or reading into an unfamiliar area. Use `editFlow` for a local change so the user keeps the nodes they arranged by hand.
+
+A step is one meaningful unit of system behaviour — something a PM would recognise as "one thing the system does". Several functions can share a step; do not split just because control passes into another function. Split when the system moves into another behaviour, rule, responsibility, state transition, or external interaction. Aim for 4-10 steps.
+
+A PM should recognise the step without reading the source, but write it for an engineer: how it is triggered, what it does, what rules it applies, what state it reads or writes, what systems it touches, and where the code is. Structured facts, not paragraphs:
+
+- `label` — the behaviour, named. "Submit pending ports", not "port_submitter.dart".
+- `tag` — the execution fact as a scan anchor: `CRON · every 6 min`, `API · T-Mobile`, `DB · atomic claim`, `EVENT · port.completed`, `GUARD`. Drawn as a chip, so never bury it in prose.
+- `facts` — 2-5 lines leading with the kind of fact: `Loads:`, `Writes:`, `Calls:`, `Guards:`, `Emits:`.
+- `anchors` — the best jump points, not every function touched: `submitTMobilePorts()`, `port_submitter.dart:182`.
+- `description` — one line, or nothing. A paragraph restating the facts is the thing to avoid.
 
 ## Code Conventions
 

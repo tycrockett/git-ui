@@ -1111,6 +1111,14 @@ ipcMain.handle("dialog:open-directory", async (_evt, defaultPath) => {
   return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
 });
 
+// Native save picker — returns the chosen path, or null if cancelled.
+ipcMain.handle("dialog:save-file", async (_evt, defaultPath) => {
+  const result = await dialog.showSaveDialog(mainWindow, {
+    defaultPath: defaultPath || undefined,
+  });
+  return result.canceled || !result.filePath ? null : result.filePath;
+});
+
 // ---- LSP handlers -----------------------------------------------
 
 ipcMain.handle("lsp:start", async (_event, { serverId, command, args, cwd }) => {

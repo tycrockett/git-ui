@@ -5,6 +5,7 @@ import {
   focusedTerminalAtom,
   openTerminalAtom,
   openFileAtom,
+  openFileAtLineAtom,
   openFlowAtom,
   moveTabToGroupAtom,
   columnsStateAtom,
@@ -25,6 +26,16 @@ export type FlowStep = {
   id: string;
   label: string;
   description?: string;
+  // How this unit runs, as a scan anchor rather than a sentence: "CRON · every 6
+  // min", "API · T-Mobile", "GUARD". Drawn as a chip, which is the whole point --
+  // buried in prose it stops being something you can find by scanning.
+  tag?: string;
+  // The structured half of a node: "Loads: pending ports", "Writes: port.status".
+  // A lead word before the colon is emphasised, so the facts line up down the card.
+  facts?: string[];
+  // Where an engineer enters this code: "submitTMobilePorts()",
+  // "port_submitter.dart:182". The way in, not every function touched.
+  anchors?: string[];
   files: string[];
 };
 
@@ -503,10 +514,13 @@ export function toRepoRelative(raw: string, dir: string): string {
 // against wherever Electron was launched, which is rarely the repo.
 export const openStepFileAtom = atom(
   null,
-  (get, set, payload: { file: string; background?: boolean }) => {
+  (get, set, payload: { file: string; line?: number; background?: boolean }) => {
     const dir = get(flowDirectoryAtom).replace(/\/+$/, "");
     const file = payload.file;
     const filePath = !dir || file.startsWith("/") ? file : `${dir}/${file}`;
+    // A code anchor names the line to land on, which is the only thing that makes
+    // it an anchor rather than another file name.
+    if (payload.line) return set(openFileAtLineAtom, { filePath, line: payload.line, column: 1 });
     return set(openFileAtom, { filePath, background: !!payload.background });
   },
 );
@@ -515,6 +529,9 @@ export type RawStep = {
   id?: string;
   label?: string;
   description?: string;
+  tag?: string;
+  facts?: string[];
+  anchors?: string[];
   files?: string[];
   next?: string[];
 };
@@ -522,6 +539,50 @@ export type RawStep = {
 // Array order is the spine: each step flows into the one after it. A step that
 // declares `next` replaces its spine edge, so a fork or a jump is explicit and a
 // terminal branch gets no bogus edge to whatever happens to follow it.
+// Every list claude sends arrives unvalidated, so one cleaner for all of them.
+const strings = (v: unknown): string[] =>
+  (Array.isArray(v) ? v : [])
+    .filter((s): s is string => typeof s === "string")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+const text = (v: unknown): string | undefined =>
+  typeof v === "string" && v.trim() ? v.trim() : undefined;
+
+// An absent list and an empty one mean the same thing to a reader, so neither is
+// stored -- it keeps flow.json from filling with empty arrays.
+const list = (v: unknown): string[] | undefined => {
+  const out = strings(v);
+  return out.length ? out : undefined;
+};
+
+const stepFiles = (files: unknown, dir: string): string[] =>
+  strings(files)
+    .map((f) => toRepoRelative(f, dir))
+    .filter(Boolean);
+
+// Self-edges, edges to a step that is not there, and duplicates all go. Shared by
+// the full redraw and the surgical edit so the two cannot disagree about wiring.
+export function cleanEdges(edges: FlowEdge[], ids: Set<string>): FlowEdge[] {
+  const out: FlowEdge[] = [];
+  const seen = new Set<string>();
+  for (const { source, target } of edges) {
+    const key = source + " " + target;
+    if (source === target || !ids.has(source) || !ids.has(target) || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ source, target });
+  }
+  return out;
+}
+
+const prunePositions = (
+  positions: Record<string, XY> | null | undefined,
+  ids: Set<string>,
+): Record<string, XY> | null => {
+  const kept = Object.entries(positions ?? {}).filter(([id]) => ids.has(id));
+  return kept.length ? Object.fromEntries(kept) : null;
+};
+
 export function buildFlow(raw: RawStep[], dir: string): Flow {
   const steps: FlowStep[] = [];
   const nextById = new Map<string, string[]>();
@@ -533,45 +594,32 @@ export function buildFlow(raw: RawStep[], dir: string): Flow {
     const id = typeof r.id === "string" && r.id.trim() ? r.id.trim() : `step-${i + 1}`;
     if (steps.some((s) => s.id === id)) continue;
 
-    const description =
-      typeof r.description === "string" && r.description.trim() ? r.description.trim() : undefined;
-    const files = (Array.isArray(r.files) ? r.files : [])
-      .filter((f): f is string => typeof f === "string")
-      .map((f) => toRepoRelative(f, dir))
-      .filter(Boolean);
-
-    steps.push({ id, label, description, files });
+    steps.push({
+      id,
+      label,
+      description: text(r.description),
+      tag: text(r.tag),
+      facts: list(r.facts),
+      anchors: list(r.anchors),
+      files: stepFiles(r.files, dir),
+    });
 
     // An explicit empty `next` ends the branch; only an absent one falls through
     // to the spine, so presence of the key is what matters, not its length.
-    if (Array.isArray(r.next)) {
-      nextById.set(
-        id,
-        r.next.filter((t): t is string => typeof t === "string").map((t) => t.trim()).filter(Boolean),
-      );
-    }
+    if (Array.isArray(r.next)) nextById.set(id, strings(r.next));
   }
 
-  const ids = new Set(steps.map((s) => s.id));
-  const edges: FlowEdge[] = [];
-  const seen = new Set<string>();
-  const add = (source: string, target: string) => {
-    const key = source + " " + target;
-    if (source === target || !ids.has(target) || seen.has(key)) return;
-    seen.add(key);
-    edges.push({ source, target });
-  };
-
+  const wanted: FlowEdge[] = [];
   for (let i = 0; i < steps.length; i++) {
     const declared = nextById.get(steps[i].id);
     if (declared) {
-      for (const t of declared) add(steps[i].id, t);
+      for (const t of declared) wanted.push({ source: steps[i].id, target: t });
       continue;
     }
-    if (steps[i + 1]) add(steps[i].id, steps[i + 1].id);
+    if (steps[i + 1]) wanted.push({ source: steps[i].id, target: steps[i + 1].id });
   }
 
-  return { steps, edges };
+  return { steps, edges: cleanEdges(wanted, new Set(steps.map((s) => s.id))) };
 }
 
 // Targets a session explicitly: the call can land while another session is on
@@ -588,13 +636,13 @@ export const applyFlowAtom = atom(
     const flow = buildFlow(steps, directory);
     const all = get(flowBySessionAtom);
     const current = all[sessionId] ?? { directory, label: payload.label ?? null, flow: null };
-    // Keep the saved viewport across a redraw of the same steps, but drop it when
-    // the shape actually changes -- the old position would frame nothing.
-    const sameShape =
-      current.flow?.steps.map((s) => s.id).join() === flow.steps.map((s) => s.id).join();
     // Viewed marks outlive a reshape -- a step you read is still read. Only ids
     // that vanished from the flow are dropped.
     const ids = new Set(flow.steps.map((s) => s.id));
+    // Hand-placed nodes and the pan outlive a reshape too: a redraw that adds one
+    // step used to throw away every position the user had set. Only a redraw with
+    // no survivors leaves the saved viewport framing nothing.
+    const survives = (current.flow?.steps ?? []).some((s) => ids.has(s.id));
     const viewed = (current.viewed ?? []).filter((id) => ids.has(id));
     const kept = Object.entries(current.status ?? {}).filter(([id]) => ids.has(id));
     // The pointer described the flow being replaced, so it points at nothing now.
@@ -609,8 +657,8 @@ export const applyFlowAtom = atom(
         // The redraw is the answer to whatever was drafted, and its edges point at
         // step ids this flow may no longer have. Keeping it would wire to nothing.
         draft: null,
-        viewport: sameShape ? current.viewport : null,
-        positions: sameShape ? current.positions : null,
+        viewport: survives ? current.viewport : null,
+        positions: prunePositions(current.positions, ids),
         viewed,
         status: kept.length ? Object.fromEntries(kept) : null,
         updatedAt: Date.now(),
@@ -619,6 +667,139 @@ export const applyFlowAtom = atom(
     debouncedSaveFlow();
     if (sessionId === get(displayedSessionIdAtom)) set(selectedNodeIdsAtom, new Set<string>());
     return flow.steps.length;
+  },
+);
+
+// ---- Editing a flow in place ----
+
+// The surgical counterpart to setFlow. An entry naming a step patches it, one
+// naming an id the flow does not have inserts it after `after`, and `remove`
+// deletes it. Everything the user owns -- pan, dragged nodes, viewed marks, a
+// draft in progress -- is left alone, which is the whole point of not redrawing.
+export type EditStep = {
+  id?: string;
+  label?: string;
+  description?: string;
+  tag?: string;
+  facts?: string[];
+  anchors?: string[];
+  files?: string[];
+  next?: string[];
+  after?: string;
+  remove?: boolean;
+};
+
+export type EditResult =
+  | { error: string }
+  | { patched: number; inserted: number; removed: number };
+
+export const patchFlowAtom = atom(
+  null,
+  (get, set, payload: { sessionId: string; steps: EditStep[] }): EditResult => {
+    const all = get(flowBySessionAtom);
+    const current = all[payload.sessionId];
+    const flow = current?.flow;
+    if (!current || !flow) return { error: "You have not drawn a flow yet -- call setFlow first." };
+
+    const dir = current.directory;
+    const steps = flow.steps.map((s) => ({ ...s }));
+    let edges = flow.edges.map((e) => ({ ...e }));
+    const at = (id: string) => steps.findIndex((s) => s.id === id);
+    const known = () => steps.map((s) => s.id).join(", ");
+    const counts = { patched: 0, inserted: 0, removed: 0 };
+
+    for (const raw of payload.steps) {
+      const id = typeof raw?.id === "string" ? raw.id.trim() : "";
+      if (!id) return { error: "Every entry needs an id." };
+      const i = at(id);
+
+      if (raw.remove) {
+        if (i < 0) return { error: `No step "${id}" in the flow. Its ids are: ${known()}` };
+        // Dropping a step mid-flow would cut it in two, so its neighbours are wired
+        // to each other on the way out.
+        const before = edges.filter((e) => e.target === id).map((e) => e.source);
+        const after = edges.filter((e) => e.source === id).map((e) => e.target);
+        edges = edges.filter((e) => e.source !== id && e.target !== id);
+        for (const source of before) for (const target of after) edges.push({ source, target });
+        steps.splice(i, 1);
+        counts.removed++;
+        continue;
+      }
+
+      if (i >= 0) {
+        // Only the keys that came through change; an absent one is not "clear it".
+        const step = steps[i];
+        if (typeof raw.label === "string" && raw.label.trim()) step.label = raw.label.trim();
+        // Sending a key is what changes it, so an empty string or array is how a
+        // step's tag or facts get cleared; an absent key is "leave this alone".
+        if (typeof raw.description === "string") step.description = text(raw.description);
+        if (typeof raw.tag === "string") step.tag = text(raw.tag);
+        if (Array.isArray(raw.facts)) step.facts = list(raw.facts);
+        if (Array.isArray(raw.anchors)) step.anchors = list(raw.anchors);
+        if (Array.isArray(raw.files)) step.files = stepFiles(raw.files, dir);
+        if (Array.isArray(raw.next)) {
+          edges = edges.filter((e) => e.source !== id);
+          for (const target of strings(raw.next)) edges.push({ source: id, target });
+        }
+        counts.patched++;
+        continue;
+      }
+
+      // An id the flow does not have is an insert, and it needs an anchor: array
+      // order is what the canvas lays out along, so there is nowhere else to put it.
+      const anchorId = typeof raw.after === "string" ? raw.after.trim() : "";
+      const a = anchorId ? at(anchorId) : -1;
+      if (a < 0)
+        return {
+          error: anchorId
+            ? `No step "${anchorId}" to insert after. The flow's ids are: ${known()}`
+            : `New step "${id}" needs 'after' naming the step it follows.`,
+        };
+      const label = typeof raw.label === "string" ? raw.label.trim() : "";
+      if (!label) return { error: `New step "${id}" needs a label.` };
+
+      steps.splice(a + 1, 0, {
+        id,
+        label,
+        description: text(raw.description),
+        tag: text(raw.tag),
+        facts: list(raw.facts),
+        anchors: list(raw.anchors),
+        files: stepFiles(raw.files, dir),
+      });
+      counts.inserted++;
+
+      if (Array.isArray(raw.next)) {
+        // An explicit next is the branch: the anchor keeps everything it already
+        // pointed at, and the new step goes where it was told (nowhere, if empty).
+        edges.push({ source: anchorId, target: id });
+        for (const target of strings(raw.next)) edges.push({ source: id, target });
+      } else {
+        // In series: the new step takes over the anchor's outgoing edges.
+        const onward = edges.filter((e) => e.source === anchorId).map((e) => e.target);
+        edges = edges.filter((e) => e.source !== anchorId);
+        edges.push({ source: anchorId, target: id });
+        for (const target of onward) edges.push({ source: id, target });
+      }
+    }
+
+    if (!steps.length) return { error: "That would empty the flow -- use setFlow to redraw it." };
+
+    const ids = new Set(steps.map((s) => s.id));
+    const kept = Object.entries(current.status ?? {}).filter(([id]) => ids.has(id));
+    set(flowBySessionAtom, {
+      ...all,
+      [payload.sessionId]: {
+        ...current,
+        flow: { steps, edges: cleanEdges(edges, ids) },
+        positions: prunePositions(current.positions, ids),
+        viewed: (current.viewed ?? []).filter((id) => ids.has(id)),
+        status: kept.length ? Object.fromEntries(kept) : null,
+        updatedAt: Date.now(),
+      },
+    });
+    debouncedSaveFlow();
+    return counts;
   },
 );
 

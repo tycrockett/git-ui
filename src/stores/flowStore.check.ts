@@ -9,6 +9,7 @@ import {
   AUTO_REDRAW_MS,
   buildFlow,
   applyFlowAtom,
+  patchFlowAtom,
   flowBySessionAtom,
   activeSessionAtom,
   liveSessionsAtom,
@@ -113,6 +114,28 @@ const withFiles = buildFlow(
 );
 assert.deepEqual(withFiles.steps[0].files, ["src/a.ts", "src/b.ts"]);
 assert.equal(withFiles.steps[0].description, undefined);
+
+// The scannable half of a step: a tag, its facts and its code anchors, all
+// trimmed, with blanks and non-strings dropped. An empty list is stored as absent
+// so flow.json never fills with empty arrays.
+const rich = buildFlow(
+  [
+    {
+      label: "Submit pending ports",
+      tag: "  CRON \u00b7 every 6 min  ",
+      facts: ["  Loads: pending ports  ", "", 7 as any, "Writes: port.status"],
+      anchors: ["submitTMobilePorts()", "  port_submitter.dart:182"],
+    },
+    { label: "Bare", tag: "   ", facts: [], anchors: ["", "  "] },
+  ],
+  DIR,
+);
+assert.equal(rich.steps[0].tag, "CRON \u00b7 every 6 min");
+assert.deepEqual(rich.steps[0].facts, ["Loads: pending ports", "Writes: port.status"]);
+assert.deepEqual(rich.steps[0].anchors, ["submitTMobilePorts()", "port_submitter.dart:182"]);
+assert.equal(rich.steps[1].tag, undefined);
+assert.equal(rich.steps[1].facts, undefined);
+assert.equal(rich.steps[1].anchors, undefined);
 
 // A single step is a valid flow with no edges.
 assert.deepEqual(pairs(buildFlow([{ label: "Only" }], DIR)), []);
@@ -219,7 +242,17 @@ store.set(applyFlowAtom, {
 assert.deepEqual(store.get(flowBySessionAtom)["s-c"].viewport, { x: 10, y: 20, zoom: 1.5 });
 assert.deepEqual(store.get(flowBySessionAtom)["s-c"].positions, { x: { x: 5, y: 6 } });
 
-// ...and are dropped when the shape changes, so nothing frames a stale layout.
+// ...and across a reshape, for the steps that survive it: a redraw that adds one
+// step used to throw away every position the user had set.
+store.set(applyFlowAtom, {
+  sessionId: "s-c",
+  directory: "/c",
+  steps: [{ id: "x", label: "X" }, { id: "y", label: "Y" }, { id: "w", label: "W" }],
+});
+assert.deepEqual(store.get(flowBySessionAtom)["s-c"].viewport, { x: 10, y: 20, zoom: 1.5 });
+assert.deepEqual(store.get(flowBySessionAtom)["s-c"].positions, { x: { x: 5, y: 6 } });
+
+// Only a redraw with no survivors drops them, since nothing frames a stale layout.
 store.set(applyFlowAtom, { sessionId: "s-c", directory: "/c", steps: [{ id: "z", label: "Z" }] });
 assert.equal(store.get(flowBySessionAtom)["s-c"].viewport, null);
 assert.equal(store.get(flowBySessionAtom)["s-c"].positions, null);
@@ -240,6 +273,129 @@ store.set(applyFlowAtom, {
   steps: [{ id: "a", label: "A" }, { id: "z", label: "Z" }],
 });
 assert.deepEqual(store.get(flowBySessionAtom)["s-d"].viewed, ["a"]);
+
+// ---- patchFlowAtom: the surgical edit ----
+
+const edit = createStore();
+const editWires = (id: string) =>
+  (edit.get(flowBySessionAtom)[id]?.flow?.edges ?? []).map((e) => `${e.source}->${e.target}`);
+const stepIds = (id: string) =>
+  (edit.get(flowBySessionAtom)[id]?.flow?.steps ?? []).map((s) => s.id);
+
+// Nothing drawn yet: an edit has nothing to be surgical about.
+assert.deepEqual(edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "a" }] }), {
+  error: "You have not drawn a flow yet -- call setFlow first.",
+});
+
+edit.set(applyFlowAtom, {
+  sessionId: "e",
+  directory: DIR,
+  steps: [
+    { id: "a", label: "A", description: "does a", files: [`${DIR}/a.ts`] },
+    { id: "b", label: "B" },
+    { id: "c", label: "C" },
+  ],
+});
+edit.set(flowBySessionAtom, {
+  ...edit.get(flowBySessionAtom),
+  e: {
+    ...edit.get(flowBySessionAtom).e,
+    positions: { a: { x: 1, y: 2 }, c: { x: 3, y: 4 } },
+    viewport: { x: 9, y: 9, zoom: 1 },
+    viewed: ["a", "c"],
+    draft: { steps: [{ id: "d1", label: "sketch", prompt: "do it" }], edges: [] },
+  },
+});
+
+// A patch touches only the keys it carries.
+assert.deepEqual(edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "a", label: "A!" }] }), {
+  patched: 1,
+  inserted: 0,
+  removed: 0,
+});
+const a = () => edit.get(flowBySessionAtom).e.flow!.steps[0];
+assert.equal(a().label, "A!");
+assert.equal(a().description, "does a");
+assert.deepEqual(a().files, ["a.ts"]);
+
+// Absolute paths still land relative, the way a full redraw stores them.
+edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "a", files: [`${DIR}/src/z.ts`] }] });
+assert.deepEqual(a().files, ["src/z.ts"]);
+
+// Sending a key is what changes it: the tag, facts and anchors land, and the
+// keys left out are not read as "clear it".
+edit.set(patchFlowAtom, {
+  sessionId: "e",
+  steps: [{ id: "a", tag: "GUARD", facts: ["Guards: nothing yet"], anchors: ["a.ts:1"] }],
+});
+assert.equal(a().tag, "GUARD");
+assert.deepEqual(a().facts, ["Guards: nothing yet"]);
+assert.deepEqual(a().anchors, ["a.ts:1"]);
+assert.deepEqual(a().files, ["src/z.ts"]);
+
+// An empty string or array is the only way to take one back off a step.
+edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "a", tag: "", facts: [] }] });
+assert.equal(a().tag, undefined);
+assert.equal(a().facts, undefined);
+assert.deepEqual(a().anchors, ["a.ts:1"]);
+
+// Everything the user owns is left alone -- that is the point of not redrawing.
+assert.deepEqual(edit.get(flowBySessionAtom).e.positions, { a: { x: 1, y: 2 }, c: { x: 3, y: 4 } });
+assert.deepEqual(edit.get(flowBySessionAtom).e.viewport, { x: 9, y: 9, zoom: 1 });
+assert.deepEqual(edit.get(flowBySessionAtom).e.viewed, ["a", "c"]);
+assert.equal(edit.get(flowBySessionAtom).e.draft?.steps.length, 1);
+
+// An insert with no `next` goes in series: it takes over the anchor's edge.
+assert.deepEqual(
+  edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "a2", label: "A2", after: "a" }] }),
+  { patched: 0, inserted: 1, removed: 0 },
+);
+assert.deepEqual(stepIds("e"), ["a", "a2", "b", "c"]);
+assert.deepEqual(editWires("e").sort(), ["a->a2", "a2->b", "b->c"]);
+
+// An insert WITH `next` branches: the anchor keeps what it already pointed at.
+edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "side", label: "Side", after: "a", next: [] }] });
+assert.deepEqual(stepIds("e"), ["a", "side", "a2", "b", "c"]);
+assert.deepEqual(editWires("e").sort(), ["a->a2", "a->side", "a2->b", "b->c"]);
+
+// `next` on a patch rewires that step and only that step.
+edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "side", next: ["c"] }] });
+assert.deepEqual(editWires("e").sort(), ["a->a2", "a->side", "a2->b", "b->c", "side->c"]);
+
+// Removing a step wires its neighbours together, or the flow is cut in two.
+assert.deepEqual(edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "a2", remove: true }] }), {
+  patched: 0,
+  inserted: 0,
+  removed: 1,
+});
+assert.deepEqual(stepIds("e"), ["a", "side", "b", "c"]);
+assert.deepEqual(editWires("e").sort(), ["a->b", "a->side", "b->c", "side->c"]);
+
+// Ids that match nothing are rejected rather than silently doing nothing, since a
+// guessed slug is the common failure.
+assert.ok("error" in edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "nope", remove: true }] }));
+assert.ok(
+  "error" in edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "new", label: "N", after: "ghost" }] }),
+);
+// A new id with nowhere to go has no place in the array the canvas lays out along.
+assert.ok("error" in edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "new", label: "N" }] }));
+assert.ok("error" in edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "new", after: "a" }] }));
+// The rejected edits changed nothing.
+assert.deepEqual(stepIds("e"), ["a", "side", "b", "c"]);
+
+// Emptying the flow is a redraw, not an edit.
+assert.ok(
+  "error" in
+    edit.set(patchFlowAtom, {
+      sessionId: "e",
+      steps: ["a", "side", "b", "c"].map((id) => ({ id, remove: true })),
+    }),
+);
+
+// A removed step takes its position and viewed mark with it.
+edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "c", remove: true }] });
+assert.deepEqual(edit.get(flowBySessionAtom).e.positions, { a: { x: 1, y: 2 } });
+assert.deepEqual(edit.get(flowBySessionAtom).e.viewed, ["a"]);
 
 // A session with nothing drawn must never record a viewport -- that write is how
 // one session's pan leaked into every other one.

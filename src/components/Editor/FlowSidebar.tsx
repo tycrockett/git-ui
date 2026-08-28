@@ -24,6 +24,7 @@ import {
   type AskMode,
   type FlowStep,
 } from "../../stores/flowStore";
+import { splitFact, anchorTarget } from "../../services/flowText";
 import { X, Copy, Trash, Plus, Check, ArrowSquareOut, PaperPlaneRight } from "@phosphor-icons/react";
 
 export function FlowSidebar() {
@@ -153,6 +154,7 @@ export function FlowSidebar() {
                 onToggle={toggleCollected}
                 onCollectAll={() => collectMany(step.files)}
                 onOpen={(file) => openStepFile({ file })}
+                onOpenAnchor={(target) => openStepFile({ file: target.file, line: target.line })}
                 isViewed={viewed.has(step.id)}
                 onToggleViewed={() => toggleViewed(step.id)}
               />
@@ -279,6 +281,7 @@ function StepDetails({
   onToggle,
   onCollectAll,
   onOpen,
+  onOpenAnchor,
   isViewed,
   onToggleViewed,
 }: {
@@ -288,6 +291,7 @@ function StepDetails({
   onToggle: (token: string) => void;
   onCollectAll: () => void;
   onOpen: (path: string) => void;
+  onOpenAnchor: (target: { file: string; line: number }) => void;
   isViewed: boolean;
   onToggleViewed: () => void;
 }) {
@@ -317,9 +321,71 @@ function StepDetails({
         </button>
       </div>
 
+      {step.tag && (
+        <span
+          className="inline-block self-start px-1.5 py-px rounded text-[9px] font-bold uppercase tracking-wide"
+          style={{
+            background: "var(--theme-bg-hover)",
+            color: "var(--theme-fg-muted)",
+            border: "1px solid var(--theme-border)",
+          }}
+        >
+          {step.tag}
+        </span>
+      )}
+
       {step.description && (
         <div className="text-[11px] leading-snug" style={{ color: "var(--theme-fg-muted)" }}>
           {step.description}
+        </div>
+      )}
+
+      {/* Every fact, unlike the card, which stops at MAX_NODE_FACTS. */}
+      {!!step.facts?.length && (
+        <div className="flex flex-col gap-1">
+          {step.facts.map((fact) => {
+            const [lead, rest] = splitFact(fact);
+            return (
+              <div key={fact} className="text-[11px] leading-snug" style={{ color: "var(--theme-fg-muted)" }}>
+                {lead && (
+                  <span className="font-semibold" style={{ color: "var(--theme-fg)" }}>
+                    {lead}{" "}
+                  </span>
+                )}
+                {rest}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {!!step.anchors?.length && (
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[10px] uppercase tracking-wide" style={{ color: "var(--theme-fg-faint)" }}>
+            Anchors
+          </span>
+          {step.anchors.map((anchor) => {
+            const target = anchorTarget(anchor);
+            return target ? (
+              <button
+                key={anchor}
+                onClick={() => onOpenAnchor(target)}
+                className="font-mono text-[10px] truncate text-left cursor-pointer hover:underline"
+                style={{ color: "var(--theme-fg-muted)" }}
+                title={`Open at line ${target.line}`}
+              >
+                {anchor}
+              </button>
+            ) : (
+              <span
+                key={anchor}
+                className="font-mono text-[10px] truncate"
+                style={{ color: "var(--theme-fg-muted)" }}
+              >
+                {anchor}
+              </span>
+            );
+          })}
         </div>
       )}
 

@@ -2,6 +2,7 @@ import { memo, useEffect, useState } from "react";
 import { useSetAtom } from "jotai";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { Check, X, DotsSixVertical, Circle, CheckCircle } from "@phosphor-icons/react";
+import { splitFact, anchorTarget } from "../../services/flowText";
 import {
   patchDraftStepAtom,
   removeDraftStepAtom,
@@ -14,6 +15,9 @@ export type FlowNodeData = {
   index: number;
   label: string;
   description?: string;
+  tag?: string;
+  facts?: string[];
+  anchors?: string[];
   files: string[];
   isViewed: boolean;
   isSelected: boolean;
@@ -38,6 +42,9 @@ export type FlowNodeData = {
 // Basenames only: a 220px card can't hold a path, and the sidebar already shows
 // the full one. Enough of them to see the shape of the step, not all of them.
 export const MAX_NODE_FILES = 4;
+// Same bargain for the facts: past a handful the card stops being scannable,
+// which is the only reason the facts are a list rather than a paragraph.
+export const MAX_NODE_FACTS = 4;
 
 const CHANGE_COLOR = {
   new: "var(--theme-success)",
@@ -180,6 +187,81 @@ function FileList({ files }: { files: string[] }) {
   );
 }
 
+// The execution fact, drawn as a chip because it is meant to be found by scanning
+// rather than read: "CRON \u00b7 every 6 min", "API \u00b7 T-Mobile", "GUARD".
+function Tag({ tag }: { tag: string }) {
+  return (
+    <span
+      className="inline-block self-start mt-1 px-1 py-px rounded text-[8px] font-bold uppercase tracking-wide truncate max-w-full"
+      style={{
+        background: "var(--theme-bg-hover)",
+        color: "var(--theme-fg-muted)",
+        border: "1px solid var(--theme-border)",
+      }}
+      title={tag}
+    >
+      {tag}
+    </span>
+  );
+}
+
+function Facts({ facts }: { facts: string[] }) {
+  return (
+    <div className="flex flex-col gap-0.5 mt-1.5">
+      {facts.slice(0, MAX_NODE_FACTS).map((fact) => {
+        const [lead, rest] = splitFact(fact);
+        return (
+          <div key={fact} className="text-[10px] leading-snug" style={{ color: "var(--theme-fg-muted)" }}>
+            {lead && (
+              <span className="font-semibold" style={{ color: "var(--theme-fg)" }}>
+                {lead}{" "}
+              </span>
+            )}
+            {rest}
+          </div>
+        );
+      })}
+      {facts.length > MAX_NODE_FACTS && (
+        <span className="text-[9px] leading-tight" style={{ color: "var(--theme-fg-faint)" }}>
+          +{facts.length - MAX_NODE_FACTS} more
+        </span>
+      )}
+    </div>
+  );
+}
+
+// Monospace, because every anchor is something you paste into a search box.
+function Anchors({ anchors }: { anchors: string[] }) {
+  const openStepFile = useSetAtom(openStepFileAtom);
+
+  return (
+    <div className="flex flex-col mt-1.5" style={{ color: "var(--theme-fg-muted)" }}>
+      {anchors.map((anchor) => {
+        const target = anchorTarget(anchor);
+        if (!target)
+          return (
+            <span key={anchor} className="font-mono text-[9px] truncate leading-tight" title={anchor}>
+              {anchor}
+            </span>
+          );
+        return (
+          <button
+            key={anchor}
+            onClick={(e) => {
+              e.stopPropagation();
+              void openStepFile({ file: target.file, line: target.line });
+            }}
+            className="nodrag font-mono text-[9px] truncate leading-tight text-left cursor-pointer hover:underline"
+            title={`${anchor} \u2014 click to open at line ${target.line}`}
+          >
+            {anchor}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // The step-number slot, which claude's progress mark takes over when it has one.
 // Status outranks viewed: what is happening now beats what you read earlier.
 function StepGlyph({ d }: { d: FlowNodeData }) {
@@ -215,9 +297,11 @@ function StepGlyph({ d }: { d: FlowNodeData }) {
   );
 }
 
+// Ordered the way the card is read: what the unit is, how it runs, what it does,
+// then the way into the code and what it is made of.
 function ReadBody({ d }: { d: FlowNodeData }) {
   return (
-    <>
+    <div className="flex flex-col">
       <div className="flex items-baseline gap-1.5">
         <StepGlyph d={d} />
         <span
@@ -227,6 +311,7 @@ function ReadBody({ d }: { d: FlowNodeData }) {
           {d.label}
         </span>
       </div>
+      {d.tag && <Tag tag={d.tag} />}
       {d.description && (
         <div
           className="text-[10px] leading-snug mt-1"
@@ -235,8 +320,10 @@ function ReadBody({ d }: { d: FlowNodeData }) {
           {d.description}
         </div>
       )}
+      {!!d.facts?.length && <Facts facts={d.facts} />}
+      {!!d.anchors?.length && <Anchors anchors={d.anchors} />}
       {d.files.length > 0 && <FileList files={d.files} />}
-    </>
+    </div>
   );
 }
 
