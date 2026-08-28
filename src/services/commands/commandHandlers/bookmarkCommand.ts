@@ -1,10 +1,14 @@
+import { getDefaultStore } from "jotai";
 import type { FullCommandContext } from "../../../types/commands";
+import { openBookmarkViewAtom } from "../../../stores/bookmarkViewStore";
 
 export const bookmarkCommand = async (
   context: FullCommandContext
 ): Promise<void | null> => {
   const command = context.args[0];
-  if (command === "add") {
+  if (!command) {
+    getDefaultStore().set(openBookmarkViewAtom);
+  } else if (command === "add") {
     if (!context.args[1]) {
       throw new Error("No bookmark name provided");
     }
