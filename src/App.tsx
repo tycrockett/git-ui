@@ -39,6 +39,8 @@ import {
   pruneDeadTerminalsAtom,
 } from "./stores/editorStore";
 import { EditorPanel } from "./components/Editor";
+import { BookmarkView } from "./components/BookmarkView";
+import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "./stores/bookmarkViewStore";
 import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
@@ -260,8 +262,9 @@ function App() {
       // is what actually keeps the palette closed, so a missing name here is
       // self-correcting.
       const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "open", "web", "changes", "flow", "mkdir", "clear"]);
+      // Bare `bm` opens the browser view; `bm list` and friends still print.
       const isNonResultCommand =
-        nonResultCommands.has(command) || command.startsWith(":");
+        nonResultCommands.has(command) || command.startsWith(":") || trimmed === "bm";
       if (isNonResultCommand) {
         setResultsOpen(false);
       } else {
@@ -553,6 +556,8 @@ function App() {
   }, [cmd, settings.directory]);
 
   const [editorVisible] = useAtom(editorVisibleAtom);
+  const bookmarkViewActive = useAtomValue(bookmarkViewActiveAtom);
+  const closeBookmarkView = useSetAtom(closeBookmarkViewAtom);
   const [sidebarVisible] = useAtom(sidebarVisibleAtom);
   const [sidebarMode] = useAtom(sidebarModeAtom);
   const [, switchWorkspace] = useAtom(switchWorkspaceAtom);
@@ -563,6 +568,9 @@ function App() {
     const next = settings.directory;
     if (prev && next && prev !== next) {
       switchWorkspace({ from: prev, to: next });
+      // The bm view hides the editor, so leaving it up after a cd would make a
+      // sidebar tab click look like it did nothing.
+      closeBookmarkView();
     }
     prevDirectoryRef.current = next;
   }, [settings.directory, switchWorkspace]);
@@ -635,7 +643,7 @@ function App() {
         )}
 
         {/* Divider + Editor panel */}
-        {editorVisible && (
+        {(bookmarkViewActive || editorVisible) && (
           <>
             {sidebarVisible && (
               <div
@@ -645,7 +653,11 @@ function App() {
               />
             )}
             <div className="flex-1 min-w-[300px] overflow-hidden">
-              <EditorPanel />
+              {bookmarkViewActive ? (
+                <BookmarkView onOpenTab={openOrphanAsTab} />
+              ) : (
+                <EditorPanel />
+              )}
             </div>
           </>
         )}
