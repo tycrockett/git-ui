@@ -2,7 +2,7 @@ import { memo, useEffect, useState } from "react";
 import { useSetAtom } from "jotai";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { Check, X, DotsSixVertical, Circle, CheckCircle } from "@phosphor-icons/react";
-import { splitFact, anchorTarget } from "../../services/flowText";
+import { splitInferred, anchorTarget } from "../../services/flowText";
 import {
   patchDraftStepAtom,
   removeDraftStepAtom,
@@ -14,9 +14,9 @@ import {
 export type FlowNodeData = {
   index: number;
   label: string;
-  description?: string;
-  tag?: string;
-  facts?: string[];
+  summary?: string;
+  tags?: string[];
+  highlights?: string[];
   anchors?: string[];
   files: string[];
   isViewed: boolean;
@@ -42,9 +42,12 @@ export type FlowNodeData = {
 // Basenames only: a 220px card can't hold a path, and the sidebar already shows
 // the full one. Enough of them to see the shape of the step, not all of them.
 export const MAX_NODE_FILES = 4;
-// Same bargain for the facts: past a handful the card stops being scannable,
-// which is the only reason the facts are a list rather than a paragraph.
-export const MAX_NODE_FACTS = 4;
+// The card's budget. Nothing is dropped from the step -- the sidebar shows the
+// lot -- but a card that scrolls past these stops being scannable in the few
+// seconds it gets, which is the only job it has.
+export const MAX_NODE_TAGS = 3;
+export const MAX_NODE_HIGHLIGHTS = 2;
+export const MAX_NODE_ANCHORS = 2;
 
 const CHANGE_COLOR = {
   new: "var(--theme-success)",
@@ -166,7 +169,7 @@ function FileList({ files }: { files: string[] }) {
   const openStepFile = useSetAtom(openStepFileAtom);
 
   return (
-    <div className="flex flex-col mt-1.5" style={{ color: "var(--theme-fg-faint)" }}>
+    <div className="flex flex-col" style={{ color: "var(--theme-fg-faint)" }}>
       {files.slice(0, MAX_NODE_FILES).map((file) => (
         <button
           key={file}
@@ -187,43 +190,56 @@ function FileList({ files }: { files: string[] }) {
   );
 }
 
-// The execution fact, drawn as a chip because it is meant to be found by scanning
-// rather than read: "CRON \u00b7 every 6 min", "API \u00b7 T-Mobile", "GUARD".
-function Tag({ tag }: { tag: string }) {
+// Execution facts drawn as chips, because they are meant to be found by scanning
+// rather than read: "CRON \u00b7 EVERY 6 MIN", "DB \u00b7 ATOMIC CLAIM", "GUARD".
+function Tags({ tags }: { tags: string[] }) {
   return (
-    <span
-      className="inline-block self-start mt-1 px-1 py-px rounded text-[8px] font-bold uppercase tracking-wide truncate max-w-full"
-      style={{
-        background: "var(--theme-bg-hover)",
-        color: "var(--theme-fg-muted)",
-        border: "1px solid var(--theme-border)",
-      }}
-      title={tag}
-    >
-      {tag}
-    </span>
+    <div className="flex flex-wrap gap-1 mt-1">
+      {tags.slice(0, MAX_NODE_TAGS).map((tag) => (
+        <span
+          key={tag}
+          className="px-1 py-px rounded text-[8px] font-bold uppercase tracking-wide truncate max-w-full"
+          style={{
+            background: "var(--theme-bg-hover)",
+            color: "var(--theme-fg-muted)",
+            border: "1px solid var(--theme-border)",
+          }}
+          title={tag}
+        >
+          {tag}
+        </span>
+      ))}
+    </div>
   );
 }
 
-function Facts({ facts }: { facts: string[] }) {
+// The one or two things worth knowing that the summary does not already say. A
+// highlight is a sentence, not a field, so there is no lead to draw apart -- only
+// an inferred one is marked, and it is marked as a guess rather than a fact.
+function Highlights({ highlights }: { highlights: string[] }) {
   return (
     <div className="flex flex-col gap-0.5 mt-1.5">
-      {facts.slice(0, MAX_NODE_FACTS).map((fact) => {
-        const [lead, rest] = splitFact(fact);
+      {highlights.slice(0, MAX_NODE_HIGHLIGHTS).map((highlight) => {
+        const [inferred, rest] = splitInferred(highlight);
         return (
-          <div key={fact} className="text-[10px] leading-snug" style={{ color: "var(--theme-fg-muted)" }}>
-            {lead && (
-              <span className="font-semibold" style={{ color: "var(--theme-fg)" }}>
-                {lead}{" "}
-              </span>
-            )}
-            {rest}
+          <div
+            key={highlight}
+            className="text-[10px] leading-snug flex gap-1"
+            style={{ color: "var(--theme-fg-muted)" }}
+          >
+            <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
+              \u203a
+            </span>
+            <span className={inferred ? "italic" : undefined}>
+              {inferred && <span style={{ color: "var(--theme-fg-faint)" }}>Likely: </span>}
+              {rest}
+            </span>
           </div>
         );
       })}
-      {facts.length > MAX_NODE_FACTS && (
-        <span className="text-[9px] leading-tight" style={{ color: "var(--theme-fg-faint)" }}>
-          +{facts.length - MAX_NODE_FACTS} more
+      {highlights.length > MAX_NODE_HIGHLIGHTS && (
+        <span className="text-[9px] leading-tight pl-3" style={{ color: "var(--theme-fg-faint)" }}>
+          +{highlights.length - MAX_NODE_HIGHLIGHTS} more
         </span>
       )}
     </div>
@@ -236,7 +252,7 @@ function Anchors({ anchors }: { anchors: string[] }) {
 
   return (
     <div className="flex flex-col mt-1.5" style={{ color: "var(--theme-fg-muted)" }}>
-      {anchors.map((anchor) => {
+      {anchors.slice(0, MAX_NODE_ANCHORS).map((anchor) => {
         const target = anchorTarget(anchor);
         if (!target)
           return (
@@ -311,18 +327,27 @@ function ReadBody({ d }: { d: FlowNodeData }) {
           {d.label}
         </span>
       </div>
-      {d.tag && <Tag tag={d.tag} />}
-      {d.description && (
+      {!!d.tags?.length && <Tags tags={d.tags} />}
+      {d.summary && (
         <div
           className="text-[10px] leading-snug mt-1"
           style={{ color: "var(--theme-fg-muted)" }}
         >
-          {d.description}
+          {d.summary}
         </div>
       )}
-      {!!d.facts?.length && <Facts facts={d.facts} />}
+      {!!d.highlights?.length && <Highlights highlights={d.highlights} />}
       {!!d.anchors?.length && <Anchors anchors={d.anchors} />}
-      {d.files.length > 0 && <FileList files={d.files} />}
+      {/* Ruled off: the anchors above are where to start reading, the files below
+          are what the step is made of, and the two are read differently. */}
+      {d.files.length > 0 && (
+        <div
+          className="mt-1.5 pt-1.5"
+          style={{ borderTop: "1px solid var(--theme-border)" }}
+        >
+          <FileList files={d.files} />
+        </div>
+      )}
     </div>
   );
 }

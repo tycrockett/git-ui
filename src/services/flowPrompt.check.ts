@@ -21,7 +21,7 @@ const step = (over: Partial<FlowStep>): FlowStep => ({
 assert.equal(buildStepPrompt([], "  why?  "), "why?");
 
 const one = buildStepPrompt(
-  [step({ id: "attribute", label: "Attribute the call", description: "pid to sessionId", files: ["src/main.js"] })],
+  [step({ id: "attribute", label: "Attribute the call", summary: "pid to sessionId", files: ["src/main.js"] })],
   "why does this go stale?",
   [3],
   8,
@@ -30,6 +30,28 @@ assert.ok(one.startsWith("[Bolt flow] The user selected a step in Bolt's flow vi
 assert.ok(one.includes("Step id: attribute"));
 assert.ok(one.includes("Label: Attribute the call"));
 assert.ok(one.includes("What it does: pid to sessionId"));
+
+// A question about a step carries what the card shows, in the card's own order,
+// plus the detail the card leaves off.
+const rich = buildStepPrompt(
+  [
+    step({
+      id: "claim",
+      label: "Claim a SIM from the pool",
+      tags: ["DB · ATOMIC CLAIM"],
+      summary: "Claims the oldest available SIM.",
+      highlights: ["SKIP LOCKED prevents concurrent claims."],
+      anchors: ["claimCarrierLine()", "db.dart:613"],
+      facts: ["Writes: status, mobile_line_id"],
+      files: ["db.dart"],
+    }),
+  ],
+  "why?",
+);
+assert.ok(rich.includes("Tags: DB · ATOMIC CLAIM"), rich);
+assert.ok(rich.includes("Worth knowing:\n  SKIP LOCKED prevents concurrent claims."), rich);
+assert.ok(rich.includes("Code anchors:\n  claimCarrierLine()\n  db.dart:613"), rich);
+assert.ok(rich.includes("Details:\n  Writes: status, mobile_line_id"), rich);
 assert.ok(one.includes("  src/main.js"));
 // The question must be the last thing Claude reads, and clearly labelled as one.
 assert.ok(one.endsWith("Question:\nwhy does this go stale?"));
@@ -94,7 +116,7 @@ assert.ok(wrapped.startsWith("\x1b[200~") && wrapped.endsWith("\x1b[201~"));
 
 const flow: Flow = {
   steps: [
-    step({ id: "a", label: "Attribute the call", description: "pid to sessionId", files: ["src/main.js"] }),
+    step({ id: "a", label: "Attribute the call", summary: "pid to sessionId", files: ["src/main.js"] }),
     step({ id: "b", label: "Render the picker", files: ["src/components/Editor/FlowTab.tsx"] }),
   ],
   edges: [{ source: "a", target: "b" }],

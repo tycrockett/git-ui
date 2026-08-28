@@ -107,33 +107,39 @@ const messy = buildFlow(
 assert.deepEqual(messy.steps.map((s) => s.id), ["a", "b"]);
 assert.deepEqual(pairs(messy), ["a>b"]);
 
-// Files are normalised and non-strings dropped; description is trimmed to undefined.
+// Files are normalised and non-strings dropped; summary is trimmed to undefined.
 const withFiles = buildFlow(
-  [{ label: "Step", description: "   ", files: [`${DIR}/src/a.ts`, "./src/b.ts", 7 as any, ""] }],
+  [{ label: "Step", summary: "   ", files: [`${DIR}/src/a.ts`, "./src/b.ts", 7 as any, ""] }],
   DIR,
 );
 assert.deepEqual(withFiles.steps[0].files, ["src/a.ts", "src/b.ts"]);
-assert.equal(withFiles.steps[0].description, undefined);
+assert.equal(withFiles.steps[0].summary, undefined);
 
-// The scannable half of a step: a tag, its facts and its code anchors, all
-// trimmed, with blanks and non-strings dropped. An empty list is stored as absent
-// so flow.json never fills with empty arrays.
+// Everything a card and its sidebar draw, all trimmed, with blanks and
+// non-strings dropped. An empty list stores as absent so flow.json never fills
+// with empty arrays. Nothing is capped here -- the card does that, so a verbose
+// step keeps every word for the sidebar.
 const rich = buildFlow(
   [
     {
       label: "Submit pending ports",
-      tag: "  CRON \u00b7 every 6 min  ",
-      facts: ["  Loads: pending ports  ", "", 7 as any, "Writes: port.status"],
+      tags: ["  CRON \u00b7 EVERY 6 MIN  ", "", 7 as any, "API \u00b7 T-MOBILE"],
+      summary: "  Sends every port that is ready.  ",
+      highlights: ["  Existing carrier orders are reused.  "],
       anchors: ["submitTMobilePorts()", "  port_submitter.dart:182"],
+      facts: ["  Loads: pending ports  ", "", 7 as any, "Writes: port.status"],
     },
-    { label: "Bare", tag: "   ", facts: [], anchors: ["", "  "] },
+    { label: "Bare", tags: ["   "], highlights: [], facts: [], anchors: ["", "  "] },
   ],
   DIR,
 );
-assert.equal(rich.steps[0].tag, "CRON \u00b7 every 6 min");
-assert.deepEqual(rich.steps[0].facts, ["Loads: pending ports", "Writes: port.status"]);
+assert.deepEqual(rich.steps[0].tags, ["CRON \u00b7 EVERY 6 MIN", "API \u00b7 T-MOBILE"]);
+assert.equal(rich.steps[0].summary, "Sends every port that is ready.");
+assert.deepEqual(rich.steps[0].highlights, ["Existing carrier orders are reused."]);
 assert.deepEqual(rich.steps[0].anchors, ["submitTMobilePorts()", "port_submitter.dart:182"]);
-assert.equal(rich.steps[1].tag, undefined);
+assert.deepEqual(rich.steps[0].facts, ["Loads: pending ports", "Writes: port.status"]);
+assert.equal(rich.steps[1].tags, undefined);
+assert.equal(rich.steps[1].highlights, undefined);
 assert.equal(rich.steps[1].facts, undefined);
 assert.equal(rich.steps[1].anchors, undefined);
 
@@ -217,7 +223,7 @@ assert.equal(store.set(applyFlowAtom, { sessionId: "", directory: "/a", steps: [
 assert.deepEqual(Object.keys(store.get(flowBySessionAtom)).sort(), ["s-a", "s-b"]);
 
 // Every step unusable clears that session's flow rather than saving an empty one.
-store.set(applyFlowAtom, { sessionId: "s-b", directory: "/b", steps: [{ description: "no label" }] });
+store.set(applyFlowAtom, { sessionId: "s-b", directory: "/b", steps: [{ summary: "no label" }] });
 assert.equal(store.get(flowBySessionAtom)["s-b"].flow, null);
 
 // Pan/zoom and dragged nodes survive a redraw of the same steps...
@@ -291,7 +297,7 @@ edit.set(applyFlowAtom, {
   sessionId: "e",
   directory: DIR,
   steps: [
-    { id: "a", label: "A", description: "does a", files: [`${DIR}/a.ts`] },
+    { id: "a", label: "A", summary: "does a", files: [`${DIR}/a.ts`] },
     { id: "b", label: "B" },
     { id: "c", label: "C" },
   ],
@@ -315,28 +321,30 @@ assert.deepEqual(edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "a", la
 });
 const a = () => edit.get(flowBySessionAtom).e.flow!.steps[0];
 assert.equal(a().label, "A!");
-assert.equal(a().description, "does a");
+assert.equal(a().summary, "does a");
 assert.deepEqual(a().files, ["a.ts"]);
 
 // Absolute paths still land relative, the way a full redraw stores them.
 edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "a", files: [`${DIR}/src/z.ts`] }] });
 assert.deepEqual(a().files, ["src/z.ts"]);
 
-// Sending a key is what changes it: the tag, facts and anchors land, and the
-// keys left out are not read as "clear it".
+// Sending a key is what changes it: the tags, highlights and anchors land, and
+// the keys left out are not read as "clear it".
 edit.set(patchFlowAtom, {
   sessionId: "e",
-  steps: [{ id: "a", tag: "GUARD", facts: ["Guards: nothing yet"], anchors: ["a.ts:1"] }],
+  steps: [
+    { id: "a", tags: ["GUARD"], highlights: ["Nothing is claimed yet."], anchors: ["a.ts:1"] },
+  ],
 });
-assert.equal(a().tag, "GUARD");
-assert.deepEqual(a().facts, ["Guards: nothing yet"]);
+assert.deepEqual(a().tags, ["GUARD"]);
+assert.deepEqual(a().highlights, ["Nothing is claimed yet."]);
 assert.deepEqual(a().anchors, ["a.ts:1"]);
 assert.deepEqual(a().files, ["src/z.ts"]);
 
 // An empty string or array is the only way to take one back off a step.
-edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "a", tag: "", facts: [] }] });
-assert.equal(a().tag, undefined);
-assert.equal(a().facts, undefined);
+edit.set(patchFlowAtom, { sessionId: "e", steps: [{ id: "a", tags: [], highlights: [] }] });
+assert.equal(a().tags, undefined);
+assert.equal(a().highlights, undefined);
 assert.deepEqual(a().anchors, ["a.ts:1"]);
 
 // Everything the user owns is left alone -- that is the point of not redrawing.
@@ -698,6 +706,37 @@ const current = createStore();
 await current.set(loadFlowAtom);
 assert.deepEqual(Object.keys(current.get(flowBySessionAtom)), ["sess-1"]);
 assert.equal(current.get(flowBySessionAtom)["sess-1"].directory, DIR);
+
+// Steps once carried a `description` and one `tag`. Both were renamed when the
+// card grew its own budget, and a flow saved before that would otherwise come
+// back with its prose silently gone -- the one loss nobody would think to check.
+const renamed = createStore();
+(globalThis as any).window.store.read = async (name: string) =>
+  name === "flow.json"
+    ? {
+        records: {
+          "sess-1": {
+            directory: DIR,
+            flow: {
+              steps: [
+                { id: "a", label: "A", files: [], description: "does a", tag: "CRON" },
+                { id: "b", label: "B", files: [], summary: "does b", tags: ["GUARD"] },
+              ],
+              edges: [],
+            },
+          },
+        },
+      }
+    : null;
+await renamed.set(loadFlowAtom);
+const migrated = renamed.get(flowBySessionAtom)["sess-1"].flow!.steps;
+assert.equal(migrated[0].summary, "does a");
+assert.deepEqual(migrated[0].tags, ["CRON"]);
+assert.equal((migrated[0] as any).description, undefined);
+assert.equal((migrated[0] as any).tag, undefined);
+// A record already written in the new shape is left exactly as it is.
+assert.equal(migrated[1].summary, "does b");
+assert.deepEqual(migrated[1].tags, ["GUARD"]);
 
 // ---- Highlight: claude's pointer, kept apart from the user's selection ----
 

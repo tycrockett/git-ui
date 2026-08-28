@@ -24,7 +24,7 @@ import {
   type AskMode,
   type FlowStep,
 } from "../../stores/flowStore";
-import { splitFact, anchorTarget } from "../../services/flowText";
+import { splitFact, splitInferred, anchorTarget } from "../../services/flowText";
 import { X, Copy, Trash, Plus, Check, ArrowSquareOut, PaperPlaneRight } from "@phosphor-icons/react";
 
 export function FlowSidebar() {
@@ -321,38 +321,49 @@ function StepDetails({
         </button>
       </div>
 
-      {step.tag && (
-        <span
-          className="inline-block self-start px-1.5 py-px rounded text-[9px] font-bold uppercase tracking-wide"
-          style={{
-            background: "var(--theme-bg-hover)",
-            color: "var(--theme-fg-muted)",
-            border: "1px solid var(--theme-border)",
-          }}
-        >
-          {step.tag}
-        </span>
-      )}
-
-      {step.description && (
-        <div className="text-[11px] leading-snug" style={{ color: "var(--theme-fg-muted)" }}>
-          {step.description}
+      {/* The card caps every one of these; this is the expanded view, so nothing
+          here is capped. Same order, so the two read as the same node. */}
+      {!!step.tags?.length && (
+        <div className="flex flex-wrap gap-1">
+          {step.tags.map((tag) => (
+            <span
+              key={tag}
+              className="px-1.5 py-px rounded text-[9px] font-bold uppercase tracking-wide"
+              style={{
+                background: "var(--theme-bg-hover)",
+                color: "var(--theme-fg-muted)",
+                border: "1px solid var(--theme-border)",
+              }}
+            >
+              {tag}
+            </span>
+          ))}
         </div>
       )}
 
-      {/* Every fact, unlike the card, which stops at MAX_NODE_FACTS. */}
-      {!!step.facts?.length && (
+      {step.summary && (
+        <div className="text-[11px] leading-snug" style={{ color: "var(--theme-fg-muted)" }}>
+          {step.summary}
+        </div>
+      )}
+
+      {!!step.highlights?.length && (
         <div className="flex flex-col gap-1">
-          {step.facts.map((fact) => {
-            const [lead, rest] = splitFact(fact);
+          {step.highlights.map((highlight) => {
+            const [inferred, rest] = splitInferred(highlight);
             return (
-              <div key={fact} className="text-[11px] leading-snug" style={{ color: "var(--theme-fg-muted)" }}>
-                {lead && (
-                  <span className="font-semibold" style={{ color: "var(--theme-fg)" }}>
-                    {lead}{" "}
-                  </span>
-                )}
-                {rest}
+              <div
+                key={highlight}
+                className="text-[11px] leading-snug flex gap-1.5"
+                style={{ color: "var(--theme-fg-muted)" }}
+              >
+                <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
+                  \u203a
+                </span>
+                <span className={inferred ? "italic" : undefined}>
+                  {inferred && <span style={{ color: "var(--theme-fg-faint)" }}>Likely: </span>}
+                  {rest}
+                </span>
               </div>
             );
           })}
@@ -420,6 +431,33 @@ function StepDetails({
             ))}
           </div>
         </>
+      )}
+
+      {/* The detail layer. Deliberately last and deliberately absent from the
+          card: full reads, writes, guards and events are what someone comes here
+          for after the card has told them this is the step they want. */}
+      {!!step.facts?.length && (
+        <div
+          className="flex flex-col gap-1 mt-1 pt-2"
+          style={{ borderTop: "1px solid var(--theme-border)" }}
+        >
+          <span className="text-[10px] uppercase tracking-wide" style={{ color: "var(--theme-fg-faint)" }}>
+            Details
+          </span>
+          {step.facts.map((fact) => {
+            const [lead, rest] = splitFact(fact);
+            return (
+              <div key={fact} className="text-[11px] leading-snug" style={{ color: "var(--theme-fg-muted)" }}>
+                {lead && (
+                  <span className="font-semibold" style={{ color: "var(--theme-fg)" }}>
+                    {lead}{" "}
+                  </span>
+                )}
+                {rest}
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );

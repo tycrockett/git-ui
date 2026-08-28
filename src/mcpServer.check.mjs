@@ -35,15 +35,30 @@ const step = tool.inputSchema.properties.steps.items;
 assert.deepEqual(step.required, ["label"]);
 assert.deepEqual(
   Object.keys(step.properties).sort(),
-  ["anchors", "description", "facts", "files", "id", "label", "next", "tag"],
+  ["anchors", "facts", "files", "highlights", "id", "label", "next", "summary", "tags"],
 );
-// The node content rules live in the tool text; if they stop reaching claude the
-// nodes quietly go back to being prose summaries.
-assert.match(step.properties.tag.description, /CRON . every 6 min/);
-assert.match(step.properties.facts.description, /Loads:/);
-assert.match(step.properties.anchors.description, /port_submitter\.dart:182/);
-assert.match(tool.description, /meaningful unit of system behaviour/);
-assert.match(tool.description, /do NOT split a step just because control passes/);
+// The node content rules live entirely in the tool text. If they stop reaching
+// claude the cards quietly go back to being paragraphs, and nothing else catches
+// it -- so the rules that do the most work are asserted one by one.
+assert.match(step.properties.tags.description, /DB . ATOMIC CLAIM/);
+assert.match(step.properties.anchors.description, /db\.dart:613/);
+// The budget: every number the card is built around.
+assert.match(step.properties.label.description, /max 8 words/);
+assert.match(step.properties.summary.description, /2 sentences and 35 words/);
+assert.match(step.properties.highlights.description, /0-2/);
+assert.match(step.properties.tags.description, /up to 3/);
+assert.match(step.properties.anchors.description, /Up to 2/);
+assert.match(tool.description, /Title 8 words\. Tags 3\. Summary 35 words\. Highlights 2\. Anchors 2\./);
+// A node is behaviour, not a call graph, and the checklist belongs off the card.
+assert.match(tool.description, /PM-sized unit of behaviour/);
+assert.match(tool.description, /Do NOT open a new node every time the code calls another function/);
+assert.match(tool.description, /never drawn on the card/);
+assert.match(step.properties.highlights.description, /NOT a checklist of every read, write, guard/);
+// Inferred intent has to stay marked as inferred.
+assert.match(tool.description, /Never present inferred intent as confirmed/);
+assert.match(step.properties.highlights.description, /Likely:/);
+// The connectors already say sequence; saying it again wastes the card.
+assert.match(tool.description, /DO NOT REPEAT THE GRAPH/);
 
 // The write direction: claude pointing at its own flow, and marking progress on it.
 const show = list.json.result.tools.find((t) => t.name === "showInFlow");
@@ -69,8 +84,11 @@ const editStep = edit.inputSchema.properties.steps.items;
 assert.deepEqual(editStep.required, ["id"]);
 assert.deepEqual(
   Object.keys(editStep.properties).sort(),
-  ["after", "anchors", "description", "facts", "files", "id", "label", "next", "remove", "tag"],
+  ["after", "anchors", "facts", "files", "highlights", "id", "label", "next", "remove", "summary", "tags"],
 );
+// editFlow does not restate the rules, but it must carry the same budget, or a
+// surgical edit becomes the way the limits get quietly ignored.
+assert.match(edit.description, /8-word 'label'.*3 'tags'.*35-word 'summary'.*2 'highlights'.*2 'anchors'/s);
 
 const bad = await post({ jsonrpc: "2.0", id: 3, method: "nope" });
 assert.equal(bad.json.error.code, -32601);

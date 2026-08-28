@@ -1,5 +1,5 @@
 import type { Flow } from "../stores/flowStore";
-import { splitFact } from "./flowText";
+import { splitFact, splitInferred } from "./flowText";
 
 // A flow leaves Bolt as markdown with a mermaid fence: GitHub renders the fence
 // as a diagram in a PR comment, and the sections under it keep every step's id,
@@ -65,22 +65,34 @@ export function buildFlowMarkdown(
     // The id is what a reader quotes back to ask about this step, so it leads the
     // line whether or not the step has a tag.
     lines.push(
-      [`\`${oneLine(step.id)}\``, step.tag && oneLine(step.tag)].filter(Boolean).join(" · "),
+      [`\`${oneLine(step.id)}\``, ...(step.tags ?? []).map(oneLine)].join(" · "),
       "",
     );
 
-    if (step.description) lines.push(oneLine(step.description), "");
+    if (step.summary) lines.push(oneLine(step.summary), "");
 
-    if (step.facts?.length) {
-      for (const fact of step.facts) {
-        const [lead, rest] = splitFact(oneLine(fact));
-        lines.push(lead ? `- **${lead}** ${rest}` : `- ${rest}`);
+    if (step.highlights?.length) {
+      for (const highlight of step.highlights) {
+        const [inferred, rest] = splitInferred(oneLine(highlight));
+        // The mark survives the export: an inferred reason read as established
+        // behaviour is worse in a PR comment than it is on the canvas.
+        lines.push(inferred ? `- *Likely:* ${rest}` : `- ${rest}`);
       }
       lines.push("");
     }
 
     if (step.anchors?.length) lines.push(`**Anchors** ${code(step.anchors)}`, "");
     if (step.files.length) lines.push(`**Files** ${code(step.files)}`, "");
+
+    // The same split the canvas draws: the card above, the detail behind it.
+    if (step.facts?.length) {
+      lines.push("<details><summary>Details</summary>", "");
+      for (const fact of step.facts) {
+        const [lead, rest] = splitFact(oneLine(fact));
+        lines.push(lead ? `- **${lead}** ${rest}` : `- ${rest}`);
+      }
+      lines.push("", "</details>", "");
+    }
   });
 
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";

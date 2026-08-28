@@ -57,15 +57,27 @@ Dual system: Monaco editor themes (JSON files in `src/services/monaco/themes/`) 
 
 When running inside Bolt (the IDE MCP tools are available), call `setFlow` once you understand how something works or what a change involves — after orienting, planning, tracing a bug, or reading into an unfamiliar area. Use `editFlow` for a local change so the user keeps the nodes they arranged by hand.
 
-A step is one meaningful unit of system behaviour — something a PM would recognise as "one thing the system does". Several functions can share a step; do not split just because control passes into another function. Split when the system moves into another behaviour, rule, responsibility, state transition, or external interaction. Aim for 4-10 steps.
+The graph is grounded in code but is not a call graph. A PM should understand the graph; the text in a node should let an engineer understand the behaviour and jump into the implementation.
 
-A PM should recognise the step without reading the source, but write it for an engineer: how it is triggered, what it does, what rules it applies, what state it reads or writes, what systems it touches, and where the code is. Structured facts, not paragraphs:
+**A node** is one PM-sized unit of behaviour: one thing the system does, decides, changes, waits for, sends, receives, or coordinates. It may be one function, several, a cron, a guard, a DB operation, an API call, an event, a state transition, or a recovery path. Do not open a new node every time the code calls another function — split when the system moves into another responsibility, decision, state transition, or external interaction. Aim for 4-10.
 
-- `label` — the behaviour, named. "Submit pending ports", not "port_submitter.dart".
-- `tag` — the execution fact as a scan anchor: `CRON · every 6 min`, `API · T-Mobile`, `DB · atomic claim`, `EVENT · port.completed`, `GUARD`. Drawn as a chip, so never bury it in prose.
-- `facts` — 2-5 lines leading with the kind of fact: `Loads:`, `Writes:`, `Calls:`, `Guards:`, `Emits:`.
-- `anchors` — the best jump points, not every function touched: `submitTMobilePorts()`, `port_submitter.dart:182`.
-- `description` — one line, or nothing. A paragraph restating the facts is the thing to avoid.
+**The card** holds only these, under a hard budget. Do not exceed it because more is true; the source is still there.
+
+| Field | Budget | What it is |
+| --- | --- | --- |
+| `label` | 8 words | The action or decision. "Claim a SIM from the pool", never "Call claimCarrierLine". |
+| `tags` | 3 | Scan chips: `CRON · EVERY 6 MIN`, `DB · ATOMIC CLAIM`, `GUARD`. Never bury the mechanism in prose. |
+| `summary` | 35 words | What the unit does in the system. Lead with behaviour, not structure. |
+| `highlights` | 2 | Only what is material and non-obvious. "SKIP LOCKED prevents concurrent claims." |
+| `anchors` | 2 | Best jump points: `claimCarrierLine()`, `db.dart:613`. |
+
+Total prose 45 words, excluding title, tags and anchors.
+
+Everything else — full reads and writes, every guard, SQL conditions, exceptions, emitted events — goes in `facts`, which is kept but never drawn on the card.
+
+The connectors already say sequence, so never write "then it calls" or "after that". The code is the source of truth: prefix an inferred reason with `Likely:` and never present it as established.
+
+Before sending, per node: scannable in 3-5 seconds, and an engineer knows where to start looking. If not, remove detail.
 
 ## Code Conventions
 

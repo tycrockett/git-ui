@@ -410,7 +410,7 @@ class McpServer {
         {
           name: "setFlow",
           description:
-            "Draw what you are working on as a flow in the IDE, so the user can see the shape of it. Call this whenever you have worked out how something works or what a change involves \u2014 after orienting, after planning, after tracing a bug, after reading your way into an unfamiliar area \u2014 not only under a specific skill or command. Send the whole flow each time; it replaces whatever was there before. Steps run in array order; give a step 'next' only to fork, jump, or end a branch. Aim for 4-10 steps.\n\nWHAT A STEP IS. One meaningful unit of system behaviour \u2014 something a product manager would recognise as 'one thing the system does'. Not a prose summary, and not a raw code primitive. A step may cover several functions when they together implement one behaviour: do NOT split a step just because control passes into another function. Split when the system moves into another behaviour, rule, responsibility, state transition, or external interaction.\n\nWHO IT IS FOR. A PM should recognise the step without reading the source, but the text is written for an engineer. Someone reading the card should quickly see: how the unit is triggered, what it does, what rules it applies, what state it reads or writes, what external systems it touches, and where the implementation lives.\n\nHOW TO WRITE IT. Structured facts, not paragraphs. Put the execution fact in 'tag' where there is one, the reads/writes/calls/guards in 'facts' as short lines, and the way into the code in 'anchors'. Keep 'description' to one line, or leave it out when the facts already say it \u2014 a paragraph restating the facts is the thing to avoid.",
+            "Draw what you are working on as a flow in the IDE, so the user can see the shape of it. Call this whenever you have worked out how something works or what a change involves \u2014 after orienting, after planning, after tracing a bug, after reading your way into an unfamiliar area \u2014 not only under a specific skill or command. Send the whole flow each time; it replaces whatever was there before. Steps run in array order; give a step 'next' only to fork, jump, or end a branch. Aim for 4-10 steps.\n\nWHAT THE GRAPH IS. Grounded in code, but not a call graph and not code documentation. A product manager should understand the graph; the text inside a node should let an engineer understand the behaviour and jump into the implementation. Describe the behaviour first, then expose the most useful engineering detail. Do not reproduce the source inside a node.\n\nWHAT A NODE IS. One PM-sized unit of behaviour: one meaningful thing the system does, decides, changes, waits for, sends, receives, or coordinates. It may be one function, several working together, a cron job, a business rule, a guard, a DB operation, an API interaction, an event-driven process, a state transition, a retry or recovery path, or a manual step outside the code. Do NOT open a new node every time the code calls another function. Split when the system moves into another responsibility, decision, state transition, external interaction, or independently understandable unit.\n\nTHE CARD. A node card holds a title, up to 3 tags, a short summary, 0-2 highlights, and up to 2 code anchors. That is the whole visible node. Write so nobody has to read a paragraph: plain language, but keep the technical terms that carry meaning.\n\nBUDGET, and do not exceed it just because more is true. Title 8 words. Tags 3. Summary 35 words. Highlights 2. Anchors 2. Total prose 45 words, excluding title, tags and anchors. The source is still there for the rest.\n\nWHAT DESERVES THE SPACE, in order: what the unit accomplishes; a non-obvious business or system rule; the execution mechanism, trigger or timing; a state transition or change of ownership; an external interaction; surprising failure, retry or recovery behaviour; and only then an implementation detail needed to change it. Omit low-value implementation facts.\n\nDO NOT REPEAT THE GRAPH. The connectors already say sequence and branching. Never write 'then it calls', 'next', 'after that', or 'if successful it moves on'. Describe a branch only when the reason for it is itself the point.\n\nFACT VS INFERENCE. The code is the source of truth; do not invent business intent. State what the code establishes. If a likely purpose is worth saying but is not established, prefix that highlight with 'Likely:' \u2014 it is then drawn as a guess. Never present inferred intent as confirmed.\n\nDETAIL GOES IN 'facts'. Full reads and writes, every guard, SQL conditions, exceptions, emitted events, counters, exact state mutations, secondary files: put them in 'facts', which is kept but never drawn on the card. Anything that does not earn a place on the card belongs there rather than nowhere.\n\nBEFORE YOU SEND, for each node: can someone scan it in 3-5 seconds and know what part of the system it is? Can an engineer tell where to start looking? If not, remove detail until both are true.",
           inputSchema: {
             type: "object",
             properties: {
@@ -426,30 +426,36 @@ class McpServer {
                     },
                     label: {
                       type: "string",
-                      description: "The behaviour, named in a few words: 'Submit pending ports', 'Resolve the session', 'Build the import graph'. Name what the system does, not the function that does it.",
+                      description: "TITLE. The meaningful system action or decision, max 8 words, active and concrete. 'Claim a SIM from the pool', 'Submit pending T-Mobile ports', 'Keep the SIM claimed after failure'. Not the function that does it: never 'Call claimCarrierLine', 'Execute conditional', 'Run database query'. An implementation-only title is right only when the implementation is itself the meaningful concept.",
                     },
-                    tag: {
-                      type: "string",
-                      description: "How this unit runs, as a scan anchor rather than a sentence. It is drawn as a chip on the card, so keep it to a few words and do not repeat it in the prose: 'CRON \u00b7 every 6 min', 'API \u00b7 T-Mobile', 'DB \u00b7 atomic claim', 'EVENT \u00b7 port.completed', 'QUEUE \u00b7 retry worker', 'GUARD'. Omit it when nothing about the execution is worth surfacing.",
-                    },
-                    facts: {
+                    tags: {
                       type: "array",
                       items: { type: "string" },
-                      description: "The substance of the step, as short scannable lines rather than a paragraph. Lead each with the kind of fact and a colon \u2014 the lead word is emphasised on the card, so they line up down it: 'Loads: pending T-Mobile ports, rollout state', 'Writes: port.status, submitted_at', 'Calls: T-Mobile submit endpoint', 'Guards: skips ports already claimed', 'Emits: port.submitted'. Cover what it reads or changes, the rules it applies, and the systems it touches. 2-5 lines; more than that is a second step.",
+                      description: "TYPE / CONTEXT TAGS, up to 3, drawn as chips. Scan anchors, not a taxonomy: 'CRON \u00b7 EVERY 6 MIN', 'DB \u00b7 ATOMIC CLAIM', 'API \u00b7 T-MOBILE', 'EVENT \u00b7 PORT COMPLETED', 'QUEUE \u00b7 RETRY', 'GUARD', 'FAILURE', 'RECOVERY'. Surface the execution mechanism here when it materially explains the behaviour \u2014 never bury it in prose as 'this happens to be executed by a cron job'. Omit them when they add nothing.",
+                    },
+                    summary: {
+                      type: "string",
+                      description: "SUMMARY. What this unit actually does in the system: at most 2 sentences and 35 words. Lead with behaviour, not code structure. Do not restate the title as a sentence and do not narrate the implementation line by line. For 'Claim a SIM from the pool': 'Claims the oldest available SIM matching the port's BAN and SOC.'",
+                    },
+                    highlights: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "0-2 things that are materially important and not obvious from the summary. 'SKIP LOCKED prevents concurrent claims.' 'The SIM stays claimed until the number actually ports.' 'Existing carrier orders are reused instead of resubmitted.' NOT a checklist of every read, write, guard, branch, exception, query condition, return value, emitted event or counter \u2014 those go in 'facts'. Include one only if it changes how someone understands or modifies this unit. Prefix an inferred reason with 'Likely:' so it is drawn as a guess.",
                     },
                     anchors: {
                       type: "array",
                       items: { type: "string" },
-                      description: "Where an engineer enters this code \u2014 the best jump points, not every function touched. A function ('submitTMobilePorts()'), a file and line ('port_submitter.dart:182'), or the path through it ('job.json \u2192 cron.dart \u2192 port_submitter.dart'). A 'path:line' anchor opens at that line when clicked. Usually 1-3.",
-                    },
-                    description: {
-                      type: "string",
-                      description: "One line on what happens here, when the facts do not already say it. Optional, and better left out than padded \u2014 a paragraph restating the facts is exactly what this field is not for.",
+                      description: "Up to 2 code references, the best engineer jump points: a symbol, job or event name ('submitTMobilePorts()', 'claimCarrierLine()'), or the most relevant file and line ('cron.dart:62', 'db.dart:613'). A compact path is fine when it helps: 'job.json \u2192 cron.dart \u2192 port_submitter.dart'. A 'path:line' anchor opens at that line when clicked. Do not list every file or function the behaviour touches.",
                     },
                     files: {
                       type: "array",
                       items: { type: "string" },
-                      description: "Files that implement this step. Absolute or repo-relative. These are the step's contents; 'anchors' is the way in.",
+                      description: "Files that implement this step. Absolute or repo-relative. These are what the step is made of; 'anchors' is where to start reading.",
+                    },
+                    facts: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "The detail layer, kept with the step but never drawn on the card, so length here is not the enemy. Full reads and writes, every guard, SQL conditions, exceptions, emitted events, counters, exact state mutations, secondary files. Lead each line with the kind of fact and a colon \u2014 'Loads: pending ports, rollout state', 'Writes: port.status, submitted_at', 'Guards: FOR UPDATE SKIP LOCKED', 'Emits: port.submitted' \u2014 and the lead is emphasised where it is shown.",
                     },
                     next: {
                       type: "array",
@@ -477,7 +483,7 @@ class McpServer {
         {
           name: "editFlow",
           description:
-            "Change part of the flow you already drew, without redrawing it. Reach for this instead of setFlow whenever the change is local \u2014 retitling a step, marking what it now writes, adding files or anchors to one, inserting a step, branching off a step, dropping one \u2014 because setFlow replaces the whole flow and the user loses the nodes they have arranged by hand. Steps carry the same fields setFlow describes: a behaviour 'label', an execution 'tag', scannable 'facts', code 'anchors', and 'files'. Send only the steps that change. An entry naming a step you already drew patches it: only the keys you send change, the rest are left alone. An entry naming an id the flow does not have inserts a new step, which needs 'after'. Step ids come from getSelectedFlow or from what you sent to setFlow; ids the flow does not have are rejected rather than guessed at, so read them back. Use setFlow when your understanding of the whole thing changed.",
+            "Change part of the flow you already drew, without redrawing it. Reach for this instead of setFlow whenever the change is local \u2014 retitling a step, adding a tag or a highlight, adding files or anchors, inserting a step, branching off one, dropping one \u2014 because setFlow replaces the whole flow and the user loses the nodes they have arranged by hand. Steps carry the same fields setFlow describes, under the same budget: an 8-word 'label', up to 3 'tags', a 35-word 'summary', at most 2 'highlights', at most 2 'anchors', plus 'files' and the off-card 'facts'. Send only the steps that change. An entry naming a step you already drew patches it: only the keys you send change, the rest are left alone. An entry naming an id the flow does not have inserts a new step, which needs 'after'. Step ids come from getSelectedFlow or from what you sent to setFlow; ids the flow does not have are rejected rather than guessed at, so read them back. Use setFlow when your understanding of the whole thing changed.",
           inputSchema: {
             type: "object",
             properties: {
@@ -494,36 +500,41 @@ class McpServer {
                     },
                     label: {
                       type: "string",
-                      description: "New label for the step \u2014 the behaviour it names. Required when inserting.",
+                      description: "New title for the step \u2014 the behaviour it names, max 8 words, active and concrete. Required when inserting.",
                     },
-                    tag: {
-                      type: "string",
-                      description: "New execution chip: 'CRON \u00b7 every 6 min', 'API \u00b7 T-Mobile', 'GUARD'. An empty string clears it.",
-                    },
-                    facts: {
+                    tags: {
                       type: "array",
                       items: { type: "string" },
-                      description: "Replaces the step's facts \u2014 short 'Loads:', 'Writes:', 'Calls:', 'Guards:', 'Emits:' lines. Omit to leave them alone; an empty array clears them.",
+                      description: "Replaces the step's tags, up to 3 scan chips: 'CRON \u00b7 EVERY 6 MIN', 'DB \u00b7 ATOMIC CLAIM', 'GUARD'. Omit to leave them alone; an empty array clears them.",
+                    },
+                    summary: {
+                      type: "string",
+                      description: "New summary: what the unit does in the system, at most 2 sentences and 35 words. An empty string clears it.",
+                    },
+                    highlights: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "Replaces the step's highlights \u2014 the 0-2 things that matter and are not obvious from the summary. Prefix an inferred reason with 'Likely:'. Omit to leave them alone; an empty array clears them.",
                     },
                     anchors: {
                       type: "array",
                       items: { type: "string" },
-                      description: "Replaces the step's code anchors, the jump points into this unit. Omit to leave them alone; an empty array clears them.",
-                    },
-                    description: {
-                      type: "string",
-                      description: "New one-line description. An empty string clears it, which is the right move once the facts say it.",
+                      description: "Replaces the step's code anchors, at most 2 jump points into this unit. Omit to leave them alone; an empty array clears them.",
                     },
                     files: {
                       type: "array",
                       items: { type: "string" },
                       description: "Replaces the step's files. Omit to leave them alone.",
                     },
+                    facts: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "Replaces the step's detail layer \u2014 full reads and writes, guards, SQL conditions, exceptions, emitted events \u2014 which is kept but never drawn on the card. Omit to leave it alone; an empty array clears it.",
+                    },
                     next: {
                       type: "array",
                       items: { type: "string" },
-                      description:
-                        "Rewires the step: it flows into exactly these ids, and an empty array ends the branch. On an insert, passing 'next' is how you branch \u2014 the step you inserted after keeps everything it already pointed at. Omit it on an insert and the new step goes in series, taking over what 'after' pointed at.",
+                      description: "Rewires the step: it flows into exactly these ids, and an empty array ends the branch. On an insert, passing 'next' is how you branch \u2014 the step you inserted after keeps everything it already pointed at. Omit it on an insert and the new step goes in series, taking over what 'after' pointed at.",
                     },
                     after: {
                       type: "string",

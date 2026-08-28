@@ -14,9 +14,11 @@ const forked: Flow = {
   steps: [
     step("call", "Claude calls a tool", {
       files: ["src/mcpServer.js"],
-      tag: "API · websocket",
-      facts: ["Loads: the tool name and its arguments", "no colon here so no lead"],
+      tags: ["API · WEBSOCKET", "GUARD"],
+      summary: "Routes one JSON-RPC tool call to the renderer.",
+      highlights: ["The cwd, not the connection, says whose flow it is.", "Likely: keeps forks off the wrong session."],
       anchors: ["_dispatchJsonRpc()", "mcpServer.js:266"],
+      facts: ["Loads: the tool name and its arguments", "no colon here so no lead"],
     }),
     step("ws", "Websocket transport"),
     step("http", "HTTP transport"),
@@ -47,10 +49,16 @@ assert.ok(md.includes('  orphan["Nothing points here"]'), md);
 assert.ok(!md.includes("ws --> http"), md);
 
 assert.ok(md.includes("### 1. Claude calls a tool"), md);
-assert.ok(md.includes("`call` · API · websocket"), md);
-assert.ok(md.includes("- **Loads:** the tool name and its arguments"), md);
+assert.ok(md.includes("`call` · API · WEBSOCKET · GUARD"), md);
+assert.ok(md.includes("Routes one JSON-RPC tool call to the renderer."), md);
+assert.ok(md.includes("- The cwd, not the connection, says whose flow it is."), md);
+// An inferred highlight stays marked as a guess in the PR comment too.
+assert.ok(md.includes("- *Likely:* keeps forks off the wrong session."), md);
 assert.ok(md.includes("**Anchors** `_dispatchJsonRpc()` · `mcpServer.js:266`"), md);
 assert.ok(md.includes("**Files** `src/mcpServer.js`"), md);
+// Facts are the detail layer, so they go behind a fold rather than on the card.
+assert.ok(md.includes("<details><summary>Details</summary>"), md);
+assert.ok(md.includes("- **Loads:** the tool name and its arguments"), md);
 // A fact with no lead is still a bullet, just without the bolded half.
 assert.ok(md.includes("- no colon here so no lead"), md);
 // A step with nothing but a label gets its heading and its id, and no empty
@@ -75,7 +83,7 @@ assert.ok(awkward.startsWith("## Flow\n"), awkward);
 // A newline inside a step's text would otherwise split the markdown into a block
 // of its own, orphaned from the step it belongs to.
 const messy = buildFlowMarkdown(
-  { steps: [step("s", "Step", { description: "reads a\nthen writes" })], edges: [] },
+  { steps: [step("s", "Step", { summary: "reads a\nthen writes" })], edges: [] },
   { date: new Date("2026-08-28T00:00:00Z") },
 );
 assert.ok(messy.includes("reads a then writes"), messy);

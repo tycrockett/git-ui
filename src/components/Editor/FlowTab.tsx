@@ -72,7 +72,7 @@ import {
 } from "../../stores/flowStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { hintModeActiveAtom } from "../../stores/hintStore";
-import { FlowNode, MAX_NODE_FILES, MAX_NODE_FACTS, type FlowNodeData } from "./FlowNode";
+import { FlowNode, MAX_NODE_FILES, MAX_NODE_HIGHLIGHTS, MAX_NODE_ANCHORS, type FlowNodeData } from "./FlowNode";
 import { FlowEdge as FlowEdgeView, FlowEdgeMarkers, type FlowEdgeData } from "./FlowEdge";
 import { FlowSidebar } from "./FlowSidebar";
 import { MagnifyingGlass, ArrowsClockwise, CircleNotch, Graph, Sidebar, X, ArrowsIn, Plus, PaperPlaneTilt, Trash, SelectionSlash, CaretDown, Export } from "@phosphor-icons/react";
@@ -84,15 +84,18 @@ const edgeTypes = { flowEdge: FlowEdgeView };
 const NO_EDGES: FlowEdge[] = [];
 const NODE_WIDTH = 220;
 // dagre takes one size for every node, so reserve for the tallest card in the
-// flow rather than sizing each one. Facts count double: they wrap on a 220px card
-// where a basename or an anchor does not.
-const cardRows = (s: { files: string[]; facts?: string[]; anchors?: string[] }) =>
+// flow rather than sizing each one. Only what the card actually draws counts, so
+// the caps are the same ones FlowNode renders with; highlights count double
+// because they wrap on a 220px card where a basename or an anchor does not.
+type CardContent = { files: string[]; highlights?: string[]; anchors?: string[] };
+
+const cardRows = (s: CardContent) =>
   Math.min(s.files.length, MAX_NODE_FILES) +
   (s.files.length > MAX_NODE_FILES ? 1 : 0) +
-  2 * Math.min(s.facts?.length ?? 0, MAX_NODE_FACTS) +
-  (s.anchors?.length ?? 0);
+  2 * Math.min(s.highlights?.length ?? 0, MAX_NODE_HIGHLIGHTS) +
+  Math.min(s.anchors?.length ?? 0, MAX_NODE_ANCHORS);
 
-const nodeSizeFor = (steps: { files: string[]; facts?: string[]; anchors?: string[] }[]) => ({
+const nodeSizeFor = (steps: CardContent[]) => ({
   width: NODE_WIDTH,
   height: 88 + 12 * Math.max(0, ...steps.map(cardRows)),
 });
@@ -240,9 +243,9 @@ function FlowTabInner() {
       const data: FlowNodeData = {
         index: i + 1,
         label: step.label,
-        description: step.description,
-        tag: step.tag,
-        facts: step.facts,
+        summary: step.summary,
+        tags: step.tags,
+        highlights: step.highlights,
         anchors: step.anchors,
         files: step.files,
         isViewed: viewed.has(step.id),

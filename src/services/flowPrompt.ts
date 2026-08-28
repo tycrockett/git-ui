@@ -28,15 +28,19 @@ export function buildStepPrompt(
   steps.forEach((step, i) => {
     lines.push("", `Step id: ${step.id}${steps.length > 1 ? at(i) : ""}`);
     lines.push(`Label: ${step.label}`);
-    if (step.tag) lines.push(`How it runs: ${step.tag}`);
-    if (step.description) lines.push(`What it does: ${step.description}`);
-    if (step.facts?.length) {
-      lines.push("Facts:");
-      for (const fact of step.facts) lines.push(`  ${fact}`);
+    if (step.tags?.length) lines.push(`Tags: ${step.tags.join(", ")}`);
+    if (step.summary) lines.push(`What it does: ${step.summary}`);
+    if (step.highlights?.length) {
+      lines.push("Worth knowing:");
+      for (const highlight of step.highlights) lines.push(`  ${highlight}`);
     }
     if (step.anchors?.length) {
       lines.push("Code anchors:");
       for (const anchor of step.anchors) lines.push(`  ${anchor}`);
+    }
+    if (step.facts?.length) {
+      lines.push("Details:");
+      for (const fact of step.facts) lines.push(`  ${fact}`);
     }
     if (step.files.length > 0) {
       lines.push("Files:");
