@@ -21,6 +21,9 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { computeHierarchicalLayout } from "../../services/graphLayout";
+import { buildFlowMarkdown } from "../../services/flowExport";
+import { shellQuote } from "../../services/flowPrompt";
+import { getPrForBranch } from "../../services/git/gitUtils";
 import {
   flowAtom,
   flowErrorAtom,
@@ -61,6 +64,7 @@ import {
   submitDraftAtom,
   draftBlockedReasonAtom,
   displayEdgesAtom,
+  flowDirectoryAtom,
   stepPromptsAtom,
   toggleDraftEdgeAtom,
   pairKey,
@@ -68,10 +72,10 @@ import {
 } from "../../stores/flowStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { hintModeActiveAtom } from "../../stores/hintStore";
-import { FlowNode, MAX_NODE_FILES, type FlowNodeData } from "./FlowNode";
+import { FlowNode, MAX_NODE_FILES, MAX_NODE_FACTS, type FlowNodeData } from "./FlowNode";
 import { FlowEdge as FlowEdgeView, FlowEdgeMarkers, type FlowEdgeData } from "./FlowEdge";
 import { FlowSidebar } from "./FlowSidebar";
-import { MagnifyingGlass, ArrowsClockwise, CircleNotch, Graph, Sidebar, X, ArrowsIn, Plus, PaperPlaneTilt, Trash, SelectionSlash, CaretDown } from "@phosphor-icons/react";
+import { MagnifyingGlass, ArrowsClockwise, CircleNotch, Graph, Sidebar, X, ArrowsIn, Plus, PaperPlaneTilt, Trash, SelectionSlash, CaretDown, Export } from "@phosphor-icons/react";
 import "./FlowTab.css";
 
 const nodeTypes = { flowNode: FlowNode };
@@ -80,16 +84,17 @@ const edgeTypes = { flowEdge: FlowEdgeView };
 const NO_EDGES: FlowEdge[] = [];
 const NODE_WIDTH = 220;
 // dagre takes one size for every node, so reserve for the tallest card in the
-// flow rather than sizing each one.
-const nodeSizeFor = (steps: { files: string[] }[]) => ({
+// flow rather than sizing each one. Facts count double: they wrap on a 220px card
+// where a basename or an anchor does not.
+const cardRows = (s: { files: string[]; facts?: string[]; anchors?: string[] }) =>
+  Math.min(s.files.length, MAX_NODE_FILES) +
+  (s.files.length > MAX_NODE_FILES ? 1 : 0) +
+  2 * Math.min(s.facts?.length ?? 0, MAX_NODE_FACTS) +
+  (s.anchors?.length ?? 0);
+
+const nodeSizeFor = (steps: { files: string[]; facts?: string[]; anchors?: string[] }[]) => ({
   width: NODE_WIDTH,
-  height:
-    88 +
-    12 *
-      Math.max(
-        0,
-        ...steps.map((s) => Math.min(s.files.length, MAX_NODE_FILES) + (s.files.length > MAX_NODE_FILES ? 1 : 0)),
-      ),
+  height: 88 + 12 * Math.max(0, ...steps.map(cardRows)),
 });
 // The CLI composes its own selection footer from these params: with `text` left
 // off it renders "In <filePath>", the only slot a step label reaches verbatim.
@@ -147,6 +152,7 @@ function FlowTabInner() {
   const [, discardDraft] = useAtom(discardDraftAtom);
   const [, submitDraft] = useAtom(submitDraftAtom);
   const [displayEdges] = useAtom(displayEdgesAtom);
+  const [flowDirectory] = useAtom(flowDirectoryAtom);
   const [stepPrompts] = useAtom(stepPromptsAtom);
   const [, toggleDraftEdge] = useAtom(toggleDraftEdgeAtom);
 
@@ -235,6 +241,9 @@ function FlowTabInner() {
         index: i + 1,
         label: step.label,
         description: step.description,
+        tag: step.tag,
+        facts: step.facts,
+        anchors: step.anchors,
         files: step.files,
         isViewed: viewed.has(step.id),
         change: stepChange(step.files, changedFiles),
@@ -674,6 +683,9 @@ function FlowTabInner() {
                   <ArrowsClockwise size={14} />
                 </button>
               ))}
+            {flow && (
+              <ExportMenu flow={flow} label={record?.label ?? null} directory={flowDirectory} />
+            )}
             <button
               onClick={() => setSidebarVisible(!sidebarVisible)}
               className="p-1 rounded cursor-pointer transition-colors"
@@ -801,6 +813,153 @@ function BrowsedSession({
         <X size={10} />
       </button>
     </div>
+  );
+}
+
+// Export lands in one of three places, so it is a menu rather than a button. The
+// PR is resolved when the menu opens, not when the item is clicked: naming the
+// number in the label is what makes posting a deliberate act rather than a
+// surprise, and there is nothing to confirm afterwards.
+function ExportMenu({ flow, label, directory }: { flow: Flow; label: string | null; directory: string }) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [pr, setPr] = useState<{ state: string; url: string } | null | undefined>(undefined);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as HTMLElement)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  // The result of the last export, cleared so a stale "Copied" never reads as the
+  // outcome of the next one. A trailing ellipsis means still running, and blanking
+  // that would read as the post having finished.
+  useEffect(() => {
+    if (!status || status.endsWith("…")) return;
+    const id = setTimeout(() => setStatus(null), 4000);
+    return () => clearTimeout(id);
+  }, [status]);
+
+  const markdown = useCallback(
+    () => buildFlowMarkdown(flow, { label, directory }),
+    [flow, label, directory],
+  );
+
+  const handleOpen = useCallback(() => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    setPr(undefined);
+    getPrForBranch(directory).then(setPr, () => setPr(null));
+  }, [open, directory]);
+
+  const handleCopy = useCallback(() => {
+    navigator.clipboard.writeText(markdown());
+    setStatus("Copied");
+    setOpen(false);
+  }, [markdown]);
+
+  const handleSave = useCallback(async () => {
+    setOpen(false);
+    const path = await window.dialog.saveFile(`${directory.replace(/\/+$/, "")}/flow.md`);
+    if (!path) return;
+    try {
+      await window.file.write(path, markdown());
+      setStatus(`Saved to ${path.split("/").pop()}`);
+    } catch (err: any) {
+      setStatus(err?.message || "Could not write the file");
+    }
+  }, [directory, markdown]);
+
+  const handlePost = useCallback(async () => {
+    setOpen(false);
+    setStatus("Posting…");
+    // cli:run hands back a __cliError rather than throwing, so the retry branches
+    // on the result: a `||` in the shell would post twice if gh ever succeeded
+    // while exiting non-zero. The cleared tokens are the same inherited-GITHUB_TOKEN
+    // problem PR_CMD documents in gitUtils.
+    const post = (prefix: string) =>
+      window.cli.run(`${prefix}gh pr comment --body ${shellQuote(markdown())}`, [], directory);
+    let res: any = await post("");
+    if (res?.__cliError) res = await post("GITHUB_TOKEN= GH_TOKEN= ");
+    setStatus(res?.__cliError ? res.message || "Could not post the comment" : "Posted to the PR");
+  }, [directory, markdown]);
+
+  const prLabel =
+    pr === undefined
+      ? "Looking for a PR…"
+      : pr && pr.state === "OPEN"
+        ? `Post to PR ${prNumber(pr.url)}`
+        : pr
+          ? `PR ${prNumber(pr.url)} is ${pr.state.toLowerCase()}`
+          : "No PR for this branch";
+
+  return (
+    <div className="relative flex items-center" ref={ref}>
+      {status && (
+        <span className="text-[10px] mr-1 truncate max-w-[180px]" style={{ color: "var(--theme-fg-faint)" }}>
+          {status}
+        </span>
+      )}
+      <button
+        onClick={handleOpen}
+        className="p-1 rounded cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+        style={{ color: open ? "var(--theme-accent)" : "var(--theme-fg-faint)" }}
+        title="Export the flow as markdown, with a mermaid diagram"
+      >
+        <Export size={14} />
+      </button>
+      {open && (
+        <div
+          data-hint-group="overlay"
+          className="absolute right-0 top-full mt-1 z-50 min-w-[220px] rounded-md shadow-lg py-1 dropdown-animate-in"
+          style={{ background: "var(--theme-bg-widget)", border: "1px solid var(--theme-border)" }}
+        >
+          <MenuItem onClick={handleCopy}>Copy to clipboard</MenuItem>
+          <MenuItem onClick={handleSave}>Save to file…</MenuItem>
+          <MenuItem onClick={handlePost} disabled={!pr || pr.state !== "OPEN"}>
+            {prLabel}
+          </MenuItem>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// gh gives back the PR's url, and its last segment is the number.
+const prNumber = (url: string) => `#${url.split("/").pop()}`;
+
+function MenuItem({
+  onClick,
+  disabled,
+  children,
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className="flex w-full items-center gap-2 px-2 py-1 text-left text-[11px] cursor-pointer hover:bg-[var(--theme-bg-hover)] disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent"
+      style={{ color: "var(--theme-fg-muted)" }}
+    >
+      <span className="truncate">{children}</span>
+    </button>
   );
 }
 

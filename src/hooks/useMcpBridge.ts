@@ -20,6 +20,7 @@ import {
   flowSearchQueryAtom,
   setStepStatusAtom,
   collectedAtom,
+  patchFlowAtom,
 } from "../stores/flowStore";
 
 const store = getDefaultStore();
@@ -60,6 +61,8 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleCloseAllDiffTabs();
     case "setFlow":
       return handleSetFlow(args);
+    case "editFlow":
+      return handleEditFlow(args);
     case "getSelectedFlow":
       return handleGetSelectedFlow(args);
     case "showInFlow":
@@ -134,6 +137,28 @@ async function handleSetFlow(args: any): Promise<McpToolResult> {
   const drawn = store.set(applyFlowAtom, { sessionId, directory, label, steps });
   if (!drawn) return refuse("No usable steps -- every step needs a label.");
   return textResult(`Flow drawn: ${drawn} step(s)`);
+}
+
+// A local change to a flow that is already drawn. Not gated on being on screen, and
+// deliberately does not touch the viewport, the dragged nodes or a draft in
+// progress -- redrawing over all of that is what this tool exists to avoid.
+async function handleEditFlow(args: any): Promise<McpToolResult> {
+  const steps = Array.isArray(args?.steps) ? args.steps : null;
+  if (!steps?.length) return errorResult("steps is required: the steps that change");
+
+  const caller = await callerSession(args);
+  if ("error" in caller) return refuse(caller.error);
+
+  const result = store.set(patchFlowAtom, { sessionId: caller.session.sessionId, steps });
+  if ("error" in result) return refuse(result.error);
+
+  const said = [
+    result.patched && `patched ${result.patched}`,
+    result.inserted && `inserted ${result.inserted}`,
+    result.removed && `removed ${result.removed}`,
+  ].filter(Boolean);
+  store.set(flowErrorAtom, null);
+  return textResult(`Flow: ${said.join(", ")} step(s).`);
 }
 
 // The caller gets its own flow back, whether or not it is the one on screen. Only

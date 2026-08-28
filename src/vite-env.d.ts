@@ -75,6 +75,7 @@ interface Window {
   };
   dialog: {
     openDirectory: (defaultPath?: string) => Promise<string | null>;
+    saveFile: (defaultPath?: string) => Promise<string | null>;
   };
   lsp: {
     start: (serverId: string, command: string, args: string[], cwd: string) => Promise<{ success: boolean }>;

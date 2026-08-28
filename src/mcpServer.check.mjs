@@ -33,7 +33,17 @@ const tool = list.json.result.tools.find((t) => t.name === "setFlow");
 assert.deepEqual(tool.inputSchema.required, ["steps", "cwd"]);
 const step = tool.inputSchema.properties.steps.items;
 assert.deepEqual(step.required, ["label"]);
-assert.deepEqual(Object.keys(step.properties).sort(), ["description", "files", "id", "label", "next"]);
+assert.deepEqual(
+  Object.keys(step.properties).sort(),
+  ["anchors", "description", "facts", "files", "id", "label", "next", "tag"],
+);
+// The node content rules live in the tool text; if they stop reaching claude the
+// nodes quietly go back to being prose summaries.
+assert.match(step.properties.tag.description, /CRON . every 6 min/);
+assert.match(step.properties.facts.description, /Loads:/);
+assert.match(step.properties.anchors.description, /port_submitter\.dart:182/);
+assert.match(tool.description, /meaningful unit of system behaviour/);
+assert.match(tool.description, /do NOT split a step just because control passes/);
 
 // The write direction: claude pointing at its own flow, and marking progress on it.
 const show = list.json.result.tools.find((t) => t.name === "showInFlow");
@@ -49,6 +59,17 @@ assert.deepEqual(status.inputSchema.required, ["steps", "cwd"]);
 assert.deepEqual(
   status.inputSchema.properties.steps.items.properties.status.enum,
   ["working", "done", "none"],
+);
+
+// The surgical edit: one array, and the verb comes from what the entry carries.
+const edit = list.json.result.tools.find((t) => t.name === "editFlow");
+assert.deepEqual(edit.inputSchema.required, ["steps", "cwd"]);
+const editStep = edit.inputSchema.properties.steps.items;
+// Only the id is required: everything else is the change being asked for.
+assert.deepEqual(editStep.required, ["id"]);
+assert.deepEqual(
+  Object.keys(editStep.properties).sort(),
+  ["after", "anchors", "description", "facts", "files", "id", "label", "next", "remove", "tag"],
 );
 
 const bad = await post({ jsonrpc: "2.0", id: 3, method: "nope" });

@@ -410,7 +410,7 @@ class McpServer {
         {
           name: "setFlow",
           description:
-            "Draw what you are working on as a flow in the IDE, so the user can see the shape of it. Call this whenever you have worked out how something works or what a change involves \u2014 after orienting, after planning, after tracing a bug, after reading your way into an unfamiliar area \u2014 not only under a specific skill or command. Describe the system as a short sequence of steps (a pipeline, a request path, a job, a user journey), each with a plain-language label, one line on what happens there, and the files behind it. Send the whole flow each time; it replaces whatever was there before. Steps run in array order; give a step 'next' only to fork, jump, or end a branch. Aim for 4-10 steps \u2014 this is a diagram, not a file listing.",
+            "Draw what you are working on as a flow in the IDE, so the user can see the shape of it. Call this whenever you have worked out how something works or what a change involves \u2014 after orienting, after planning, after tracing a bug, after reading your way into an unfamiliar area \u2014 not only under a specific skill or command. Send the whole flow each time; it replaces whatever was there before. Steps run in array order; give a step 'next' only to fork, jump, or end a branch. Aim for 4-10 steps.\n\nWHAT A STEP IS. One meaningful unit of system behaviour \u2014 something a product manager would recognise as 'one thing the system does'. Not a prose summary, and not a raw code primitive. A step may cover several functions when they together implement one behaviour: do NOT split a step just because control passes into another function. Split when the system moves into another behaviour, rule, responsibility, state transition, or external interaction.\n\nWHO IT IS FOR. A PM should recognise the step without reading the source, but the text is written for an engineer. Someone reading the card should quickly see: how the unit is triggered, what it does, what rules it applies, what state it reads or writes, what external systems it touches, and where the implementation lives.\n\nHOW TO WRITE IT. Structured facts, not paragraphs. Put the execution fact in 'tag' where there is one, the reads/writes/calls/guards in 'facts' as short lines, and the way into the code in 'anchors'. Keep 'description' to one line, or leave it out when the facts already say it \u2014 a paragraph restating the facts is the thing to avoid.",
           inputSchema: {
             type: "object",
             properties: {
@@ -426,16 +426,30 @@ class McpServer {
                     },
                     label: {
                       type: "string",
-                      description: "What happens at this step, a few words: 'Resolve the session', 'Build the import graph'",
+                      description: "The behaviour, named in a few words: 'Submit pending ports', 'Resolve the session', 'Build the import graph'. Name what the system does, not the function that does it.",
+                    },
+                    tag: {
+                      type: "string",
+                      description: "How this unit runs, as a scan anchor rather than a sentence. It is drawn as a chip on the card, so keep it to a few words and do not repeat it in the prose: 'CRON \u00b7 every 6 min', 'API \u00b7 T-Mobile', 'DB \u00b7 atomic claim', 'EVENT \u00b7 port.completed', 'QUEUE \u00b7 retry worker', 'GUARD'. Omit it when nothing about the execution is worth surfacing.",
+                    },
+                    facts: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "The substance of the step, as short scannable lines rather than a paragraph. Lead each with the kind of fact and a colon \u2014 the lead word is emphasised on the card, so they line up down it: 'Loads: pending T-Mobile ports, rollout state', 'Writes: port.status, submitted_at', 'Calls: T-Mobile submit endpoint', 'Guards: skips ports already claimed', 'Emits: port.submitted'. Cover what it reads or changes, the rules it applies, and the systems it touches. 2-5 lines; more than that is a second step.",
+                    },
+                    anchors: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "Where an engineer enters this code \u2014 the best jump points, not every function touched. A function ('submitTMobilePorts()'), a file and line ('port_submitter.dart:182'), or the path through it ('job.json \u2192 cron.dart \u2192 port_submitter.dart'). A 'path:line' anchor opens at that line when clicked. Usually 1-3.",
                     },
                     description: {
                       type: "string",
-                      description: "One line on how it happens, in plain language",
+                      description: "One line on what happens here, when the facts do not already say it. Optional, and better left out than padded \u2014 a paragraph restating the facts is exactly what this field is not for.",
                     },
                     files: {
                       type: "array",
                       items: { type: "string" },
-                      description: "Files that implement this step. Absolute or repo-relative.",
+                      description: "Files that implement this step. Absolute or repo-relative. These are the step's contents; 'anchors' is the way in.",
                     },
                     next: {
                       type: "array",
@@ -455,6 +469,79 @@ class McpServer {
                 type: "string",
                 description:
                   "The session this flow belongs to. Pass it only when you were told to, which means you are a fork drawing on behalf of the session you came from; otherwise leave it out and let cwd decide.",
+              },
+            },
+            required: ["steps", "cwd"],
+          },
+        },
+        {
+          name: "editFlow",
+          description:
+            "Change part of the flow you already drew, without redrawing it. Reach for this instead of setFlow whenever the change is local \u2014 retitling a step, marking what it now writes, adding files or anchors to one, inserting a step, branching off a step, dropping one \u2014 because setFlow replaces the whole flow and the user loses the nodes they have arranged by hand. Steps carry the same fields setFlow describes: a behaviour 'label', an execution 'tag', scannable 'facts', code 'anchors', and 'files'. Send only the steps that change. An entry naming a step you already drew patches it: only the keys you send change, the rest are left alone. An entry naming an id the flow does not have inserts a new step, which needs 'after'. Step ids come from getSelectedFlow or from what you sent to setFlow; ids the flow does not have are rejected rather than guessed at, so read them back. Use setFlow when your understanding of the whole thing changed.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              steps: {
+                type: "array",
+                description: "Only the steps that change. Applied in order.",
+                items: {
+                  type: "object",
+                  properties: {
+                    id: {
+                      type: "string",
+                      description:
+                        "The step to change. An id already in the flow patches that step; a new id inserts a step.",
+                    },
+                    label: {
+                      type: "string",
+                      description: "New label for the step \u2014 the behaviour it names. Required when inserting.",
+                    },
+                    tag: {
+                      type: "string",
+                      description: "New execution chip: 'CRON \u00b7 every 6 min', 'API \u00b7 T-Mobile', 'GUARD'. An empty string clears it.",
+                    },
+                    facts: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "Replaces the step's facts \u2014 short 'Loads:', 'Writes:', 'Calls:', 'Guards:', 'Emits:' lines. Omit to leave them alone; an empty array clears them.",
+                    },
+                    anchors: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "Replaces the step's code anchors, the jump points into this unit. Omit to leave them alone; an empty array clears them.",
+                    },
+                    description: {
+                      type: "string",
+                      description: "New one-line description. An empty string clears it, which is the right move once the facts say it.",
+                    },
+                    files: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "Replaces the step's files. Omit to leave them alone.",
+                    },
+                    next: {
+                      type: "array",
+                      items: { type: "string" },
+                      description:
+                        "Rewires the step: it flows into exactly these ids, and an empty array ends the branch. On an insert, passing 'next' is how you branch \u2014 the step you inserted after keeps everything it already pointed at. Omit it on an insert and the new step goes in series, taking over what 'after' pointed at.",
+                    },
+                    after: {
+                      type: "string",
+                      description:
+                        "Insert only: the id of the step this one follows. Required for a new id, ignored when patching.",
+                    },
+                    remove: {
+                      type: "boolean",
+                      description:
+                        "Delete this step. Its neighbours are wired to each other so the flow is not cut in two.",
+                    },
+                  },
+                  required: ["id"],
+                },
+              },
+              cwd: {
+                type: "string",
+                description: "Your working directory, absolute. It identifies whose flow to edit.",
               },
             },
             required: ["steps", "cwd"],

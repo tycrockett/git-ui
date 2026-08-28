@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld("env", {
 contextBridge.exposeInMainWorld("dialog", {
   openDirectory: (defaultPath) =>
     ipcRenderer.invoke("dialog:open-directory", defaultPath),
+  saveFile: (defaultPath) => ipcRenderer.invoke("dialog:save-file", defaultPath),
 });
 
 contextBridge.exposeInMainWorld("file", {
