@@ -75,10 +75,10 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
         .map((name) => ({ label: name, sublabel: bookmarks[name], path: bookmarks[name] }));
 
   return (
-    <div className="h-full overflow-y-auto" style={{ background: "var(--theme-bg)" }}>
+    <div className="h-full overflow-y-auto p-6" style={{ background: "var(--theme-bg)" }}>
       <div
-        className="sticky top-0 flex items-center gap-1 px-4 py-3 text-sm"
-        style={{ background: "var(--theme-bg)", borderBottom: "1px solid var(--theme-border)" }}
+        className="flex max-w-md items-center gap-1 pb-2 text-sm"
+        style={{ borderBottom: "1px solid var(--theme-border)" }}
       >
         <button
           onClick={() => {
@@ -107,7 +107,7 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
           ))}
       </div>
 
-      <div className="px-2 py-2">
+      <div className="max-w-md py-2">
         {error && (
           <p className="px-2 py-1 text-sm" style={{ color: "var(--theme-fg-muted)" }}>
             {error}
