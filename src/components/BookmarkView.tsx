@@ -1,7 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from "jotai";
-import { BookmarkSimpleIcon, CaretRightIcon, FolderIcon, StackPlusIcon } from "@phosphor-icons/react";
-import { settingsAtom } from "../stores/directoryStore";
+import {
+  BookmarkSimpleIcon,
+  CaretRightIcon,
+  FolderIcon,
+  StackPlusIcon,
+} from "@phosphor-icons/react";
+import { normalizeTab, settingsAtom } from "../stores/directoryStore";
 import {
   bookmarkViewActiveAtom,
   bookmarkViewPathAtom,
@@ -20,7 +25,19 @@ interface BookmarkViewProps {
 export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
   const active = useAtomValue(bookmarkViewActiveAtom);
   const close = useSetAtom(closeBookmarkViewAtom);
-  const bookmarks = useAtomValue(settingsAtom).bookmarks || {};
+  const settings = useAtomValue(settingsAtom);
+  const bookmarks = settings.bookmarks || {};
+  // Hidden tabs count as absent — the Tab button un-hides them.
+  const tabbed = useMemo(
+    () =>
+      new Set(
+        [...(settings.tabs || []), ...(settings.pinned || [])]
+          .map(normalizeTab)
+          .filter((t) => !t.hidden)
+          .map((t) => t.path),
+      ),
+    [settings.tabs, settings.pinned],
+  );
   const [root, setRoot] = useAtom(bookmarkViewRootAtom);
   const [path, setPath] = useAtom(bookmarkViewPathAtom);
   const [folders, setFolders] = useState<Entry[] | null>(null);
@@ -55,7 +72,7 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
           list
             .filter((e) => e.isDirectory && !e.name.startsWith("."))
             .sort((a, b) => a.name.localeCompare(b.name))
-            .map((e) => ({ label: e.name, path: join(path, e.name) }))
+            .map((e) => ({ label: e.name, path: join(path, e.name) })),
         );
       })
       .catch(() => {
@@ -82,10 +99,17 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
     ? folders
     : Object.keys(bookmarks)
         .sort((a, b) => a.localeCompare(b))
-        .map((name) => ({ label: name, sublabel: bookmarks[name], path: bookmarks[name] }));
+        .map((name) => ({
+          label: name,
+          sublabel: bookmarks[name],
+          path: bookmarks[name],
+        }));
 
   return (
-    <div className="h-full overflow-y-auto p-6" style={{ background: "var(--theme-bg)" }}>
+    <div
+      className="h-full overflow-y-auto p-6"
+      style={{ background: "var(--theme-bg)" }}
+    >
       <div
         className="flex max-w-md items-center gap-1 pb-2 text-sm"
         data-hint-group="bookmark-nav"
@@ -106,24 +130,35 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
           root &&
           crumbs(path, root).map((c, i, all) => (
             <React.Fragment key={c.path}>
-              <CaretRightIcon size={12} style={{ color: "var(--theme-fg-faint)" }} />
+              <CaretRightIcon
+                size={12}
+                style={{ color: "var(--theme-fg-faint)" }}
+              />
               <button
                 onClick={() => setPath(c.path)}
                 className="truncate cursor-pointer"
-                style={{ color: i === all.length - 1 ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
+                style={{
+                  color:
+                    i === all.length - 1
+                      ? "var(--theme-fg)"
+                      : "var(--theme-fg-muted)",
+                }}
               >
                 {c.label}
               </button>
             </React.Fragment>
           ))}
-        {path && (
+        {path && !tabbed.has(path) && (
           <>
             <span className="flex-1" />
             <button
               onClick={() => openAsTab(path)}
               title={`Open ${path} as a workspace tab`}
               className="flex flex-shrink-0 items-center gap-1 rounded px-2 py-0.5 text-xs cursor-pointer hover:bg-[var(--theme-bg-surface)]"
-              style={{ border: "1px solid var(--theme-border)", color: "var(--theme-fg-muted)" }}
+              style={{
+                border: "1px solid var(--theme-border)",
+                color: "var(--theme-fg-muted)",
+              }}
             >
               <StackPlusIcon size={12} />
               Tab this directory
@@ -134,17 +169,26 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
 
       <div className="max-w-md py-2" data-hint-group="bookmarks">
         {error && (
-          <p className="px-2 py-1 text-sm" style={{ color: "var(--theme-fg-muted)" }}>
+          <p
+            className="px-2 py-1 text-sm"
+            style={{ color: "var(--theme-fg-muted)" }}
+          >
             {error}
           </p>
         )}
         {!error && entries === null && (
-          <p className="px-2 py-1 text-sm" style={{ color: "var(--theme-fg-faint)" }}>
+          <p
+            className="px-2 py-1 text-sm"
+            style={{ color: "var(--theme-fg-faint)" }}
+          >
             Loading…
           </p>
         )}
         {!error && entries?.length === 0 && (
-          <p className="px-2 py-1 text-sm" style={{ color: "var(--theme-fg-muted)" }}>
+          <p
+            className="px-2 py-1 text-sm"
+            style={{ color: "var(--theme-fg-muted)" }}
+          >
             {path ? "No folders" : "No bookmarks yet — bm add <name>"}
           </p>
         )}
@@ -154,12 +198,22 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
             onClick={() => drill(entry.path)}
             className="group flex items-center gap-2 rounded-md px-2 py-1.5 cursor-pointer hover:bg-[var(--theme-bg-hover)]"
           >
-            <FolderIcon size={16} className="flex-shrink-0" style={{ color: "var(--theme-accent)" }} />
-            <span className="truncate text-sm" style={{ color: "var(--theme-fg)" }}>
+            <FolderIcon
+              size={16}
+              className="flex-shrink-0"
+              style={{ color: "var(--theme-accent)" }}
+            />
+            <span
+              className="truncate text-sm"
+              style={{ color: "var(--theme-fg)" }}
+            >
               {entry.label}
             </span>
             {entry.sublabel && (
-              <span className="truncate text-xs" style={{ color: "var(--theme-fg-faint)" }}>
+              <span
+                className="truncate text-xs"
+                style={{ color: "var(--theme-fg-faint)" }}
+              >
                 {entry.sublabel}
               </span>
             )}
@@ -172,23 +226,31 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
               title="Open this folder"
               data-hint-group="bookmark-open"
               className="flex-shrink-0 rounded px-2 py-0.5 text-xs opacity-60 transition-opacity cursor-pointer group-hover:opacity-100 hover:bg-[var(--theme-bg-surface)]"
-              style={{ border: "1px solid var(--theme-border)", color: "var(--theme-fg-muted)" }}
+              style={{
+                border: "1px solid var(--theme-border)",
+                color: "var(--theme-fg-muted)",
+              }}
             >
               Open
             </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                openAsTab(entry.path);
-              }}
-              title="Open as a workspace tab"
-              data-hint-group="bookmark-tab"
-              className="flex flex-shrink-0 items-center gap-1 rounded px-2 py-0.5 text-xs opacity-60 transition-opacity cursor-pointer group-hover:opacity-100 hover:bg-[var(--theme-bg-surface)]"
-              style={{ border: "1px solid var(--theme-border)", color: "var(--theme-fg-muted)" }}
-            >
-              <StackPlusIcon size={12} />
-              Tab
-            </button>
+            {!tabbed.has(entry.path) && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openAsTab(entry.path);
+                }}
+                title="Open as a workspace tab"
+                data-hint-group="bookmark-tab"
+                className="flex flex-shrink-0 items-center gap-1 rounded px-2 py-0.5 text-xs opacity-60 transition-opacity cursor-pointer group-hover:opacity-100 hover:bg-[var(--theme-bg-surface)]"
+                style={{
+                  border: "1px solid var(--theme-border)",
+                  color: "var(--theme-fg-muted)",
+                }}
+              >
+                <StackPlusIcon size={12} />
+                Tab
+              </button>
+            )}
           </div>
         ))}
       </div>
