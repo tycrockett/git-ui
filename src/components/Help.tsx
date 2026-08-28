@@ -499,6 +499,22 @@ Help.bm = () => {
       </div>
 
       <div className="grid gap-2">
+        <p className="text-sm font-semibold text-neutral-200">Browse bookmarks</p>
+        <div className="grid gap-1">
+          <code className="font-mono text-sm text-indigo-400">bm</code>
+          <code className="font-mono text-sm text-neutral-500">
+            built-in
+          </code>
+        </div>
+        <p className="text-sm text-neutral-400">
+          Opens the bookmark browser: click a folder to go deeper, or open it as
+          a workspace tab.
+        </p>
+      </div>
+
+      <div className="h-px bg-neutral-700" />
+
+      <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">Add bookmark</p>
         <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
@@ -526,7 +542,7 @@ Help.bm = () => {
           </code>
         </div>
         <p className="text-sm text-neutral-400">
-          Switches to the directory saved in the bookmark.
+          Opens the bookmark browser at the directory saved in the bookmark.
         </p>
       </div>
 

@@ -31,14 +31,7 @@ export const bookmarkCommand = async (
     if (!directory) {
       throw new Error("Bookmark not found");
     }
-    context.setDirectory(directory);
-    if (context.add) {
-      context.add({
-        type: "message",
-        key: "bookmarkGo",
-        message: `Switched to bookmark ${context.args[1]}`,
-      });
-    }
+    getDefaultStore().set(openBookmarkViewAtom, directory);
   } else if (command === "list") {
     if (context.add) {
       context.add({

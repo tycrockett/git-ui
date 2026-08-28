@@ -262,9 +262,12 @@ function App() {
       // is what actually keeps the palette closed, so a missing name here is
       // self-correcting.
       const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "open", "web", "changes", "flow", "mkdir", "clear"]);
-      // Bare `bm` opens the browser view; `bm list` and friends still print.
+      // `bm` and `bm go` open the browser view; `bm list` and friends still print.
       const isNonResultCommand =
-        nonResultCommands.has(command) || command.startsWith(":") || trimmed === "bm";
+        nonResultCommands.has(command) ||
+        command.startsWith(":") ||
+        trimmed === "bm" ||
+        trimmed.startsWith("bm go ");
       if (isNonResultCommand) {
         setResultsOpen(false);
       } else {
