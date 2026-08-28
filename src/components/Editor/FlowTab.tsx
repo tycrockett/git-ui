@@ -44,6 +44,8 @@ import {
   liveSessionsAtom,
   redrawingAtom,
   redrawFlowAtom,
+  shouldAutoRedraw,
+  type StatusMark,
   viewedStepsAtom,
   type Flow,
   type Draft,
@@ -199,6 +201,20 @@ function FlowTabInner() {
   const handleRedraw = useCallback(() => {
     void redrawFlow();
   }, [redrawFlow]);
+
+  // Nothing asks claude to redraw -- the turn ending is the ask. Same fork the
+  // button fires, so every guard on it still applies.
+  const lastMark = useRef<StatusMark>(null);
+  const lastAuto = useRef(0);
+
+  useEffect(() => {
+    const prev = lastMark.current;
+    lastMark.current = active ? { id: active.sessionId, status: active.status } : null;
+    if (disconnected) return;
+    if (!shouldAutoRedraw(prev, active, lastAuto.current, Date.now())) return;
+    lastAuto.current = Date.now();
+    void redrawFlow();
+  }, [active, disconnected, redrawFlow]);
 
   // The box is seeded from the atom at mount, but claude can set the query too --
   // without this a tool-set filter dims the canvas while the input still reads empty.

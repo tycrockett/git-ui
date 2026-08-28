@@ -5,6 +5,8 @@ import { createStore, getDefaultStore } from "jotai";
 import { columnsStateAtom, focusedTerminalAtom, terminalStatusAtom } from "./editorStore";
 import {
   toRepoRelative,
+  shouldAutoRedraw,
+  AUTO_REDRAW_MS,
   buildFlow,
   applyFlowAtom,
   flowBySessionAtom,
@@ -705,5 +707,30 @@ saved.browsed = "never-existed";
 const stale = createStore();
 await stale.set(loadFlowAtom);
 assert.equal(stale.get(browsedSessionAtom), null);
+
+// ---- Auto-redraw edge ----
+
+const sess = (sessionId: string, status: string): ClaudeSession => ({
+  pid: 1,
+  sessionId,
+  cwd: "/repo",
+  status,
+  label: null,
+  mtimeMs: 0,
+});
+
+const NOW = 10_000_000;
+const past = NOW - AUTO_REDRAW_MS;
+
+assert.equal(shouldAutoRedraw({ id: "a", status: "busy" }, sess("a", "idle"), past, NOW), true);
+// A one-word turn costs the same fork as a real one, so the throttle holds.
+assert.equal(shouldAutoRedraw({ id: "a", status: "busy" }, sess("a", "idle"), past + 1, NOW), false);
+assert.equal(shouldAutoRedraw({ id: "a", status: "idle" }, sess("a", "idle"), past, NOW), false);
+assert.equal(shouldAutoRedraw({ id: "a", status: "busy" }, sess("a", "busy"), past, NOW), false);
+// Focus moving from a busy session to an idle one is not a turn ending.
+assert.equal(shouldAutoRedraw({ id: "b", status: "busy" }, sess("a", "idle"), past, NOW), false);
+// First poll after mount has nothing to compare against.
+assert.equal(shouldAutoRedraw(null, sess("a", "idle"), past, NOW), false);
+assert.equal(shouldAutoRedraw({ id: "a", status: "busy" }, null, past, NOW), false);
 
 console.log("flowStore checks passed");
