@@ -299,7 +299,7 @@ export const helpGroups: HelpGroup[] = [
       },
       {
         name: "help",
-        description: "Show command help",
+        description: "Browse commands by category",
         icon: QuestionIcon,
         flags: [],
       },
