@@ -669,15 +669,16 @@ Help.help = () => {
         <p className="text-sm font-semibold text-neutral-200">Show help</p>
         <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
-            help [&lt;command&gt;]
+            help [&lt;category&gt; [&lt;command&gt;]]
           </code>
           <code className="font-mono text-sm text-neutral-500">
             built-in
           </code>
         </div>
         <p className="text-sm text-neutral-400">
-          Shows help for a specific command. Without arguments, lists all
-          available commands.
+          No arguments lists the categories: git, navigation, tools. A category
+          lists its commands. A command shows its page — the category is
+          optional, so help commit works too.
         </p>
       </div>
     </div>

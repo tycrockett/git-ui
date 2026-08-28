@@ -4,29 +4,37 @@ import { helpGroups } from "../helpMetadata";
 export const helpCommand = async (
   context: FullCommandContext,
 ): Promise<void> => {
-  const commandName = context.args[0];
+  if (!context.add) return;
 
-  // If no command specified, show grouped help overview
-  if (!commandName) {
-    const custom = Object.keys(context.settings.commands || {}).map(
-      (item: string) => ({
-        name: item,
-        value: context.settings.commands[item],
-      })
-    );
+  const [first, second] = context.args;
+  const group = first
+    ? helpGroups.find((g) => g.label.toLowerCase() === first.toLowerCase())
+    : undefined;
 
-    const result = {
-      groups: helpGroups,
-      custom: custom,
-    };
-
-    if (context.add) {
-      context.add({ type: "output", key: "cmds", result });
-    }
-  } else {
-    // Show help for the specified command
-    if (context.add) {
-      context.add({ type: "help", key: commandName, id: Date.now() });
-    }
+  // `help <command>` still resolves without naming its category.
+  if (first && !group) {
+    context.add({ type: "help", key: first, id: Date.now() });
+    return;
   }
+  if (group && second) {
+    context.add({ type: "help", key: second, id: Date.now() });
+    return;
+  }
+
+  const custom = Object.keys(context.settings.commands || {}).map(
+    (item: string) => ({
+      name: item,
+      value: context.settings.commands[item],
+    })
+  );
+
+  context.add({
+    type: "output",
+    key: "cmds",
+    result: {
+      groups: group ? [group] : helpGroups,
+      custom,
+      view: group ? "list" : "categories",
+    },
+  });
 };

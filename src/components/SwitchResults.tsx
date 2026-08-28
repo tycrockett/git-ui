@@ -316,14 +316,35 @@ const Branches = ({ data, query, onRunCommand }: { data: any; query: string; onR
 const OutputCommands = ({ data, onRunCommand }: { data: any; onRunCommand?: (cmd: string) => void }) => {
   const groups = data.result.groups;
   const custom = data.result.custom;
+  const categories = data.result.view === "categories";
 
   return (
     <>
       <div className="flex items-center justify-between mb-2">
         <p className="text-sm font-bold" style={{ color: "var(--theme-fg)" }}>Commands</p>
-        <p className="text-xs font-mono" style={{ color: "var(--theme-fg-faint)" }}>help [command] for details</p>
+        <p className="text-xs font-mono" style={{ color: "var(--theme-fg-faint)" }}>
+          {categories ? "help <category> to browse" : "help <category> <command> for details"}
+        </p>
       </div>
-      {groups.map((group: any) => (
+      {categories ? (
+        <div className="grid mb-3">
+          {groups.map((group: any) => (
+            <div
+              key={group.label}
+              data-selectable
+              className="rounded-md px-2 py-2.5 cursor-pointer transition-colors"
+              onMouseEnter={(e) => e.currentTarget.style.background = "rgba(0,0,0,0.3)"}
+              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+              onClick={() => onRunCommand?.(`help ${group.label.toLowerCase()}`)}
+            >
+              <div className="flex items-center gap-2">
+                <code className="font-mono text-sm" style={{ color: "var(--theme-accent)" }}>{group.label.toLowerCase()}</code>
+                <span className="text-xs font-mono ml-auto" style={{ color: "var(--theme-fg-faint)" }}>{group.entries.length}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : groups.map((group: any) => (
         <div key={group.label} className="mb-3">
           <p className="text-xs uppercase tracking-wider pb-1 mb-1" style={{ color: "var(--theme-fg-faint)", borderBottom: "1px solid var(--theme-border-subtle)" }}>{group.label}</p>
           <div className="grid">
@@ -336,7 +357,7 @@ const OutputCommands = ({ data, onRunCommand }: { data: any; onRunCommand?: (cmd
                   className="rounded-md px-2 py-2.5 cursor-pointer transition-colors"
                   onMouseEnter={(e) => e.currentTarget.style.background = "rgba(0,0,0,0.3)"}
                   onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
-                  onClick={() => onRunCommand?.(`help ${entry.name}`)}
+                  onClick={() => onRunCommand?.(`help ${group.label.toLowerCase()} ${entry.name}`)}
                 >
                   <div className="flex items-center gap-2">
                     <Icon size={16} className="flex-shrink-0" style={{ color: "var(--theme-fg-muted)" }} />
