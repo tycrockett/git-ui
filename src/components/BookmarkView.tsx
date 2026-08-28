@@ -1,8 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { BookmarkSimpleIcon, CaretRightIcon, FolderIcon, StackPlusIcon } from "@phosphor-icons/react";
 import { settingsAtom } from "../stores/directoryStore";
-import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "../stores/bookmarkViewStore";
+import {
+  bookmarkViewActiveAtom,
+  bookmarkViewPathAtom,
+  bookmarkViewRootAtom,
+  closeBookmarkViewAtom,
+} from "../stores/bookmarkViewStore";
 import { crumbs, join } from "./bookmarkCrumbs";
 
 type Entry = { label: string; sublabel?: string; path: string };
@@ -15,8 +20,8 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
   const active = useAtomValue(bookmarkViewActiveAtom);
   const close = useSetAtom(closeBookmarkViewAtom);
   const bookmarks = useAtomValue(settingsAtom).bookmarks || {};
-  const [root, setRoot] = useState<string | null>(null);
-  const [path, setPath] = useState<string | null>(null);
+  const [root, setRoot] = useAtom(bookmarkViewRootAtom);
+  const [path, setPath] = useAtom(bookmarkViewPathAtom);
   const [folders, setFolders] = useState<Entry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,6 +110,20 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
               </button>
             </React.Fragment>
           ))}
+        {path && (
+          <>
+            <span className="flex-1" />
+            <button
+              onClick={() => openAsTab(path)}
+              title={`Open ${path} as a workspace tab`}
+              className="flex flex-shrink-0 items-center gap-1 rounded px-2 py-0.5 text-xs cursor-pointer hover:bg-[var(--theme-bg-surface)]"
+              style={{ border: "1px solid var(--theme-border)", color: "var(--theme-fg-muted)" }}
+            >
+              <StackPlusIcon size={12} />
+              Tab this directory
+            </button>
+          </>
+        )}
       </div>
 
       <div className="max-w-md py-2">
