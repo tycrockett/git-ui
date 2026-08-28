@@ -23,10 +23,9 @@ import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
 import { FlowTab } from "./FlowTab";
 import { FlowGallery } from "./FlowGallery";
-import { BuildSdkTab } from "./BuildSdkTab";
 import { WebTab } from "./WebTab";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Hammer as HammerIcon, Globe } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Globe } from "@phosphor-icons/react";
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
 export const webTabLabel = (url: string) => {
@@ -264,13 +263,11 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                           ? "Call Graph"
                           : tab.mode === "flows"
                             ? "Flows"
-                            : tab.mode === "buildsdk"
-                              ? "Forge"
-                              : tab.mode === "web"
-                                ? webTabLabel(tab.url || "")
-                                : tab.mode === "image"
-                                  ? fileName
-                                  : fileName;
+                            : tab.mode === "web"
+                              ? webTabLabel(tab.url || "")
+                              : tab.mode === "image"
+                                ? fileName
+                                : fileName;
 
             return (
               <div key={tab.id} className="flex items-center relative flex-shrink-0">
@@ -320,9 +317,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                       )}
                       {tab.mode === "flows" && (
                         <GraphIcon size={12} className="flex-shrink-0" />
-                      )}
-                      {tab.mode === "buildsdk" && (
-                        <HammerIcon size={12} className="flex-shrink-0" />
                       )}
                       {tab.mode === "web" && (
                         <Globe size={12} className="flex-shrink-0" />
@@ -432,7 +426,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
           if (el.closest(".monaco-editor, .xterm")) return;
           // Don't yank focus off a control the user actually clicked — doing so
           // closes native <select> dropdowns and drops focus from toggles/inputs
-          // in non-editor tabs (Settings, Forge, Changes).
+          // in non-editor tabs (Settings, Changes).
           if (
             el.closest(
               "input, select, textarea, button, a, label, [contenteditable], [role='button'], [role='checkbox'], [role='switch'], [role='menuitem'], [role='tab'], [role='combobox'], [role='listbox']",
@@ -483,7 +477,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         {activeTab?.mode === "changes" && <ChangesTab />}
         {activeTab?.mode === "flow" && <FlowTab />}
         {activeTab?.mode === "flows" && <FlowGallery />}
-        {activeTab?.mode === "buildsdk" && <BuildSdkTab />}
         {activeTab?.mode === "image" && <ImageTab tab={activeTab} />}
         {group.tabs
           .filter((tab) => tab.mode === "file" || tab.mode === "diff")

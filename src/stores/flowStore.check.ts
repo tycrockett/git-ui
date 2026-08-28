@@ -1,7 +1,7 @@
 // The store reaches editorStore, which reads window.env at module scope, hence the banner:
 // npx esbuild src/stores/flowStore.check.ts --bundle --platform=node --format=esm --banner:js='globalThis.window={env:{},store:{write:async()=>{}}};globalThis.document={documentElement:{toggleAttribute(){}}};' --outfile=/tmp/c.mjs && node /tmp/c.mjs
 import assert from "node:assert/strict";
-import { createStore } from "jotai";
+import { createStore, getDefaultStore } from "jotai";
 import { columnsStateAtom, focusedTerminalAtom, terminalStatusAtom } from "./editorStore";
 import {
   toRepoRelative,
@@ -50,6 +50,7 @@ import {
   askAboutStepsAtom,
   viewedStepsAtom,
   toggleViewedAtom,
+  flushFlowSave,
 } from "./flowStore";
 
 const DIR = "/Users/me/repo";
@@ -673,5 +674,36 @@ assert.deepEqual(rows.map((r) => r.live), [true, false, false]);
 assert.equal(rows[2].steps, 1);
 assert.equal(rows[1].hasDraft, true);
 assert.equal(rows[1].label, null);
+
+// ---- The browsed record survives a restart ----
+
+const saved: any = { records: {}, browsed: null };
+(globalThis as any).window.store.write = async (_name: string, payload: any) => {
+  saved.records = payload.records;
+  saved.browsed = payload.browsed;
+};
+
+// flushFlowSave writes from the default store, the way the app runs it.
+const before = getDefaultStore();
+before.set(applyFlowAtom, {
+  sessionId: "gone-2",
+  directory: "/other/repo",
+  steps: [{ id: "x", label: "X" }],
+});
+before.set(browsedSessionAtom, "gone-2");
+flushFlowSave();
+assert.equal(saved.browsed, "gone-2");
+
+(globalThis as any).window.store.read = async () => saved;
+const after = createStore();
+await after.set(loadFlowAtom);
+assert.equal(after.get(browsedSessionAtom), "gone-2");
+assert.deepEqual(after.get(flowAtom)?.steps.map((s) => s.id), ["x"]);
+
+// A pointer at a record that did not survive is dropped rather than blanking the canvas.
+saved.browsed = "never-existed";
+const stale = createStore();
+await stale.set(loadFlowAtom);
+assert.equal(stale.get(browsedSessionAtom), null);
 
 console.log("flowStore checks passed");

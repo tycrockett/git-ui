@@ -2,7 +2,7 @@
 
 ## Scope
 
-The editor group/tab system, with emphasis on **non-file tab types** (`settings`, `terminal`, `changes`, `flow`, `buildsdk`, `debug`, `image`) — the per-type dispatch, what each type stores, how one gets opened, and what does and does not survive a tab switch or a restart. Written while evaluating whether the command palette should become a tab type; the palette side lives in `../App/AGENTS.md`.
+The editor group/tab system, with emphasis on **non-file tab types** (`settings`, `terminal`, `changes`, `flow`, `debug`, `image`) — the per-type dispatch, what each type stores, how one gets opened, and what does and does not survive a tab switch or a restart. Written while evaluating whether the command palette should become a tab type; the palette side lives in `../App/AGENTS.md`.
 
 The tab *model and persistence* live in `../../stores/editorStore.ts` — see `../../stores/AGENTS.md`.
 
@@ -13,10 +13,9 @@ The tab *model and persistence* live in `../../stores/editorStore.ts` — see `.
 - `EditorPanel.tsx` — renders the column list, resize dividers, split-drop zone, file watching. Export `EditorPanel`. Mounted at `../../App.tsx:608`, gated on `editorVisibleAtom`.
 - `SettingsTab.tsx` (218 lines) — **the closest analog to any new panel-style tab.** Props-less, reads global atoms. Export `SettingsTab`; local `SETTINGS_SCHEMA` (`:21`).
 - `TerminalTab.tsx` (295 lines) — xterm pane. Exports `TerminalTab`, `respawnAllTerminals` (`:37`), `disposeTerminalInstance` (`:72`). Keeps a **module-level** instance cache (`:22`) so buffers outlive React.
-- `FlowTab.tsx`, `BuildSdkTab.tsx`, `ChangesTab.tsx`, `DebugTab.tsx` — the other non-file bodies. All props-less; state in sibling stores.
+- `FlowTab.tsx`, `ChangesTab.tsx`, `DebugTab.tsx` — the other non-file bodies. All props-less; state in sibling stores.
 - `ImageTab.tsx` — export `ImageTab({ tab })`. The **only** non-file body that receives the Tab.
 - `MonacoEditor` — receives `{ tab, visible }`; self-focuses on `visible` (`:95-101`).
-- `OrchestratorPalette.tsx` — **naming trap**: a block palette inside `BuildSdkTab.tsx:151`. Not the command palette.
 
 ## The tab type union
 
@@ -24,7 +23,7 @@ The tab *model and persistence* live in `../../stores/editorStore.ts` — see `.
 
 ```ts
 type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image"
-                | "changes" | "flow" | "buildsdk" | "none";
+                | "changes" | "flow" | "none";
 ```
 
 `Tab` (`editorStore.ts:25-37`) is **one flat shape for every mode — there is no discriminated union / per-type payload**: `{ id, mode, filePath, content, language, isDirty, diff, terminalSessionId?, isVirtual?, externallyChanged?, externalContent? }`.
@@ -39,7 +38,6 @@ type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image"
 | `debug` | `"debug:panel"` | none | `debugStore` |
 | `changes` | `"changes:panel"` | none | `changesStore` |
 | `flow` | `"flow:panel"` | none | `flowStore` |
-| `buildsdk` | `"buildsdk:panel"` | none (label "Forge") | `buildSdkStore` |
 | `none` | — | only in `DEFAULT_STATE:50` for the derived `editorStateAtom`; never a real Tab |
 
 `EditorGroup = { id, tabs, activeIndex }` (`:39`); `EditorColumns = { groups, activeGroupId }` (`:45`). **Columns are horizontal only — no rows.**
@@ -52,7 +50,7 @@ Three entry points, all landing on the same write-only atom:
 - **Command** → `wrappedSubmit` (`../../App.tsx:197`) → `useCommandExecution.submit` → registry → handler → `getDefaultStore().set(openFlowAtom)` then a data-load atom (`../../services/commands/commandHandlers/flowCommand.ts:13-16`).
 - **Button** → `../App/SidebarFooter.tsx:78-79` holds `useSetAtom(openSettingsAtom)` / `openChangesAtom` and calls them directly.
 
-**The atom body is copy-pasted 5× verbatim** — `openSettingsAtom`, `openDebugAtom`, `openChangesAtom:625`, `openFlowAtom:662`, `openBuildSdkAtom`. All are `atom(null, (get, set) => …)` with **zero payload**.
+**The atom body is copy-pasted 4× verbatim** — `openSettingsAtom`, `openDebugAtom`, `openChangesAtom:625`, `openFlowAtom:662`. All are `atom(null, (get, set) => …)` with **zero payload**.
 
 Dedupe (`editorStore.ts:459-470`): scans **every group** for `t.id === "<sentinel>"`; on a hit it sets that group's `activeIndex` **and** `activeGroupId` and returns — so re-running the command focuses the existing tab and may jump the active group to another column. At most one per workspace. Otherwise `ensureGroup(state)` (`:145`, creates `group-N` if none) → append → `activeIndex: g.tabs.length`.
 
@@ -68,22 +66,22 @@ Adding a new panel tab type is a ~50-line, 4-file change. Copy `settings` exactl
 6. A command handler + `../../services/commands/commandRegistry.ts` entry, and/or a `SidebarFooter` button, and/or a `createCommandHandlers` entry.
 
 Other reusable pieces:
-- **Lazy data load belongs in the command handler, not the atom** — `flowCommand.ts:13-16`, `forgeCommand.ts:13-18` both "open the tab, then load only if the store is still empty," so re-running the command doesn't wipe results. The open atoms stay pure and synchronous.
+- **Lazy data load belongs in the command handler, not the atom** — `flowCommand.ts:13-16` "opens the tab, then loads only if the store is still empty," so re-running the command doesn't wipe results. The open atoms stay pure and synchronous.
 - Split/move/reorder are **type-agnostic** (`splitWithTabAtom`, `moveTabToGroupAtom`, `reorderTabAtom` never inspect `mode`, except a terminal `defaultWidth` heuristic at `editorStore.ts:930-942,1069-1081`) — a new tab type is draggable and splittable for free. It also can't be duplicated: split/move relocate, never copy, and dedupe blocks a second open.
 - `../../services/hintScanner.ts:1-10` already targets `button`, `input`, `[data-selectable]`, `[data-tab-hint]`, `.cursor-pointer` (excluding Monaco/xterm) — rows using those get ⌘Enter hint-mode targeting for free.
 - Setting `isDirty` on any tab gets the dirty dot for free (`EditorGroup.tsx:266`), though the rest of the save UI is `mode === "file"`-gated.
 
 ## Extension points & constraints
 
-**The conditional-mount split is the big one.** `settings` / `debug` / `changes` / `flow` / `buildsdk` / `image` render **only when active** (`EditorGroup.tsx:391-397`), so they **unmount on every tab switch and lose all local React state** — e.g. `SettingsTab`'s `searchQuery` (`:113`) resets. `file`/`diff` (`:398-406`) and `terminal` (`:407-423`) instead render *every* tab in the group and toggle `visibility`/`display`, which is what keeps Monaco models and xterm buffers alive. A new type that must remember anything either holds it in an atom or moves into the always-mounted list.
+**The conditional-mount split is the big one.** `settings` / `debug` / `changes` / `flow` / `image` render **only when active** (`EditorGroup.tsx:391-397`), so they **unmount on every tab switch and lose all local React state** — e.g. `SettingsTab`'s `searchQuery` (`:113`) resets. `file`/`diff` (`:398-406`) and `terminal` (`:407-423`) instead render *every* tab in the group and toggle `visibility`/`display`, which is what keeps Monaco models and xterm buffers alive. A new type that must remember anything either holds it in an atom or moves into the always-mounted list.
 
-- **Props-less by convention.** Only `ImageTab({tab})`, `MonacoEditor({tab, visible})` and `TerminalTab({sessionId, visible, cwd, onExit})` receive props. Per-instance state for a new type means either taking `tab` as a prop (breaking convention) or a new store file (the flow/forge precedent).
+- **Props-less by convention.** Only `ImageTab({tab})`, `MonacoEditor({tab, visible})` and `TerminalTab({sessionId, visible, cwd, onExit})` receive props. Per-instance state for a new type means either taking `tab` as a prop (breaking convention) or a new store file (the flow precedent).
 - **Nothing focuses a non-file body on activation.** Only `MonacoEditor` (`:95-101`) and `TerminalTab` (`:264-282`, fit + focus with a 50 ms delay) self-focus. A new type must focus itself in a mount/`visible` effect — and since it remounts on each switch-back, that effect refires every time.
-- **Click-to-focus fallback** (`EditorGroup.tsx:346-367`): the content div queries `.monaco-editor .native-edit-context, .monaco-editor textarea, .xterm textarea, textarea, input` and focuses the first hit. It deliberately bails when the click landed on Monaco/xterm (`:352`) or on a real control (`input, select, textarea, button, a, label, [contenteditable], [role=…]`, `:356-361`) — added because yanking focus was closing `<select>`s in Settings/Forge/Changes. Don't "simplify" that guard list.
+- **Click-to-focus fallback** (`EditorGroup.tsx:346-367`): the content div queries `.monaco-editor .native-edit-context, .monaco-editor textarea, .xterm textarea, textarea, input` and focuses the first hit. It deliberately bails when the click landed on Monaco/xterm (`:352`) or on a real control (`input, select, textarea, button, a, label, [contenteditable], [role=…]`, `:356-361`) — added because yanking focus was closing `<select>`s in Settings/Changes. Don't "simplify" that guard list.
 - **Teardown is hardcoded for terminals in three places** — `closeTabAtom:733`, `toggleEditorAtom:898`, `closeTabsByPathPrefixAtom:1590` all call `window.pty.kill`. A new type needing cleanup must be added to all three, or (better) clean up in its own unmount effect.
 - **⌘E (`editor.toggle` → `toggleEditorAtom:893`) destroys every tab in every group** and kills all PTYs. ⌘W (`closeEditorAtom:772`) closes the active tab.
 - **`editorVisibleAtom` (`editorStore.ts:192`) gates the whole panel** (`../../App.tsx:598`) — opening the first tab of any type makes the editor pane appear.
 - **`closeTabAtom` / `switchTabAtom` take a group-local index and act on the active group only.** `EditorGroup` always calls `setActiveGroup(group.id)` first (`:80,86,91`); Jotai `set` is synchronous so the sequencing is safe, but every new caller must repeat it.
 - **`when` clauses know only `terminalFocus` and `editorFocus`** (`../../hooks/useKeyboardShortcuts.ts:130-133`), and `evaluateWhen` (`../../services/keybindings/keybindings.ts:91`) supports `&&` and `!` only — no `||`, no parens. **There is no tab-type flag.** Scoping a shortcut to a tab type means adding one to that context object (reading `activeGroupAtom` from `getDefaultStore()`), or doing what Flow does: a `window` `keydown` listener inside the body (`FlowTab.tsx:460`), which is only safe *because* that body unmounts when inactive.
-- **The global keydown handler eats Tab/Space/Enter app-wide** (`../../hooks/useKeyboardShortcuts.ts:69-124`): it runs before keybinding matching, bails only for Monaco/xterm focus, `preventDefault()`s `Tab` unconditionally (`:78`), and hijacks Space/Enter when the command input's `cmd` prefix-matches a command. Focus in a Settings/Forge text field does **not** exempt you, and `Tab` never moves focus anywhere in this app.
+- **The global keydown handler eats Tab/Space/Enter app-wide** (`../../hooks/useKeyboardShortcuts.ts:69-124`): it runs before keybinding matching, bails only for Monaco/xterm focus, `preventDefault()`s `Tab` unconditionally (`:78`), and hijacks Space/Enter when the command input's `cmd` prefix-matches a command. Focus in a Settings text field does **not** exempt you, and `Tab` never moves focus anywhere in this app.
 - **Persistence: non-file tabs do not survive restart, at all.** See `../../stores/AGENTS.md` — `SerializedTab` covers only `file` and `terminal`; everything else is silently dropped, and a group holding *only* such tabs is dropped entirely along with its column width.
