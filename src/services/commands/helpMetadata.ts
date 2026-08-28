@@ -20,7 +20,6 @@ import {
   NotepadIcon,
   GitDiffIcon,
   GraphIcon,
-  HammerIcon,
   PlusIcon,
   ListBulletsIcon,
   TrashIcon,
@@ -285,12 +284,6 @@ export const helpGroups: HelpGroup[] = [
         description: "Draw the flow, sketch new steps, submit as a plan",
         icon: GraphIcon,
         flags: [{ flag: "-l" }, { flag: "--list" }],
-      },
-      {
-        name: "forge",
-        description: "Build a Claude agent from your tools, skills & subagents",
-        icon: HammerIcon,
-        flags: [],
       },
       {
         name: "clear",

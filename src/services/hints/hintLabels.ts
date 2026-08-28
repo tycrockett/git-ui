@@ -22,7 +22,6 @@ export const GROUP_PREFIXES: Record<string, string> = {
   "flow-card": "N",
   debug: "B",
   settings: "P",
-  forge: "O",
 };
 
 export const FALLBACK_PREFIX = "Z";

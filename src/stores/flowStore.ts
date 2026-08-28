@@ -842,7 +842,13 @@ export function flushFlowSave() {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
   if (!ready) return;
-  window.store.write("flow.json", { records: getDefaultStore().get(flowBySessionAtom) });
+  const store = getDefaultStore();
+  window.store.write("flow.json", {
+    records: store.get(flowBySessionAtom),
+    // The canvas comes back showing what it showed, even though the session that
+    // drew it is gone by the next launch.
+    browsed: store.get(browsedSessionAtom),
+  });
 }
 
 export function debouncedSaveFlow() {
@@ -891,6 +897,8 @@ export const loadFlowAtom = atom(null, async (_get, set) => {
         };
       }
       set(flowBySessionAtom, kept);
+      const browsed = saved?.browsed;
+      if (typeof browsed === "string" && kept[browsed]) set(browsedSessionAtom, browsed);
     }
   } catch {
     // A corrupt or missing file just means no saved flows.
