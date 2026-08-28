@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { BookmarkSimpleIcon, CaretRightIcon, FolderIcon, StackPlusIcon } from "@phosphor-icons/react";
 import { settingsAtom } from "../stores/directoryStore";
 import {
@@ -8,6 +8,7 @@ import {
   bookmarkViewRootAtom,
   closeBookmarkViewAtom,
 } from "../stores/bookmarkViewStore";
+import { hintModeActiveAtom } from "../stores/hintStore";
 import { crumbs, join } from "./bookmarkCrumbs";
 
 type Entry = { label: string; sublabel?: string; path: string };
@@ -29,6 +30,10 @@ export const BookmarkView: React.FC<BookmarkViewProps> = ({ onOpenTab }) => {
     if (!active) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      // Both listeners sit on document, and this one is registered first, so
+      // stopPropagation from the hint overlay can't reach it. Escape belongs to
+      // whichever overlay is on top.
+      if (getDefaultStore().get(hintModeActiveAtom)) return;
       e.preventDefault();
       e.stopPropagation();
       close();
