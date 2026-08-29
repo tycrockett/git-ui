@@ -40,12 +40,10 @@ export function useSplitPane(defaultWidth = 400) {
         document.removeEventListener("mousemove", onMouseMove);
         document.removeEventListener("mouseup", onMouseUp);
         document.body.style.cursor = "";
-        document.body.style.userSelect = "";
         window.store.write(STORE_KEY, { width: widthRef.current }).catch(() => {});
       };
 
       document.body.style.cursor = "col-resize";
-      document.body.style.userSelect = "none";
       document.addEventListener("mousemove", onMouseMove);
       document.addEventListener("mouseup", onMouseUp);
     },

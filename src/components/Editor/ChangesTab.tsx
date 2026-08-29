@@ -128,13 +128,11 @@ function useResizeHandle(
         document.removeEventListener("mousemove", onMouseMove);
         document.removeEventListener("mouseup", onMouseUp);
         document.body.style.cursor = "";
-        document.body.style.userSelect = "";
         // Fire persistence callback on resize end
         onWidthChange?.(Math.max(min, Math.min(containerRef.current?.getBoundingClientRect().width || defaultWidth, max)));
       };
 
       document.body.style.cursor = "col-resize";
-      document.body.style.userSelect = "none";
       document.addEventListener("mousemove", onMouseMove);
       document.addEventListener("mouseup", onMouseUp);
     },
@@ -318,12 +316,10 @@ function FileListPanel({
         document.removeEventListener("mousemove", onMouseMove);
         document.removeEventListener("mouseup", onMouseUp);
         document.body.style.cursor = "";
-        document.body.style.userSelect = "";
         onNotesHeightChange(notesHeightRef.current);
       };
 
       document.body.style.cursor = "row-resize";
-      document.body.style.userSelect = "none";
       document.addEventListener("mousemove", onMouseMove);
       document.addEventListener("mouseup", onMouseUp);
     },

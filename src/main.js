@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, powerMonitor, shell, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, powerMonitor, shell, dialog, Menu } = require("electron");
 
 // Enable hardware-accelerated compositing on Linux/Wayland. Without the Ozone
 // switches, Chromium falls back to software rendering (gpu_compositing:
@@ -1539,6 +1539,16 @@ function createWindow() {
       shell.openExternal(url);
     }
     return { action: "deny" };
+  });
+
+  mainWindow.webContents.on("context-menu", (_e, { editFlags, isEditable }) => {
+    Menu.buildFromTemplate([
+      ...(isEditable ? [{ role: "cut", enabled: editFlags.canCut }] : []),
+      { role: "copy", enabled: editFlags.canCopy },
+      ...(isEditable ? [{ role: "paste", enabled: editFlags.canPaste }] : []),
+      { type: "separator" },
+      { role: "selectAll" },
+    ]).popup({ window: mainWindow });
   });
 
   // ✅ use the Vite globals exactly like the template
