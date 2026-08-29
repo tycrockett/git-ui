@@ -136,7 +136,9 @@ const ADAPTERS = {
     return text;
   },
 
-  anthropic: async (provider, key, { system, user, temperature }) => {
+  // temperature is deliberately dropped: current Claude models reject sampling
+  // params with a 400, and older ones only tolerate them.
+  anthropic: async (provider, key, { system, user }) => {
     const { data } = await axios.post(
       `${provider.baseURL.replace(/\/+$/, "")}/v1/messages`,
       {
@@ -144,7 +146,6 @@ const ADAPTERS = {
         max_tokens: MAX_TOKENS,
         system,
         messages: [{ role: "user", content: user }],
-        ...(temperature === undefined ? {} : { temperature }),
       },
       {
         timeout: TIMEOUT_MS,
