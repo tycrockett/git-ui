@@ -41,6 +41,15 @@ contextBridge.exposeInMainWorld("store", {
   path: (filename) => ipcRenderer.invoke("store:path", filename),
 });
 
+contextBridge.exposeInMainWorld("ai", {
+  list: () => invokeCli("ai:list"),
+  save: (provider) => invokeCli("ai:save", provider),
+  remove: (id) => invokeCli("ai:remove", id),
+  setDefault: (id) => invokeCli("ai:setDefault", id),
+  test: (id) => invokeCli("ai:test", id),
+  complete: (request) => invokeCli("ai:complete", request),
+});
+
 contextBridge.exposeInMainWorld("env", {
   homeDir: () => ipcRenderer.invoke("env:home"),
   platform: process.platform,

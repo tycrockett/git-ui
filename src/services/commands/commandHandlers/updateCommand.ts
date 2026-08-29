@@ -7,28 +7,30 @@ export const updateCommand = async (
   context: FullCommandContext
 ): Promise<void> => {
   const mergeFlag = getFlag(context, "--merge", "-m");
-  if (mergeFlag.present && mergeFlag.value) {
+  if (mergeFlag.present) {
+    if (!mergeFlag.value) {
+      context.add?.({
+        type: "error",
+        key: "mergeNoBranch",
+        message: "sync --merge requires a branch, e.g. sync --merge=main",
+      });
+      return;
+    }
     await merge(context, mergeFlag.value);
     return;
   }
 
-  const isFetch =
-    context.args.includes("--fetch") || context.args.includes("-f");
-
-  if (isFetch) {
+  if (context.args.includes("--fetch") || context.args.includes("-f")) {
     await fetch(context);
     return;
   }
 
-  const shouldPush =
-    context.args.includes("--push") || context.args.includes("-p");
+  const merged = await update(context);
 
-  if (shouldPush) {
-    const force = context.args.includes("--force");
-    await push(context, force);
-    return;
+  if (
+    merged &&
+    (context.args.includes("--push") || context.args.includes("-p"))
+  ) {
+    await push(context, context.args.includes("--force"));
   }
-
-  await update(context);
 };
-

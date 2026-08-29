@@ -6,6 +6,7 @@ import { themeAtom } from "../../stores/themeStore";
 import { openFileAtom } from "../../stores/editorStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
 import { DEFAULT_KEYBINDINGS } from "../../services/keybindings/keybindings";
+import { AiProvidersSection } from "./AiProvidersSection";
 
 type SettingDef = {
   id: string;
@@ -213,6 +214,8 @@ export function SettingsTab() {
           </button>
         </div>
       </div>
+
+      <AiProvidersSection />
     </div>
   );
 }

@@ -27,6 +27,16 @@ import { LspManager } from "./lspManager.js";
 import { DapManager } from "./dapManager.js";
 import { PtyDaemonClient } from "./ptyDaemonClient.js";
 import { McpServer } from "./mcpServer.js";
+import {
+  readProviders,
+  writeProviders,
+  toPublic,
+  upsert,
+  applyDefault,
+  removeProvider,
+  callProvider,
+  encryptionStatus,
+} from "./aiProviders.js";
 
 // ---- PTY daemon client ---------------------------------------------
 
@@ -295,6 +305,87 @@ ipcMain.handle("env:home", () => {
 ipcMain.handle("store:path", (_evt, filename) => {
   return resolveDataPath(filename);
 });
+
+// ---- AI provider handlers -----------------------------------------
+// Secrets stay in the main process: the renderer never sends or receives an
+// apiKey, and the provider HTTP call happens here so the key never crosses IPC.
+
+const readJsonFile = async (filename) => {
+  try {
+    return JSON.parse(await fs.readFile(resolveDataPath(filename), "utf8"));
+  } catch (err) {
+    if (err?.code === "ENOENT" || err instanceof SyntaxError) return null;
+    throw err;
+  }
+};
+
+const writeJsonFile = async (filename, data) => {
+  const filePath = resolveDataPath(filename);
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.tmp`;
+  await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), "utf8");
+  await fs.rename(tmpPath, filePath);
+  return true;
+};
+
+const loadProviders = () => readProviders(readJsonFile);
+const saveProviders = (providers) => writeProviders(writeJsonFile, providers);
+
+const listPayload = async () => ({
+  providers: toPublic(await loadProviders()),
+  encryption: encryptionStatus(),
+});
+
+ipcMain.handle("ai:list", wrapCliHandler(listPayload));
+
+ipcMain.handle(
+  "ai:save",
+  wrapCliHandler(async (_evt, provider) => {
+    const next = upsert(await loadProviders(), provider);
+    await saveProviders(next);
+    return listPayload();
+  })
+);
+
+ipcMain.handle(
+  "ai:remove",
+  wrapCliHandler(async (_evt, id) => {
+    const next = removeProvider(await loadProviders(), id);
+    await saveProviders(next);
+    return listPayload();
+  })
+);
+
+ipcMain.handle(
+  "ai:setDefault",
+  wrapCliHandler(async (_evt, id) => {
+    const next = applyDefault(await loadProviders(), id);
+    await saveProviders(next);
+    return listPayload();
+  })
+);
+
+ipcMain.handle(
+  "ai:complete",
+  wrapCliHandler(async (_evt, { system, user, temperature }) => {
+    const providers = await loadProviders();
+    const active = providers.find((p) => p.isDefault) || providers[0];
+    return callProvider(active, { system, user, temperature });
+  })
+);
+
+ipcMain.handle(
+  "ai:test",
+  wrapCliHandler(async (_evt, id) => {
+    const provider = (await loadProviders()).find((p) => p.id === id);
+    if (!provider) throw new Error("Provider not found.");
+    await callProvider(provider, {
+      system: "Reply with the single word: ok",
+      user: "ping",
+    });
+    return { ok: true };
+  })
+);
 
 // ---- Interactive command handlers ---------------------------------
 

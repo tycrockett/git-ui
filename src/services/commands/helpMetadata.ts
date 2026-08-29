@@ -73,6 +73,7 @@ export const helpGroups: HelpGroup[] = [
         description: "Pull, merge, and fetch",
         icon: ArrowsClockwiseIcon,
         flags: [
+          { flag: "--from" },
           { flag: "--merge" },
           { flag: "--fetch" },
           { flag: "--push" },

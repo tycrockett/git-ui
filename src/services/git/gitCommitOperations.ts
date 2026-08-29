@@ -1,4 +1,3 @@
-import axios from "axios";
 import type { CommandContext } from "./gitUtils";
 import { exec, getFlags, getFlag } from "./gitUtils";
 import { getCurrentBranch } from "./gitOperations";
@@ -6,6 +5,34 @@ import { getLogs, getDefaultBranch } from "./gitRepositoryOperations";
 import { gitStatus } from "./gitOperations";
 import { hasRemoteBranch } from "./gitRemoteOperations";
 import { push } from "./gitRemoteOperations";
+import {
+  COMMIT_SYSTEM_PROMPT,
+  COMMIT_SYSTEM_PROMPT_FILES,
+  commitFilesUserMessage,
+  commitMessageUserMessage,
+} from "../ai/prompts";
+
+/**
+ * Commits with `message` via a file, so backticks/$() in the message are never
+ * shell-expanded — exec() runs commands through `spawn(..., { shell: true })`.
+ */
+const commitWithMessage = async (
+  context: CommandContext,
+  message: string,
+  extraFlags: string[] = []
+): Promise<void> => {
+  const msgPath = `${context.directory}/.git/GROVE_COMMITMSG`;
+  await window.file.write(msgPath, message);
+  try {
+    await exec(
+      context,
+      `git commit ${extraFlags.join(" ")} -F .git/GROVE_COMMITMSG`.replace(/\s+/g, " "),
+      []
+    );
+  } finally {
+    await window.file.delete(msgPath).catch(() => {});
+  }
+};
 
 /**
  * Generates an AI commit message based on staged changes
@@ -66,12 +93,21 @@ export const aiCommitMessage = async (
   }
 
   // --- Ask AI which files matter ---
-  const responseFiles = await axios.post(
-    `http://localhost:8085/commit-message-files`,
-    { body: filesWithMeta }
-  );
+  const filesReply = await window.ai.complete({
+    system: COMMIT_SYSTEM_PROMPT_FILES,
+    user: commitFilesUserMessage(filesWithMeta),
+    temperature: 0,
+  });
 
-  const aiSelected: string[] = responseFiles.data;
+  // The model returns a JSON array as text; a bad reply must not abort the commit.
+  let aiSelected: string[];
+  try {
+    const stripped = filesReply.trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+    const parsed = JSON.parse(stripped);
+    aiSelected = Array.isArray(parsed) ? parsed : files;
+  } catch {
+    aiSelected = files;
+  }
   const safeFiles = aiSelected.filter((file) => files.includes(file));
 
   // --- Pass 2: build diff payload ---
@@ -124,11 +160,13 @@ export const aiCommitMessage = async (
   }
 
   // --- Final commit message generation ---
-  const response = await axios.post(`http://localhost:8085/commit-message`, {
-    body: payloadParts.join("\n"),
+  const message = await window.ai.complete({
+    system: COMMIT_SYSTEM_PROMPT,
+    user: commitMessageUserMessage(payloadParts.join("\n")),
   });
 
-  return response.data;
+  const firstLine = message.trim().split("\n").find((l) => l.trim()) || "";
+  return firstLine.trim().replace(/^["'`]+|["'`]+$/g, "");
 };
 
 /**
@@ -299,7 +337,22 @@ export const commit = async (context: CommandContext): Promise<void> => {
         message: "AI is generating a commit message...",
       });
     }
-    const aiMessage = await aiCommitMessage(context);
+    let aiMessage: string;
+    try {
+      aiMessage = await aiCommitMessage(context);
+    } catch (error) {
+      if (context.add) {
+        // Same key replaces the "generating" message instead of stranding it.
+        context.add({
+          type: "error",
+          key: "aiCommitMessage",
+          message: `AI commit message failed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        });
+      }
+      return;
+    }
     if (!aiMessage) {
       if (context.add) {
         context.add({
@@ -310,12 +363,11 @@ export const commit = async (context: CommandContext): Promise<void> => {
       }
       return;
     }
-    const escapedMessage = aiMessage.replace(/"/g, '\\"');
-    await exec(context, `git commit -m "${escapedMessage}"`, []);
+    await commitWithMessage(context, aiMessage);
     if (context.add) {
       context.add({
         type: "git-message",
-        key: "commitMessage",
+        key: "aiCommitMessage",
         message: `Message: ${aiMessage}`,
         icon: "commit",
       });
@@ -366,7 +418,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
       }
     } else {
       // Amend the last commit's message
-      await exec(context, `git commit --amend -m "${escapedMessage}"`, []);
+      await commitWithMessage(context, newMessage, ["--amend"]);
       if (context.add) {
         context.add({
           type: "git-message",
@@ -428,7 +480,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
         icon: "add",
       });
     }
-    await exec(context, `git commit -m "${message}"`, []);
+    await commitWithMessage(context, message);
     if (context.add) {
       context.add({
         type: "git-message",

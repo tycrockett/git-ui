@@ -341,7 +341,7 @@ Help.sync = () => {
         </p>
         <div className="grid gap-1">
           <code className="font-mono text-sm text-indigo-400">
-            sync [--from=&lt;branch&gt;]
+            sync [&lt;branch&gt;] [--from=&lt;branch&gt;]
           </code>
           <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
             <code className="block font-mono text-sm text-neutral-400">
@@ -359,9 +359,10 @@ Help.sync = () => {
           </div>
         </div>
         <p className="text-sm text-neutral-400">
-          Syncs the current branch from the default branch (or specified
-          branch with --from=). Updates from-branch, then merges into current
-          branch.
+          Syncs the current branch from the default branch, or from a branch
+          given positionally (sync main) or with --from=. Pulls that branch,
+          then merges it into the current branch. If the from-branch is checked
+          out in another worktree, it is pulled there instead of by checkout.
         </p>
       </div>
 
@@ -668,7 +669,8 @@ Help.commit = () => {
         </div>
         <p className="text-sm text-neutral-400">
           Generates a commit message using AI based on staged changes, then
-          auto-commits and pushes if remote exists.
+          auto-commits and pushes if remote exists. Uses the default provider
+          from Settings &rarr; AI Providers.
         </p>
       </div>
     </div>
