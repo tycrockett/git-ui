@@ -20,6 +20,7 @@ import {
   stepOutAtom,
 } from "../../stores/debugStore";
 import { useDapEvents } from "../../hooks/useDapEvents";
+import { attachClipboardKeys } from "../../services/terminalClipboard";
 
 interface LaunchConfig {
   name: string;
@@ -178,6 +179,10 @@ export function DebugTab() {
       term.loadAddon(fitAddon);
       term.open(containerRef.current);
       fitAddon.fit();
+
+      attachClipboardKeys(term, (text) => {
+        if (debugCache?.sessionId) window.pty.write(debugCache.sessionId, text);
+      });
 
       termRef.current = term;
       fitAddonRef.current = fitAddon;

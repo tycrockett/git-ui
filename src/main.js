@@ -9,6 +9,7 @@ const {
   systemPreferences,
   clipboard,
   webContents,
+  Menu,
 } = require("electron");
 
 // Enable hardware-accelerated compositing on Linux/Wayland. Without the Ozone
@@ -1733,6 +1734,16 @@ function createWindow() {
     if (/^https?:\/\//i.test(url)) routeUrl(url);
     else if (/^mailto:/i.test(url)) shell.openExternal(url);
     return { action: "deny" };
+  });
+
+  mainWindow.webContents.on("context-menu", (_e, { editFlags, isEditable }) => {
+    Menu.buildFromTemplate([
+      ...(isEditable ? [{ role: "cut", enabled: editFlags.canCut }] : []),
+      { role: "copy", enabled: editFlags.canCopy },
+      ...(isEditable ? [{ role: "paste", enabled: editFlags.canPaste }] : []),
+      { type: "separator" },
+      { role: "selectAll" },
+    ]).popup({ window: mainWindow });
   });
 
   // ✅ use the Vite globals exactly like the template

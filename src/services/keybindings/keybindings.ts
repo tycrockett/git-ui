@@ -141,7 +141,7 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+0", command: "pinned.toggle" },
   { key: "cmd+shift+x", command: "workspace.closeTab" },
   { key: "ctrl+shift+x", command: "workspace.closeTab" },
-  { key: "ctrl+c", command: "input.clear", when: "!terminalFocus" },
+  { key: "escape", command: "input.clear" },
   ...Array.from({ length: 9 }, (_, i) => [
     {
       key: `cmd+${i + 1}`,
