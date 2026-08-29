@@ -97,7 +97,7 @@ class McpServer {
       const data = {
         pid: process.pid,
         workspaceFolders: this._workspaceFolders,
-        ideName: "Grove",
+        ideName: "Bolt",
         transport: "ws",
         runningInWindows: process.platform === "win32",
         authToken: this._authToken,
@@ -252,7 +252,7 @@ class McpServer {
     return {
       protocolVersion: "2024-11-05",
       capabilities: { tools: {} },
-      serverInfo: { name: "Grove", version: "1.0.0" },
+      serverInfo: { name: "Bolt", version: "1.0.0" },
     };
   }
 
@@ -392,7 +392,7 @@ class McpServer {
       case "init":
         this._send(ws, {
           type: "init_response",
-          ideName: "Grove",
+          ideName: "Bolt",
           workspaceFolders: this._workspaceFolders,
         });
         break;

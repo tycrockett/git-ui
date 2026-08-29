@@ -2,7 +2,7 @@ import { atom } from "jotai";
 import { registerAllThemes, THEME_REGISTRY } from "../services/monaco/monacoSetup";
 import * as monaco from "monaco-editor";
 
-const DEFAULT_THEME = "grove-dark";
+const DEFAULT_THEME = "bolt-dark";
 
 function hexToRgb(hex: string): [number, number, number] {
   const h = hex.replace("#", "");

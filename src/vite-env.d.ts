@@ -150,7 +150,7 @@ interface Window {
       content: string,
       cwd?: string,
       language?: string,
-      groveConfig?: { tabSize?: number; insertSpaces?: boolean }
+      boltConfig?: { tabSize?: number; insertSpaces?: boolean }
     ) => Promise<{ success: boolean; formatted?: string; error?: string }>;
   };
   lint: {

@@ -9,7 +9,7 @@ const MAX_TOKENS = 4096;
 
 const encryptionError = () =>
   new Error(
-    "OS encryption is unavailable (no system keyring). Grove will not store an API key in plaintext."
+    "OS encryption is unavailable (no system keyring). Bolt will not store an API key in plaintext."
   );
 
 export const encryptionStatus = () => {

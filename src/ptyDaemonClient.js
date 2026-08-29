@@ -1,5 +1,5 @@
 /**
- * PtyDaemonClient — Main process client for grove-ptyd.
+ * PtyDaemonClient — Main process client for bolt-ptyd.
  *
  * Manages the daemon lifecycle (spawn/connect/reconnect) and translates
  * IPC calls from the renderer into daemon RPCs over a Unix domain socket.
@@ -182,7 +182,7 @@ class PtyDaemonClient extends EventEmitter {
   _spawnDaemon() {
     return new Promise((resolve, reject) => {
       // Find system node
-      const nodeBin = process.env.GROVE_NODE_PATH || "node";
+      const nodeBin = process.env.BOLT_NODE_PATH || "node";
       const args = [this._daemonScript, this._socketPath, this._pidFile];
       if (this._nodePtyPath) args.push(this._nodePtyPath);
 

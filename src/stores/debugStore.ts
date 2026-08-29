@@ -81,8 +81,8 @@ export const startDebugSessionAtom = atom(null, async (get, set, payload: { type
 
     // Initialize
     await window.dap.request(sessionId, "initialize", {
-      clientID: "grove",
-      clientName: "Grove IDE",
+      clientID: "bolt",
+      clientName: "Bolt IDE",
       adapterID: type,
       pathFormat: "path",
       linesStartAt1: true,

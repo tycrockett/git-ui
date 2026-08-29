@@ -28,7 +28,7 @@ export type AiPreset = {
   model: string;
 };
 
-// Data, not code: a provider Grove has never heard of only needs a base URL.
+// Data, not code: a provider Bolt has never heard of only needs a base URL.
 export const AI_PRESETS: AiPreset[] = [
   { label: "OpenAI", adapter: "openai", baseURL: "https://api.openai.com/v1", model: "gpt-4o-mini" },
   { label: "Anthropic", adapter: "anthropic", baseURL: "https://api.anthropic.com", model: "claude-opus-5" },

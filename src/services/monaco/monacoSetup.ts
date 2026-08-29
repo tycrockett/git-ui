@@ -2,7 +2,7 @@ import { loader } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import type { editor } from "monaco-editor";
 import { getDefaultStore } from "jotai";
-import { groveDarkTheme } from "./monacoTheme";
+import { boltDarkTheme } from "./monacoTheme";
 import { buildDefinitionMatchers, type DefinitionMatcher } from "./definitionPatterns";
 import { openFileAtLineAtom, activeGroupAtom, definitionLoadingAtom } from "../../stores/editorStore";
 import { settingsAtom } from "../../stores/directoryStore";
@@ -23,7 +23,7 @@ import atomOneDark from "./themes/Atom One Dark.json";
 loader.config({ monaco });
 
 export const THEME_REGISTRY: Record<string, { label: string; data: editor.IStandaloneThemeData }> = {
-  "grove-dark": { label: "Grove Dark", data: groveDarkTheme },
+  "bolt-dark": { label: "Bolt Dark", data: boltDarkTheme },
   dracula: { label: "Dracula", data: dracula as unknown as editor.IStandaloneThemeData },
   monokai: { label: "Monokai", data: monokai as unknown as editor.IStandaloneThemeData },
   "night-owl": { label: "Night Owl", data: nightOwl as unknown as editor.IStandaloneThemeData },
@@ -200,9 +200,9 @@ export function registerAllThemes() {
   }
 }
 
-// Register grove-dark eagerly so it exists before any editor mounts,
+// Register bolt-dark eagerly so it exists before any editor mounts,
 // preventing a white flash from the default light theme.
-monaco.editor.defineTheme("grove-dark", groveDarkTheme);
+monaco.editor.defineTheme("bolt-dark", boltDarkTheme);
 
 export function registerTheme(_monacoInstance: typeof monaco) {
   registerAllThemes();
