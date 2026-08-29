@@ -135,8 +135,6 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+shift+r", command: "app.restart" },
   { key: "cmd+enter", command: "hints.activate" },
   { key: "ctrl+enter", command: "hints.activate" },
-  { key: "cmd+/", command: "workspaces.activate" },
-  { key: "ctrl+/", command: "workspaces.activate" },
   { key: "cmd+0", command: "pinned.toggle" },
   { key: "ctrl+0", command: "pinned.toggle" },
   { key: "cmd+shift+x", command: "workspace.closeTab" },
