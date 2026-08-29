@@ -1,5 +1,6 @@
 import { safeStorage } from "electron";
 import axios from "axios";
+import { overBudget } from "./aiUsage.js";
 
 const FILE = "ai-providers.json";
 const TIMEOUT_MS = 120_000;
@@ -133,7 +134,13 @@ const ADAPTERS = {
     );
     const text = data?.choices?.[0]?.message?.content;
     if (typeof text !== "string") throw shapeError(provider, data);
-    return text;
+    return {
+      text,
+      usage: {
+        input: data?.usage?.prompt_tokens ?? 0,
+        output: data?.usage?.completion_tokens ?? 0,
+      },
+    };
   },
 
   // temperature is deliberately dropped: current Claude models reject sampling
@@ -161,7 +168,13 @@ const ADAPTERS = {
       .map((block) => block.text)
       .join("");
     if (!text) throw shapeError(provider, data);
-    return text;
+    return {
+      text,
+      usage: {
+        input: data?.usage?.input_tokens ?? 0,
+        output: data?.usage?.output_tokens ?? 0,
+      },
+    };
   },
 };
 
@@ -169,6 +182,11 @@ export const callProvider = async (provider, request) => {
   if (!provider) {
     throw new Error(
       "No default AI provider set. Add one in Settings → AI Providers."
+    );
+  }
+  if (overBudget(provider)) {
+    throw new Error(
+      `${provider.label}: monthly budget of $${provider.budgetUSD} reached. Raise it in Settings → AI Providers.`
     );
   }
   const adapter = ADAPTERS[provider.adapter];

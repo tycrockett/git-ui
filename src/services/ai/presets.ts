@@ -1,5 +1,12 @@
 export type AiAdapter = "openai" | "anthropic";
 
+export type AiUsage = {
+  month: string;
+  input: number;
+  output: number;
+  costUSD: number;
+};
+
 export type AiProvider = {
   id: string;
   label: string;
@@ -8,6 +15,10 @@ export type AiProvider = {
   model: string;
   apiKey?: string;
   isDefault?: boolean;
+  budgetUSD?: number;
+  inputPer1M?: number;
+  outputPer1M?: number;
+  usage?: AiUsage;
 };
 
 // What the renderer is allowed to see — never carries apiKey.

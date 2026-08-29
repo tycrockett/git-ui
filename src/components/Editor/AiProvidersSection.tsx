@@ -17,6 +17,9 @@ type Draft = {
   baseURL: string;
   model: string;
   hasKey: boolean;
+  budgetUSD?: number;
+  inputPer1M?: number;
+  outputPer1M?: number;
 };
 
 const blankDraft = (): Draft => ({
@@ -27,6 +30,18 @@ const blankDraft = (): Draft => ({
   model: "",
   hasKey: false,
 });
+
+const num = (v: string) => (v === "" ? undefined : Number(v));
+
+const spendLabel = (p: PublicAiProvider) => {
+  const u = p.usage;
+  if (!u) return null;
+  const spent =
+    u.costUSD > 0 || p.budgetUSD
+      ? `$${u.costUSD.toFixed(2)}${p.budgetUSD ? ` / $${p.budgetUSD}` : ""}`
+      : `${((u.input + u.output) / 1000).toFixed(1)}k tok`;
+  return `${spent} (${u.month})`;
+};
 
 const inputStyle = {
   background: "var(--theme-bg-input)",
@@ -96,6 +111,9 @@ export function AiProvidersSection() {
         adapter: draft.adapter,
         baseURL: draft.baseURL.trim(),
         model: draft.model.trim(),
+        budgetUSD: draft.budgetUSD,
+        inputPer1M: draft.inputPer1M,
+        outputPer1M: draft.outputPer1M,
         // Omitting apiKey preserves the stored one; "" deliberately clears it.
         ...(keyTouched ? { apiKey } : {}),
       });
@@ -157,6 +175,7 @@ export function AiProvidersSection() {
                   : p.hasKey
                     ? "key set"
                     : "no key"}
+                {spendLabel(p) ? ` · ${spendLabel(p)}` : ""}
                 {tested[p.id] ? ` · ${tested[p.id]}` : ""}
               </div>
             </div>
@@ -224,6 +243,35 @@ export function AiProvidersSection() {
               className="rounded px-2 py-1 text-xs outline-none"
               style={inputStyle}
             />
+            <div className="flex gap-2">
+              <input
+                type="number"
+                value={draft.budgetUSD ?? ""}
+                onChange={(e) => setDraft({ ...draft, budgetUSD: num(e.target.value) })}
+                placeholder="Budget $/month"
+                className="rounded px-2 py-1 text-xs outline-none flex-1 min-w-0"
+                style={inputStyle}
+              />
+              <input
+                type="number"
+                value={draft.inputPer1M ?? ""}
+                onChange={(e) => setDraft({ ...draft, inputPer1M: num(e.target.value) })}
+                placeholder="Input $/1M tok"
+                className="rounded px-2 py-1 text-xs outline-none flex-1 min-w-0"
+                style={inputStyle}
+              />
+              <input
+                type="number"
+                value={draft.outputPer1M ?? ""}
+                onChange={(e) => setDraft({ ...draft, outputPer1M: num(e.target.value) })}
+                placeholder="Output $/1M tok"
+                className="rounded px-2 py-1 text-xs outline-none flex-1 min-w-0"
+                style={inputStyle}
+              />
+            </div>
+            <div className="text-xs" style={{ color: "var(--theme-fg-faint)" }}>
+              Spend is metered from each response — a budget only bites once the rates are set.
+            </div>
             <div className="flex gap-2">
               <button onClick={commit} className="text-xs cursor-pointer px-3 py-1 rounded" style={inputStyle}>Save</button>
               <button onClick={() => setDraft(null)} className="text-xs cursor-pointer px-3 py-1 rounded" style={inputStyle}>Cancel</button>
