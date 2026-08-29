@@ -51,6 +51,7 @@ import {
   callProvider,
   encryptionStatus,
 } from "./aiProviders.js";
+import { recordUsage } from "./aiUsage.js";
 
 // ---- PTY daemon client ---------------------------------------------
 
@@ -394,19 +395,23 @@ ipcMain.handle(
   wrapCliHandler(async (_evt, { system, user, temperature }) => {
     const providers = await loadProviders();
     const active = providers.find((p) => p.isDefault) || providers[0];
-    return callProvider(active, { system, user, temperature });
+    const { text, usage } = await callProvider(active, { system, user, temperature });
+    await saveProviders(recordUsage(providers, active.id, usage));
+    return text;
   })
 );
 
 ipcMain.handle(
   "ai:test",
   wrapCliHandler(async (_evt, id) => {
-    const provider = (await loadProviders()).find((p) => p.id === id);
+    const providers = await loadProviders();
+    const provider = providers.find((p) => p.id === id);
     if (!provider) throw new Error("Provider not found.");
-    await callProvider(provider, {
+    const { usage } = await callProvider(provider, {
       system: "Reply with the single word: ok",
       user: "ping",
     });
+    await saveProviders(recordUsage(providers, id, usage));
     return { ok: true };
   })
 );

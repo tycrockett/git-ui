@@ -1,5 +1,12 @@
 export type AiAdapter = "openai" | "anthropic";
 
+export type AiUsage = {
+  month: string;
+  input: number;
+  output: number;
+  costUSD: number;
+};
+
 export type AiProvider = {
   id: string;
   label: string;
@@ -8,6 +15,10 @@ export type AiProvider = {
   model: string;
   apiKey?: string;
   isDefault?: boolean;
+  budgetUSD?: number;
+  inputPer1M?: number;
+  outputPer1M?: number;
+  usage?: AiUsage;
 };
 
 // What the renderer is allowed to see — never carries apiKey.
@@ -28,7 +39,7 @@ export type AiPreset = {
   model: string;
 };
 
-// Data, not code: a provider Grove has never heard of only needs a base URL.
+// Data, not code: a provider Bolt has never heard of only needs a base URL.
 export const AI_PRESETS: AiPreset[] = [
   { label: "OpenAI", adapter: "openai", baseURL: "https://api.openai.com/v1", model: "gpt-4o-mini" },
   { label: "Anthropic", adapter: "anthropic", baseURL: "https://api.anthropic.com", model: "claude-opus-5" },

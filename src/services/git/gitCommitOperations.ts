@@ -24,7 +24,7 @@ const commitWithMessage = async (
   const gitDir = (
     await exec(context, `git rev-parse --absolute-git-dir`, [])
   ).stdout.trim();
-  const msgPath = `${gitDir}/GROVE_COMMITMSG`;
+  const msgPath = `${gitDir}/BOLT_COMMITMSG`;
   await window.file.write(msgPath, message);
   try {
     await exec(
