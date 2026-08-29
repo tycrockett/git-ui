@@ -13,8 +13,10 @@ import {
   diffExternalChangeAtom,
   terminalStatusAtom,
   termBg,
+  isPanelMode,
+  panelTabLabel,
 } from "../../stores/editorStore";
-import type { EditorGroup as EditorGroupData } from "../../stores/editorStore";
+import type { EditorGroup as EditorGroupData, PanelMode } from "../../stores/editorStore";
 import { MonacoEditor } from "./MonacoEditor";
 import { TerminalTab } from "./TerminalTab";
 import { SettingsTab } from "./SettingsTab";
@@ -26,7 +28,7 @@ import { FlowGallery } from "./FlowGallery";
 import { BuildSdkTab } from "./BuildSdkTab";
 import { WebTab } from "./WebTab";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Hammer as HammerIcon, Globe } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Hammer as HammerIcon, Globe, SquaresFour } from "@phosphor-icons/react";
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
 export const webTabLabel = (url: string) => {
@@ -40,6 +42,20 @@ export const webTabLabel = (url: string) => {
   } catch {
     return url;
   }
+};
+
+// Icon + badge color per panel tab type, shared by the editor tab bar and the
+// workspaces sidebar chips so the two can never disagree about a tab's identity.
+// Colors are literal hex (like TabBar's TAB_COLORS) — they identify a type, not
+// a theme role, and must stay clear of termBg's amber/accent/green.
+export const PANEL_ICONS: Record<PanelMode, { Icon: typeof GearSix; color: string }> = {
+  settings: { Icon: GearSix, color: "#94a3b8" },
+  debug: { Icon: Bug, color: "#fb7185" },
+  changes: { Icon: GitDiffIcon, color: "#c084fc" },
+  flow: { Icon: GraphIcon, color: "#2dd4bf" },
+  flows: { Icon: SquaresFour, color: "#22d3ee" },
+  buildsdk: { Icon: HammerIcon, color: "#fb923c" },
+  image: { Icon: FileImage, color: "#f472b6" },
 };
 
 // Status-colored icon + live label for a terminal tab. Subscribes to the status
@@ -254,23 +270,12 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                 ? `Diff: ${fileName}`
                 : tab.mode === "terminal"
                   ? `Terminal: ${fileName}`
-                  : tab.mode === "settings"
-                    ? "Settings"
-                    : tab.mode === "debug"
-                      ? "Debug"
-                      : tab.mode === "changes"
-                        ? "Changes"
-                        : tab.mode === "flow"
-                          ? "Call Graph"
-                          : tab.mode === "flows"
-                            ? "Flows"
-                            : tab.mode === "buildsdk"
-                              ? "Forge"
-                              : tab.mode === "web"
-                                ? webTabLabel(tab.url || "")
-                                : tab.mode === "image"
-                                  ? fileName
-                                  : fileName;
+                  : tab.mode === "web"
+                    ? webTabLabel(tab.url || "")
+                    : isPanelMode(tab.mode)
+                      ? panelTabLabel(tab.mode, tab.filePath)
+                      : fileName;
+            const PanelIcon = isPanelMode(tab.mode) ? PANEL_ICONS[tab.mode].Icon : null;
 
             return (
               <div key={tab.id} className="flex items-center relative flex-shrink-0">
@@ -303,27 +308,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                     />
                   ) : (
                     <>
-                      {tab.mode === "settings" && (
-                        <GearSix size={12} className="flex-shrink-0" />
-                      )}
-                      {tab.mode === "debug" && (
-                        <Bug size={12} className="flex-shrink-0" />
-                      )}
-                      {tab.mode === "image" && (
-                        <FileImage size={12} className="flex-shrink-0" />
-                      )}
-                      {tab.mode === "changes" && (
-                        <GitDiffIcon size={12} className="flex-shrink-0" />
-                      )}
-                      {tab.mode === "flow" && (
-                        <GraphIcon size={12} className="flex-shrink-0" />
-                      )}
-                      {tab.mode === "flows" && (
-                        <GraphIcon size={12} className="flex-shrink-0" />
-                      )}
-                      {tab.mode === "buildsdk" && (
-                        <HammerIcon size={12} className="flex-shrink-0" />
-                      )}
+                      {PanelIcon && <PanelIcon size={12} className="flex-shrink-0" />}
                       {tab.mode === "web" && (
                         <Globe size={12} className="flex-shrink-0" />
                       )}
