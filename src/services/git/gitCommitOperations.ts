@@ -21,12 +21,15 @@ const commitWithMessage = async (
   message: string,
   extraFlags: string[] = []
 ): Promise<void> => {
-  const msgPath = `${context.directory}/.git/GROVE_COMMITMSG`;
+  const gitDir = (
+    await exec(context, `git rev-parse --absolute-git-dir`, [])
+  ).stdout.trim();
+  const msgPath = `${gitDir}/GROVE_COMMITMSG`;
   await window.file.write(msgPath, message);
   try {
     await exec(
       context,
-      `git commit ${extraFlags.join(" ")} -F .git/GROVE_COMMITMSG`.replace(/\s+/g, " "),
+      `git commit ${extraFlags.map((f) => `${f} `).join("")}-F "${msgPath}"`,
       []
     );
   } finally {
