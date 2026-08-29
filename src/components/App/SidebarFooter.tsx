@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   CaretDownIcon,
-  CloudArrowUpIcon,
+  GithubLogoIcon,
   TreeStructureIcon,
   GearIcon,
   SpinnerIcon,
   TerminalIcon,
+  GraphIcon,
 } from "@phosphor-icons/react";
 import { useSetAtom } from "jotai";
-import { openSettingsAtom, openChangesAtom } from "../../stores/editorStore";
-import { changesCommitAtom, loadChangedFilesAtom } from "../../stores/changesStore";
+import { openSettingsAtom } from "../../stores/editorStore";
 import type { LocStats } from "../../hooks/useGitStatus";
 
 interface BranchInfo {
@@ -22,7 +22,8 @@ interface SidebarFooterProps {
   currentBranch?: string;
   branches: BranchInfo[];
   branchesLoading?: boolean;
-  hasChanges?: boolean;
+  prUrl?: string | null;
+  prLoading?: boolean;
   locStats?: LocStats;
   onBranchSelect: (branch: string) => void;
   onRunCommand?: (cmd: string) => void;
@@ -36,6 +37,10 @@ interface SidebarFooterProps {
 }
 
 const BRANCH_MENU_WIDTH = 256;
+
+// ponytail: temporarily hidden — the directory · branch label in SidebarTabs
+// replaces it. Flip to true to bring the picker back.
+const SHOW_BRANCH_PICKER = false;
 
 type MenuPos = { left: number; bottom: number };
 
@@ -55,7 +60,8 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
   currentBranch,
   branches,
   branchesLoading,
-  hasChanges,
+  prUrl,
+  prLoading,
   locStats,
   onBranchSelect,
   onRunCommand,
@@ -72,9 +78,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
   const branchFilterRef = useRef<HTMLInputElement>(null);
 
   const openSettings = useSetAtom(openSettingsAtom);
-  const openChanges = useSetAtom(openChangesAtom);
-  const setChangesCommit = useSetAtom(changesCommitAtom);
-  const loadChangedFiles = useSetAtom(loadChangedFilesAtom);
 
   // Close branch dropdown on outside click (the menu renders detached via fixed
   // positioning, so both it and the trigger must be treated as "inside").
@@ -112,10 +115,11 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
 
   return (
     <div
+      data-hint-group="sidebar-footer"
       className="flex flex-col gap-1.5 px-2 py-2"
       style={{ borderTop: "1px solid var(--theme-border)" }}
     >
-      {(branchesLoading || currentBranch) && (
+      {SHOW_BRANCH_PICKER && (branchesLoading || currentBranch) && (
         <div className="flex items-center gap-1.5">
           {branchesLoading && !currentBranch ? (
             <div
@@ -158,21 +162,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         >
           <GearIcon size={14} weight="bold" />
         </button>
-        {currentBranch && (
-          <button
-            onClick={() => onRunCommand?.("branch -o")}
-            className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-            style={{
-              color: "var(--theme-accent)",
-              background: "var(--theme-bg-surface)",
-              border: "1px solid var(--theme-border)",
-              borderRadius: 6,
-            }}
-            title="Open origin (⌘⇧O)"
-          >
-            <CloudArrowUpIcon size={14} weight="bold" />
-          </button>
-        )}
         <button
           ref={commandTriggerRef}
           onClick={() => (resultsOpen ? onResultsClose() : onResultsOpen())}
@@ -187,23 +176,54 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         >
           <TerminalIcon size={14} weight="bold" />
         </button>
+        <button
+          onClick={() => onRunCommand?.("flow")}
+          className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+          style={{
+            color: "var(--theme-fg-muted)",
+            background: "var(--theme-bg-surface)",
+            border: "1px solid var(--theme-border)",
+            borderRadius: 6,
+          }}
+          title="Open flow"
+        >
+          <GraphIcon size={14} weight="bold" />
+        </button>
 
         {currentBranch &&
-          (hasChanges || (locStats && (locStats.all.add > 0 || locStats.all.del > 0))) && (
+          (prUrl ||
+            prLoading ||
+            (locStats && (locStats.all.add > 0 || locStats.all.del > 0))) && (
           <div className="flex items-center gap-1.5 ml-auto">
-            {hasChanges && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setChangesCommit(null);
-                  openChanges();
-                  loadChangedFiles();
+            {/* A refresh with a PR already known keeps the icon — the spinner is
+                only for the window where there's nothing to show yet. */}
+            {!prUrl && prLoading && (
+              <div
+                className="flex-shrink-0 flex items-center justify-center p-1"
+                style={{
+                  color: "var(--theme-fg-muted)",
+                  background: "var(--theme-bg-surface)",
+                  border: "1px solid var(--theme-border)",
+                  borderRadius: 6,
                 }}
-                className="flex-shrink-0 p-1 rounded-full"
-                style={{ cursor: "pointer" }}
-                title="Uncommitted changes"
+                title="Checking for a pull request…"
               >
-                <div className="w-2 h-2 rounded-full" style={{ background: "var(--theme-accent)" }} />
+                <SpinnerIcon size={14} weight="bold" className="animate-spin" />
+              </div>
+            )}
+            {prUrl && (
+              <button
+                onClick={() => onRunCommand?.("open")}
+                className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                style={{
+                  color: "var(--theme-accent)",
+                  background: "var(--theme-bg-surface)",
+                  border: "1px solid var(--theme-border)",
+                  borderRadius: 6,
+                }}
+                title="Open pull request (⌘⇧O)"
+              >
+                <GithubLogoIcon size={14} weight="bold" />
               </button>
             )}
             {locStats && (locStats.all.add > 0 || locStats.all.del > 0) && (() => {

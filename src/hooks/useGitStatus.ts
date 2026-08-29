@@ -15,7 +15,6 @@ interface GitStatusState {
   inGit?: boolean;
   branches?: any;
   gitStatus?: any;
-  hasChanges?: boolean;
   locStats?: LocStats;
 }
 
@@ -62,12 +61,14 @@ export const useGitStatus = (directory: string) => {
   currentDirRef.current = directory;
 
   // When directory changes, mark branches as loading (keep stale data visible
-  // until the refresh completes to avoid a flash of empty content)
+  // until the refresh completes to avoid a flash of empty content). locStats is
+  // the exception: wrong numbers read as real, so drop them until the refetch lands.
   const prevDirRef = useRef(directory);
   useEffect(() => {
     if (prevDirRef.current !== directory) {
       prevDirRef.current = directory;
       setBranchesLoading(true);
+      setStatus((prev) => ({ ...prev, locStats: undefined }));
     }
   }, [directory]);
 
@@ -102,22 +103,20 @@ export const useGitStatus = (directory: string) => {
       ]);
     } catch {
       // Directory gone or git unavailable — treat as not-a-repo.
-      setStatus((prev) => ({ ...prev, message: "", inGit: false, branches: undefined, hasChanges: false, locStats: undefined }));
+      setStatus((prev) => ({ ...prev, message: "", inGit: false, branches: undefined, locStats: undefined }));
       return;
     }
     mark("diff+status+branches (parallel)");
     if (currentDirRef.current !== dir) return;
 
     if (porcelain.notGitRepo) {
-      setStatus((prev) => ({ ...prev, message: "", inGit: false, branches: undefined, hasChanges: false, locStats: undefined }));
+      setStatus((prev) => ({ ...prev, message: "", inGit: false, branches: undefined, locStats: undefined }));
       return;
     }
-    const hasChanges = porcelain.stdout.trim().length > 0;
 
     setStatus((prev) => ({
       ...prev,
       inGit: true,
-      hasChanges,
       message:
         statusResult.stdout.trim() || "Nothing to commit, working tree clean",
     }));

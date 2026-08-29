@@ -37,8 +37,9 @@ export type FullCommandContext = CommandContext & {
   setCmd?: (cmd: string) => void;
   // Opens the CloseTabModal for `tab`. When `onConfirm` is provided, it runs
   // (once) for both "Close all" and "Close tab"; "Cancel" skips it. Used by
-  // `branch -d` to defer the worktree+branch deletion behind the modal.
-  requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<void>) => void;
+  // `del -b` to defer the worktree+branch deletion behind the modal. The tab is
+  // dropped before `onConfirm` runs, so returning false puts it back.
+  requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<boolean>) => void;
   command: string;
   cmd: string;
   settings: any;

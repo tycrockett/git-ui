@@ -118,7 +118,7 @@ export const getDefaultBranch = async (cwd: string): Promise<string> => {
     return "master";
 
   // Network fallbacks below — cap them so a slow/unreachable remote can't
-  // hang a sync command like `branch -d` for minutes.
+  // hang a sync command like `del -b` for minutes.
   const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
     Promise.race([
       p,

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
+import { getDefaultStore } from "jotai";
 import { Results } from "../SwitchResults";
 import { CommandInput } from "./CommandInput";
+import { commandHistoryAtom, recallAt, clampIndex } from "../../stores/commandHistoryStore";
 
 interface ResultsDropdownProps {
   open: boolean;
@@ -11,6 +13,7 @@ interface ResultsDropdownProps {
   directory?: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+  onRecall: (value: string) => void;
   inputRef: React.RefObject<HTMLInputElement>;
   query: string;
   settings: any;
@@ -29,6 +32,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   directory,
   onChange,
   onSubmit,
+  onRecall,
   inputRef,
   query,
   settings,
@@ -43,6 +47,26 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   selectedIndexRef.current = selectedIndex;
   const [inputFocused, setInputFocused] = useState(false);
 
+  // Terminal-style history walk. -1 is the draft line the user was typing; the
+  // prefix is locked when the walk starts so recalling doesn't narrow it further.
+  const cmdRef = useRef(cmd);
+  cmdRef.current = cmd;
+  const historyIndexRef = useRef(-1);
+  const draftRef = useRef("");
+  const prefixRef = useRef("");
+  const recalledRef = useRef<string | null>(null);
+
+  // Any edit that isn't ours ends the walk
+  useEffect(() => {
+    if (cmd !== recalledRef.current) historyIndexRef.current = -1;
+  }, [cmd]);
+
+  // The component returns null when closed but keeps its refs, so reset by hand
+  useEffect(() => {
+    historyIndexRef.current = -1;
+    recalledRef.current = null;
+  }, [open]);
+
   // Reset selection when results change
   useEffect(() => {
     setSelectedIndex(-1);
@@ -55,6 +79,16 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
       return () => cancelAnimationFrame(id);
     }
   }, [open, inputRef]);
+
+  // Result cards flash on mount; stamped on open so reopening with stale
+  // results doesn't re-flash them. A ref, not state — reading it must not render.
+  // ponytail: 100ms backdate, not a per-result "is new" flag. The palette often
+  // opens *because* a result arrived (reportError stamps its id, then onError
+  // opens us), so that id lands a hair before this stamp and would never flash.
+  // Ceiling: reopening within 100ms of a result re-flashes it — not hand-reachable.
+  const openedAt = useRef(0);
+  if (!open) openedAt.current = 0;
+  else if (!openedAt.current) openedAt.current = Date.now() - 100;
 
   // Track input focus so the container can mirror the focused border style
   useEffect(() => {
@@ -111,7 +145,27 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
       }
 
       const items = getSelectableElements();
-      if (items.length === 0) return;
+
+      // No rows to navigate — the arrows belong to command history instead
+      if (items.length === 0) {
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+        const history = getDefaultStore().get(commandHistoryAtom);
+        if (history.length === 0) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (historyIndexRef.current === -1) {
+          draftRef.current = cmdRef.current;
+          prefixRef.current = cmdRef.current;
+        }
+        const step = e.key === "ArrowUp" ? 1 : -1;
+        const next = clampIndex(history, prefixRef.current, historyIndexRef.current + step);
+        historyIndexRef.current = next;
+        const value =
+          next === -1 ? draftRef.current : recallAt(history, prefixRef.current, next) ?? draftRef.current;
+        recalledRef.current = value;
+        onRecall(value);
+        return;
+      }
 
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -135,7 +189,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
       document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [open, onClose, triggerRef, getSelectableElements]);
+  }, [open, onClose, triggerRef, getSelectableElements, onRecall]);
 
   // Reset selection on mouse movement inside dropdown
   useEffect(() => {
@@ -152,7 +206,8 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   return (
     <div
       ref={dropdownRef}
-      className={`fixed left-1/2 z-50 flex flex-col rounded-md transition-all duration-200${loading ? " border-pulse" : ""}`}
+      data-hint-group="palette"
+      className="fixed left-1/2 z-50 flex flex-col rounded-md transition-all duration-200"
       style={{
         width: 450,
         top: "10vh",
@@ -168,6 +223,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
         WebkitAppRegion: "no-drag",
       } as React.CSSProperties}
     >
+      {loading && <span aria-hidden className="charge-sweep" />}
       <div className="p-2 flex-shrink-0">
         <CommandInput
           cmd={cmd}
@@ -186,6 +242,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
       {results.length > 0 && (
         <div className="flex-1 overflow-y-auto p-2 pt-0">
           <Results
+            since={openedAt.current}
             query={query}
             settings={settings}
             status={status}

@@ -175,14 +175,31 @@ export const aiCommitMessage = async (
 /**
  * Commits changes with optional message and push
  */
+/**
+ * Commit log for the `list -c` verb. An optional numeric arg caps the count.
+ */
+export const commitList = async (context: CommandContext): Promise<void> => {
+  const count = context.args.find((a) => /^\d+$/.test(a));
+  const flags = context.args.filter(
+    (item: string) => item.startsWith("-") && item !== "-c" && item !== "--commit"
+  );
+  const result = await getLogs(
+    context.directory,
+    count ? [...flags, `-${count}`] : flags
+  );
+  if (context.add) {
+    context.add({ type: "status", key: "commitLogs", result });
+  }
+};
+
 export const commit = async (context: CommandContext): Promise<void> => {
-  // Handle --undo flag (reset HEAD~ or checkout file from default branch)
-  const undo = getFlag(context, "--undo");
-  if (undo.present) {
-    if (undo.value !== undefined) {
-      const value = undo.value.trim();
+  // `undo` verb: reset HEAD~, or drop a commit / restore a file when given a target
+  if (context.command === "undo") {
+    const target = context.args.find((a) => !a.startsWith("-"));
+    if (target !== undefined) {
+      const value = target.trim();
       if (!value) {
-        throw new Error("commit --undo= requires a commit hash or file path");
+        throw new Error("undo requires a commit hash or file path");
       }
 
       // --undo=commit-hash: drop that specific commit from history
@@ -288,7 +305,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
         }
       }
     } else {
-      // --undo: reset HEAD~ (exact same behavior as before)
+      // bare `undo`: reset HEAD~
       const currentHashResult = await exec(context, `git rev-parse HEAD`, []);
       const currentHash = currentHashResult.stdout.trim();
 
@@ -307,27 +324,6 @@ export const commit = async (context: CommandContext): Promise<void> => {
       }
     }
     return;
-  }
-
-  // Handle --list flag (show commit logs)
-  const list = getFlag(context, "--list", "-l");
-  if (list.present) {
-    const flags = context.args.filter(
-      (item: string) => !item.startsWith("--list") && !item.startsWith("-l")
-    );
-    if (list.value && /^\d+$/.test(list.value)) {
-      const result = await getLogs(context.directory, [...flags, `-${list.value}`]);
-      if (context.add) {
-        context.add({ type: "status", key: "commitLogs", result });
-      }
-      return;
-    } else {
-      const result = await getLogs(context.directory, flags);
-      if (context.add) {
-        context.add({ type: "status", key: "commitLogs", result });
-      }
-      return;
-    }
   }
 
   // Handle --ai flag (generate AI commit message and auto-commit)
@@ -391,14 +387,15 @@ export const commit = async (context: CommandContext): Promise<void> => {
     return;
   }
 
-  // Handle --amend flag (rewrite commit message)
-  const amend = getFlag(context, "--amend");
-  if (amend.present) {
+  // `amend` verb: rewrite a commit message
+  if (context.command === "amend") {
     const hash = getFlag(context, "--hash");
-    const newMessage = amend.value;
+    const newMessage = context.args.find(
+      (a) => !a.startsWith("-") && a !== hash.value
+    );
 
     if (!newMessage) {
-      throw new Error("commit --amend requires a message");
+      throw new Error("amend requires a message");
     }
 
     const escapedMessage = newMessage.replace(/"/g, '\\"');

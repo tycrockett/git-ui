@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { useAtom } from "jotai";
+import { useAtom, useSetAtom } from "jotai";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { themeAtom } from "../../stores/themeStore";
+import { focusedTerminalAtom } from "../../stores/editorStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
 import { monacoToXtermTheme } from "../../services/monaco/xtermTheme";
 import { registerTerminal, unregisterTerminal, pendingScrollback } from "../../services/terminalBuffer";
@@ -86,15 +87,17 @@ export function disposeTerminalInstance(sessionId: string) {
 interface TerminalTabProps {
   sessionId: string;
   visible: boolean;
+  groupActive: boolean;
   cwd?: string;
   onExit?: () => void;
 }
 
-export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProps) {
+export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: TerminalTabProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
   const [theme] = useAtom(themeAtom);
+  const setFocusedTerminal = useSetAtom(focusedTerminalAtom);
 
   // Keep exit callback current without re-running effects
   const onExitRef = useRef(onExit);
@@ -139,7 +142,7 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
         try {
           fitAddon.fit();
           term.refresh(0, term.rows - 1);
-          term.focus();
+          if (groupActive) term.focus();
           const dims = fitAddon.proposeDimensions();
           if (dims) window.pty.resize(sessionId, dims.cols, dims.rows);
         } catch {
@@ -163,7 +166,7 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
 
       term.open(containerRef.current);
       fitAddon.fit();
-      term.focus();
+      if (groupActive) term.focus();
 
       termRef.current = term;
       fitAddonRef.current = fitAddon;
@@ -251,7 +254,7 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
         try {
           fitAddonRef.current?.fit();
           termRef.current?.refresh(0, termRef.current.rows - 1);
-          termRef.current?.focus();
+          if (groupActive) termRef.current?.focus();
           const dims = fitAddonRef.current?.proposeDimensions();
           if (dims) {
             window.pty.resize(sessionId, dims.cols, dims.rows);
@@ -262,7 +265,12 @@ export function TerminalTab({ sessionId, visible, cwd, onExit }: TerminalTabProp
       }, 50);
       return () => clearTimeout(timer);
     }
-  }, [visible, sessionId]);
+  }, [visible, groupActive, sessionId]);
+
+  // The flow tab reads this to know which Claude session the user is working in.
+  useEffect(() => {
+    if (visible && groupActive) setFocusedTerminal(sessionId);
+  }, [visible, groupActive, sessionId, setFocusedTerminal]);
 
   return (
     <div

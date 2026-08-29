@@ -74,10 +74,11 @@ type TreeNodeProps = {
   isIgnored: boolean;
   isSymlink: boolean;
   depth: number;
+  index?: number;
   onContextMenu?: (e: React.MouseEvent, path: string, isDirectory: boolean) => void;
 };
 
-export function TreeNode({ name, path, isDirectory, isIgnored, isSymlink, depth, onContextMenu }: TreeNodeProps) {
+export function TreeNode({ name, path, isDirectory, isIgnored, isSymlink, depth, index = 0, onContextMenu }: TreeNodeProps) {
   const [treeState] = useAtom(treeStateAtom);
   const [, toggle] = useAtom(toggleNodeAtom);
   const [, openFile] = useAtom(openFileAtom);
@@ -106,9 +107,10 @@ export function TreeNode({ name, path, isDirectory, isIgnored, isSymlink, depth,
   return (
     <>
       <div
-        className="flex items-center gap-1 cursor-pointer select-none py-[3px] pr-2 transition-colors"
+        className="flex items-center gap-1 cursor-pointer select-none py-[3px] pr-2 transition-colors animate-rise-in"
         style={{
           paddingLeft: 12 + depth * 16,
+          animationDelay: `calc(${Math.min(index, 12)} * var(--juice-stagger))`,
           background: isActive ? "var(--theme-bg-hover)" : undefined,
           color: isActive ? "var(--theme-accent)" : undefined,
         }}
@@ -177,7 +179,7 @@ export function TreeNode({ name, path, isDirectory, isIgnored, isSymlink, depth,
       </div>
 
       {/* Render children */}
-      {isDirectory && expanded && children?.map((child) => (
+      {isDirectory && expanded && children?.map((child, i) => (
         <TreeNode
           key={child.name}
           name={child.name}
@@ -186,6 +188,7 @@ export function TreeNode({ name, path, isDirectory, isIgnored, isSymlink, depth,
           isIgnored={child.isIgnored}
           isSymlink={child.isSymlink}
           depth={depth + 1}
+          index={i}
           onContextMenu={onContextMenu}
         />
       ))}

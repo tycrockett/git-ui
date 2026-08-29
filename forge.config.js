@@ -5,6 +5,7 @@ const { AutoUnpackNativesPlugin } = require('@electron-forge/plugin-auto-unpack-
 module.exports = {
   packagerConfig: {
     asar: true,
+    icon: 'assets/icon',
     extraResource: ['resources/bolt-ptyd.js'],
   },
   rebuildConfig: {},

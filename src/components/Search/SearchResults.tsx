@@ -30,7 +30,7 @@ export function SearchResults() {
           : file.filePath;
 
         return (
-          <div key={file.filePath}>
+          <div key={file.filePath} className="animate-rise-in">
             <button
               className="w-full text-left px-3 py-1 flex items-center gap-1 hover:bg-white/5 cursor-pointer"
               onClick={() => toggleCollapse(file.filePath)}

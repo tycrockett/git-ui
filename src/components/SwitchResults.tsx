@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { highlightMatches } from "./utils";
+import { formatAge } from "../utils/timeUtils";
 import {
   CloudCheckIcon,
   CloudSlashIcon,
@@ -265,7 +266,7 @@ const Branches = ({ data, query, onRunCommand }: { data: any; query: string; onR
               onClick={() => {
                 if (!isCurrent) {
                   setOptimistic(item.name);
-                  onRunCommand?.(`branch ${item.name}`);
+                  onRunCommand?.(`go ${item.name}`);
                 }
               }}
             >
@@ -593,20 +594,6 @@ const reasonLabel: Record<string, string> = {
   "cwd-missing": "cwd missing",
 };
 
-const formatAge = (ms: number): string => {
-  if (ms < 0) ms = 0;
-  const sec = Math.floor(ms / 1000);
-  if (sec < 60) return `${sec}s`;
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}m`;
-  const hr = Math.floor(min / 60);
-  const remMin = min % 60;
-  if (hr < 24) return remMin ? `${hr}h ${remMin}m` : `${hr}h`;
-  const day = Math.floor(hr / 24);
-  const remHr = hr % 24;
-  return remHr ? `${day}d ${remHr}h` : `${day}d`;
-};
-
 const OrphanTerminals = ({ data }: { data: any }) => {
   const initial: OrphanRow[] = Array.isArray(data.result) ? data.result : [];
   const [rows, setRows] = useState<OrphanRow[]>(initial);
@@ -813,6 +800,7 @@ export const Results = ({
   settings,
   metadata,
   onRunCommand,
+  since = 0,
 }: any) => {
   const renderStatus = (key: string) => {
     switch (key) {
@@ -865,7 +853,11 @@ export const Results = ({
   return results.map((result: any, index: number) => (
     <div
       key={result.id + "-" + result.key}
-      className="p-2 rounded-md mb-2"
+      className={clsx(
+        "p-2 rounded-md mb-2",
+        (result.id ?? 0) > since &&
+          (result.type === "error" ? "animate-shake" : "animate-flash-success"),
+      )}
       style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border-subtle)" }}
     >
       {result.type === "metadata" ? (

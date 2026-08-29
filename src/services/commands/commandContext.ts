@@ -15,7 +15,7 @@ export const createCommandContext = (
     setStatus: (status: any) => void;
     setSettings: (settings: any) => void;
     setCmd?: (cmd: string) => void;
-    requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<void>) => void;
+    requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<boolean>) => void;
   },
   command: string,
   cmd: string

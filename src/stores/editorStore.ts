@@ -1,11 +1,21 @@
 import { atom, getDefaultStore } from "jotai";
+import type { Getter, Setter } from "jotai";
 import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
 import { getTerminalBuffer, pendingScrollback } from "../services/terminalBuffer";
+import { getWebviewScroll, setWebviewScroll } from "../services/webviewScroll";
 import { addToMruAtom } from "./mruStore";
 import { gitStatusRefreshTriggerAtom } from "./gitStatusTriggerStore";
+import {
+  adjacentGroupIndex,
+  adjacentTabIndex,
+  equalWidths,
+  isAvailable,
+  maximizedWidths,
+  type PaneAction,
+} from "../services/panes/paneActions";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "visualize" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "flow" | "flows" | "buildsdk" | "web" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -31,6 +41,8 @@ export type Tab = {
   isDirty: boolean;
   diff: { original: string; modified: string; filePath: string; language: string } | null;
   terminalSessionId?: string;
+  terminalLabel?: string;
+  url?: string;
   isVirtual?: boolean;
   externallyChanged?: boolean;
   externalContent?: string;
@@ -175,11 +187,28 @@ export const columnsStateAtom = atom<EditorColumns>({
   activeGroupId: "",
 });
 
+// The workspace path that columnsStateAtom currently holds. Tracked apart from
+// settingsAtom.directory because the directory pointer advances one render
+// before the columns are swapped on a workspace switch; keying terminal grouping
+// off this keeps the outgoing dir's terminals from being attributed to the
+// incoming dir mid-switch.
+export const liveColumnsDirAtom = atom<string>("");
+
 // --- Derived atoms ---
 
 export const activeGroupAtom = atom((get) => {
   const state = get(columnsStateAtom);
   return getActiveGroup(state) || null;
+});
+
+// The terminal/web tab the editor currently shows, as {dir, tab id} — the sidebar
+// draws its single selection dot on that chip. `dir` resolves the same way the
+// grouping atoms below do, or the dot hunts in the wrong card mid-switch.
+export const activeChipAtom = atom((get) => {
+  const group = get(activeGroupAtom);
+  const tab = group?.tabs[group.activeIndex];
+  if (!tab || (tab.mode !== "terminal" && tab.mode !== "web")) return null;
+  return { dir: get(liveColumnsDirAtom) || get(settingsAtom).directory, id: tab.id };
 });
 
 export const editorVisibleAtom = atom((get) => {
@@ -212,69 +241,82 @@ export const setActiveGroupAtom = atom(null, (get, set, groupId: string) => {
   }
 });
 
-export const openFileAtom = atom(null, async (get, set, filePath: string) => {
-  const state = get(columnsStateAtom);
+// `background` opens the tab without switching to it -- the file is there when you
+// want it and whatever you were reading stays on screen.
+export const openFileAtom = atom(
+  null,
+  async (get, set, payload: string | { filePath: string; background?: boolean }) => {
+    const filePath = typeof payload === "string" ? payload : payload.filePath;
+    const background = typeof payload === "string" ? false : !!payload.background;
+    // A group that has nothing in it yet has activeIndex -1, and leaving it there
+    // would show an empty pane rather than the tab just added.
+    const landing = (g: { tabs: unknown[]; activeIndex: number }) =>
+      background && g.tabs.length > 0 ? g.activeIndex : g.tabs.length;
+    const state = get(columnsStateAtom);
 
-  // Check all groups for existing tab
-  for (const group of state.groups) {
-    const existingIndex = group.tabs.findIndex((t) => t.id === filePath);
-    if (existingIndex !== -1) {
-      set(columnsStateAtom, {
-        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
-        activeGroupId: group.id,
-      });
+    // Check all groups for existing tab
+    for (const group of state.groups) {
+      const existingIndex = group.tabs.findIndex((t) => t.id === filePath);
+      if (existingIndex !== -1) {
+        if (!background) {
+          set(columnsStateAtom, {
+            ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+            activeGroupId: group.id,
+          });
+        }
+        set(addToMruAtom, filePath);
+        return;
+      }
+    }
+
+    // Image files get a special tab mode
+    if (isImageFile(filePath)) {
+      const newTab: Tab = {
+        id: filePath,
+        mode: "image",
+        filePath,
+        content: filePath,
+        language: "",
+        isDirty: false,
+        diff: null,
+      };
+      const { state: ensured, groupId } = ensureGroup(state);
+      set(
+        columnsStateAtom,
+        updateGroup(ensured, groupId, (g) => ({
+          ...g,
+          tabs: [...g.tabs, newTab],
+          activeIndex: landing(g),
+        }))
+      );
       set(addToMruAtom, filePath);
       return;
     }
-  }
 
-  // Image files get a special tab mode
-  if (isImageFile(filePath)) {
+    const content = await window.file.read(filePath);
+    const language = detectLanguage(filePath);
     const newTab: Tab = {
       id: filePath,
-      mode: "image",
+      mode: "file",
       filePath,
-      content: filePath,
-      language: "",
+      content,
+      language,
       isDirty: false,
       diff: null,
     };
+
     const { state: ensured, groupId } = ensureGroup(state);
     set(
       columnsStateAtom,
       updateGroup(ensured, groupId, (g) => ({
         ...g,
         tabs: [...g.tabs, newTab],
-        activeIndex: g.tabs.length,
+        activeIndex: landing(g),
       }))
     );
     set(addToMruAtom, filePath);
-    return;
-  }
-
-  const content = await window.file.read(filePath);
-  const language = detectLanguage(filePath);
-  const newTab: Tab = {
-    id: filePath,
-    mode: "file",
-    filePath,
-    content,
-    language,
-    isDirty: false,
-    diff: null,
-  };
-
-  const { state: ensured, groupId } = ensureGroup(state);
-  set(
-    columnsStateAtom,
-    updateGroup(ensured, groupId, (g) => ({
-      ...g,
-      tabs: [...g.tabs, newTab],
-      activeIndex: g.tabs.length,
-    }))
-  );
-  set(addToMruAtom, filePath);
-});
+  },
+);
 
 export const openContentTabAtom = atom(
   null,
@@ -368,6 +410,66 @@ export const openDiffAtom = atom(
     );
   }
 );
+
+export const openWebAtom = atom(null, (get, set, url: string) => {
+  const state = get(columnsStateAtom);
+  // Blank tabs can't share the url-keyed dedupe id, or a second `web` would
+  // refocus the first blank tab wherever it has since navigated to.
+  const id = url ? `web:${url}` : `web:new:${Date.now()}`;
+
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === id);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id,
+    mode: "web",
+    filePath: url,
+    url,
+    content: "",
+    language: "plaintext",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
+// The tab id stays pinned to the URL it was opened with (that's the dedupe key);
+// only `url` follows the guest, so a workspace switch reopens where you were
+// rather than back at the compare page.
+export const updateTabUrlAtom = atom(null, (get, set, payload: { id: string; url: string }) => {
+  const state = get(columnsStateAtom);
+  const group = state.groups.find((g) => g.tabs.some((t) => t.id === payload.id));
+  if (!group) return;
+  // GitHub fires did-navigate-in-page constantly; without this every hash change
+  // rewrites the columns atom and re-renders the whole editor tree.
+  if (group.tabs.find((t) => t.id === payload.id)?.url === payload.url) return;
+  set(
+    columnsStateAtom,
+    updateGroup(state, group.id, (g) => ({
+      ...g,
+      tabs: g.tabs.map((t) =>
+        t.id === payload.id ? { ...t, url: payload.url, filePath: payload.url } : t
+      ),
+    }))
+  );
+});
 
 export const openTerminalAtom = atom(null, async (get, set, cwd: string): Promise<string> => {
   const { sessionId } = await window.pty.spawn(cwd);
@@ -557,12 +659,51 @@ export const openChangesAtom = atom(null, (get, set) => {
   );
 });
 
-export const openVisualizeAtom = atom(null, (get, set) => {
+// Returns true when it created the tab, false when it revealed an existing one —
+// the caller resets the flow's session only on a fresh tab.
+export const openFlowAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
-  const visualizeId = "visualize:panel";
+  const flowId = "flow:panel";
 
   for (const group of state.groups) {
-    const existingIndex = group.tabs.findIndex((t) => t.id === visualizeId);
+    const existingIndex = group.tabs.findIndex((t) => t.id === flowId);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return false;
+    }
+  }
+
+  const newTab: Tab = {
+    id: flowId,
+    mode: "flow",
+    filePath: "",
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+  return true;
+});
+
+export const openFlowsAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const flowsId = "flows:panel";
+
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === flowsId);
     if (existingIndex !== -1) {
       set(columnsStateAtom, {
         ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
@@ -573,8 +714,44 @@ export const openVisualizeAtom = atom(null, (get, set) => {
   }
 
   const newTab: Tab = {
-    id: visualizeId,
-    mode: "visualize",
+    id: flowsId,
+    mode: "flows",
+    filePath: "",
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
+export const openBuildSdkAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const buildSdkId = "buildsdk:panel";
+
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === buildSdkId);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id: buildSdkId,
+    mode: "buildsdk",
     filePath: "",
     content: "",
     language: "",
@@ -825,7 +1002,7 @@ export const toggleEditorAtom = atom(null, (get, set) => {
   }
 });
 
-export const splitRightAtom = atom(null, (get, set) => {
+function splitActiveTab(get: Getter, set: Setter, offset: 0 | 1) {
   const state = get(columnsStateAtom);
   const group = getActiveGroup(state);
   if (!group || group.tabs.length <= 1) return;
@@ -840,8 +1017,8 @@ export const splitRightAtom = atom(null, (get, set) => {
   const newGroups = [...state.groups];
   // Update the current group (remove the tab)
   newGroups[groupIdx] = { ...group, tabs: remainingTabs, activeIndex: newActiveIndex };
-  // Insert new group to the right
-  newGroups.splice(groupIdx + 1, 0, { id: newId, tabs: [tab], activeIndex: 0 });
+  // offset 0 puts the new group before the source, 1 after it
+  newGroups.splice(groupIdx + offset, 0, { id: newId, tabs: [tab], activeIndex: 0 });
 
   set(columnsStateAtom, { groups: newGroups, activeGroupId: newId });
 
@@ -861,7 +1038,7 @@ export const splitRightAtom = atom(null, (get, set) => {
       set(columnWidthsAtom, newWidths);
     }
   }
-});
+}
 
 export const rotateSplitsAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
@@ -1007,6 +1184,61 @@ export const splitWithTabAtom = atom(
 
 export const columnWidthsAtom = atom<Record<string, number>>({});
 
+// Snapshot of the widths a maximize replaced, keyed by the group set it was taken from
+// so a split or close in between can never restore ids that no longer exist.
+let maximizeSnapshot: { ids: string; widths: Record<string, number> } | null = null;
+
+export const paneActionAtom = atom(null, (get, set, action: PaneAction) => {
+  const state = get(columnsStateAtom);
+  if (!isAvailable(state, action)) return;
+  const group = getActiveGroup(state)!;
+
+  switch (action) {
+    case "split-left":
+      splitActiveTab(get, set, 0);
+      return;
+    case "split-right":
+      splitActiveTab(get, set, 1);
+      return;
+    case "move-left":
+    case "move-right": {
+      const to = state.groups[adjacentGroupIndex(state, action === "move-left" ? -1 : 1)];
+      set(moveTabToGroupAtom, { fromGroupId: group.id, tabIndex: group.activeIndex, toGroupId: to.id });
+      return;
+    }
+    case "focus-left":
+    case "focus-right": {
+      const to = state.groups[adjacentGroupIndex(state, action === "focus-left" ? -1 : 1)];
+      set(setActiveGroupAtom, to.id);
+      return;
+    }
+    case "reorder-left":
+    case "reorder-right": {
+      const toIndex = adjacentTabIndex(state, action === "reorder-left" ? -1 : 1);
+      set(reorderTabAtom, { groupId: group.id, fromIndex: group.activeIndex, toIndex });
+      return;
+    }
+    case "rotate":
+      set(rotateSplitsAtom);
+      return;
+    case "equalize":
+      maximizeSnapshot = null;
+      set(columnWidthsAtom, equalWidths(state));
+      return;
+    case "maximize": {
+      const ids = state.groups.map((g) => g.id).join(",");
+      if (maximizeSnapshot?.ids === ids) {
+        set(columnWidthsAtom, maximizeSnapshot.widths);
+        maximizeSnapshot = null;
+      } else {
+        maximizeSnapshot = { ids, widths: get(columnWidthsAtom) };
+        set(columnWidthsAtom, maximizedWidths(state));
+      }
+      return;
+    }
+  }
+});
+
 export const workspacesAtom = atom<Record<string, EditorColumns>>({});
 const workspaceWidthsAtom = atom<Record<string, Record<string, number>>>({});
 
@@ -1016,13 +1248,14 @@ const workspaceWidthsAtom = atom<Record<string, Record<string, number>>>({});
 export const orphanedWorkspacesAtom = atom((get) => {
   const settings = get(settingsAtom);
   const activeDir = settings.directory;
+  const allTabs = [...(settings.tabs || []), ...(settings.pinned || [])];
   // Pinned dirs are reachable via the pin toggle, so they aren't orphans either.
   const tabPaths = new Set(
-    [...(settings.tabs || []), ...(settings.pinned || [])].map((t: any) =>
-      typeof t === "string" ? t : t.path
-    )
+    allTabs.map((t: any) => (typeof t === "string" ? t : t.path))
   );
   const workspaces = get(workspacesAtom);
+  const countFor = (path: string) =>
+    (workspaces[path]?.groups || []).reduce((n, g) => n + g.tabs.length, 0);
 
   const orphans: { path: string; name: string; count: number }[] = [];
   for (const [path, columns] of Object.entries(workspaces)) {
@@ -1031,17 +1264,63 @@ export const orphanedWorkspacesAtom = atom((get) => {
     if (count === 0) continue;
     orphans.push({ path, name: path.split("/").pop() || path, count });
   }
+  // Explicitly hidden tabs surface here too — even with no open editor state —
+  // so a hidden tab is always restorable. They live in tabs/pinned, so the loop
+  // above already skipped them via tabPaths.
+  const seen = new Set(orphans.map((o) => o.path));
+  for (const t of allTabs) {
+    if (typeof t === "string" || !t.hidden || t.path === activeDir || seen.has(t.path)) continue;
+    seen.add(t.path);
+    orphans.push({ path: t.path, name: t.name || t.path.split("/").pop() || t.path, count: countFor(t.path) });
+  }
   return orphans;
 });
 
 export type WorkspaceTerminal = { sessionId: string; cwd: string; id: string };
+
+// Per-terminal indicator state, as reported by window.pty.status():
+//   idle    — bare shell, nothing in the foreground (amber)
+//   working — any foreground job, including Claude parked at its own prompt
+//             (accent, no pulse — accent is the theme's cursor color, often grey)
+//   claude  — Claude is actively producing output (green + pulse)
+export type TermStatus = "idle" | "working" | "claude";
+// The label is the last Claude prompt for claude terminals, or the last shell
+// command (via shell integration) for plain shells; empty → use the status word.
+// needsInput splits the overloaded `working` bucket: only ever true for Claude,
+// and only when it's waiting on the user rather than thinking. Rendered as an
+// outline over the existing color, not a color of its own.
+// claudePid is the terminal's foreground Claude process, when it has one — the
+// link from a Claude session back to the Bolt terminal hosting it.
+export type TermInfo = {
+  status: TermStatus;
+  label: string;
+  needsInput: boolean;
+  claudePid: number | null;
+};
+
+// Live per-terminal status/label. Polled once in App (gated on any terminal
+// existing) and read by both the workspaces sidebar and the editor terminal tabs.
+export const terminalStatusAtom = atom<Record<string, TermInfo>>({});
+
+// The terminal the user last put focus in, sticky: clicking a file, the flow
+// canvas or the sidebar leaves it alone, so "the session you are working in"
+// survives every gesture except focusing another terminal. A closed terminal
+// falls out of terminalStatusAtom, so readers self-heal without clearing this.
+export const focusedTerminalAtom = atom<string | null>(null);
+
+export const termBg = (status: TermStatus): string =>
+  status === "claude"
+    ? "var(--theme-success, #98c379)"
+    : status === "working"
+      ? "var(--theme-accent)"
+      : "var(--theme-warning, #e5c07b)";
 
 // Open terminals grouped by their workspace directory. The active directory's
 // terminals come from the live columnsStateAtom; every other directory's come
 // from the saved workspacesAtom snapshot. Keyed by directory path; directories
 // with no terminals are omitted.
 export const terminalsByWorkspaceAtom = atom((get) => {
-  const activeDir = get(settingsAtom).directory;
+  const activeDir = get(liveColumnsDirAtom) || get(settingsAtom).directory;
   const activeCols = get(columnsStateAtom);
   const others = get(workspacesAtom);
 
@@ -1062,24 +1341,134 @@ export const terminalsByWorkspaceAtom = atom((get) => {
   return map;
 });
 
+export type WorkspaceWeb = { id: string; url: string };
+
+// Open webviews grouped by workspace, same structural split as the terminals
+// above: a tab belongs to whichever directory's EditorColumns snapshot it lives
+// in. A web tab's filePath is its URL, not a cwd, so there is nothing to key on.
+export const webTabsByWorkspaceAtom = atom((get) => {
+  const activeDir = get(liveColumnsDirAtom) || get(settingsAtom).directory;
+  const activeCols = get(columnsStateAtom);
+  const others = get(workspacesAtom);
+
+  const collect = (cols: EditorColumns): WorkspaceWeb[] =>
+    cols.groups
+      .flatMap((g) => g.tabs)
+      .filter((t) => t.mode === "web")
+      .map((t) => ({ id: t.id, url: t.url || t.filePath }));
+
+  const map: Record<string, WorkspaceWeb[]> = {};
+  for (const [path, cols] of Object.entries(others)) {
+    if (path === activeDir) continue;
+    const webs = collect(cols);
+    if (webs.length) map[path] = webs;
+  }
+  const activeWebs = collect(activeCols);
+  if (activeWebs.length) map[activeDir] = activeWebs;
+  return map;
+});
+
+// Focus an existing terminal/web tab from its sidebar chip. For a background
+// workspace the edit lands on its snapshot rather than racing switchWorkspaceAtom
+// (a layout effect, so it runs after the caller's `cd` resolves) — the swap then
+// pops a workspace that is already focused on the right tab.
+export const focusChipAtom = atom(null, (get, set, payload: { dir: string; tabId: string }) => {
+  const focus = (cols: EditorColumns): EditorColumns | null => {
+    const hit = findTabById(cols, payload.tabId);
+    if (!hit) return null;
+    return {
+      ...updateGroup(cols, hit.groupId, (g) => ({ ...g, activeIndex: hit.tabIndex })),
+      activeGroupId: hit.groupId,
+    };
+  };
+
+  if (payload.dir === (get(liveColumnsDirAtom) || get(settingsAtom).directory)) {
+    const next = focus(get(columnsStateAtom));
+    if (next) set(columnsStateAtom, next);
+    return;
+  }
+
+  const workspaces = get(workspacesAtom);
+  const saved = workspaces[payload.dir];
+  if (!saved) return;
+  const next = focus(saved);
+  if (next) set(workspacesAtom, { ...workspaces, [payload.dir]: next });
+});
+
+// Drop terminal tabs whose PTY the daemon no longer has, returning the ids that
+// were dropped. Only a *mounted* TerminalTab hears pty:exit, so a shell that
+// dies while its workspace is in the background (typed `exit`, daemon eviction,
+// daemon restart) would otherwise leave its tab — and its sidebar chip — behind
+// forever. Driven by the status poll in App, which owns the live-id set.
+const pruneColumns = (cols: EditorColumns, deadIds: Set<string>, dropped: string[]): EditorColumns | null => {
+  let changed = false;
+  const groups: EditorGroup[] = [];
+  for (const group of cols.groups) {
+    const dead = group.tabs.filter(
+      (t) => t.mode === "terminal" && t.terminalSessionId && deadIds.has(t.terminalSessionId)
+    );
+    if (dead.length === 0) {
+      groups.push(group);
+      continue;
+    }
+    changed = true;
+    dead.forEach((t) => dropped.push(t.terminalSessionId as string));
+    const tabs = group.tabs.filter((t) => !dead.includes(t));
+    if (tabs.length === 0) continue;
+    // Follow the previously active tab rather than clamping the index, so
+    // pruning a terminal doesn't yank the user to a different file.
+    const activeId = group.tabs[group.activeIndex]?.id;
+    const idx = tabs.findIndex((t) => t.id === activeId);
+    groups.push({ ...group, tabs, activeIndex: idx >= 0 ? idx : Math.min(group.activeIndex, tabs.length - 1) });
+  }
+  if (!changed) return null;
+  const activeGroupId = groups.some((g) => g.id === cols.activeGroupId)
+    ? cols.activeGroupId
+    : groups[0]?.id ?? "";
+  return { groups, activeGroupId };
+};
+
+export const pruneDeadTerminalsAtom = atom(null, (get, set, deadIds: Set<string>): string[] => {
+  const dropped: string[] = [];
+
+  const active = pruneColumns(get(columnsStateAtom), deadIds, dropped);
+  if (active) set(columnsStateAtom, active);
+
+  const workspaces = get(workspacesAtom);
+  let next: Record<string, EditorColumns> | null = null;
+  for (const [dir, cols] of Object.entries(workspaces)) {
+    const pruned = pruneColumns(cols, deadIds, dropped);
+    if (!pruned) continue;
+    next = next || { ...workspaces };
+    next[dir] = pruned;
+  }
+  if (next) set(workspacesAtom, next);
+
+  return dropped;
+});
+
 export const switchWorkspaceAtom = atom(
   null,
   (get, set, payload: { from: string; to: string }) => {
     const { from, to } = payload;
     if (from === to) return;
 
-    // Save current editor state under the old directory
+    // Save the outgoing directory's live state; drop the incoming directory from
+    // the snapshots since it's about to become live in columnsStateAtom. Leaving
+    // a stale copy behind makes its terminals show under two directories.
     const current = get(columnsStateAtom);
     const currentWidths = get(columnWidthsAtom);
-    const workspaces = get(workspacesAtom);
-    const allWidths = get(workspaceWidthsAtom);
-    set(workspacesAtom, { ...workspaces, [from]: current });
-    set(workspaceWidthsAtom, { ...allWidths, [from]: currentWidths });
+    const { [to]: savedCols, ...restWorkspaces } = get(workspacesAtom);
+    const { [to]: savedWidths, ...restWidths } = get(workspaceWidthsAtom);
+    set(workspacesAtom, { ...restWorkspaces, [from]: current });
+    set(workspaceWidthsAtom, { ...restWidths, [from]: currentWidths });
 
-    // Restore saved state for the new directory (or start empty)
-    const saved = workspaces[to];
-    set(columnsStateAtom, saved || { groups: [], activeGroupId: "" });
-    set(columnWidthsAtom, allWidths[to] || {});
+    // Restore the new directory's saved state (or start empty), and record that
+    // columnsStateAtom now represents `to` — terminalsByWorkspaceAtom reads this
+    // so grouping stays correct even before settingsAtom.directory catches up.
+    set(columnsStateAtom, savedCols || { groups: [], activeGroupId: "" });
+    set(columnWidthsAtom, savedWidths || {});
+    set(liveColumnsDirAtom, to);
   }
 );
 
@@ -1191,7 +1580,8 @@ export const diffExternalChangeAtom = atom(null, (get, set, tabId: string) => {
 
 type SerializedTab =
   | { mode: "file"; filePath: string }
-  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string };
+  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string; label?: string }
+  | { mode: "web"; url: string; scrollY?: number };
 
 type SerializedGroup = {
   tabs: SerializedTab[];
@@ -1220,6 +1610,13 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
         tabs.push({ mode: "file", filePath: tab.filePath });
       } else if (tab.mode === "terminal" && tab.filePath) {
         const entry: SerializedTab & { mode: "terminal" } = { mode: "terminal", cwd: tab.filePath };
+        // A restart always kills the PTYs, so the live label is gone by the time
+        // the tab comes back. Carry the last one over as the fallback name.
+        const live = tab.terminalSessionId
+          ? getDefaultStore().get(terminalStatusAtom)[tab.terminalSessionId]?.label
+          : undefined;
+        const label = (live || tab.terminalLabel || "").trim();
+        if (label) entry.label = label;
         if (tab.terminalSessionId) {
           entry.daemonSessionId = tab.terminalSessionId;
           const lines = getTerminalBuffer(tab.terminalSessionId, 100);
@@ -1227,6 +1624,11 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
             entry.scrollback = lines.join("\n");
           }
         }
+        tabs.push(entry);
+      } else if (tab.mode === "web" && tab.url) {
+        const entry: SerializedTab & { mode: "web" } = { mode: "web", url: tab.url };
+        const scrollY = getWebviewScroll(tab.id);
+        if (scrollY) entry.scrollY = scrollY;
         tabs.push(entry);
       } else if (i < group.activeIndex) {
         activeOffset++;
@@ -1343,10 +1745,25 @@ async function restoreSession(
             isDirty: false,
             diff: null,
             terminalSessionId: sessionId,
+            terminalLabel: st.label,
           });
         } catch {
           // PTY spawn/attach failed — skip
         }
+      } else if (st.mode === "web") {
+        // Keyed off the restored id, which pins to the last url the guest was on
+        // rather than the id the tab carried when it was saved.
+        if (st.scrollY) setWebviewScroll(`web:${st.url}`, st.scrollY);
+        tabs.push({
+          id: `web:${st.url}`,
+          mode: "web",
+          filePath: st.url,
+          url: st.url,
+          content: "",
+          language: "plaintext",
+          isDirty: false,
+          diff: null,
+        });
       } else {
         try {
           const content = await window.file.read(st.filePath);
@@ -1440,6 +1857,7 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
     const restored = await restoreSession(activeSession, daemonSessionMap);
     if (restored) {
       set(columnsStateAtom, restored);
+      if (isNewFormat) set(liveColumnsDirAtom, (raw as SerializedWorkspaces).activeDirectory);
       keepIds.push(...collectTerminalSessionIds(restored));
     }
   }
@@ -1561,4 +1979,14 @@ export const sidebarVisibleAtom = atom(true);
 
 export const toggleSidebarAtom = atom(null, (get, set) => {
   set(sidebarVisibleAtom, !get(sidebarVisibleAtom));
+});
+
+export const sidebarWidthNudgeAtom = atom(0);
+
+let nudgeTimer: ReturnType<typeof setTimeout> | undefined;
+
+export const nudgeSidebarWidthAtom = atom(null, (_get, set) => {
+  set(sidebarWidthNudgeAtom, 12);
+  clearTimeout(nudgeTimer);
+  nudgeTimer = setTimeout(() => set(sidebarWidthNudgeAtom, 0), 200);
 });

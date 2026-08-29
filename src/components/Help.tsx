@@ -2,315 +2,374 @@ import React from "react";
 
 export const Help: Record<string, () => React.JSX.Element> = {};
 
-Help.branch = () => {
-  return (
+type HelpSection = {
+  title: string;
+  usage: string;
+  runs?: string[];
+  builtIn?: boolean;
+  note?: string;
+};
+
+const helpPage =
+  (title: string, sections: HelpSection[], callout?: React.ReactNode) =>
+  () => (
     <div className="text-white space-y-4">
       <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Branch
+        {title}
       </div>
 
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">List branches</p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">branch</code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2">
-            <code className="block font-mono text-sm text-neutral-400">
-              git branch
-            </code>
+      {callout}
+
+      {sections.map((section, index) => (
+        <React.Fragment key={section.usage}>
+          {index > 0 ? <div className="h-px bg-neutral-700" /> : null}
+          <div className="grid gap-2">
+            <p className="text-sm font-semibold text-neutral-200">
+              {section.title}
+            </p>
+            <div className="grid gap-1">
+              <code className="font-mono text-sm text-indigo-400">
+                {section.usage}
+              </code>
+              {section.runs ? (
+                <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
+                  {section.runs.map((run) => (
+                    <code
+                      key={run}
+                      className="block font-mono text-sm text-neutral-400"
+                    >
+                      {run}
+                    </code>
+                  ))}
+                </div>
+              ) : null}
+              {section.builtIn ? (
+                <code className="font-mono text-sm text-neutral-500">
+                  built-in
+                </code>
+              ) : null}
+            </div>
+            {section.note ? (
+              <p className="text-sm text-neutral-400">{section.note}</p>
+            ) : null}
           </div>
-        </div>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Show default branch</p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            branch --default
-          </code>
-          <code className="font-mono text-sm text-neutral-500">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Displays the default branch name for the repository.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Create branch</p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            branch &lt;branch-name&gt; --new | -n
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;parent&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git branch &lt;branch-name&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;branch-name&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Checks out parent branch (default branch or --parent=), creates new
-          branch, then switches to it.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Switch branch</p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            branch &lt;branch-name&gt;
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2">
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;branch-name&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          If branch has a worktree, switches to that directory instead of
-          checking out. From a worktree, switching to the default branch returns
-          to the main repo.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Create worktree
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            branch &lt;branch-name&gt; --worktree | -w
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git worktree add ~/.worktrees/&lt;repo&gt;/&lt;branch&gt; &lt;branch&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Creates a worktree for an existing branch at
-          ~/.worktrees/&lt;repo&gt;/&lt;branch&gt; and switches to that directory.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Create branch with worktree
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            branch &lt;branch-name&gt; -n --worktree
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git worktree add -b &lt;branch&gt; ~/.worktrees/&lt;repo&gt;/&lt;branch&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Creates a new branch and worktree together at
-          ~/.worktrees/&lt;repo&gt;/&lt;branch&gt;, then switches to that directory.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Rename branch</p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            branch --rename &lt;new-name&gt;
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git branch -m &lt;new-name&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git push origin --delete &lt;old-name&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git push origin -u &lt;new-name&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Renames local branch. If remote exists, deletes old remote branch and
-          pushes new one.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Prune branches</p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            branch --prune | -p
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;default-branch&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git branch -d &lt;branch&gt; (for each)
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Switches to default branch, then removes local branches with no remote
-          counterpart.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Delete branch
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            branch --delete | -d
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;default-branch&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git branch -D &lt;current-branch&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Switches to default branch, then deletes the current branch. If the
-          branch has a worktree, automatically removes the worktree and its
-          tab, then deletes the branch.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Verify no remote, then delete
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            branch -vd | --verify --delete
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git fetch -p
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git branch -D &lt;current-branch&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Fetches and prunes, then deletes the current branch only if it has
-          no remote origin. Aborts with a warning if a remote still exists.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Delete remote branch
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            branch -d --remote | -r
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2">
-            <code className="block font-mono text-sm text-neutral-400">
-              git push origin -d &lt;current-branch&gt;
-            </code>
-          </div>
-        </div>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Fetch remote status
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            branch --fetch | -f
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2">
-            <code className="block font-mono text-sm text-neutral-400">
-              git fetch -p
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Fetches and prunes, then reports whether the current branch still
-          has a remote origin. Refreshes the branch list's remote indicator.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Open repo</p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            branch --origin | -o
-          </code>
-          <code className="font-mono text-sm text-neutral-500">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Opens GitHub compare page for current branch.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Trace ancestry</p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            branch --trace
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git merge-base --is-ancestor &lt;branch&gt; HEAD
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git rev-list --count &lt;branch&gt;..HEAD
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Shows all branches whose tips are in the ancestry of the current
-          branch, sorted by commit distance (closest first).
-        </p>
-      </div>
+        </React.Fragment>
+      ))}
     </div>
   );
-};
+
+Help.new = helpPage("New", [
+  {
+    title: "Create branch",
+    usage: "new <branch-name> -b",
+    runs: ["git branch <branch-name> <parent>", "git checkout <branch-name>"],
+    note: "Branches from the default branch, or from --parent=<branch>, then switches to it.",
+  },
+  {
+    title: "Create worktree for an existing branch",
+    usage: "new <branch-name> -w",
+    runs: ["git worktree add ~/.worktrees/<repo>/<branch> <branch>"],
+    note: "Creates the worktree, adds it as a workspace tab, and switches to that directory.",
+  },
+  {
+    title: "Create branch with worktree",
+    usage: "new <branch-name> -bw",
+    runs: ["git worktree add -b <branch> ~/.worktrees/<repo>/<branch>"],
+    note: "Creates a new branch and its worktree together, then switches to that directory.",
+  },
+  {
+    title: "Worktree for the current branch",
+    usage: "new -w",
+    runs: [
+      "git checkout <default-branch>",
+      "git worktree add ~/.worktrees/<repo>/<branch> <branch>",
+    ],
+    note: "Moves the main repo to the default branch first — git refuses to check out one branch in two worktrees.",
+  },
+]);
+
+Help.go = helpPage("Go", [
+  {
+    title: "Switch branch",
+    usage: "go <branch-name>",
+    runs: ["git checkout <branch-name>"],
+    note: "If the branch has a worktree, switches to that directory instead of checking out. From a worktree, switching to the default branch returns to the main repo.",
+  },
+  {
+    title: "Show default branch",
+    usage: "go --default",
+    builtIn: true,
+    note: "Prints the repository's default branch name. Does not switch to it.",
+  },
+]);
+
+Help.list = helpPage("List", [
+  {
+    title: "List branches",
+    usage: "list",
+    runs: ["git branch -v --no-abbrev", "git branch -r --no-abbrev"],
+    note: "The default target. Shows every local branch with its last commit and whether it has a remote.",
+  },
+  {
+    title: "List commits",
+    usage: "list -c [<n>]",
+    builtIn: true,
+    note: "Shows the commit log. An optional number caps how many commits are listed.",
+  },
+  {
+    title: "List stashes",
+    usage: "list -s",
+    runs: ["git stash list"],
+  },
+]);
+
+Help.del = helpPage("Del", [
+  {
+    title: "Delete branch",
+    usage: "del <branch-name> -b",
+    runs: ["git checkout <default-branch>", "git branch -D <branch-name>"],
+    note: "Switches to the default branch, then deletes. With no name given, deletes the current branch. If the branch has a worktree, the worktree and its tab are removed first.",
+  },
+  {
+    title: "Verify no remote, then delete",
+    usage: "del <branch-name> -bv",
+    runs: ["git fetch -p", "git branch -D <branch-name>"],
+    note: "Fetches and prunes first, then deletes only if the branch has no remote origin. Aborts with a warning if a remote still exists.",
+  },
+  {
+    title: "Delete remote branch",
+    usage: "del <branch-name> -br",
+    runs: ["git push origin -d <branch-name>"],
+  },
+  {
+    title: "Drop stash",
+    usage: "del -s [<n>]",
+    runs: ["git stash drop stash@{<n>}"],
+    note: "Drops stash 0 unless an index is given.",
+  },
+]);
+
+Help.commit = helpPage(
+  "Commit",
+  [
+    {
+      title: "Commit changes",
+      usage: 'commit [<path>] ["<message>"] [-p]',
+      runs: [
+        "git add <path>",
+        'git commit -m "<message>"',
+        "git push [--set-upstream origin <branch>]",
+      ],
+      note: 'Stages changes at path (defaults to "."), commits with the message, then pushes if the branch has a remote or -p is used.',
+    },
+    {
+      title: "AI commit",
+      usage: "commit --ai",
+      builtIn: true,
+      note: "Generates a commit message from the staged changes, then auto-commits and pushes if a remote exists.",
+    },
+  ],
+  <div
+    className="flex items-start gap-2 rounded-md px-3 py-2 text-sm"
+    style={{
+      background:
+        "color-mix(in srgb, var(--theme-gutter-modified) 15%, var(--theme-bg))",
+      border:
+        "1px solid color-mix(in srgb, var(--theme-gutter-modified) 30%, transparent)",
+      color: "var(--theme-fg-muted)",
+    }}
+  >
+    <span style={{ color: "var(--theme-gutter-modified)" }}>&#9888;</span>
+    <span>
+      Commit "
+      <code
+        className="font-mono text-xs"
+        style={{ color: "var(--theme-accent)" }}
+      >
+        &lt;message&gt;
+      </code>
+      " will add and commit. Additionally, if a remote tracking branch exists it
+      will also push in one step. Use{" "}
+      <code
+        className="font-mono text-xs"
+        style={{ color: "var(--theme-accent)" }}
+      >
+        -p
+      </code>{" "}
+      to set-upstream on branches without a remote.
+    </span>
+  </div>
+);
+
+Help.undo = helpPage("Undo", [
+  {
+    title: "Undo last commit",
+    usage: "undo",
+    runs: ["git reset HEAD~"],
+    note: "Resets HEAD to the previous commit, keeping the changes in the working directory.",
+  },
+  {
+    title: "Drop a commit from history",
+    usage: "undo <commit-hash>",
+    runs: ["git rebase --onto <hash>~ <hash>"],
+    note: "Removes that commit from history entirely. Pauses and reports if the rebase hits a conflict.",
+  },
+  {
+    title: "Restore file from default branch",
+    usage: "undo <filepath>",
+    runs: ["git checkout <default-branch> -- <filepath>"],
+    note: "Restores the file to the version on the default branch. If it doesn't exist there, the file is removed instead.",
+  },
+]);
+
+Help.amend = helpPage("Amend", [
+  {
+    title: "Amend last commit message",
+    usage: 'amend "<message>"',
+    runs: ['git commit --amend -m "<message>"'],
+  },
+  {
+    title: "Reword a specific commit",
+    usage: 'amend "<message>" --hash=<sha>',
+    runs: ["git rebase -i <sha>~1"],
+    note: "Rewrites that commit's message in place via a non-interactive reword.",
+  },
+]);
+
+Help.push = helpPage("Push", [
+  {
+    title: "Push current branch",
+    usage: "push [-f]",
+    runs: ["git push [--force] [--set-upstream origin <branch>]"],
+    note: "Sets upstream if the branch has no remote yet. Add -f to force-push.",
+  },
+]);
+
+Help.fetch = helpPage("Fetch", [
+  {
+    title: "Fetch and report remote status",
+    usage: "fetch",
+    runs: ["git fetch -p"],
+    note: "Fetches and prunes, then reports whether the current branch still has a remote origin. Refreshes the branch list's remote indicator.",
+  },
+]);
+
+Help.merge = helpPage("Merge", [
+  {
+    title: "Merge a branch in",
+    usage: "merge <branch>",
+    runs: ["git merge <branch>"],
+    note: "Merges the branch into the current one. On conflict, lists the files that need resolution.",
+  },
+]);
+
+Help.sync = helpPage("Sync", [
+  {
+    title: "Sync current branch",
+    usage: "sync [--from=<branch>]",
+    runs: [
+      "git checkout <from-branch>",
+      "git pull origin <from-branch>",
+      "git checkout <current-branch>",
+      "git merge <from-branch>",
+    ],
+    note: "Updates the default branch (or --from=<branch>), then merges it into the current branch.",
+  },
+]);
+
+Help.stash = helpPage("Stash", [
+  {
+    title: "Stash changes",
+    usage: "stash",
+    runs: ["git stash -u"],
+    note: "Stashes all changes including untracked files.",
+  },
+]);
+
+Help.apply = helpPage("Apply", [
+  {
+    title: "Apply the latest stash",
+    usage: "apply",
+    runs: ["git stash apply"],
+    note: "Applies the stash without dropping it.",
+  },
+]);
+
+Help.pop = helpPage("Pop", [
+  {
+    title: "Pop a stash",
+    usage: "pop [<n>]",
+    runs: ["git stash pop stash@{<n>}"],
+    note: "Pops stash 0 unless an index is given.",
+  },
+]);
+
+Help.show = helpPage("Show", [
+  {
+    title: "Show a stash as a diff",
+    usage: "show [<n>]",
+    runs: ["git stash show -p stash@{<n>}"],
+    note: "Opens the stash contents in a diff tab. Shows stash 0 unless an index is given.",
+  },
+]);
+
+Help.reset = helpPage("Reset", [
+  {
+    title: "Discard all uncommitted work",
+    usage: "reset --hard",
+    runs: ["git reset --hard", "git clean -fd"],
+    note: "Destructive and unrecoverable — discards all changes and removes untracked files. The --hard flag is the confirmation; reset alone does nothing.",
+  },
+]);
+
+Help.rename = helpPage("Rename", [
+  {
+    title: "Rename the current branch",
+    usage: "rename <new-name>",
+    runs: [
+      "git branch -m <new-name>",
+      "git push origin --delete <old-name>",
+      "git push origin -u <new-name>",
+    ],
+    note: "Renames the local branch. If a remote exists, deletes the old remote branch and pushes the new one. A matching worktree is moved and its tab updated.",
+  },
+]);
+
+Help.prune = helpPage("Prune", [
+  {
+    title: "Prune branches",
+    usage: "prune",
+    runs: ["git checkout <default-branch>", "git branch -d <branch> (for each)"],
+    note: "Switches to the default branch, then removes local branches with no remote counterpart.",
+  },
+]);
+
+Help.trace = helpPage("Trace", [
+  {
+    title: "Trace ancestry",
+    usage: "trace",
+    runs: [
+      "git merge-base --is-ancestor <branch> HEAD",
+      "git rev-list --count <branch>..HEAD",
+    ],
+    note: "Shows all branches whose tips are in the ancestry of the current branch, sorted by commit distance (closest first).",
+  },
+]);
+
+Help.open = helpPage("Open", [
+  {
+    title: "Open the branch's PR or compare page",
+    usage: "open",
+    builtIn: true,
+    note: "Opens the branch's pull request if one exists, otherwise the compare page. Renders in an editor tab.",
+  },
+  {
+    title: "Open in the external browser",
+    usage: "open --browser",
+    builtIn: true,
+    note: "Same target, handed to the system browser instead of an editor tab.",
+  },
+]);
 
 Help.clear = () => {
   return (
@@ -322,114 +381,6 @@ Help.clear = () => {
       <div className="grid gap-2">
         <p className="text-sm font-semibold text-neutral-200">
           Clear Terminal Results
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.sync = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Sync
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Sync current branch
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            sync [&lt;branch&gt;] [--from=&lt;branch&gt;]
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;from-branch&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git pull origin &lt;from-branch&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;current-branch&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git merge &lt;from-branch&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Syncs the current branch from the default branch, or from a branch
-          given positionally (sync main) or with --from=. Pulls that branch,
-          then merges it into the current branch. If the from-branch is checked
-          out in another worktree, it is pulled there instead of by checkout.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Sync and push
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            sync --push | -p [--force]
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              (sync steps above)
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git push [--force] [--set-upstream origin &lt;branch&gt;]
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Runs the normal sync, then pushes the current branch. Sets upstream
-          if the branch has no remote yet. Add --force to force-push.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Merge a branch in
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            sync --merge=&lt;branch&gt; | -m=&lt;branch&gt;
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2">
-            <code className="block font-mono text-sm text-neutral-400">
-              git merge &lt;branch&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Merges the specified branch into the current branch.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Fetch from remote
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            sync --fetch | -f
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2">
-            <code className="block font-mono text-sm text-neutral-400">
-              git fetch -p
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Fetches from remote and prunes deleted remote branches.
         </p>
       </div>
     </div>
@@ -453,225 +404,6 @@ Help.status = () => {
             </code>
           </div>
         </div>
-      </div>
-    </div>
-  );
-};
-
-
-Help.stash = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Stash
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Stash changes</p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">stash</code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2">
-            <code className="block font-mono text-sm text-neutral-400">
-              git stash -u
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Stashes all changes including untracked files.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Apply stash</p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">stash apply</code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2">
-            <code className="block font-mono text-sm text-neutral-400">
-              git stash apply
-            </code>
-          </div>
-        </div>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Hard reset</p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            stash --hard
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git reset --hard
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git clean -fd
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Destructively resets working directory. Discards all changes and
-          removes untracked files.
-        </p>
-      </div>
-    </div>
-  );
-};
-
-Help.commit = () => {
-  return (
-    <div className="text-white space-y-4">
-      <div className="text-xs uppercase tracking-wide text-neutral-400">
-        Commit
-      </div>
-
-      <div
-        className="flex items-start gap-2 rounded-md px-3 py-2 text-sm"
-        style={{
-          background: "color-mix(in srgb, var(--theme-gutter-modified) 15%, var(--theme-bg))",
-          border: "1px solid color-mix(in srgb, var(--theme-gutter-modified) 30%, transparent)",
-          color: "var(--theme-fg-muted)",
-        }}
-      >
-        <span style={{ color: "var(--theme-gutter-modified)" }}>&#9888;</span>
-        <span>
-          Commit "<code className="font-mono text-xs" style={{ color: "var(--theme-accent)" }}>&lt;message&gt;</code>" will
-          add and commit. Additionally, if a remote tracking branch exists it
-          will also push in one step.
-          Use <code className="font-mono text-xs" style={{ color: "var(--theme-accent)" }}>--push</code> to
-          set-upstream on branches without a remote.
-        </span>
-      </div>
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">Commit changes</p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            commit [&lt;path&gt;] ["&lt;message&gt;"] [--push | -p]
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2 space-y-1">
-            <code className="block font-mono text-sm text-neutral-400">
-              git add &lt;path&gt;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git commit -m &quot;&lt;message&gt;&quot;
-            </code>
-            <code className="block font-mono text-sm text-neutral-400">
-              git push [--set-upstream origin &lt;branch&gt;]
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Stages changes at path (defaults to "."), commits with message, then
-          pushes if branch has remote or --push flag is used.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Undo last commit
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            commit --undo
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2">
-            <code className="block font-mono text-sm text-neutral-400">
-              git reset HEAD~
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Resets HEAD to previous commit, keeping changes in working directory.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Reset to specific commit
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            commit --undo=&lt;commit-hash&gt;
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2">
-            <code className="block font-mono text-sm text-neutral-400">
-              git reset &lt;commit-hash&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Resets HEAD to the specified commit (full or short hash). Keeps changes
-          in working directory.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          Restore file from default branch
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            commit --undo=&lt;filepath&gt;
-          </code>
-          <div className="rounded bg-neutral-800/50 px-3 py-2">
-            <code className="block font-mono text-sm text-neutral-400">
-              git checkout &lt;default-branch&gt; -- &lt;filepath&gt;
-            </code>
-          </div>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Checks out the specified file from the default branch, restoring it to
-          the version from that branch.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">List commits</p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            commit --list | -l [--list=&lt;n&gt; | -l=&lt;n&gt;]
-          </code>
-          <code className="font-mono text-sm text-neutral-500">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Shows commit log. Optionally specify number of commits with
-          --list=&lt;n&gt; or -l=&lt;n&gt;.
-        </p>
-      </div>
-
-      <div className="h-px bg-neutral-700" />
-
-      <div className="grid gap-2">
-        <p className="text-sm font-semibold text-neutral-200">
-          AI commit
-        </p>
-        <div className="grid gap-1">
-          <code className="font-mono text-sm text-indigo-400">
-            commit --ai
-          </code>
-          <code className="font-mono text-sm text-neutral-500">
-            built-in
-          </code>
-        </div>
-        <p className="text-sm text-neutral-400">
-          Generates a commit message using AI based on staged changes, then
-          auto-commits and pushes if remote exists. Uses the default provider
-          from Settings &rarr; AI Providers.
-        </p>
       </div>
     </div>
   );

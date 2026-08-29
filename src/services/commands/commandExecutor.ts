@@ -17,5 +17,7 @@ export const executeCommand = async (
     await executeCustomCommand(context);
   } else if (commands[command]) {
     await commands[command].execute(context);
+  } else {
+    throw new Error(`command not found: ${command}`);
   }
 };

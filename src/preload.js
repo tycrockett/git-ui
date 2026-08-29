@@ -67,7 +67,6 @@ contextBridge.exposeInMainWorld("file", {
   mkdir: (dirPath) => ipcRenderer.invoke("file:mkdir", dirPath),
   stat: (filePath) => ipcRenderer.invoke("file:stat", filePath),
   readdir: (dirPath) => ipcRenderer.invoke("file:readdir", dirPath),
-  readdirStats: (dirPath) => ipcRenderer.invoke("file:readdir-stats", dirPath),
   rename: (oldPath, newPath) =>
     ipcRenderer.invoke("file:rename", { oldPath, newPath }),
   delete: (filePath) => ipcRenderer.invoke("file:delete", filePath),
@@ -178,6 +177,10 @@ contextBridge.exposeInMainWorld("watch", {
   },
 });
 
+contextBridge.exposeInMainWorld("claude", {
+  sessions: (directory) => ipcRenderer.invoke("claude:sessions", directory),
+});
+
 contextBridge.exposeInMainWorld("mcp", {
   onRequest: (callback) => {
     const handler = (_event, data) => callback(data);
@@ -188,6 +191,7 @@ contextBridge.exposeInMainWorld("mcp", {
     ipcRenderer.invoke("mcp:response", { requestId, result, error }),
   setWorkspace: (folders) =>
     ipcRenderer.invoke("mcp:set-workspace", { folders }),
+  selection: (params) => ipcRenderer.invoke("mcp:selection", params),
 });
 
 contextBridge.exposeInMainWorld("lifecycle", {
@@ -203,6 +207,33 @@ contextBridge.exposeInMainWorld("lifecycle", {
   },
   relaunch: () => ipcRenderer.invoke("app:relaunch"),
   quit: () => ipcRenderer.invoke("app:quit"),
+});
+
+contextBridge.exposeInMainWorld("permissions", {
+  list: () => ipcRenderer.invoke("permissions:list"),
+  request: (id) => ipcRenderer.invoke("permissions:request", id),
+  reveal: (id) => ipcRenderer.invoke("permissions:reveal", id),
+});
+
+contextBridge.exposeInMainWorld("browsers", {
+  list: () => ipcRenderer.invoke("browser:list"),
+  thumbnails: () => ipcRenderer.invoke("browser:thumbnails"),
+  open: (target, url) => ipcRenderer.invoke("browser:open", { target, url }),
+  route: (url) => ipcRenderer.invoke("browser:route", url),
+  onPick: (callback) => {
+    const handler = (_event, url) => callback(url);
+    ipcRenderer.on("browser:pick", handler);
+    return () => ipcRenderer.removeListener("browser:pick", handler);
+  },
+});
+
+contextBridge.exposeInMainWorld("webview", {
+  capture: (id) => ipcRenderer.invoke("webview:capture", id),
+  onKey: (callback) => {
+    const handler = (_event, input) => callback(input);
+    ipcRenderer.on("webview:key", handler);
+    return () => ipcRenderer.removeListener("webview:key", handler);
+  },
 });
 
 // sanity check

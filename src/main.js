@@ -1,4 +1,16 @@
-const { app, BrowserWindow, ipcMain, powerMonitor, shell, dialog, Menu } = require("electron");
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  powerMonitor,
+  shell,
+  dialog,
+  desktopCapturer,
+  systemPreferences,
+  clipboard,
+  webContents,
+  Menu,
+} = require("electron");
 
 // Enable hardware-accelerated compositing on Linux/Wayland. Without the Ozone
 // switches, Chromium falls back to software rendering (gpu_compositing:
@@ -27,6 +39,8 @@ import { LspManager } from "./lspManager.js";
 import { DapManager } from "./dapManager.js";
 import { PtyDaemonClient } from "./ptyDaemonClient.js";
 import { McpServer } from "./mcpServer.js";
+import { listTargets, openIn } from "./browserTargets.js";
+import * as permissions from "./permissions.js";
 import {
   readProviders,
   writeProviders,
@@ -64,11 +78,20 @@ const daemonClient = new PtyDaemonClient({
 // actively working" pulse without any extra polling — every output chunk passes
 // through this forwarder exactly once.
 const lastOutputAt = new Map();
+// When the current uninterrupted output streak began. A gap longer than the
+// activity window starts a new streak; the pulse only shows once a streak has
+// lasted PULSE_DELAY_MS, so a momentary blip doesn't flash it.
+const claudeActiveSince = new Map();
 const ACTIVITY_WINDOW_MS = 1200;
+const PULSE_DELAY_MS = 1000;
 
 // Forward daemon events to renderer
 daemonClient.on("data", ({ sessionId, data }) => {
-  lastOutputAt.set(sessionId, Date.now());
+  const now = Date.now();
+  if (now - (lastOutputAt.get(sessionId) ?? 0) > ACTIVITY_WINDOW_MS) {
+    claudeActiveSince.set(sessionId, now);
+  }
+  lastOutputAt.set(sessionId, now);
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send("pty:data", { sessionId, data });
   }
@@ -76,6 +99,7 @@ daemonClient.on("data", ({ sessionId, data }) => {
 
 daemonClient.on("exit", ({ sessionId, exitCode, signal }) => {
   lastOutputAt.delete(sessionId);
+  claudeActiveSince.delete(sessionId);
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send("pty:exit", { sessionId, exitCode, signal });
   }
@@ -518,6 +542,119 @@ ipcMain.handle("cli:interactive:kill", async (event, { sessionId }) => {
   }
 });
 
+// ---- Browser picker ---------------------------------------------
+
+// Every outbound URL funnels here — terminal link click, webview popup, or a
+// $BROWSER call from a PTY child — so the renderer can ask which browser window
+// gets it. No window means nobody to ask, so fall back to the OS default.
+function routeUrl(url) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("browser:pick", url);
+    return;
+  }
+  shell.openExternal(url);
+}
+
+ipcMain.handle("browser:list", () => listTargets());
+
+ipcMain.handle("browser:route", (_event, url) => routeUrl(url));
+
+ipcMain.handle("browser:open", async (_event, { target, url }) => {
+  try {
+    await openIn(target, url);
+  } catch {
+    shell.openExternal(url);
+  }
+});
+
+// Previews are best-effort and strictly second — the overlay is already on screen
+// by the time this resolves. getSources captures every window of every app, so a
+// hard "no" must cost nothing; "not-determined" is worth the capture because the
+// attempt itself is the only thing that can raise the Screen Recording prompt
+// (there is no askForMediaAccess("screen")).
+ipcMain.handle("browser:thumbnails", async () => {
+  try {
+    const access = systemPreferences.getMediaAccessStatus("screen");
+    if (access === "denied" || access === "restricted") return [];
+    const sources = await desktopCapturer.getSources({
+      types: ["window"],
+      thumbnailSize: { width: 320, height: 200 },
+    });
+    return sources.map((source) => ({ name: source.name, dataUrl: source.thumbnail.toDataURL() }));
+  } catch {
+    return [];
+  }
+});
+
+// The guest's NativeImage doesn't survive the <webview> bridge, so the renderer
+// hands over its webContents id and the capture happens here.
+ipcMain.handle("webview:capture", async (_event, id) => {
+  const guest = webContents.fromId(id);
+  if (!guest) return false;
+  clipboard.writeImage(await guest.capturePage());
+  return true;
+});
+
+// ---- Permissions ------------------------------------------------
+
+ipcMain.handle("permissions:list", () => {
+  try {
+    return permissions.list();
+  } catch {
+    return [];
+  }
+});
+
+ipcMain.handle("permissions:request", async (_event, id) => {
+  try {
+    return await permissions.request(id);
+  } catch {
+    return "unknown";
+  }
+});
+
+ipcMain.handle("permissions:reveal", async (_event, id) => {
+  try {
+    await permissions.reveal(id);
+  } catch {}
+});
+
+// $BROWSER is exec'd by the PTY child, not by us, so it needs a real file on disk
+// and a way to hand the URL back. A drop dir plus one watch is the whole channel.
+const SHIM_DIR = path.join(app.getPath("userData"), "open-shim");
+const SHIM_REQUESTS = path.join(SHIM_DIR, "requests");
+let shimPath = null;
+
+function ensureOpenShim() {
+  if (shimPath) return shimPath;
+  fsSync.mkdirSync(SHIM_REQUESTS, { recursive: true });
+  const bin = path.join(SHIM_DIR, "open");
+  fsSync.writeFileSync(bin, `#!/bin/sh\nprintf '%s' "$1" > "${SHIM_REQUESTS}/$$-$(date +%s)"\n`, {
+    mode: 0o755,
+  });
+  fsSync.watch(SHIM_REQUESTS, (_event, name) => {
+    if (!name) return;
+    let url = "";
+    try {
+      const file = path.join(SHIM_REQUESTS, name);
+      url = fsSync.readFileSync(file, "utf8").trim();
+      fsSync.unlinkSync(file);
+    } catch {
+      return;
+    }
+    if (/^https?:\/\//i.test(url)) routeUrl(url);
+  });
+  shimPath = bin;
+  return bin;
+}
+
+// Not on PATH: a prepended dir lands *after* /usr/bin once the user's zsh startup
+// files run, so a shim `open` there would never win. $BROWSER survives, and the
+// zsh integration routes a typed `open <url>` through it (ptyd/daemon.js).
+function ptyEnv() {
+  return { ...ideEnv(), BROWSER: ensureOpenShim() };
+}
+
 // ---- PTY handlers (delegated to daemon) ---------------------------
 
 function ideEnv() {
@@ -531,7 +668,7 @@ function ideEnv() {
 
 ipcMain.handle("pty:spawn", async (_event, { cwd, cols, rows, env }) => {
   const resolvedCwd = cwd && cwd.startsWith("/") ? cwd : cwd ? resolveDirectory(cwd) : home;
-  const mergedEnv = { ...ideEnv(), ...(env || {}) };
+  const mergedEnv = { ...ptyEnv(), ...(env || {}) };
   return daemonClient.spawn({ cwd: resolvedCwd, cols, rows, env: mergedEnv });
 });
 
@@ -610,39 +747,100 @@ function promptFromUserRecord(rec) {
   return t;
 }
 
-const lastPromptCache = new Map(); // cwd → { file, mtimeMs, prompt }
-async function lastClaudePrompt(cwd) {
-  if (!cwd) return null;
-  const dir = path.join(os.homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"));
-  let newest = null;
+const claudeLabelCache = new Map(); // sessionId → { mtimeMs, label }
+// A claude terminal's label: the AI-generated session title (the human-readable
+// name claude shows in its own session list), with the last prompt appended
+// when it fits — falling back to prompt-only, then null, before a title exists.
+// Resolved per foreground claude PID via ~/.claude/sessions/<pid>.json
+// ({ pid, sessionId, cwd, status }), so two claude terminals in the same cwd never
+// share a label: each claude has its own sessionId → its own transcript file.
+// The same file's `status` gives `needsInput`. Values are "busy" (thinking), "idle"
+// (turn finished, resting), "shell", and "waiting" (blocked on a prompt or dialog — the
+// only one that means claude actually wants you). `!== "busy"` was the first cut and lit
+// every open session, since a session at rest is "idle", not "waiting".
+const NO_CLAUDE_INFO = { label: null, needsInput: false };
+const CLAUDE_SESSIONS_DIR = path.join(os.homedir(), ".claude", "sessions");
+
+async function claudeRegistry(claudePid) {
   try {
-    for (const name of await fs.readdir(dir)) {
-      if (!name.endsWith(".jsonl")) continue;
-      const file = path.join(dir, name);
-      const st = await fs.stat(file);
-      if (!newest || st.mtimeMs > newest.mtimeMs) newest = { file, mtimeMs: st.mtimeMs };
-    }
+    return JSON.parse(await fs.readFile(path.join(CLAUDE_SESSIONS_DIR, `${claudePid}.json`), "utf8"));
   } catch {
-    return null; // no transcript dir → this terminal never ran claude here
+    return null; // no session registry for this pid (older claude, or not claude)
   }
-  if (!newest) return null;
-  const cached = lastPromptCache.get(cwd);
-  if (cached && cached.file === newest.file && cached.mtimeMs === newest.mtimeMs) return cached.prompt;
-  let prompt = cached?.prompt ?? null;
+}
+
+async function transcriptLabel(sessionId, cwd) {
+  const file = path.join(
+    os.homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${sessionId}.jsonl`
+  );
+  let st;
+  try { st = await fs.stat(file); } catch { return null; }
+  const cached = claudeLabelCache.get(sessionId);
+  if (cached && cached.mtimeMs === st.mtimeMs) return cached.label;
+  let title = null, prompt = null;
   try {
-    const lines = (await fs.readFile(newest.file, "utf8")).split("\n");
-    for (let i = lines.length - 1; i >= 0; i--) {
+    const lines = (await fs.readFile(file, "utf8")).split("\n");
+    for (let i = lines.length - 1; i >= 0 && !(title && prompt); i--) {
       const line = lines[i];
-      if (!line || !line.includes('"user"')) continue; // cheap pre-filter
+      if (!line) continue;
+      const isTitle = !title && line.includes('"ai-title"');
+      const isUser = !prompt && line.includes('"user"');
+      if (!isTitle && !isUser) continue; // cheap pre-filter
       let rec;
       try { rec = JSON.parse(line); } catch { continue; }
-      const p = promptFromUserRecord(rec);
-      if (p) { prompt = p; break; }
+      if (isTitle) {
+        if (typeof rec.aiTitle === "string" && rec.aiTitle.trim()) title = rec.aiTitle.trim();
+      } else {
+        const p = promptFromUserRecord(rec);
+        if (p) prompt = p;
+      }
     }
   } catch {}
-  lastPromptCache.set(cwd, { file: newest.file, mtimeMs: newest.mtimeMs, prompt });
-  return prompt;
+  const label = title ? (prompt ? `${title} · ${prompt}` : title) : prompt;
+  claudeLabelCache.set(sessionId, { mtimeMs: st.mtimeMs, label });
+  return label;
 }
+
+async function claudeInfo(claudePid) {
+  if (!claudePid) return NO_CLAUDE_INFO;
+  const reg = await claudeRegistry(claudePid);
+  if (!reg || !reg.sessionId || !reg.cwd) return NO_CLAUDE_INFO;
+  // Only the label is cached — `status` lives in the registry file, which changes
+  // independently of the transcript's mtime, so a cache hit still reports it fresh.
+  const needsInput = reg.status === "waiting";
+  return { label: await transcriptLabel(reg.sessionId, reg.cwd), needsInput };
+}
+
+function pidAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+// Live claude sessions whose cwd is `directory`, most recently touched first.
+// Powers the flow session picker and the busy gate on its focus tool.
+ipcMain.handle("claude:sessions", async (_event, directory) => {
+  let files;
+  try { files = await fs.readdir(CLAUDE_SESSIONS_DIR); } catch { return []; }
+  const out = [];
+  for (const f of files) {
+    if (!f.endsWith(".json")) continue;
+    const pid = Number(f.slice(0, -5));
+    if (!pid || !pidAlive(pid)) continue;
+    const reg = await claudeRegistry(pid);
+    if (!reg || !reg.sessionId || !reg.cwd) continue;
+    if (directory && path.resolve(reg.cwd) !== path.resolve(directory)) continue;
+    let mtimeMs = 0;
+    try { mtimeMs = (await fs.stat(path.join(CLAUDE_SESSIONS_DIR, f))).mtimeMs; } catch {}
+    out.push({
+      pid,
+      sessionId: reg.sessionId,
+      cwd: reg.cwd,
+      status: reg.status || "idle",
+      label: (await transcriptLabel(reg.sessionId, reg.cwd)) || reg.name || null,
+      mtimeMs,
+    });
+  }
+  return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
+});
 
 ipcMain.handle("pty:status", async () => {
   try {
@@ -674,17 +872,23 @@ ipcMain.handle("pty:status", async () => {
       const foreground = hasForegroundJob ? procByPid.get(tpgid) : null;
       const isClaude = !!foreground && /claude/i.test(foreground.args);
       const active = now - (lastOutputAt.get(s.sessionId) ?? 0) <= ACTIVITY_WINDOW_MS;
-      // claude streaming → "claude" (green pulse); claude idle at its prompt or
-      // any other foreground job → "working" (blue); bare shell → "idle" (amber).
-      const status = isClaude ? (active ? "claude" : "working") : hasForegroundJob ? "working" : "idle";
+      const sustained = active && now - (claudeActiveSince.get(s.sessionId) ?? now) >= PULSE_DELAY_MS;
+      // claude streaming for ≥1s → "claude" (green pulse); claude idle at its
+      // prompt, briefly active, or any other foreground job → "working" (blue);
+      // bare shell → "idle" (amber).
+      const status = isClaude ? (sustained ? "claude" : "working") : hasForegroundJob ? "working" : "idle";
       // Claude's foreground command is just "claude"; its real intent lives in
       // the transcript prompt, so prefer that whenever Claude is foreground.
-      const label = isClaude ? await lastClaudePrompt(s.cwd) : s.lastCommand;
-      return [s.sessionId, { status, label: label || "" }];
+      const { label, needsInput } = isClaude
+        ? await claudeInfo(tpgid)
+        : { label: s.lastCommand, needsInput: false };
+      return [s.sessionId, { status, label: label || "", needsInput, claudePid: isClaude ? tpgid : null }];
     }));
     return Object.fromEntries(entries);
   } catch {
-    return {};
+    // null, not {} — the renderer prunes terminals missing from this map, and a
+    // daemon hiccup must not read as "every session is gone".
+    return null;
   }
 });
 
@@ -702,7 +906,7 @@ ipcMain.handle("pty:reconcile", async (_event, { keep }) => {
 
 ipcMain.handle("pty:respawn", async (_event, { sessionId, cwd, cols, rows }) => {
   const resolvedCwd = cwd && cwd.startsWith("/") ? cwd : cwd ? resolveDirectory(cwd) : home;
-  return daemonClient.respawn(sessionId, { cwd: resolvedCwd, cols, rows, env: ideEnv() });
+  return daemonClient.respawn(sessionId, { cwd: resolvedCwd, cols, rows, env: ptyEnv() });
 });
 
 // ---- Format handler ------------------------------------
@@ -954,9 +1158,15 @@ ipcMain.handle("file:mkdir", async (_evt, dirPath) => {
 ipcMain.handle("file:stat", async (_evt, filePath) => {
   try {
     const stat = await fs.stat(filePath);
-    return { exists: true, isFile: stat.isFile(), size: stat.size };
+    return {
+      exists: true,
+      isFile: stat.isFile(),
+      size: stat.size,
+      birthtimeMs: stat.birthtimeMs,
+      mtimeMs: stat.mtimeMs,
+    };
   } catch {
-    return { exists: false, isFile: false, size: 0 };
+    return { exists: false, isFile: false, size: 0, birthtimeMs: 0, mtimeMs: 0 };
   }
 });
 
@@ -983,32 +1193,6 @@ ipcMain.handle("file:readdir", async (_evt, dirPath) => {
         return { name, isDirectory, isSymlink };
       } catch {
         return { name, isDirectory: false, isSymlink: false };
-      }
-    })
-  );
-  return results;
-});
-
-// Like file:readdir but also returns birth/modified timestamps so callers can
-// sort by recency (the visualize file picker's "use recent" toggle).
-ipcMain.handle("file:readdir-stats", async (_evt, dirPath) => {
-  const names = await fs.readdir(dirPath);
-  const results = await Promise.all(
-    names.map(async (name) => {
-      try {
-        const full = path.join(dirPath, name);
-        const lst = await fs.lstat(full);
-        const isSymlink = lst.isSymbolicLink();
-        const target = isSymlink ? await fs.stat(full).catch(() => lst) : lst;
-        return {
-          name,
-          isDirectory: target.isDirectory(),
-          isSymlink,
-          birthtimeMs: target.birthtimeMs,
-          mtimeMs: target.mtimeMs,
-        };
-      } catch {
-        return { name, isDirectory: false, isSymlink: false, birthtimeMs: 0, mtimeMs: 0 };
       }
     })
   );
@@ -1075,6 +1259,10 @@ ipcMain.handle("dap:stop", async (_event, { sessionId }) => {
 
 ipcMain.handle("mcp:response", async (_event, { requestId, result, error }) => {
   mcpServer.handleRendererResponse(requestId, result, error);
+});
+
+ipcMain.handle("mcp:selection", async (_event, params) => {
+  mcpServer.broadcastSelection(params);
 });
 
 ipcMain.handle("mcp:set-workspace", async (_event, { folders }) => {
@@ -1407,6 +1595,18 @@ ipcMain.handle("search:cancel", async (_event, { sessionId }) => {
 
 const fileWatchers = new Map(); // root directory -> { watchers: Map<dir, FSWatcher>, closed: boolean }
 
+// Closes every FSWatcher held by a watch manager. The map stores managers,
+// not raw watchers, so callers must go through this rather than manager.close().
+function closeWatcherManager(manager) {
+  manager.closed = true;
+  for (const watcher of manager.watchers.values()) {
+    try {
+      watcher.close();
+    } catch {}
+  }
+  manager.watchers.clear();
+}
+
 // macOS FSEvents supports a single recursive stream for the whole tree — one
 // handle to create and, critically, one to close. On Linux `{ recursive: true }`
 // falls back to an inotify watch per subdirectory, exhausting the system limit
@@ -1503,13 +1703,7 @@ ipcMain.handle("watch:start", async (_event, directory) => {
 ipcMain.handle("watch:stop", async (_event, directory) => {
   const manager = fileWatchers.get(directory);
   if (manager) {
-    manager.closed = true;
-    for (const watcher of manager.watchers.values()) {
-      try {
-        watcher.close();
-      } catch {}
-    }
-    manager.watchers.clear();
+    closeWatcherManager(manager);
     fileWatchers.delete(directory);
   }
   return true;
@@ -1534,15 +1728,16 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
+      webviewTag: true,
     },
   });
 
-  // Route window.open (terminal links, anchor target=_blank, etc.) to the OS
-  // browser instead of opening a new Electron window.
+  // Route window.open (terminal links, anchor target=_blank, etc.) out of the app
+  // instead of opening a new Electron window. mailto has no browser window to
+  // choose, so it still goes straight to the OS handler.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) {
-      shell.openExternal(url);
-    }
+    if (/^https?:\/\//i.test(url)) routeUrl(url);
+    else if (/^mailto:/i.test(url)) shell.openExternal(url);
     return { action: "deny" };
   });
 
@@ -1582,7 +1777,7 @@ function createWindow() {
       proc.kill();
     });
     searchProcesses.clear();
-    fileWatchers.forEach((w) => w.close());
+    fileWatchers.forEach((manager) => closeWatcherManager(manager));
     fileWatchers.clear();
     lspManager.stopAll();
     dapManager.stopAll();
@@ -1600,6 +1795,39 @@ ipcMain.handle("app:relaunch", () => {
 
 ipcMain.handle("app:quit", () => {
   app.quit();
+});
+
+// setWindowOpenHandler on the main window doesn't reach <webview> contents, so a
+// target=_blank inside an embedded page would open nothing at all. Route those to
+// the OS browser instead — an in-app tab has no address bar to escape from.
+app.on("web-contents-created", (_event, contents) => {
+  if (contents.getType() !== "webview") return;
+  contents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) routeUrl(url);
+    else if (/^mailto:/i.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+
+  // A focused guest handles its own keystrokes in its own process, so every app
+  // shortcut dies while the page has focus. Main is the only place that sees
+  // them. Forwarded without preventDefault — suppressing the guest would break
+  // cmd+C out of a PR diff, which is worth more than the odd double-fire.
+  contents.on("before-input-event", (_e, input) => {
+    if (input.type !== "keyDown" || !(input.control || input.meta)) return;
+    // The app owns cmd+w (editor.closeTab). Left through, the default menu's
+    // role:'close' fires too and takes the window along with the tab.
+    if (input.key.toLowerCase() === "w") _e.preventDefault();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("webview:key", {
+        key: input.key,
+        code: input.code,
+        meta: input.meta,
+        control: input.control,
+        shift: input.shift,
+        alt: input.alt,
+      });
+    }
+  });
 });
 
 app.whenReady().then(async () => {
@@ -1636,7 +1864,7 @@ app.on("window-all-closed", () => {
     proc.kill();
   });
   searchProcesses.clear();
-  fileWatchers.forEach((w) => w.close());
+  fileWatchers.forEach((manager) => closeWatcherManager(manager));
   fileWatchers.clear();
   lspManager.stopAll();
   dapManager.stopAll();

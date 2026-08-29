@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { useAtom } from "jotai";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useAtom, useAtomValue } from "jotai";
 import {
   setActiveGroupAtom,
   switchTabAtom,
@@ -11,6 +11,8 @@ import {
   reloadExternalChangeAtom,
   dismissExternalChangeAtom,
   diffExternalChangeAtom,
+  terminalStatusAtom,
+  termBg,
 } from "../../stores/editorStore";
 import type { EditorGroup as EditorGroupData } from "../../stores/editorStore";
 import { MonacoEditor } from "./MonacoEditor";
@@ -19,9 +21,56 @@ import { SettingsTab } from "./SettingsTab";
 import { DebugTab } from "./DebugTab";
 import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
-import { VisualizeTab } from "./VisualizeTab";
+import { FlowTab } from "./FlowTab";
+import { FlowGallery } from "./FlowGallery";
+import { BuildSdkTab } from "./BuildSdkTab";
+import { WebTab } from "./WebTab";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, TreeStructure } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Hammer as HammerIcon, Globe } from "@phosphor-icons/react";
+
+// GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
+export const webTabLabel = (url: string) => {
+  if (!url) return "New Tab";
+  try {
+    const { hostname, pathname } = new URL(url);
+    const pr = pathname.match(/\/pull\/(\d+)/);
+    if (pr) return `PR #${pr[1]}`;
+    if (pathname.includes("/compare/")) return "Compare";
+    return hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
+
+// Status-colored icon + live label for a terminal tab. Subscribes to the status
+// atom itself so the 1.5s poll re-renders only this label, not the whole group
+// (which holds the Monaco editors).
+function TerminalTabInfo({
+  sessionId,
+  cwd,
+  savedLabel,
+}: {
+  sessionId: string;
+  cwd: string;
+  savedLabel?: string;
+}) {
+  const info = useAtomValue(terminalStatusAtom)[sessionId];
+  const status = info?.status ?? "idle";
+  const label = info?.label?.trim() || savedLabel?.trim() || `Terminal: ${cwd.split("/").pop() || ""}`;
+  return (
+    <>
+      <span
+        className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${status === "claude" ? "terminal-pulse" : ""} ${info?.needsInput ? "terminal-needs-input" : ""}`}
+        style={{ width: 14, height: 14, background: termBg(status), color: "var(--theme-bg)" }}
+      >
+        <Terminal size={10} weight="bold" />
+      </span>
+      <span className="text-sm truncate max-w-[160px]" title={cwd}>
+        {label}
+      </span>
+    </>
+  );
+}
 
 interface EditorGroupProps {
   group: EditorGroupData;
@@ -42,6 +91,41 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [contentDragOver, setContentDragOver] = useState(false);
   const tabRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const stripRef = useRef<HTMLDivElement>(null);
+
+  // One underline that slides between tabs instead of eleven that blink.
+  // Measured in the strip's content coordinates so it scrolls with the tabs.
+  const [underline, setUnderline] = useState<{ left: number; width: number; bottom: number } | null>(null);
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
+    const el = tabRefs.current[group.activeIndex];
+    if (!strip || !el) {
+      setUnderline(null);
+      return;
+    }
+    const measure = () => {
+      const er = el.getBoundingClientRect();
+      const sr = strip.getBoundingClientRect();
+      // Measured, not hardcoded — the tab's my-0.5 lifts it off the strip floor.
+      const next = {
+        left: er.left - sr.left + strip.scrollLeft + 3,
+        width: er.width - 6,
+        bottom: sr.bottom - er.bottom,
+      };
+      setUnderline((prev) =>
+        prev && prev.left === next.left && prev.width === next.width && prev.bottom === next.bottom
+          ? prev
+          : next
+      );
+    };
+    measure();
+    // Observe the tab, not the strip: TerminalTabInfo re-renders alone on the
+    // 1.5s poll, so a label can resize without EditorGroup ever re-rendering.
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    ro.observe(strip);
+    return () => ro.disconnect();
+  }, [group.activeIndex, group.tabs]);
 
   const activeTab =
     group.activeIndex >= 0 && group.activeIndex < group.tabs.length
@@ -139,16 +223,16 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
 
   return (
     <div
+      data-editor-group={group.id}
       className="flex flex-col h-full"
       style={{ background: "var(--theme-bg)" }}
       onMouseDown={() => {
         if (!isActive) setActiveGroup(group.id);
       }}
+      onFocus={() => {
+        if (!isActive) setActiveGroup(group.id);
+      }}
     >
-      {/* Active group indicator */}
-      <div
-        className="h-px flex-shrink-0 bg-transparent"
-      />
       {/* Tab bar */}
       <div
         className="flex items-center min-h-[34px]"
@@ -157,7 +241,11 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
-        <div className="flex items-center flex-1 min-w-0 overflow-x-auto flex-nowrap relative">
+        <div
+          ref={stripRef}
+          data-hint-group="editor-tabs"
+          className="flex items-center flex-1 min-w-0 overflow-x-auto flex-nowrap relative"
+        >
           {group.tabs.map((tab, index) => {
             const isTabActive = index === group.activeIndex;
             const fileName = tab.filePath.split("/").pop() || "Untitled";
@@ -172,11 +260,17 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                       ? "Debug"
                       : tab.mode === "changes"
                         ? "Changes"
-                        : tab.mode === "visualize"
-                          ? "Visualize"
-                          : tab.mode === "image"
-                            ? fileName
-                            : fileName;
+                        : tab.mode === "flow"
+                          ? "Call Graph"
+                          : tab.mode === "flows"
+                            ? "Flows"
+                            : tab.mode === "buildsdk"
+                              ? "Forge"
+                              : tab.mode === "web"
+                                ? webTabLabel(tab.url || "")
+                                : tab.mode === "image"
+                                  ? fileName
+                                  : fileName;
 
             return (
               <div key={tab.id} className="flex items-center relative flex-shrink-0">
@@ -201,41 +295,51 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                     color: "var(--theme-fg-faint)",
                   }}
                 >
-                  {isTabActive && (
-                    <span
-                      aria-hidden
-                      className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 rounded-full"
-                      style={{ width: "calc(100% - 6px)", height: 2, background: "var(--theme-accent)" }}
+                  {tab.mode === "terminal" ? (
+                    <TerminalTabInfo
+                      sessionId={tab.terminalSessionId || ""}
+                      cwd={tab.filePath}
+                      savedLabel={tab.terminalLabel}
                     />
+                  ) : (
+                    <>
+                      {tab.mode === "settings" && (
+                        <GearSix size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "debug" && (
+                        <Bug size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "image" && (
+                        <FileImage size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "changes" && (
+                        <GitDiffIcon size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "flow" && (
+                        <GraphIcon size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "flows" && (
+                        <GraphIcon size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "buildsdk" && (
+                        <HammerIcon size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "web" && (
+                        <Globe size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.isDirty && (
+                        <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
+                      )}
+                      {tab.externallyChanged && (
+                        <ArrowClockwise size={12} className="flex-shrink-0" style={{ color: "#f59e0b" }} />
+                      )}
+                      <span className="text-sm truncate max-w-[120px]" title={tab.filePath}>
+                        {label}
+                      </span>
+                    </>
                   )}
-                  {tab.mode === "terminal" && (
-                    <Terminal size={12} className="flex-shrink-0" />
-                  )}
-                  {tab.mode === "settings" && (
-                    <GearSix size={12} className="flex-shrink-0" />
-                  )}
-                  {tab.mode === "debug" && (
-                    <Bug size={12} className="flex-shrink-0" />
-                  )}
-                  {tab.mode === "image" && (
-                    <FileImage size={12} className="flex-shrink-0" />
-                  )}
-                  {tab.mode === "changes" && (
-                    <GitDiffIcon size={12} className="flex-shrink-0" />
-                  )}
-                  {tab.mode === "visualize" && (
-                    <TreeStructure size={12} className="flex-shrink-0" />
-                  )}
-                  {tab.isDirty && (
-                    <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "var(--theme-accent)" }} />
-                  )}
-                  {tab.externallyChanged && (
-                    <ArrowClockwise size={12} className="flex-shrink-0" style={{ color: "#f59e0b" }} />
-                  )}
-                  <span className="text-sm truncate max-w-[120px]" title={tab.filePath}>
-                    {label}
-                  </span>
                   <button
+                    data-hint-group="row-controls"
                     onClick={(e) => handleTabClose(e, index)}
                     className="ml-1 p-0.5 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
                     style={{ color: "var(--theme-fg-faint)", borderRadius: 4 }}
@@ -250,6 +354,20 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
               </div>
             );
           })}
+          {underline && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute rounded-full"
+              style={{
+                left: underline.left,
+                width: underline.width,
+                bottom: underline.bottom,
+                height: 2,
+                background: "var(--theme-accent)",
+                transition: "left 200ms var(--ease-spring-soft), width 200ms var(--ease-spring-soft)",
+              }}
+            />
+          )}
         </div>
         {showSave && (
           <div className="flex items-center px-2 flex-shrink-0">
@@ -302,18 +420,33 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
       {/* Content area */}
       <div
         data-tab-hint={activeTab?.id || group.id}
+        data-hint-group="editor-view"
         tabIndex={-1}
         className="flex-1 overflow-hidden relative outline-none"
         onClick={(e) => {
           if (!isActive) setActiveGroup(group.id);
+          const el = e.target as HTMLElement;
           // Monaco (EditContext mode) and xterm focus their own surface on click.
           // Re-grabbing focus here lands on Monaco's IME textarea instead of its
           // .native-edit-context surface, which blurs the editor and drops the caret.
-          if ((e.target as HTMLElement).closest(".monaco-editor, .xterm")) return;
+          if (el.closest(".monaco-editor, .xterm")) return;
+          // Don't yank focus off a control the user actually clicked — doing so
+          // closes native <select> dropdowns and drops focus from toggles/inputs
+          // in non-editor tabs (Settings, Forge, Changes).
+          if (
+            el.closest(
+              "input, select, textarea, button, a, label, [contenteditable], [role='button'], [role='checkbox'], [role='switch'], [role='menuitem'], [role='tab'], [role='combobox'], [role='listbox']",
+            )
+          )
+            return;
           const container = e.currentTarget;
-          const target = container.querySelector<HTMLElement>(
-            ".monaco-editor .native-edit-context, .monaco-editor textarea, .xterm textarea, textarea, input"
-          );
+          // Every tab in the group stays mounted, so the first match is often a
+          // hidden tab's editor — skip anything not actually on screen.
+          const target = [
+            ...container.querySelectorAll<HTMLElement>(
+              ".monaco-editor .native-edit-context, .monaco-editor textarea, .xterm textarea, textarea, input"
+            ),
+          ].find((el) => el.checkVisibility({ visibilityProperty: true }));
           target?.focus();
         }}
         onDragOver={(e) => {
@@ -339,10 +472,18 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
           splitWithTab({ fromGroupId, tabIndex });
         }}
       >
+        <div
+          data-hint-group="editor-column"
+          data-selectable
+          onClick={() => handleTabClick(group.activeIndex)}
+          className="absolute left-1/2 top-1/2 w-1 h-1 pointer-events-none"
+        />
         {activeTab?.mode === "settings" && <SettingsTab />}
         {activeTab?.mode === "debug" && <DebugTab />}
         {activeTab?.mode === "changes" && <ChangesTab />}
-        {activeTab?.mode === "visualize" && <VisualizeTab />}
+        {activeTab?.mode === "flow" && <FlowTab />}
+        {activeTab?.mode === "flows" && <FlowGallery />}
+        {activeTab?.mode === "buildsdk" && <BuildSdkTab />}
         {activeTab?.mode === "image" && <ImageTab tab={activeTab} />}
         {group.tabs
           .filter((tab) => tab.mode === "file" || tab.mode === "diff")
@@ -351,7 +492,15 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
               key={tab.id}
               tab={tab}
               visible={activeTab?.id === tab.id}
+              groupActive={isActive}
             />
+          ))}
+        {/* Always mounted like Monaco/terminals — unmounting a webview destroys
+            its guest page, so a tab switch would reload GitHub and wipe history. */}
+        {group.tabs
+          .filter((tab) => tab.mode === "web")
+          .map((tab) => (
+            <WebTab key={tab.id} tab={tab} visible={activeTab?.id === tab.id} groupActive={isActive} />
           ))}
         {group.tabs
           .filter((tab) => tab.mode === "terminal" && tab.terminalSessionId)
@@ -362,6 +511,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                 key={tab.id}
                 sessionId={tab.terminalSessionId!}
                 visible={activeTab?.id === tab.id}
+                groupActive={isActive}
                 cwd={tab.filePath}
                 onExit={() => {
                   setActiveGroup(group.id);
@@ -391,6 +541,8 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
           </div>
         )}
       </div>
+      {/* Reserves the 4px the sliding active-group bar in EditorPanel paints over */}
+      <div className="h-1 flex-shrink-0" />
     </div>
   );
 }

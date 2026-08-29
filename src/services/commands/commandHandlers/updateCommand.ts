@@ -1,36 +1,27 @@
 import type { FullCommandContext } from "../../../types/commands";
 import { update, merge } from "../../git/gitBranchOperations";
-import { fetch, push } from "../../git/gitRemoteOperations";
-import { getFlag } from "../../git/gitUtils";
+import { push } from "../../git/gitRemoteOperations";
 
 export const updateCommand = async (
   context: FullCommandContext
 ): Promise<void> => {
-  const mergeFlag = getFlag(context, "--merge", "-m");
-  if (mergeFlag.present) {
-    if (!mergeFlag.value) {
-      context.add?.({
-        type: "error",
-        key: "mergeNoBranch",
-        message: "sync --merge requires a branch, e.g. sync --merge=main",
-      });
-      return;
-    }
-    await merge(context, mergeFlag.value);
-    return;
-  }
+  await update(context);
+};
 
-  if (context.args.includes("--fetch") || context.args.includes("-f")) {
-    await fetch(context);
-    return;
+export const mergeCommand = async (
+  context: FullCommandContext
+): Promise<void> => {
+  const branch = context.args.find((a) => !a.startsWith("-"));
+  if (!branch) {
+    throw new Error("merge requires a branch name");
   }
+  await merge(context, branch);
+};
 
-  const merged = await update(context);
-
-  if (
-    merged &&
-    (context.args.includes("--push") || context.args.includes("-p"))
-  ) {
-    await push(context, context.args.includes("--force"));
-  }
+export const pushCommand = async (
+  context: FullCommandContext
+): Promise<void> => {
+  const force =
+    context.args.includes("--force") || context.args.includes("-f");
+  await push(context, force);
 };

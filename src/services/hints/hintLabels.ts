@@ -1,12 +1,42 @@
-const CHARS = "ASDFGHJKL";
+// Ordered by finger reach: home row, then top, then bottom.
+const CHARS = "ASDFGHJKLQWERTYUIOPZXCVBNM";
 
-export function generateLabels(count: number): string[] {
+// A location's first letter never changes, so labels become muscle memory.
+export const GROUP_PREFIXES: Record<string, string> = {
+  "editor-view": "J",
+  "editor-tabs": "F",
+  "editor-column": "D",
+  "file-tree": "E",
+  search: "S",
+  changes: "G",
+  workspaces: "A",
+  palette: "R",
+  "sidebar-chrome": "K",
+  "sidebar-footer": "L",
+  overlay: "H",
+  "row-controls": "X",
+  web: "W",
+  graph: "M",
+  flow: "C",
+  "flow-node": "V",
+  "flow-card": "N",
+  debug: "B",
+  settings: "P",
+  forge: "O",
+};
+
+export const FALLBACK_PREFIX = "Z";
+
+// `skip` drops characters a caller cannot use -- bare labels sharing a pass with
+// prefixed groups must not start with one of those prefixes.
+export function generateLabels(count: number, skip: string[] = []): string[] {
   if (count <= 0) return [];
+  const chars = [...CHARS].filter((c) => !skip.includes(c));
 
   // Uniform-length labels keep the set prefix-free, which matters because
   // matching is done with startsWith. Grow the length until it fits count.
   let length = 1;
-  while (Math.pow(CHARS.length, length) < count) {
+  while (Math.pow(chars.length, length) < count) {
     length++;
   }
 
@@ -17,11 +47,16 @@ export function generateLabels(count: number): string[] {
       labels.push(prefix);
       return;
     }
-    for (const c of CHARS) {
+    for (const c of chars) {
       build(prefix + c, depth - 1);
       if (labels.length >= count) return;
     }
   };
   build("", length);
   return labels;
+}
+
+export function labelsForGroup(group: string, count: number): string[] {
+  const prefix = GROUP_PREFIXES[group] || FALLBACK_PREFIX;
+  return generateLabels(count).map((suffix) => prefix + suffix);
 }

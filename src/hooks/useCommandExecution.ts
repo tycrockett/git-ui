@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import {
   parseCommand,
   createCommandContext,
@@ -15,26 +15,37 @@ import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
 import type { CommandResult } from "../types/commands";
 import type { Tab } from "../types/app";
 
+const REPEAT_STAGGER_MS = 400;
+
 const directCommand = async (context: any) => {
   const command = context.command.replace(":", "");
-  const args = context.args;
+  const args = [...context.args];
   const directory = context.directory;
+
+  const repeat = /^\*(\d+)$/.exec(args[args.length - 1] ?? "");
+  const count = repeat ? Math.max(1, Number(repeat[1])) : 1;
+  if (repeat) args.pop();
+
   const cmd = [command, ...args].join(" ");
-
   const store = getDefaultStore();
-  const sessionId = await store.set(openTerminalAtom, directory);
 
-  setTimeout(() => {
-    window.pty.write(sessionId, `${cmd}\n`);
-  }, 300);
+  for (let i = 0; i < count; i++) {
+    // Stagger the spawns so n instances don't collide on ports at startup.
+    if (i > 0) await new Promise((r) => setTimeout(r, REPEAT_STAGGER_MS));
+    const sessionId = await store.set(openTerminalAtom, directory);
 
-  const unsub = window.pty.onExit(({ sessionId: sid }) => {
-    if (sid !== sessionId) return;
-    unsub();
-    store.set(loadChangedFilesAtom);
-    store.set(refreshExpandedAtom);
-    store.set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
-  });
+    setTimeout(() => {
+      window.pty.write(sessionId, `${cmd}\n`);
+    }, 300);
+
+    const unsub = window.pty.onExit(({ sessionId: sid }) => {
+      if (sid !== sessionId) return;
+      unsub();
+      store.set(loadChangedFilesAtom);
+      store.set(refreshExpandedAtom);
+      store.set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
+    });
+  }
 };
 
 interface UseCommandExecutionProps {
@@ -44,7 +55,8 @@ interface UseCommandExecutionProps {
   setStatus: (status: any) => void;
   getStatus: () => Promise<void>;
   onError?: (message: string) => void;
-  requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<void>) => void;
+  onEmpty?: () => void;
+  requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<boolean>) => void;
 }
 
 export const useCommandExecution = ({
@@ -54,17 +66,13 @@ export const useCommandExecution = ({
   setStatus,
   getStatus,
   onError,
+  onEmpty,
   requestCloseTab,
 }: UseCommandExecutionProps) => {
   const [updatedAt, setUpdatedAt] = useState<number>(Date.now());
   const [loading, setLoading] = useState<boolean>(false);
   const [results, setResults] = useState<Record<string, CommandResult>>({});
-  const settingsRef = useRef(settings);
   const runIdRef = useRef(0);
-
-  useEffect(() => {
-    settingsRef.current = settings;
-  }, [settings]);
 
   const submit = async (cmd: string, setCmd: (cmd: string) => void) => {
     // Switching directories (tab clicks) and every command all funnel through
@@ -74,6 +82,7 @@ export const useCommandExecution = ({
     // actually cares about now.
     const myRun = ++runIdRef.current;
     const isStale = () => myRun !== runIdRef.current;
+    let emitted = false;
     setLoading(true);
 
     // Rewrite @path/to-file → edit path/to-file
@@ -86,10 +95,16 @@ export const useCommandExecution = ({
     const _setDirectory = (newDirectory: string) => {
       dir = newDirectory;
       if (isStale()) return;
-      setSettings({ ...settingsRef.current, directory: newDirectory });
+      // Read the store, not the captured `settings`: a command can run in the
+      // same tick as another settings write (the optimistic tab close).
+      setSettings({ ...getDefaultStore().get(settingsAtom), directory: newDirectory });
     };
 
     const _setResults = (item: any) => {
+      emitted = true;
+      // An error card is the one output worth forcing the palette back open for
+      // — commands on App's pre-close list would otherwise swallow it silently.
+      if (item.type === "error") onError?.(item.message);
       if (item.type === "metadata") {
         ports.update();
       }
@@ -126,6 +141,7 @@ export const useCommandExecution = ({
     setCmd("");
 
     const reportError = (error: unknown) => {
+      emitted = true;
       const message = error instanceof Error ? error.message : String(error);
       setResults((prev: any) => {
         const newObj = { ...prev };
@@ -151,7 +167,10 @@ export const useCommandExecution = ({
         reportError(error);
       } finally {
         setCmd("");
-        if (!isStale()) setLoading(false);
+        if (!isStale()) {
+          setLoading(false);
+          if (!emitted) onEmpty?.();
+        }
       }
       return;
     }
@@ -165,6 +184,9 @@ export const useCommandExecution = ({
       // A newer submit superseded this one — let it own the post-command
       // refresh, loading, and input so we don't stomp its state.
       if (isStale()) return;
+      // Before the git refresh below — that's ~30 spawns and the palette
+      // shouldn't sit open and empty waiting on it.
+      if (!emitted) onEmpty?.();
       const store = getDefaultStore();
       const currentDir = store.get(settingsAtom).directory;
       const inGit = await isInGit(currentDir);
@@ -200,6 +222,9 @@ export const useCommandExecution = ({
       setCmd("");
       setLoading(false);
       setUpdatedAt(Date.now());
+      // push/fetch touch only .git/, which the file watcher ignores — without
+      // this the ahead/behind badge stays stale until the window regains focus.
+      store.set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
     }
   };
 

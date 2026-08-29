@@ -306,6 +306,27 @@ export const selectFileAtom = atom(null, async (_get, set, index: number) => {
   await set(loadFileChangeDataAtom, index);
 });
 
+// Predicted porcelain after `git add` / `git reset HEAD`, so the row can move
+// on click instead of after four git round trips. loadChangedFiles reconciles.
+export function stagedShape(file: ChangedFile): ChangedFile {
+  const carried =
+    file.stagedStatus !== " " && file.stagedStatus !== "?"
+      ? file.stagedStatus
+      : file.unstagedStatus === "?"
+        ? "A"
+        : file.unstagedStatus;
+  return { ...file, stagedStatus: carried, unstagedStatus: " ", isStaged: true, isUnstaged: false };
+}
+
+export function unstagedShape(file: ChangedFile): ChangedFile {
+  // "A" means the index holds a file HEAD never had — reset returns it to untracked.
+  if (file.stagedStatus === "A") {
+    return { ...file, stagedStatus: "?", unstagedStatus: "?", isStaged: false, isUnstaged: true };
+  }
+  const carried = file.unstagedStatus !== " " ? file.unstagedStatus : file.stagedStatus;
+  return { ...file, stagedStatus: " ", unstagedStatus: carried, isStaged: false, isUnstaged: true };
+}
+
 // Staging action atoms
 export const stageFileAtom = atom(null, async (get, set, index: number) => {
   const settings = get(settingsAtom);
@@ -314,6 +335,7 @@ export const stageFileAtom = atom(null, async (get, set, index: number) => {
   if (!dir || index < 0 || index >= files.length) return;
 
   const file = files[index];
+  set(changedFilesAtom, files.map((f, i) => (i === index ? stagedShape(f) : f)));
   await window.cli.git(["add", "--", file.relativePath], dir);
   await set(loadChangedFilesAtom);
 });
@@ -325,6 +347,7 @@ export const unstageFileAtom = atom(null, async (get, set, index: number) => {
   if (!dir || index < 0 || index >= files.length) return;
 
   const file = files[index];
+  set(changedFilesAtom, files.map((f, i) => (i === index ? unstagedShape(f) : f)));
   await window.cli.git(["reset", "HEAD", "--", file.relativePath], dir);
   await set(loadChangedFilesAtom);
 });

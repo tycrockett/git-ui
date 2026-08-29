@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback, useState } from "react";
+import clsx from "clsx";
 import { useAtom } from "jotai";
 import { DiffEditor } from "@monaco-editor/react";
 import { settingsAtom } from "../../stores/directoryStore";
@@ -396,6 +397,7 @@ function FileListPanel({
   return (
     <div
       ref={containerRef}
+      data-hint-group="changes"
       className="flex flex-col flex-shrink-0 overflow-hidden"
       style={{ width, background: "var(--theme-bg)" }}
     >
@@ -452,6 +454,7 @@ function FileListPanel({
                     globalIndex={globalIndex}
                     isSelected={globalIndex === selectedIndex}
                     onSelect={onSelect}
+                    enter="up"
                     actions={
                       <button
                         onClick={(e) => { e.stopPropagation(); onUnstage(globalIndex); }}
@@ -483,6 +486,7 @@ function FileListPanel({
                     globalIndex={globalIndex}
                     isSelected={globalIndex === selectedIndex}
                     onSelect={onSelect}
+                    enter="down"
                     actions={
                       <div className="flex items-center gap-0.5">
                         <button
@@ -539,12 +543,16 @@ function FileRow({
   onSelect,
   actions,
   confirmDiscard,
+  enter,
 }: {
   file: ChangedFile;
   globalIndex: number;
   isSelected: boolean;
   onSelect: (i: number) => void;
   actions: React.ReactNode | null;
+  // Staging remounts the row under a new section key; enter from the side it
+  // travelled from so the move reads as one motion instead of a swap.
+  enter?: "up" | "down";
   confirmDiscard?: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
@@ -558,7 +566,11 @@ function FileRow({
       onClick={() => onSelect(globalIndex)}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className="flex items-center gap-1.5 px-3 py-1 cursor-pointer text-xs relative"
+      className={clsx(
+        "flex items-center gap-1.5 px-3 py-1 cursor-pointer text-xs relative",
+        enter === "up" && "animate-rise-in",
+        enter === "down" && "animate-drop-in",
+      )}
       style={{
         background: isSelected ? "var(--theme-bg)" : "transparent",
         color: isSelected ? "var(--theme-fg)" : "var(--theme-fg-muted)",

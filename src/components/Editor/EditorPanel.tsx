@@ -91,9 +91,11 @@ export function EditorPanel() {
         document.removeEventListener("mousemove", onMouseMove);
         document.removeEventListener("mouseup", onMouseUp);
         document.body.style.cursor = "";
+        document.body.classList.remove("dragging");
       };
 
       document.body.style.cursor = "col-resize";
+      document.body.classList.add("dragging");
       document.addEventListener("mousemove", onMouseMove);
       document.addEventListener("mouseup", onMouseUp);
     },
@@ -181,6 +183,29 @@ export function EditorPanel() {
     };
   }, [watchDirs, openFilePaths, refreshFile]);
 
+  // Single bar measured off the active group's DOM box so it slides between columns
+  const [bar, setBar] = useState<{ left: number; width: number } | null>(null);
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const measure = () => {
+      const el = container.querySelector<HTMLElement>(
+        `[data-editor-group="${CSS.escape(columns.activeGroupId)}"]`
+      );
+      setBar(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
+    };
+    measure();
+    // Observe the active group too — flex reflow can resize it without the
+    // container changing size, which `widths` in the deps would never catch.
+    const ro = new ResizeObserver(measure);
+    ro.observe(container);
+    const active = container.querySelector<HTMLElement>(
+      `[data-editor-group="${CSS.escape(columns.activeGroupId)}"]`
+    );
+    if (active) ro.observe(active);
+    return () => ro.disconnect();
+  }, [columns.activeGroupId, columns.groups, widths]);
+
   const isSplit = columns.groups.length > 1;
   const hasPixelWidths = isSplit && Object.values(widths).some((v) => v < 0);
 
@@ -220,6 +245,12 @@ export function EditorPanel() {
           </div>
         );
       })}
+      {bar && (
+        <div
+          className="absolute bottom-0 h-2 rounded-full pointer-events-none transition-all duration-150 ease-out"
+          style={{ left: bar.left, width: bar.width, background: "var(--theme-accent-muted)" }}
+        />
+      )}
       {/* Split-by-drag drop zone on right edge */}
       <div
         className="flex-shrink-0 transition-all duration-150"

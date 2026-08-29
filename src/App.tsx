@@ -1,17 +1,19 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { loadSettingsAtom, settingsAtom } from "./stores/directoryStore";
+import { dropTab, loadSettingsAtom, restoreTab, settingsAtom, type RemovedTab } from "./stores/directoryStore";
+import { loadFlowAtom, initFlowListeners } from "./stores/flowStore";
 import { loadThemeAtom } from "./stores/themeStore";
 import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
 import { loadSnippetsAtom } from "./services/snippets/snippetStore";
 import { useLspDiagnostics } from "./hooks/useLspDiagnostics";
 import { useMcpBridge } from "./hooks/useMcpBridge";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { usePorts } from "./common/usePorts";
 import { CloseTabModal, WorkspacesPanel, SidebarTabs, SidebarFooter, ResultsDropdown } from "./components/App";
 import {
   useCommandExecution,
   useKeyboardShortcuts,
   useGitStatus,
+  usePrUrl,
   useTabBranchStatuses,
 } from "./hooks";
 import { createCommandRegistry } from "./services/commands";
@@ -31,10 +33,13 @@ import {
   switchWorkspaceAtom,
   closeWorkspaceAtom,
   orphanedWorkspacesAtom,
-  attachExistingTerminalAtom,
+  focusChipAtom,
+  terminalsByWorkspaceAtom,
+  terminalStatusAtom,
+  pruneDeadTerminalsAtom,
 } from "./stores/editorStore";
 import { EditorPanel } from "./components/Editor";
-import { respawnAllTerminals } from "./components/Editor/TerminalTab";
+import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
 import { sidebarModeAtom } from "./stores/searchStore";
@@ -52,10 +57,22 @@ import {
   flushMruSave,
   initMruListeners,
 } from "./stores/mruStore";
+import {
+  commandHistoryAtom,
+  addToCommandHistoryAtom,
+  loadCommandHistoryAtom,
+  debouncedSaveCommandHistory,
+  flushCommandHistorySave,
+  initCommandHistoryListeners,
+} from "./stores/commandHistoryStore";
 import { groupFileSearchResults } from "./services/fileSearch";
 import { useSplitPane } from "./hooks/useSplitPane";
+import { useWebviewKeys } from "./hooks/useWebviewKeys";
 import { getDefaultStore } from "jotai";
 import { HintOverlay } from "./components/HintOverlay/HintOverlay";
+import { PaneOverlay } from "./components/PaneOverlay/PaneOverlay";
+import { WorkspaceOverlay } from "./components/WorkspaceOverlay/WorkspaceOverlay";
+import { BrowserOverlay } from "./components/BrowserOverlay/BrowserOverlay";
 import { installFocusTrace } from "./debug/focusTrace";
 
 function App() {
@@ -64,15 +81,15 @@ function App() {
   const orphanedWorkspaces = useAtomValue(orphanedWorkspacesAtom);
   const [closeModal, setCloseModal] = useState<{
     tab: Tab;
-    onConfirm?: () => Promise<void>;
+    onConfirm?: () => Promise<boolean>;
   } | null>(null);
 
   // Single entry point for opening the CloseTabModal — used by the tab's X
-  // button, the cmd+shift+x shortcut, and commands (e.g. `branch -d`). When
+  // button, the cmd+shift+x shortcut, and commands (e.g. `del -b`). When
   // `onConfirm` is supplied it runs for both "Close all" and "Close tab"; only
   // "Cancel" skips it.
   const requestCloseTab = useCallback(
-    (tab: Tab, onConfirm?: () => Promise<void>) => {
+    (tab: Tab, onConfirm?: () => Promise<boolean>) => {
       setCloseModal({ tab: normalizeTab(tab), onConfirm });
     },
     [],
@@ -92,8 +109,10 @@ function App() {
   const [, loadKeybindings] = useAtom(loadKeybindingsAtom);
   const [, loadSession] = useAtom(loadSessionAtom);
   const [, loadTreeState] = useAtom(loadTreeStateAtom);
+  const [, loadFlow] = useAtom(loadFlowAtom);
   const [, loadSnippets] = useAtom(loadSnippetsAtom);
   const [, loadMru] = useAtom(loadMruAtom);
+  const [, loadCommandHistory] = useAtom(loadCommandHistoryAtom);
   useEffect(() => {
     installFocusTrace();
     void loadSettings();
@@ -101,9 +120,11 @@ function App() {
     void loadKeybindings();
     void loadSession();
     void loadTreeState();
+    void loadFlow();
     void loadSnippets();
     void loadMru();
-  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadSnippets, loadMru]);
+    void loadCommandHistory();
+  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadFlow, loadSnippets, loadMru, loadCommandHistory]);
 
   // LSP diagnostics listener
   useLspDiagnostics();
@@ -122,17 +143,21 @@ function App() {
   useEffect(() => {
     initSessionListeners();
     initTreeListeners();
+    initFlowListeners();
     initMruListeners();
+    initCommandHistoryListeners();
     const store = getDefaultStore();
     const unsubEditor = store.sub(columnsStateAtom, debouncedSaveSession);
     const unsubTree = store.sub(treeStateAtom, debouncedSaveTreeState);
     const unsubMru = store.sub(mruListAtom, debouncedSaveMru);
+    const unsubHistory = store.sub(commandHistoryAtom, debouncedSaveCommandHistory);
 
     // Flush all pending saves immediately before OS sleep/suspend
     const unsubSuspend = window.lifecycle.onSuspend(() => {
       flushSessionSave();
       flushTreeSave();
       flushMruSave();
+      flushCommandHistorySave();
     });
 
     // Respawn terminal PTYs after waking from sleep
@@ -144,12 +169,57 @@ function App() {
       unsubEditor();
       unsubTree();
       unsubMru();
+      unsubHistory();
       unsubSuspend();
       unsubResume();
     };
   }, []);
 
+  // Poll live terminal status/label while any terminal exists; both the
+  // workspaces sidebar and the editor terminal tabs read terminalStatusAtom.
+  // The same response doubles as the liveness source that prunes terminals whose
+  // PTY is gone — nothing else notices when one dies in a background workspace.
+  const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
+  const setTerminalStatus = useSetAtom(terminalStatusAtom);
+  const pruneDeadTerminals = useSetAtom(pruneDeadTerminalsAtom);
+  const hasTerminals = Object.keys(terminalsByWs).length > 0;
+  const missingRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!hasTerminals) {
+      setTerminalStatus({});
+      missingRef.current.clear();
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const status = await window.pty.status();
+        if (cancelled || !status) return; // null = daemon unreachable, not "all gone"
+        setTerminalStatus(status);
+
+        // Prune only on a second consecutive miss, so the gap while a session is
+        // spawning, attaching, or being respawned after wake doesn't look dead.
+        // Terminal ids are read from the store, not from a dep, to keep tab
+        // changes from restarting the poll.
+        const openIds: string[] = Object.values(getDefaultStore().get(terminalsByWorkspaceAtom))
+          .flat()
+          .map((t) => t.sessionId);
+        const missing = openIds.filter((id) => !status[id]);
+        const dead = new Set(missing.filter((id) => missingRef.current.has(id)));
+        missingRef.current = new Set(missing.filter((id) => !dead.has(id)));
+        if (dead.size > 0) pruneDeadTerminals(dead).forEach(disposeTerminalInstance);
+      } catch {}
+    };
+    poll();
+    const id = setInterval(poll, 1500);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [hasTerminals, setTerminalStatus, pruneDeadTerminals]);
+
   const ports = usePorts(settings.directory);
+  const closePort = async (port: string) => {
+    await window.cli.run(`lsof -ti:${port} | xargs kill -9`, [], settings.directory);
+    await ports.update();
+  };
   const {
     status: gitStatus,
     setStatus,
@@ -165,6 +235,9 @@ function App() {
     // Surface command/PTY-spawn failures even for commands that normally keep
     // the results panel closed (terminal, :cmd).
     onError: () => setResultsOpen(true),
+    // ...and close it again when a command finished without emitting anything,
+    // so a tab-opening or silent command never leaves an empty panel behind.
+    onEmpty: () => setResultsOpen(false),
     requestCloseTab,
   });
 
@@ -183,12 +256,12 @@ function App() {
       });
       const trimmed = cmd.trim();
       const command = trimmed.split(/\s+/)[0].toLowerCase();
-      const args = trimmed.split(/\s+/).slice(1);
-      const nonResultCommands = new Set(["cd", "..", "terminal", "clear", "debug", "edit", "notes", "snippets", "ai", "visualize"]);
-      const isBranchOpenRemote =
-        command === "branch" && (args.includes("-o") || args.includes("--origin"));
+      // Only avoids a visible flash for commands known to emit nothing; `onEmpty`
+      // is what actually keeps the palette closed, so a missing name here is
+      // self-correcting.
+      const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "open", "web", "changes", "flow", "forge", "mkdir", "clear"]);
       const isNonResultCommand =
-        nonResultCommands.has(command) || command.startsWith(":") || isBranchOpenRemote;
+        nonResultCommands.has(command) || command.startsWith(":");
       if (isNonResultCommand) {
         setResultsOpen(false);
       } else {
@@ -215,8 +288,13 @@ function App() {
     requestCloseTab,
   });
 
+  useWebviewKeys();
+
+  // Recorded here, not in wrappedSubmit — that is also the workspace-switch path
+  // (tab clicks, ⌘1-9) and would fill history with synthetic `cd … --absolute`.
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    getDefaultStore().set(addToCommandHistoryAtom, cmd);
     await wrappedSubmit(cmd, setCmd);
   };
 
@@ -228,12 +306,12 @@ function App() {
     void wrappedSubmit(`cd ${tab.path} --absolute`, setCmd);
   };
 
-  // Clicking a terminal under a workspace focuses it if we're already in that
-  // workspace; otherwise switch to the workspace (its terminals come back with it).
-  const handleTerminalClick = (workspacePath: string, sessionId: string, cwd: string) => {
-    if (workspacePath === settings.directory) {
-      void getDefaultStore().set(attachExistingTerminalAtom, { sessionId, cwd });
-    } else {
+  // Clicking a terminal/web chip focuses that tab. Focus first, then cd if the
+  // chip belongs to another workspace — focusChipAtom writes that workspace's
+  // snapshot, so the switch restores it already pointing at the right tab.
+  const handleChipClick = (workspacePath: string, tabId: string) => {
+    getDefaultStore().set(focusChipAtom, { dir: workspacePath, tabId });
+    if (workspacePath !== settings.directory) {
       void wrappedSubmit(`cd ${workspacePath} --absolute`, setCmd);
     }
   };
@@ -245,13 +323,24 @@ function App() {
     await wrappedSubmit(`cd ${path} --absolute`, setCmd);
     const latest = getDefaultStore().get(settingsAtom);
     const tabs = (latest.tabs || []).map(normalizeTab);
-    if (!tabs.some((t) => t.path === path)) {
+    const pinned = (latest.pinned || []).map(normalizeTab);
+    if ([...tabs, ...pinned].some((t) => t.path === path)) {
+      // Existing (hidden) tab: un-hide in place so its name/color/pin survive.
+      const unhide = (t: Tab): Tab => {
+        if (t.path !== path || !t.hidden) return t;
+        const { hidden: _omit, ...rest } = t;
+        return rest as Tab;
+      };
+      setSettings({ ...latest, tabs: tabs.map(unhide), pinned: pinned.map(unhide) });
+    } else {
       setSettings({ ...latest, tabs: [...tabs, { name, path }] });
     }
   };
 
   const closeOrphan = (path: string) => {
     closeWorkspace({ path, activeDirectory: settings.directory });
+    // Permanently drop the tab too (no-op for genuine untabbed orphans).
+    dropTabFromSettings({ path } as Tab);
   };
 
   const requestRemoveTab = (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => {
@@ -259,38 +348,57 @@ function App() {
     requestCloseTab(tab);
   };
 
-  // Read the freshest settings: a confirm step (e.g. `branch -d`'s worktree
-  // deletion) may have switched the active directory before we drop the tab, so
-  // spreading the captured `settings` here would revert it.
-  const dropTabFromSettings = (tab: Tab) => {
+  // Both re-read the store rather than the captured `settings`: an in-flight
+  // `cd` (or `del -b`'s own directory switch) would otherwise be reverted.
+  const dropTabFromSettings = (tab: Tab): RemovedTab | null => {
     const latest = getDefaultStore().get(settingsAtom);
-    const tabs = (latest.tabs || []).map(normalizeTab).filter((item) => item.path !== tab.path);
-    const pinned = (latest.pinned || []).map(normalizeTab).filter((item) => item.path !== tab.path);
+    const { settings: next, removed } = dropTab(latest, tab.path);
+    setSettings(next);
+    return removed;
+  };
+
+  const restoreTabInSettings = (removed: RemovedTab | null) => {
+    if (!removed) return;
+    setSettings(restoreTab(getDefaultStore().get(settingsAtom), removed));
+  };
+
+  // Hide a tab: flag it in place instead of removing it, so it persists and
+  // surfaces in "Open Directories" for restore even with no open editor state.
+  const hideTab = (tab: Tab) => {
+    const latest = getDefaultStore().get(settingsAtom);
+    const flag = (t: Tab): Tab => (t.path === tab.path ? { ...t, hidden: true } : t);
+    const tabs = (latest.tabs || []).map(normalizeTab).map(flag);
+    const pinned = (latest.pinned || []).map(normalizeTab).map(flag);
     setSettings({ ...latest, tabs, pinned });
   };
 
+  // The tab goes first so the strip reacts to the answer, not to the git work
+  // behind it; onConfirm reporting false puts it back where it was.
   const handleCloseTabOnly = async () => {
     const m = closeModal;
     if (!m) return;
     setCloseModal(null);
-    if (m.onConfirm) await m.onConfirm();
-    dropTabFromSettings(m.tab);
+    const removed = dropTabFromSettings(m.tab);
+    if (m.onConfirm && (await m.onConfirm()) === false) restoreTabInSettings(removed);
   };
 
   const handleCloseAll = async () => {
     const m = closeModal;
     if (!m) return;
     setCloseModal(null);
+    const removed = dropTabFromSettings(m.tab);
     // Tear down the workspace while still in it (kills its live terminals)
     // before onConfirm switches the active directory away.
     const activeDirectory = getDefaultStore().get(settingsAtom).directory;
     closeWorkspace({ path: m.tab.path, activeDirectory });
-    if (m.onConfirm) await m.onConfirm();
-    dropTabFromSettings(m.tab);
+    if (m.onConfirm && (await m.onConfirm()) === false) restoreTabInSettings(removed);
   };
 
-  const reorderTabs = (tabs: { name: string; path: string }[]) => {
-    setSettings({ ...settings, tabs });
+  // The panel only reorders visible tabs; re-append the hidden ones so a drag
+  // doesn't silently drop them from settings.
+  const reorderTabs = (tabs: Tab[]) => {
+    const hidden = (settings.tabs || []).map(normalizeTab).filter((t) => t.hidden);
+    setSettings({ ...settings, tabs: [...tabs, ...hidden] });
   };
 
   const setTabColor = (tab: Tab, color: string | null) => {
@@ -308,7 +416,7 @@ function App() {
   };
 
   const pinnedDirs = useMemo(
-    () => (settings.pinned || []).map(normalizeTab),
+    () => (settings.pinned || []).map(normalizeTab).filter((t) => !t.hidden),
     [settings.pinned],
   );
   const pinnedPathSet = useMemo(
@@ -338,7 +446,8 @@ function App() {
   };
 
   const reorderPinned = (pinned: Tab[]) => {
-    setSettings({ ...settings, pinned });
+    const hidden = (settings.pinned || []).map(normalizeTab).filter((t) => t.hidden);
+    setSettings({ ...settings, pinned: [...pinned, ...hidden] });
   };
 
   const resultsList = Object.values(results).sort(
@@ -350,7 +459,7 @@ function App() {
   // are filtered out so a pinned directory never also appears as a regular tab
   // (pinned is authoritative; also guards against stale tabs/pinned overlap).
   const normalizedTabs = useMemo(
-    () => (settings.tabs || []).map(normalizeTab).filter((t) => !pinnedPathSet.has(t.path)),
+    () => (settings.tabs || []).map(normalizeTab).filter((t) => !t.hidden && !pinnedPathSet.has(t.path)),
     [settings.tabs, pinnedPathSet],
   );
 
@@ -366,29 +475,6 @@ function App() {
       inputRef.current?.focus();
     }
   }, [loading]);
-
-  // Clear input when it loses focus (delayed to allow clicks on results)
-  useEffect(() => {
-    if (!resultsOpen) return;
-    const input = inputRef.current;
-    if (!input) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const handleBlur = () => {
-      timer = setTimeout(() => setCmd(""), 150);
-    };
-    input.addEventListener("blur", handleBlur);
-    return () => {
-      clearTimeout(timer);
-      input.removeEventListener("blur", handleBlur);
-    };
-  }, [resultsOpen]);
-
-  // Close dropdown when results are cleared (e.g. `clear` command)
-  useEffect(() => {
-    if (Object.keys(results).length === 0) {
-      setResultsOpen(false);
-    }
-  }, [results]);
 
   // Live file search when typing "edit <query>" or "@<query>"
   useEffect(() => {
@@ -481,6 +567,13 @@ function App() {
     prevDirectoryRef.current = next;
   }, [settings.directory, switchWorkspace]);
   const { leftPaneWidth, handleDividerMouseDown } = useSplitPane(300);
+  const currentBranchInfo = gitStatus.branches?.list?.find(
+    (b: { name: string }) => b.name === gitStatus.branches?.current
+  );
+  const { url: prUrl, loading: prLoading } = usePrUrl(
+    settings.directory,
+    gitStatus.branches?.current
+  );
 
   return (
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
@@ -491,7 +584,10 @@ function App() {
             className="flex flex-col overflow-hidden flex-shrink-0"
             style={{ width: leftPaneWidth }}
           >
-            <SidebarTabs />
+            <SidebarTabs
+              currentBranch={gitStatus.branches?.current}
+              isWorktree={currentBranchInfo?.isWorktree}
+            />
             <div className="flex-1 min-h-0">
               {sidebarMode === "workspaces" ? (
                 <WorkspacesPanel
@@ -499,13 +595,15 @@ function App() {
                   pinned={pinnedDirs}
                   currentDirectory={settings.directory}
                   portsByPath={ports.data}
+                  onClosePort={closePort}
                   onTabClick={handleTabClick}
                   onTabRemove={requestRemoveTab}
                   onTabReorder={reorderTabs}
                   onPinnedReorder={reorderPinned}
                   onTabColorChange={setTabColor}
                   onTabPinToggle={togglePin}
-                  onTerminalClick={handleTerminalClick}
+                  onTabHide={hideTab}
+                  onChipClick={handleChipClick}
                   statuses={tabStatuses}
                   orphanedWorkspaces={orphanedWorkspaces}
                   onOpenOrphan={openOrphanAsTab}
@@ -521,18 +619,16 @@ function App() {
               currentBranch={gitStatus.branches?.current}
               branches={gitStatus.branches?.list || []}
               branchesLoading={branchesLoading}
-              hasChanges={gitStatus.hasChanges}
+              prUrl={prUrl}
+              prLoading={prLoading}
               locStats={gitStatus.locStats}
               onBranchSelect={(branch: string) =>
-                wrappedSubmit(`branch ${branch}`, setCmd)
+                wrappedSubmit(`go ${branch}`, setCmd)
               }
               onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
               resultsOpen={resultsOpen}
               onResultsOpen={() => setResultsOpen(true)}
-              onResultsClose={() => {
-                setResultsOpen(false);
-                setCmd("");
-              }}
+              onResultsClose={() => setResultsOpen(false)}
               commandTriggerRef={commandTriggerRef}
             />
           </div>
@@ -562,7 +658,6 @@ function App() {
         open={resultsOpen}
         onClose={() => {
           setResultsOpen(false);
-          setCmd("");
           inputRef.current?.blur();
         }}
         triggerRef={commandTriggerRef}
@@ -571,6 +666,7 @@ function App() {
         directory={settings.directory}
         onChange={onChange}
         onSubmit={handleSubmit}
+        onRecall={setCmd}
         inputRef={inputRef}
         query={cmd}
         settings={settings}
@@ -580,6 +676,12 @@ function App() {
         onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
       />
       <HintOverlay />
+      <PaneOverlay />
+      <WorkspaceOverlay
+        onSwitch={(path) => void wrappedSubmit(`cd ${path} --absolute`, setCmd)}
+        onClose={requestCloseTab}
+      />
+      <BrowserOverlay />
       <CloseTabModal
         tab={closeModal?.tab ?? null}
         onCloseAll={handleCloseAll}

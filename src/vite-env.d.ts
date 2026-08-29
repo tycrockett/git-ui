@@ -5,6 +5,31 @@ declare module "monaco-themes/themes/*.json" {
   export default value;
 }
 
+type PermissionRow = {
+  id: string;
+  label: string;
+  description: string;
+  status: "granted" | "denied" | "not-determined" | "restricted" | "unknown" | "unchecked";
+  canRequest: boolean;
+};
+
+type BrowserTarget = {
+  app: string;
+  kind: "chromium" | "safari" | "none";
+  windowId: number | null;
+  title: string;
+  key: string;
+};
+
+type ClaudeSession = {
+  pid: number;
+  sessionId: string;
+  cwd: string;
+  status: string;
+  label: string | null;
+  mtimeMs: number;
+};
+
 interface Window {
   cli: {
     git: (
@@ -92,9 +117,8 @@ interface Window {
     read: (filePath: string) => Promise<string>;
     write: (filePath: string, content: string) => Promise<boolean>;
     mkdir: (dirPath: string) => Promise<boolean>;
-    stat: (filePath: string) => Promise<{ exists: boolean; isFile: boolean; size: number }>;
+    stat: (filePath: string) => Promise<{ exists: boolean; isFile: boolean; size: number; birthtimeMs: number; mtimeMs: number }>;
     readdir: (dirPath: string) => Promise<{ name: string; isDirectory: boolean; isSymlink: boolean }[]>;
-    readdirStats: (dirPath: string) => Promise<{ name: string; isDirectory: boolean; isSymlink: boolean; birthtimeMs: number; mtimeMs: number }[]>;
     rename: (oldPath: string, newPath: string) => Promise<boolean>;
     delete: (filePath: string) => Promise<boolean>;
   };
@@ -120,7 +144,19 @@ interface Window {
         alive: boolean;
       }>;
     }>;
-    status: () => Promise<Record<string, { status: "idle" | "working" | "claude"; label: string }>>;
+    // null means the daemon couldn't be reached — distinct from {} ("no live
+    // terminals"), which is a real answer callers are allowed to act on.
+    status: () => Promise<
+      Record<
+        string,
+        {
+          status: "idle" | "working" | "claude";
+          label: string;
+          needsInput: boolean;
+          claudePid: number | null;
+        }
+      > | null
+    >;
     attach: (sessionId: string) => Promise<{
       sessionId: string;
       replay: string;
@@ -206,12 +242,48 @@ interface Window {
     ) => () => void;
     cleanup: () => void;
   };
+  claude: {
+    sessions: (directory: string) => Promise<ClaudeSession[]>;
+  };
   mcp: {
     onRequest: (
       callback: (data: { requestId: string; channel: string; data: any }) => void
     ) => () => void;
     respond: (requestId: string, result: any, error?: string) => Promise<void>;
     setWorkspace: (folders: string[]) => Promise<void>;
+    selection: (params: {
+      filePath?: string;
+      text?: string;
+      selection: {
+        start: { line: number; character: number };
+        end: { line: number; character: number };
+      };
+    }) => Promise<void>;
+  };
+  permissions: {
+    list: () => Promise<PermissionRow[]>;
+    request: (id: string) => Promise<PermissionRow["status"]>;
+    reveal: (id: string) => Promise<void>;
+  };
+  browsers: {
+    list: () => Promise<BrowserTarget[]>;
+    thumbnails: () => Promise<{ name: string; dataUrl: string }[]>;
+    open: (target: BrowserTarget | null, url: string) => Promise<void>;
+    route: (url: string) => Promise<void>;
+    onPick: (callback: (url: string) => void) => () => void;
+  };
+  webview: {
+    capture: (id: number) => Promise<boolean>;
+    onKey: (
+      callback: (input: {
+        key: string;
+        code: string;
+        meta: boolean;
+        control: boolean;
+        shift: boolean;
+        alt: boolean;
+      }) => void
+    ) => () => void;
   };
   lifecycle: {
     onSuspend: (callback: () => void) => () => void;

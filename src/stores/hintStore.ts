@@ -2,13 +2,17 @@ import { atom } from "jotai";
 
 export const hintModeActiveAtom = atom<boolean>(false);
 export const hintFilterAtom = atom<string>("");
+// The groups a scoped pass labels; the first one is labelled without its prefix.
+export const hintScopeAtom = atom<string[] | null>(null);
 
-export const activateHintsAtom = atom(null, (_get, set) => {
+export const activateHintsAtom = atom(null, (_get, set, scope?: string[] | null) => {
   set(hintFilterAtom, "");
+  set(hintScopeAtom, scope ?? null);
   set(hintModeActiveAtom, true);
 });
 
 export const deactivateHintsAtom = atom(null, (_get, set) => {
   set(hintModeActiveAtom, false);
   set(hintFilterAtom, "");
+  set(hintScopeAtom, null);
 });

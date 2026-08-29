@@ -58,6 +58,10 @@ function applyThemeCssVars(themeKey: string) {
   const accent = cursor;
   const accentMuted = tokenMap["keyword"] || tokenMap["keyword.control"] || lighten(accent, 0.2);
 
+  const added = colors["editorGutter.addedBackground"] || "#16a34a";
+  const modified = colors["editorGutter.modifiedBackground"] || "#3b82f6";
+  const deleted = colors["editorGutter.deletedBackground"] || "#ef4444";
+
   const vars: Record<string, string> = {
     "--theme-bg": bg,
     "--theme-bg-lighter": lighten(bg, 0.04),
@@ -76,9 +80,13 @@ function applyThemeCssVars(themeKey: string) {
     "--theme-line-highlight": lineHighlight,
     "--theme-scrollbar-thumb": lighten(bg, 0.12),
     "--theme-scrollbar-hover": lighten(bg, 0.2),
-    "--theme-gutter-added": colors["editorGutter.addedBackground"] || "#16a34a",
-    "--theme-gutter-modified": colors["editorGutter.modifiedBackground"] || "#3b82f6",
-    "--theme-gutter-deleted": colors["editorGutter.deletedBackground"] || "#ef4444",
+    "--theme-gutter-added": added,
+    "--theme-gutter-modified": modified,
+    "--theme-gutter-deleted": deleted,
+    "--theme-success": ensureHash(colors["editorGutter.addedBackground"] || tokenMap["string"] || added),
+    "--theme-warning": ensureHash(colors["editorWarning.foreground"] || tokenMap["number"] || "#d19a66"),
+    "--theme-error": ensureHash(colors["editorError.foreground"] || deleted),
+    "--theme-info": ensureHash(colors["editorInfo.foreground"] || modified),
   };
 
   const root = document.documentElement;

@@ -1,6 +1,20 @@
 import type { CommandHandler } from "../../types/commands";
-import { branchCommand } from "./commandHandlers/branchCommand";
-import { commitCommand } from "./commandHandlers/commitCommand";
+import {
+  newCommand,
+  goCommand,
+  renameCommand,
+  pruneCommand,
+  traceCommand,
+  openCommand,
+  fetchCommand,
+} from "./commandHandlers/branchCommand";
+import {
+  commitCommand,
+  undoCommand,
+  amendCommand,
+} from "./commandHandlers/commitCommand";
+import { delCommand } from "./commandHandlers/delCommand";
+import { listCommand } from "./commandHandlers/listCommand";
 import { bookmarkCommand } from "./commandHandlers/bookmarkCommand";
 import { tabCommand } from "./commandHandlers/tabCommand";
 import {
@@ -11,21 +25,165 @@ import {
 import { settingsCommand } from "./commandHandlers/settingsCommand";
 import { portsCommand } from "./commandHandlers/portsCommand";
 import { changeDirectory, createDirectory } from "../../utils/directoryUtils";
-import { updateCommand } from "./commandHandlers/updateCommand";
+import {
+  updateCommand,
+  mergeCommand,
+  pushCommand,
+} from "./commandHandlers/updateCommand";
 import { statusCommand } from "./commandHandlers/statusCommand";
-import { stashCommand } from "./commandHandlers/stashCommand";
+import {
+  stashCommand,
+  applyCommand,
+  popCommand,
+  showCommand,
+  resetCommand,
+} from "./commandHandlers/stashCommand";
 import { helpCommand } from "./commandHandlers/helpCommand";
 import { todoCommand } from "./commandHandlers/todoCommand";
 import { terminalCommand } from "./commandHandlers/terminalCommand";
+import { webCommand } from "./commandHandlers/webCommand";
 import { editCommand } from "./commandHandlers/editCommand";
 import { debugCommand } from "./commandHandlers/debugCommand";
 import { notesCommand } from "./commandHandlers/notesCommand";
 import { snippetsCommand } from "./commandHandlers/snippetsCommand";
 import { changesCommand } from "./commandHandlers/changesCommand";
-import { visualizeCommand } from "./commandHandlers/visualizeCommand";
+import { flowCommand } from "./commandHandlers/flowCommand";
+import { forgeCommand } from "./commandHandlers/forgeCommand";
 
+// Verbs whose first positional argument is a branch name — drives argument
+// tab-completion and match highlighting in the results dropdown.
+export const BRANCH_ARG_COMMANDS = new Set(["go", "new", "del", "merge"]);
+
+// Declaration order is the tab-completion tiebreak (useKeyboardShortcuts takes
+// the first key that startsWith the input), so the git verbs lead each prefix.
 export const createCommandRegistry = (): Record<string, CommandHandler> => {
   const main: Record<string, CommandHandler> = {
+    commit: {
+      type: "git",
+      execute: async (context) => {
+        await commitCommand(context);
+      },
+    },
+    new: {
+      type: "git",
+      execute: async (context) => {
+        await newCommand(context);
+      },
+    },
+    go: {
+      type: "git",
+      execute: async (context) => {
+        await goCommand(context);
+      },
+    },
+    list: {
+      type: "git",
+      execute: async (context) => {
+        await listCommand(context);
+      },
+    },
+    del: {
+      type: "git",
+      execute: async (context) => {
+        await delCommand(context);
+      },
+    },
+    push: {
+      type: "git",
+      execute: async (context) => {
+        await pushCommand(context);
+      },
+    },
+    pop: {
+      type: "git",
+      execute: async (context) => {
+        await popCommand(context);
+      },
+    },
+    prune: {
+      type: "git",
+      execute: async (context) => {
+        await pruneCommand(context);
+      },
+    },
+    merge: {
+      type: "git",
+      execute: async (context) => {
+        await mergeCommand(context);
+      },
+    },
+    fetch: {
+      type: "git",
+      execute: async (context) => {
+        await fetchCommand(context);
+      },
+    },
+    apply: {
+      type: "git",
+      execute: async (context) => {
+        await applyCommand(context);
+      },
+    },
+    amend: {
+      type: "git",
+      execute: async (context) => {
+        await amendCommand(context);
+      },
+    },
+    rename: {
+      type: "git",
+      execute: async (context) => {
+        await renameCommand(context);
+      },
+    },
+    reset: {
+      type: "git",
+      execute: async (context) => {
+        await resetCommand(context);
+      },
+    },
+    undo: {
+      type: "git",
+      execute: async (context) => {
+        await undoCommand(context);
+      },
+    },
+    open: {
+      type: "git",
+      execute: async (context) => {
+        await openCommand(context);
+      },
+    },
+    status: {
+      type: "git",
+      execute: async (context) => {
+        await statusCommand(context);
+      },
+    },
+    show: {
+      type: "git",
+      execute: async (context) => {
+        await showCommand(context);
+      },
+    },
+    stash: {
+      type: "git",
+      execute: async (context) => {
+        await stashCommand(context);
+      },
+    },
+    sync: {
+      type: "git",
+      execute: async (context) => {
+        await updateCommand(context);
+      },
+    },
+    changes: {
+      type: "built-in",
+      execute: async (context) => {
+        await changesCommand(context);
+      },
+    },
     settings: {
       type: "built-in",
       execute: async (context) => {
@@ -38,40 +196,16 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
         context.setResults({});
       },
     },
+    // The close itself is App.tsx's `nonResultCommands`; the entry exists so the
+    // word parses as a command instead of erroring.
+    close: {
+      type: "built-in",
+      execute: async () => {},
+    },
     exit: {
       type: "built-in",
       execute: async () => {
         window.lifecycle.quit();
-      },
-    },
-    commit: {
-      type: "git",
-      execute: async (context) => {
-        await commitCommand(context);
-      },
-    },
-    branch: {
-      type: "git",
-      execute: async (context) => {
-        await branchCommand(context);
-      },
-    },
-    sync: {
-      type: "git",
-      execute: async (context) => {
-        await updateCommand(context);
-      },
-    },
-    status: {
-      type: "git",
-      execute: async (context) => {
-        await statusCommand(context);
-      },
-    },
-    stash: {
-      type: "git",
-      execute: async (context) => {
-        await stashCommand(context);
       },
     },
     bm: {
@@ -110,7 +244,20 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
         await terminalCommand(context);
       },
     },
-edit: {
+    web: {
+      type: "built-in",
+      execute: async (context) => {
+        await webCommand(context);
+      },
+    },
+    // Below `tab`/`todo`/`terminal` on purpose — they own the `t` prefix.
+    trace: {
+      type: "git",
+      execute: async (context) => {
+        await traceCommand(context);
+      },
+    },
+    edit: {
       type: "built-in",
       execute: async (context) => {
         await editCommand(context);
@@ -134,16 +281,16 @@ edit: {
         await snippetsCommand(context);
       },
     },
-    changes: {
+    flow: {
       type: "built-in",
       execute: async (context) => {
-        await changesCommand(context);
+        await flowCommand(context);
       },
     },
-    visualize: {
+    forge: {
       type: "built-in",
       execute: async (context) => {
-        await visualizeCommand(context);
+        await forgeCommand(context);
       },
     },
     pwd: {

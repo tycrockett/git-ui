@@ -3,14 +3,15 @@ import {
   toggleEditorAtom,
   closeEditorAtom,
   toggleSidebarAtom,
+  nudgeSidebarWidthAtom,
   openTerminalAtom,
-  splitRightAtom,
-  rotateSplitsAtom,
   prevTabAtom,
   nextTabAtom,
 } from "../../stores/editorStore";
-import { toggleSearchPanelAtom, togglePinnedCollapsedAtom, pinnedCollapsedAtom } from "../../stores/searchStore";
+import { toggleSearchPanelAtom, togglePinnedCollapsedAtom } from "../../stores/searchStore";
 import { activateHintsAtom } from "../../stores/hintStore";
+import { activatePaneOverlayAtom } from "../../stores/paneOverlayStore";
+import { activateWorkspaceOverlayAtom } from "../../stores/workspaceOverlayStore";
 import type { Tab } from "../../types/app";
 
 // --- Types ---
@@ -122,16 +123,20 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+t", command: "input.focus" },
   { key: "cmd+shift+o",  command: "branch.openRemote" },
   { key: "ctrl+shift+o", command: "branch.openRemote" },
-  { key: "cmd+\\", command: "editor.splitRight" },
-  { key: "ctrl+\\", command: "editor.splitRight" },
-  { key: "cmd+shift+\\", command: "editor.rotateSplits" },
-  { key: "ctrl+shift+\\", command: "editor.rotateSplits" },
+  { key: "cmd+'", command: "panes.activate" },
+  { key: "ctrl+'", command: "panes.activate" },
+  { key: "cmd+;", command: "hints.flow" },
+  { key: "ctrl+;", command: "hints.flow" },
   { key: "cmd+`",  command: "editor.openTerminal" },
   { key: "ctrl+`", command: "editor.openTerminal" },
+  { key: "cmd+shift+u",  command: "sidebar.nudgeWidth" },
+  { key: "ctrl+shift+u", command: "sidebar.nudgeWidth" },
   { key: "cmd+shift+r", command: "app.restart" },
   { key: "ctrl+shift+r", command: "app.restart" },
   { key: "cmd+enter", command: "hints.activate" },
   { key: "ctrl+enter", command: "hints.activate" },
+  { key: "cmd+/", command: "workspaces.activate" },
+  { key: "ctrl+/", command: "workspaces.activate" },
   { key: "cmd+0", command: "pinned.toggle" },
   { key: "ctrl+0", command: "pinned.toggle" },
   { key: "cmd+shift+x", command: "workspace.closeTab" },
@@ -214,6 +219,9 @@ export function createCommandHandlers(deps: {
     "sidebar.toggle": () => {
       store.set(toggleSidebarAtom);
     },
+    "sidebar.nudgeWidth": () => {
+      store.set(nudgeSidebarWidthAtom);
+    },
     "search.toggle": () => {
       store.set(toggleSearchPanelAtom);
     },
@@ -221,11 +229,11 @@ export function createCommandHandlers(deps: {
       openPalette();
       requestAnimationFrame(() => inputRef.current?.focus());
     },
-    "editor.splitRight": () => {
-      store.set(splitRightAtom);
+    "panes.activate": () => {
+      store.set(activatePaneOverlayAtom);
     },
-    "editor.rotateSplits": () => {
-      store.set(rotateSplitsAtom);
+    "workspaces.activate": () => {
+      store.set(activateWorkspaceOverlayAtom);
     },
     "editor.openTerminal": () => {
       store.set(openTerminalAtom, settingsRef.current?.directory || "");
@@ -239,11 +247,14 @@ export function createCommandHandlers(deps: {
     "hints.activate": () => {
       store.set(activateHintsAtom);
     },
+    "hints.flow": () => {
+      store.set(activateHintsAtom, ["flow-node", "flow", "flow-card", "overlay"]);
+    },
     "pinned.toggle": () => {
       store.set(togglePinnedCollapsedAtom);
     },
     "branch.openRemote": () => {
-      void submit("branch -o", setCmd);
+      void submit("open", setCmd);
     },
     "workspace.closeTab": () => {
       const norm = (t: any) =>
@@ -259,15 +270,13 @@ export function createCommandHandlers(deps: {
       if (args === undefined) return;
       const norm = (t: any) =>
         typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
-      const tabs = (settingsRef.current?.tabs || []).map(norm);
-      const pinned = (settingsRef.current?.pinned || []).map(norm);
-      const pinnedPaths = new Set(pinned.map((p: any) => p.path));
-      const regular = tabs.filter((t: any) => !pinnedPaths.has(t.path));
-      // ⌘1–9 index into the workspaces list: pinned come first, then regular —
-      // matching their top-to-bottom order in the WorkspacesPanel. When pinned
-      // are collapsed (hidden) they drop out of the numbering entirely.
-      const pinnedHidden = store.get(pinnedCollapsedAtom);
-      const visible = pinnedHidden ? regular : [...pinned, ...regular];
+      // ⌘1–9 number the unpinned tabs only, so the digits don't shift when pinned
+      // is collapsed. Hidden tabs leave the strip, so they leave the numbering too.
+      const tabs = (settingsRef.current?.tabs || []).map(norm).filter((t: any) => !t.hidden);
+      const pinnedPaths = new Set(
+        (settingsRef.current?.pinned || []).map(norm).map((p: any) => p.path)
+      );
+      const visible = tabs.filter((t: any) => !pinnedPaths.has(t.path));
       if (visible[args.index]) {
         void submit(`cd ${visible[args.index].path} --absolute`, setCmd);
       }

@@ -49,7 +49,7 @@ export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans,
   if (orphans.length === 0) return null;
 
   return (
-    <div className="relative mx-1 mb-2 [-webkit-app-region:no-drag]" ref={ref}>
+    <div className="relative mx-1 mb-2 [-webkit-app-region:no-drag]" data-hint-group="sidebar-chrome" ref={ref}>
       <button
         onClick={toggle}
         title={`${orphans.length} open ${orphans.length === 1 ? "directory" : "directories"} not open as a tab`}
@@ -69,6 +69,7 @@ export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans,
       </button>
       {open && pos && (
         <div
+          data-hint-group="overlay"
           className="fixed z-50 min-w-[200px] max-w-[340px] rounded-md shadow-lg py-1 dropdown-animate-in"
           style={{ left: pos.left, top: pos.top, background: "var(--theme-bg-widget)", border: "1px solid var(--theme-border)" }}
         >

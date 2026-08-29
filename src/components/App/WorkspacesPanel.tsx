@@ -1,23 +1,17 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, CaretRightIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
-import { terminalsByWorkspaceAtom, type WorkspaceTerminal } from "../../stores/editorStore";
+import { getRepoName } from "../../services/git/gitRepositoryOperations";
+import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type TermStatus } from "../../stores/editorStore";
+import { webTabLabel } from "../Editor/EditorGroup";
 import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
-
-// Per-terminal indicator state, as reported by window.pty.status():
-//   idle    — resting (amber); shell prompt, or Claude idle at its own prompt
-//   working — a non-Claude command is running in the foreground (cyan, no pulse)
-//   claude  — Claude is actively producing output (green + pulse)
-type TermStatus = "idle" | "working" | "claude";
-
-// window.pty.status() returns per-terminal status plus a label: the last Claude
-// prompt for claude terminals, or the last shell command (via shell integration)
-// for plain shells. Empty label → fall back to the status word.
-type TermInfo = { status: TermStatus; label: string };
+import { formatAge } from "../../utils/timeUtils";
+import { useAnimatedList } from "../../hooks/useAnimatedList";
+import { useFlipReorder } from "../../hooks/useFlipReorder";
 
 const TAB_COLORS = [
   { name: "Blue", value: "#60a5fa" },
@@ -27,6 +21,37 @@ const TAB_COLORS = [
   { name: "Amber", value: "#fbbf24" },
 ];
 
+// `beforePath` is the row the dragged one lands in front of, null to append.
+// Expressed that way rather than as a target index because the index of the same
+// visual slot differs by one between dragging up and dragging down.
+// Always derived from the committed list — folding a preview into itself drifts.
+// Returns the input reference unchanged when nothing moves; callers use that
+// identity to decide whether there is anything to commit.
+// The dragged card lands in front of the first row it has reached — "reached"
+// meaning its top edge has crossed that row's bottom edge. Measured off the card,
+// not the pointer, so where you grabbed it doesn't change how far you must drag.
+// Peers must be in visual order and exclude the dragged row.
+export const targetBefore = (
+  peers: { path: string; bottom: number }[],
+  draggedTop: number
+): string | null => peers.find((p) => p.bottom > draggedTop)?.path ?? null;
+
+export const previewOrder = <T extends { path: string }>(
+  list: T[],
+  dragPath: string | null,
+  beforePath: string | null
+): T[] => {
+  if (!dragPath) return list;
+  const moved = list.find((t) => t.path === dragPath);
+  if (!moved) return list;
+  const next = list.filter((t) => t.path !== dragPath);
+  const at = beforePath ? next.findIndex((t) => t.path === beforePath) : -1;
+  if (at < 0) next.push(moved);
+  else next.splice(at, 0, moved);
+  const same = next.every((t, i) => t === list[i]);
+  return same ? list : next;
+};
+
 const withAlpha = (hex: string, alpha: number): string => {
   const a = Math.round(Math.max(0, Math.min(1, alpha)) * 255)
     .toString(16)
@@ -34,25 +59,62 @@ const withAlpha = (hex: string, alpha: number): string => {
   return `${hex}${a}`;
 };
 
-const termBg = (status: TermStatus): string =>
-  status === "claude"
-    ? "var(--theme-success, #98c379)"
-    : status === "working"
-      ? "var(--theme-accent)"
-      : "var(--theme-warning, #e5c07b)";
+type Chip = WorkspaceTerminal | WorkspaceWeb;
+
+const AnimatedChipList: React.FC<{
+  chips: Chip[];
+  renderChip: (chip: Chip, i: number) => React.ReactNode;
+}> = ({ chips, renderChip }) => {
+  // Clip row overflow only while rows are collapsing/expanding. At rest the
+  // Claude pulse's box-shadow has to spill past the row, which overflow-hidden
+  // would crop to only the right (same brief-arming idea as the pinned section).
+  const { entries: items, animating, hasLive, remove } = useAnimatedList(chips);
+
+  if (items.length === 0) return null;
+
+  // Outer collapse tracks whether any row is live, so the padding collapses in
+  // sync with the last row's exit instead of popping after it.
+  return (
+    <div
+      className="grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-200 ease-out"
+      style={{ gridTemplateRows: hasLive ? "1fr" : "0fr" }}
+    >
+      <div className={animating ? "overflow-hidden" : ""}>
+        <div className="flex flex-col gap-0.5 pl-2 pr-2 pt-0.5 pb-1.5">
+          {items.map((it, i) => (
+            <div
+              key={it.item.id}
+              className="grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-200 ease-out"
+              style={{ gridTemplateRows: it.phase === "shown" ? "1fr" : "0fr" }}
+              onTransitionEnd={(e) => {
+                if (e.propertyName === "grid-template-rows" && it.phase === "exit") {
+                  remove(it.item.id);
+                }
+              }}
+            >
+              <div className={animating ? "overflow-hidden" : ""}>{renderChip(it.item, i)}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
 
 interface WorkspacesPanelProps {
   tabs: Tab[];
   pinned: Tab[];
   currentDirectory: string;
   portsByPath?: Record<string, { port: string }[]>;
+  onClosePort?: (port: string) => void | Promise<void>;
   onTabClick: (tab: Tab) => void;
   onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => void;
   onTabReorder: (tabs: Tab[]) => void;
   onPinnedReorder: (pinned: Tab[]) => void;
   onTabColorChange: (tab: Tab, color: string | null) => void;
   onTabPinToggle: (tab: Tab) => void;
-  onTerminalClick?: (workspacePath: string, sessionId: string, cwd: string) => void;
+  onTabHide: (tab: Tab) => void;
+  onChipClick?: (workspacePath: string, tabId: string) => void;
   statuses?: Record<string, BranchStatus>;
   orphanedWorkspaces: OrphanedWorkspace[];
   onOpenOrphan: (path: string, name: string) => void;
@@ -64,53 +126,47 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   pinned,
   currentDirectory,
   portsByPath,
+  onClosePort,
   onTabClick,
   onTabRemove,
   onTabReorder,
   onPinnedReorder,
   onTabColorChange,
   onTabPinToggle,
-  onTerminalClick,
+  onTabHide,
+  onChipClick,
   statuses,
   orphanedWorkspaces,
   onOpenOrphan,
   onCloseOrphan,
 }) => {
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const [dragPath, setDragPath] = useState<string | null>(null);
+  const [overPath, setOverPath] = useState<string | null>(null);
   const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
+  const [repoNames, setRepoNames] = useState<Record<string, string>>({});
+  const [createdAt, setCreatedAt] = useState<Record<string, number>>({});
   const [colorMenu, setColorMenu] = useState<{ x: number; y: number; tab: Tab; isPinned: boolean } | null>(null);
   const colorMenuRef = useRef<HTMLDivElement>(null);
-  const [portTip, setPortTip] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [portMenu, setPortMenu] = useState<{ x: number; y: number; ports: string[] } | null>(null);
+  const portMenuRef = useRef<HTMLDivElement>(null);
   const [pinnedCollapsed, setPinnedCollapsed] = useAtom(pinnedCollapsedAtom);
 
-  const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
-  const [termStatus, setTermStatus] = useState<Record<string, TermInfo>>({});
-  const hasTerminals = Object.keys(terminalsByWs).length > 0;
-
-  // Poll each terminal's status while the panel is open and there are terminals
-  // to report on. The main process derives it from the live PTYs.
+  // The grid-rows transition below is only meant to animate the collapse toggle.
+  // Left on permanently it also animates incidental height changes (switching
+  // tabs momentarily scrambles terminal counts, add/remove a terminal), so only
+  // arm it briefly around an actual pinnedCollapsed change.
+  const [animatePinned, setAnimatePinned] = useState(false);
+  const pinnedMounted = useRef(false);
   useEffect(() => {
-    if (!hasTerminals) {
-      setTermStatus({});
-      return;
-    }
-    let cancelled = false;
-    const poll = async () => {
-      try {
-        const status = await window.pty.status();
-        if (!cancelled) setTermStatus(status);
-      } catch {}
-    };
-    poll();
-    const id = setInterval(poll, 1500);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [hasTerminals]);
+    if (!pinnedMounted.current) { pinnedMounted.current = true; return; }
+    setAnimatePinned(true);
+    const id = setTimeout(() => setAnimatePinned(false), 250);
+    return () => clearTimeout(id);
+  }, [pinnedCollapsed]);
 
-  // Pinned dirs are numbered first, then regular tabs — matching the ⌘1–9 handler.
-  // When pinned are collapsed (hidden) they drop out of the numbering, so regular
-  // tabs start at ⌘1 to stay in sync with the handler.
-  const pinnedCount = pinned.length;
+  const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
+  const webTabsByWs = useAtomValue(webTabsByWorkspaceAtom);
+  const termStatus = useAtomValue(terminalStatusAtom);
 
   // Aggregate terminal state across pinned workspaces, for the indicator shown
   // on the collapsed "Pinned" button. Priority: claude > working > idle.
@@ -123,16 +179,23 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         : pinnedTerms.some((t) => termStatus[t.sessionId]?.status === "working")
           ? "working"
           : "idle";
+  const pinnedNeedsInput = pinnedTerms.some((t) => termStatus[t.sessionId]?.needsInput);
 
   useEffect(() => {
-    if (!colorMenu) return;
+    if (!colorMenu && !portMenu) return;
     const handler = (e: MouseEvent) => {
       if (colorMenuRef.current && !colorMenuRef.current.contains(e.target as Node)) {
         setColorMenu(null);
       }
+      if (portMenuRef.current && !portMenuRef.current.contains(e.target as Node)) {
+        setPortMenu(null);
+      }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setColorMenu(null);
+      if (e.key === "Escape") {
+        setColorMenu(null);
+        setPortMenu(null);
+      }
     };
     document.addEventListener("mousedown", handler);
     document.addEventListener("keydown", onKey);
@@ -140,163 +203,235 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       document.removeEventListener("mousedown", handler);
       document.removeEventListener("keydown", onKey);
     };
-  }, [colorMenu]);
+  }, [colorMenu, portMenu]);
 
+  // One pass per tab set for the worktree marker, the repo name and the created
+  // date. Uses getRepoName rather than getWorktreeContext's own `repoName`, which
+  // is the tab path's basename and so reports a subdirectory tab as its own repo;
+  // this also keeps the name identical to the one SidebarTabs shows.
   useEffect(() => {
     let cancelled = false;
     const check = async () => {
       const results = new Set<string>();
+      const names: Record<string, string> = {};
+      const born: Record<string, number> = {};
       await Promise.all(
         [...tabs, ...pinned].map(async (tab) => {
-          try {
-            const ctx = await getWorktreeContext(tab.path);
-            if (ctx.isWorktree) results.add(tab.path);
-          } catch {}
+          const [ctx, repo, stat] = await Promise.all([
+            getWorktreeContext(tab.path).catch(() => null),
+            getRepoName(tab.path),
+            window.file.stat(tab.path),
+          ]);
+          if (ctx?.isWorktree) results.add(tab.path);
+          if (repo) names[tab.path] = repo;
+          // birthtime isn't populated on every filesystem; mtime is the fallback.
+          const created = stat.birthtimeMs || stat.mtimeMs || 0;
+          if (created) born[tab.path] = created;
         })
       );
-      if (!cancelled) setWorktreePaths(results);
+      if (!cancelled) {
+        setWorktreePaths(results);
+        setRepoNames(names);
+        setCreatedAt(born);
+      }
     };
     check();
     return () => { cancelled = true; };
   }, [tabs, pinned]);
 
-  const handleDragStart = (e: React.DragEvent, index: number) => {
-    setDragIndex(index);
-    e.dataTransfer.effectAllowed = "move";
-  };
+  // Snapshot of committed row edges, taken once per drag. Hit-testing the DOM
+  // instead would consult rows mid-slide and land the drop one slot short.
+  const slots = useRef<{ path: string; group: string; top: number; bottom: number }[]>([]);
+  const grabOffset = useRef(0);
+  const listRef = useRef<HTMLDivElement>(null);
 
-  const handleDragOver = (e: React.DragEvent, index: number) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    setDropIndex(index);
-  };
-
-  // Reorder only within a group (pinned ↔ pinned, regular ↔ regular). Indices
-  // are positions in the combined list; map back to the source array.
-  const handleDrop = (e: React.DragEvent, index: number) => {
-    e.preventDefault();
-    if (dragIndex === null || dragIndex === index) return;
-    // When pinned is collapsed its rows are height-0 (not grabbable) and regular
-    // tabs are numbered from 0, so every drag here is a regular-tab reorder.
-    if (pinnedCollapsed) {
-      const reordered = [...tabs];
-      const [moved] = reordered.splice(dragIndex, 1);
-      reordered.splice(index, 0, moved);
-      onTabReorder(reordered);
+  // One caret for the whole strip, moved to whichever chip the editor is showing.
+  // Scoped by card, because two workspaces can hold a web tab on the same URL and
+  // a web tab's id is its opening URL — [data-chip-id] alone isn't unique.
+  // No dep array, same reason useFlipReorder has none: chip rows change height
+  // without the selection changing, and a stale rect animates a delta the dot
+  // never travelled.
+  // With no chip active the name row stands in — it carries a data-chip-id of the
+  // path, which no real chip id can collide with (those are terminal:/web:).
+  const activeChip = useAtomValue(activeChipAtom);
+  const dotRef = useRef<HTMLSpanElement>(null);
+  const dotShown = useRef(false);
+  useLayoutEffect(() => {
+    const dot = dotRef.current;
+    const box = listRef.current;
+    if (!dot || !box) return;
+    const target = activeChip ?? { dir: currentDirectory, id: currentDirectory };
+    const chip = box.querySelector<HTMLElement>(
+      `[data-tab-path="${CSS.escape(target.dir)}"] [data-chip-id="${CSS.escape(target.id)}"]`
+    );
+    // A collapsed pinned row is 0fr tall — position on it and the caret lands nowhere.
+    const r = chip?.getBoundingClientRect();
+    if (!r?.height) {
+      dot.style.opacity = "0";
+      dotShown.current = false;
       return;
     }
-    const dragIsPinned = dragIndex < pinnedCount;
-    const dropIsPinned = index < pinnedCount;
-    if (dragIsPinned !== dropIsPinned) return;
-    if (dragIsPinned) {
-      const reordered = [...pinned];
-      const [moved] = reordered.splice(dragIndex, 1);
-      reordered.splice(index, 0, moved);
-      onPinnedReorder(reordered);
-    } else {
-      const reordered = [...tabs];
-      const [moved] = reordered.splice(dragIndex - pinnedCount, 1);
-      reordered.splice(index - pinnedCount, 0, moved);
-      onTabReorder(reordered);
-    }
+    const b = box.getBoundingClientRect();
+    const x = r.left - b.left - 11;
+    const y = r.top - b.top + box.scrollTop + r.height / 2 - 4;
+    dot.style.transition = dotShown.current
+      ? "transform 180ms var(--ease-snap), opacity 120ms ease-out"
+      : "none";
+    dot.style.transform = `translate(${x}px, ${y}px)`;
+    dot.style.opacity = "1";
+    dotShown.current = true;
+  });
+
+  const peersOf = (path: string) => {
+    const group = slots.current.find((s) => s.path === path)?.group;
+    return slots.current.filter((s) => s.group === group && s.path !== path);
+  };
+
+  const handleDragStart = (e: React.DragEvent, path: string) => {
+    setDragPath(path);
+    e.dataTransfer.effectAllowed = "move";
+    slots.current = Array.from(
+      listRef.current?.querySelectorAll<HTMLElement>("[data-tab-path]") ?? []
+    ).map((n) => {
+      const r = n.getBoundingClientRect();
+      return {
+        path: n.dataset.tabPath!,
+        group: n.dataset.tabGroup!,
+        top: r.top,
+        bottom: r.bottom,
+      };
+    });
+    const self = slots.current.find((s) => s.path === path);
+    grabOffset.current = self ? e.clientY - self.top : 0;
+    // Seeding through the same rule leaves the preview a no-op until the card
+    // actually moves; a null seed would read as "append".
+    setOverPath(targetBefore(peersOf(path), self?.top ?? e.clientY));
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (!dragPath) return;
+    e.dataTransfer.dropEffect = "move";
+    setOverPath(
+      targetBefore(peersOf(dragPath), e.clientY - grabOffset.current)
+    );
+  };
+
+  const previewPinned = previewOrder(pinned, dragPath, overPath);
+  const previewTabs = previewOrder(tabs, dragPath, overPath);
+
+  const registerPinned = useFlipReorder(previewPinned.map((t) => t.path).join("|"));
+  const registerTab = useFlipReorder(previewTabs.map((t) => t.path).join("|"));
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (previewPinned !== pinned) onPinnedReorder(previewPinned);
+    else if (previewTabs !== tabs) onTabReorder(previewTabs);
+    // Cleared here, not in dragEnd — React batches these with the commit above so
+    // the order never renders un-previewed, which would animate back and forward.
+    setDragPath(null);
+    setOverPath(null);
   };
 
   const handleDragEnd = () => {
-    setDragIndex(null);
-    setDropIndex(null);
+    setDragPath(null);
+    setOverPath(null);
   };
 
   const renderRow = (tab: Tab, index: number, isPinned: boolean) => {
     const isActive = currentDirectory === tab.path;
-    const ports = portsByPath?.[tab.path] ?? [];
-    const hasPort = ports.length > 0;
-    const isDragging = dragIndex === index;
-    const isDropTarget = dropIndex === index && dragIndex !== index;
-    const dropBefore = isDropTarget && dragIndex !== null && dragIndex > index;
-    const dropAfter = isDropTarget && dragIndex !== null && dragIndex < index;
+    // lsof lists IPv4 and IPv6 rows separately, so the same port shows up twice.
+    const portNums = [...new Set((portsByPath?.[tab.path] ?? []).map((p) => p.port.replace(/^:/, "")))];
     const isGone = statuses?.[tab.path]?.exists === false;
     const isWorktree = worktreePaths.has(tab.path);
     const tabColor = tab.color;
     const inactiveColor = tabColor || "var(--theme-fg-muted)";
     const activeColor = tabColor || "var(--theme-fg)";
     const showClose = isActive || isGone;
+    const repoName = repoNames[tab.path];
+    const created = createdAt[tab.path];
+    // A worktree dir is named for its branch, so the segment would just repeat a label already on the card.
+    const branch = statuses?.[tab.path]?.branch;
+    const showBranch = branch && branch !== tab.name && branch !== repoName;
     return (
-      <div
-        key={tab.path}
-        draggable
-        onDragStart={(e) => handleDragStart(e, index)}
-        onDragOver={(e) => handleDragOver(e, index)}
-        onDrop={(e) => handleDrop(e, index)}
-        onDragEnd={handleDragEnd}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          setColorMenu({ x: e.clientX, y: e.clientY, tab, isPinned });
-        }}
-        className="relative flex items-center gap-2 pl-2 pr-1 py-1.5"
-        style={{
-          color: isActive ? activeColor : inactiveColor,
-          fontWeight: isActive ? 600 : undefined,
-          opacity: isDragging ? 0.4 : 1,
-        }}
-      >
-        {(dropBefore || dropAfter) && (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute left-1 right-1 h-0.5 rounded-full"
-            style={{
-              background: "var(--theme-accent)",
-              top: dropBefore ? -1 : undefined,
-              bottom: dropAfter ? -1 : undefined,
-            }}
-          />
-        )}
-        {isPinned && (
-          <PushPinIcon
-            size={11}
-            weight="fill"
-            className="flex-shrink-0"
-            style={{ color: isActive ? activeColor : "var(--theme-fg-faint)" }}
-          />
-        )}
-        <BranchStatusIndicator status={statuses?.[tab.path]} />
-        <span className="truncate flex-1 text-sm">{tab.name}</span>
-        {hasPort && (
-          <span
-            onMouseEnter={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setPortTip({
-                x: r.left + r.width / 2,
-                y: r.top - 4,
-                text: `${ports.length === 1 ? "Port" : "Ports"} ${ports.map((p) => p.port).join(", ")}`,
-              });
-            }}
-            onMouseLeave={() => setPortTip(null)}
-            className="flex-shrink-0 w-1.5 h-1.5 rounded-full"
-            style={{ background: "#22c55e" }}
-          />
-        )}
-        {isWorktree && (
-          <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
-        )}
-        <span className="relative flex-shrink-0 flex items-center justify-center" style={{ width: 18, height: 18 }}>
-          {index < 9 && (
+      <>
+        {/* Unconditional: the controls live here, so it can't be gated on the
+            metadata text the way the old standalone line was. */}
+        <div className="relative flex items-center gap-2 pl-2 pr-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <BranchStatusIndicator status={statuses?.[tab.path]} />
             <span
-              className={`pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] transition-opacity ${showClose ? "opacity-0" : "opacity-50 group-hover:opacity-0"}`}
-              style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
+              className="truncate min-w-0 text-[10px]"
+              style={{ color: "var(--theme-fg-faint)", fontWeight: 400 }}
+              title={created ? `Created ${new Date(created).toLocaleString()}` : undefined}
             >
-              {"⌘"}{index + 1}
+              {[repoName, showBranch && branch, created && formatAge(Date.now() - created)]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
+          </div>
+          <span className="flex-1" />
+          {portNums.length > 0 && (
+            <button
+              data-hint-group="row-controls"
+              onClick={(e) => {
+                e.stopPropagation();
+                const r = e.currentTarget.getBoundingClientRect();
+                setPortMenu({ x: r.left, y: r.bottom + 4, ports: portNums });
+              }}
+              title={portNums.length > 1 ? `Ports ${portNums.join(", ")}` : undefined}
+              className="flex-shrink-0 flex items-center gap-1 rounded-full pl-1 pr-1.5 py-0.5 text-[10px] leading-none tabular-nums cursor-pointer transition-colors hover:brightness-150"
+              style={{ background: "rgba(0, 0, 0, 0.35)", color: "var(--theme-fg-muted)" }}
+            >
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#22c55e" }} />
+              {portNums[0]}
+              {portNums.length > 1 && `+${portNums.length - 1}`}
+            </button>
           )}
-          <button
-            onClick={(e) => onTabRemove(e, tab)}
-            className={`absolute inset-0 flex items-center justify-center cursor-pointer transition-opacity hover:bg-[var(--theme-bg-hover)] ${showClose ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
-            style={{ borderRadius: 4 }}
-          >
-            <XIcon size={14} style={{ color: isActive ? activeColor : inactiveColor }} />
-          </button>
-        </span>
-      </div>
+          {isWorktree && (
+            <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
+          )}
+          <span className="relative flex-shrink-0 flex items-center justify-center" style={{ width: 18, height: 18 }}>
+            {!isPinned && index < 9 && (
+              <span
+                className={`pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] transition-opacity ${showClose ? "opacity-0" : "opacity-50 group-hover:opacity-0"}`}
+                style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
+              >
+                {"⌘"}{index + 1}
+              </span>
+            )}
+            <button
+              data-hint-group="row-controls"
+              onClick={(e) => onTabRemove(e, tab)}
+              className={`absolute inset-0 flex items-center justify-center cursor-pointer transition-opacity hover:bg-[var(--theme-bg-hover)] ${showClose ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+              style={{ borderRadius: 4 }}
+            >
+              <XIcon size={14} style={{ color: isActive ? activeColor : inactiveColor }} />
+            </button>
+          </span>
+        </div>
+        <div
+          className="relative flex items-center gap-2 pl-2 pr-1 py-1.5"
+          style={{
+            color: isActive ? activeColor : inactiveColor,
+            fontWeight: isActive ? 600 : undefined,
+          }}
+        >
+          {/* Inner wrapper, not the padded row: the caret measures from its left
+              edge and has to land in the same column as the chips below. */}
+          <div data-chip-id={tab.path} className="flex items-center gap-2 min-w-0">
+            {isPinned && (
+              <PushPinIcon
+                size={11}
+                weight="fill"
+                className="flex-shrink-0"
+                style={{ color: isActive ? activeColor : "var(--theme-fg-faint)" }}
+              />
+            )}
+            <span className="truncate min-w-0 text-sm">{tab.name}</span>
+          </div>
+        </div>
+      </>
     );
   };
 
@@ -310,11 +445,16 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     return (
       <div
         key={term.sessionId}
-        title={`Terminal ${i + 1} — ${term.cwd} (${label})`}
-        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px]"
+        data-chip-id={term.id}
+        title={`Terminal ${i + 1} — ${term.cwd} (${label})${info?.needsInput ? " — waiting for you" : ""}`}
+        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
+        onClick={(e) => {
+          e.stopPropagation();
+          onChipClick?.(workspacePath, term.id);
+        }}
       >
         <span
-          className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${isClaude ? "terminal-pulse" : ""}`}
+          className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${isClaude ? "terminal-pulse" : ""} ${info?.needsInput ? "terminal-needs-input" : ""}`}
           style={{ width: 12, height: 12, background, color: "var(--theme-bg)" }}
         >
           <TerminalIcon size={9} weight="bold" />
@@ -326,39 +466,98 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     );
   };
 
+  // Same chip shape as a terminal, but a static blue badge — deliberately outside
+  // termBg's amber/accent/green range so it never reads as a terminal status.
+  const renderWeb = (workspacePath: string, web: WorkspaceWeb) => (
+    <div
+      key={web.id}
+      data-chip-id={web.id}
+      title={web.url}
+      className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
+      onClick={(e) => {
+        e.stopPropagation();
+        onChipClick?.(workspacePath, web.id);
+      }}
+    >
+      <span
+        className="flex items-center justify-center flex-shrink-0 rounded-[3px]"
+        style={{ width: 12, height: 12, background: "var(--theme-info, #61afef)", color: "var(--theme-bg)" }}
+      >
+        <GlobeIcon size={9} weight="bold" />
+      </span>
+      <span className="truncate text-xs" style={{ color: "var(--theme-fg-muted)" }}>
+        {webTabLabel(web.url)}
+      </span>
+    </div>
+  );
+
   const renderWorkspace = (tab: Tab, index: number, isPinned: boolean) => {
     const terms = terminalsByWs[tab.path] || [];
+    const webs = webTabsByWs[tab.path] || [];
     const isActive = currentDirectory === tab.path;
+    const isDragging = dragPath === tab.path;
     const tabColor = tab.color;
     const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
-    const inactiveBg = "rgba(0, 0, 0, 0.22)";
+    const inactiveBg = "rgba(255, 255, 255, 0.035)";
     return (
       <div
         key={tab.path}
-        className="group rounded-md transition-colors cursor-pointer mb-2 mx-1 p-2"
-        style={{ background: isActive ? activeBg : inactiveBg }}
+        ref={(isPinned ? registerPinned : registerTab)(tab.path)}
+        data-tab-path={tab.path}
+        data-tab-group={isPinned ? "pinned" : "tab"}
+        data-hint-primary=""
+        draggable
+        onDragStart={(e) => handleDragStart(e, tab.path)}
+        onDragEnd={handleDragEnd}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setColorMenu({ x: e.clientX, y: e.clientY, tab, isPinned });
+        }}
+        className="group relative rounded-md transition-colors cursor-pointer mb-2 mx-1 p-2"
+        style={{
+          background: isActive ? activeBg : inactiveBg,
+          opacity: isDragging ? 0.4 : 1,
+          // Outline, not border — it draws outside the box, so no layout shift
+          // between the active and inactive card. Transparent (not unset) at rest
+          // so transition-colors has an outline-color to interpolate.
+          outline: `1px solid ${isActive && tabColor ? tabColor : "transparent"}`,
+        }}
         onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = inactiveBg; }}
         onClick={() => onTabClick(tab)}
         title={tab.path}
       >
-        {renderRow(tab, index, isPinned)}
-        {terms.length > 0 && (
-          <div className="flex flex-col gap-0.5 pl-7 pr-2 pt-0.5 pb-1.5">
-
-            {terms.map((t, i) => renderTerminal(tab.path, t, i))}
-          </div>
+        {isActive && (
+          <span
+            aria-hidden
+            className="animate-tab-land pointer-events-none absolute inset-0 rounded-md"
+          />
         )}
+        {renderRow(tab, index, isPinned)}
+        <AnimatedChipList
+          chips={[...terms, ...webs]}
+          renderChip={(c, i) => ("sessionId" in c ? renderTerminal(tab.path, c, i) : renderWeb(tab.path, c))}
+        />
       </div>
     );
   };
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto px-1 py-1">
+    <div className="flex flex-col h-full" data-hint-group="workspaces">
+      <div
+        ref={listRef}
+        className="relative flex-1 overflow-y-auto px-1 py-1"
+        // Rows carry mb-2, so the gaps between them are not rows. Without a
+        // preventDefault here those gaps read as "no drop": the drag cancels and
+        // releasing over one fires no drop event at all.
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
+      >
         {pinned.length > 0 && (
           <>
             <button
+              data-hint-group="sidebar-chrome"
               onClick={() => setPinnedCollapsed((v) => !v)}
               title="Toggle pinned (⌘0)"
               className="flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
@@ -373,19 +572,19 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               <span className="text-[10px] tabular-nums">{pinned.length}</span>
               {pinnedCollapsed && pinnedTermStatus && (
                 <span
-                  className={`ml-auto flex items-center justify-center flex-shrink-0 rounded-[3px] ${pinnedTermStatus === "claude" ? "terminal-pulse" : ""}`}
+                  className={`ml-auto flex items-center justify-center flex-shrink-0 rounded-[3px] ${pinnedTermStatus === "claude" ? "terminal-pulse" : ""} ${pinnedNeedsInput ? "terminal-needs-input" : ""}`}
                   style={{ width: 12, height: 12, background: termBg(pinnedTermStatus), color: "var(--theme-bg)" }}
-                  title={`${pinnedTerms.length} terminal${pinnedTerms.length === 1 ? "" : "s"} in pinned workspaces`}
+                  title={`${pinnedTerms.length} terminal${pinnedTerms.length === 1 ? "" : "s"} in pinned workspaces${pinnedNeedsInput ? " — one is waiting for you" : ""}`}
                 >
                   <TerminalIcon size={9} weight="bold" />
                 </span>
               )}
             </button>
             <div
-              className={`grid transition-[grid-template-rows] duration-200 ease-out ${pinnedCollapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+              className={`grid ${animatePinned ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${pinnedCollapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
             >
               <div className="overflow-hidden">
-                {pinned.map((tab, i) => renderWorkspace(tab, i, true))}
+                {previewPinned.map((tab, i) => renderWorkspace(tab, i, true))}
               </div>
             </div>
           </>
@@ -394,32 +593,60 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <div className="mx-2 mt-0 mb-2 h-px" style={{ background: "var(--theme-border)" }} />
         )}
         <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
-        {tabs.map((tab, j) => renderWorkspace(tab, (pinnedCollapsed ? 0 : pinnedCount) + j, false))}
+        {previewTabs.map((tab, j) => renderWorkspace(tab, j, false))}
         {pinned.length === 0 && tabs.length === 0 && (
           <div className="px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>
             No workspaces
           </div>
         )}
+        <span
+          ref={dotRef}
+          aria-hidden
+          className="pointer-events-none absolute left-0 top-0 flex"
+          style={{ color: "var(--theme-fg)", opacity: 0 }}
+        >
+          <CaretRightIcon size={9} weight="bold" />
+        </span>
       </div>
-      {portTip && (
+      {portMenu && (
         <div
-          className="fixed z-50 rounded px-2 py-1 text-xs pointer-events-none shadow-lg [-webkit-app-region:no-drag]"
+          ref={portMenuRef}
+          data-hint-group="overlay"
+          className="fixed z-50 rounded-md shadow-lg py-1 dropdown-animate-in [-webkit-app-region:no-drag]"
           style={{
-            left: portTip.x,
-            top: portTip.y,
-            transform: "translate(-50%, -100%)",
+            left: portMenu.x,
+            top: portMenu.y,
             background: "var(--theme-bg-widget)",
             border: "1px solid var(--theme-border)",
-            color: "var(--theme-fg)",
-            whiteSpace: "nowrap",
           }}
         >
-          {portTip.text}
+          {portMenu.ports.map((port) => (
+            <button
+              key={port}
+              onClick={() => {
+                void onClosePort?.(port);
+                setPortMenu(null);
+              }}
+              title={`Kill port ${port}`}
+              className="group/port w-full flex items-center gap-2 pl-3 pr-2 py-1.5 text-xs text-left tabular-nums cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+              style={{ color: "var(--theme-fg)" }}
+            >
+              <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: "#22c55e" }} />
+              <span className="flex-1">{port}</span>
+              <SkullIcon
+                size={14}
+                weight="fill"
+                className="flex-shrink-0 transition-colors group-hover/port:text-red-400"
+                style={{ color: "var(--theme-fg-faint)" }}
+              />
+            </button>
+          ))}
         </div>
       )}
       {colorMenu && (
         <div
           ref={colorMenuRef}
+          data-hint-group="overlay"
           className="fixed z-50 rounded-md shadow-lg py-1 dropdown-animate-in [-webkit-app-region:no-drag]"
           style={{
             left: colorMenu.x,
@@ -442,6 +669,17 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               <PushPinIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
             )}
             <span>{colorMenu.isPinned ? "Unpin" : "Pin"}</span>
+          </button>
+          <button
+            onClick={() => {
+              onTabHide(colorMenu.tab);
+              setColorMenu(null);
+            }}
+            className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+            style={{ color: "var(--theme-fg)" }}
+          >
+            <EyeSlashIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+            <span>Hide Tab</span>
           </button>
           <div className="my-1" style={{ borderTop: "1px solid var(--theme-border)" }} />
           <div className="text-[10px] mb-1.5 px-3" style={{ color: "var(--theme-fg-faint)" }}>

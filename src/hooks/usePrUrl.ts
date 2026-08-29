@@ -1,0 +1,53 @@
+import { useEffect, useRef, useState } from "react";
+import { useAtom } from "jotai";
+import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
+import { getPrForBranch } from "../services/git/gitUtils";
+
+// A GITHUB_TOKEN inherited from whatever shell launched the app overrides gh's
+// keyring auth and fails with "Could not resolve to a Repository" — so retry
+// once without it. Single spawn; cli:run is `shell: true`.
+// The open PR's URL for `branch` in `directory`, or null when there is none.
+// Merged and closed PRs are filtered out — a landed PR isn't worth an icon.
+export const usePrUrl = (
+  directory: string,
+  branch?: string
+): { url: string | null; loading: boolean } => {
+  const [url, setUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [refreshTrigger] = useAtom(gitStatusRefreshTriggerAtom);
+  const wanted = useRef("");
+  const fetching = useRef("");
+
+  // Results are matched against the key that's current when they land, not
+  // discarded on cleanup — StrictMode runs this effect twice and only the
+  // first pass actually spawns.
+  useEffect(() => {
+    const key = `${directory}::${branch || ""}`;
+    wanted.current = key;
+    if (!directory || !branch) {
+      setUrl(null);
+      return;
+    }
+    // The trigger fires on every save and fs change, so an outstanding fetch
+    // for this same branch swallows the burst rather than stacking `gh` spawns.
+    if (fetching.current === key) return;
+    fetching.current = key;
+    setLoading(true);
+    getPrForBranch(directory)
+      .then((pr) => {
+        if (wanted.current === key) setUrl(pr?.state === "OPEN" ? pr.url : null);
+      })
+      .finally(() => {
+        if (fetching.current === key) fetching.current = "";
+        if (wanted.current === key) setLoading(false);
+      });
+  }, [directory, branch, refreshTrigger]);
+
+  // Drop a stale PR immediately on switch; a plain refresh keeps the old value
+  // visible while refetching so the icon doesn't blink.
+  useEffect(() => {
+    setUrl(null);
+  }, [directory, branch]);
+
+  return { url, loading };
+};

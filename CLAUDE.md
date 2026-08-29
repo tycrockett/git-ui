@@ -53,6 +53,10 @@ Flow: CommandInput → `useCommandExecution` hook → `parseCommand()` → regis
 
 Dual system: Monaco editor themes (JSON files in `src/services/monaco/themes/`) + CSS custom properties (`--theme-*`). Colors extracted from theme and injected as CSS variables with computed lighter/darker variants via `lighten()`/`darken()`/`withAlpha()` helpers.
 
+## Working in Bolt
+
+When running inside Bolt (the IDE MCP tools are available), call `setFlow` once you understand how something works or what a change involves — after orienting, planning, tracing a bug, or reading into an unfamiliar area. Describe it as 4-10 steps with a label, one line of explanation, and the files behind each. It is a diagram, not a file listing.
+
 ## Code Conventions
 
 - **ESM only in `src/`**: All files in `src/` must use ESM (`import`/`export`). Never use CommonJS (`require`/`module.exports`) — Vite cannot resolve named CJS exports.

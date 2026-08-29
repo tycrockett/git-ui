@@ -9,6 +9,18 @@ import {
   closeTabAtom,
   saveFileAtom,
 } from "../stores/editorStore";
+import {
+  flowBySessionAtom,
+  applyFlowAtom,
+  flowErrorAtom,
+  displayedSessionIdAtom,
+  selectedStepsAtom,
+  selectNodesAtom,
+  highlightAtom,
+  flowSearchQueryAtom,
+  setStepStatusAtom,
+  collectedAtom,
+} from "../stores/flowStore";
 
 const store = getDefaultStore();
 
@@ -46,9 +58,187 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleCloseTab(args);
     case "closeAllDiffTabs":
       return handleCloseAllDiffTabs();
+    case "setFlow":
+      return handleSetFlow(args);
+    case "getSelectedFlow":
+      return handleGetSelectedFlow(args);
+    case "showInFlow":
+      return handleShowInFlow(args);
+    case "setFlowStepStatus":
+      return handleSetFlowStepStatus(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
+}
+
+// Rejections surface on the canvas too -- returning them only to the caller left
+// the user staring at an empty graph with no reason for it.
+function refuse(reason: string): McpToolResult {
+  store.set(flowErrorAtom, reason);
+  return errorResult(reason);
+}
+
+// The tool call carries no transport-level identity, so the caller names its cwd
+// and that decides whose flow this is: a flow belongs to the session that drew it,
+// not to whichever one Bolt happens to be showing. Without a cwd, fall back to
+// activity -- a lone session, or the single one mid-turn.
+const trimSlash = (p: unknown) => (typeof p === "string" ? p.trim().replace(/\/+$/, "") : "");
+
+type Caller = { session: ClaudeSession } | { error: string };
+
+async function callerSession(args: any): Promise<Caller> {
+  const live = await window.claude.sessions("");
+  const asked = trimSlash(args?.cwd);
+  const pool = asked ? live.filter((s) => trimSlash(s.cwd) === asked) : live;
+  if (pool.length === 0) {
+    return {
+      error: asked
+        ? `No Claude session is running in ${asked}.`
+        : "No Claude session is running.",
+    };
+  }
+  if (pool.length === 1) return { session: pool[0] };
+  // Two sessions mid-turn look identical from here; guessing is how a flow lands
+  // on the wrong session.
+  const busy = pool.filter((s) => s.status === "busy");
+  if (busy.length === 1) return { session: busy[0] };
+  return { error: "More than one Claude session here -- pass your cwd so I know which is yours." };
+}
+
+async function handleSetFlow(args: any): Promise<McpToolResult> {
+  const steps = Array.isArray(args?.steps) ? args.steps : null;
+  if (!steps) return errorResult("steps is required");
+
+  // The headless redraw runs in a fork, which is its own session with its own id.
+  // It names the session it came from, or the flow would land under one nobody is
+  // watching. Nothing else has any business claiming a session.
+  const claimed = typeof args?.sessionId === "string" ? args.sessionId.trim() : "";
+  let sessionId = claimed;
+  let directory = trimSlash(args?.cwd);
+  let label: string | null = null;
+
+  if (claimed) {
+    const known = store.get(flowBySessionAtom)[claimed];
+    directory = directory || known?.directory || "";
+    label = known?.label ?? null;
+    if (!directory) return refuse("A claimed sessionId needs a cwd alongside it.");
+  } else {
+    const caller = await callerSession(args);
+    if ("error" in caller) return refuse(caller.error);
+    sessionId = caller.session.sessionId;
+    directory = caller.session.cwd;
+    label = caller.session.label;
+  }
+
+  store.set(flowErrorAtom, null);
+  const drawn = store.set(applyFlowAtom, { sessionId, directory, label, steps });
+  if (!drawn) return refuse("No usable steps -- every step needs a label.");
+  return textResult(`Flow drawn: ${drawn} step(s)`);
+}
+
+// The caller gets its own flow back, whether or not it is the one on screen. Only
+// the focused session's flow is drawn, so only that one can carry a selection.
+async function handleGetSelectedFlow(args: any): Promise<McpToolResult> {
+  const caller = await callerSession(args);
+  if ("error" in caller) return errorResult(caller.error);
+
+  const { sessionId, cwd } = caller.session;
+  const record = store.get(flowBySessionAtom)[sessionId];
+  const flow = record?.flow;
+  if (!flow) {
+    return textResult(JSON.stringify({ directory: cwd, onScreen: false, selected: [], flow: [] }));
+  }
+
+  const onScreen = store.get(displayedSessionIdAtom) === sessionId;
+  const step = (id: string) => flow.steps.findIndex((s) => s.id === id) + 1;
+  const draft = record.draft;
+  return textResult(
+    JSON.stringify({
+      directory: record.directory,
+      total: flow.steps.length,
+      onScreen,
+      selected: onScreen
+        ? store.get(selectedStepsAtom).map((s) => ({ ...s, step: step(s.id) }))
+        : [],
+      // The basket is one global list tied to whatever is on screen, so it says
+      // nothing about a session the user is not looking at.
+      collected: onScreen ? [...store.get(collectedAtom)] : [],
+      // Sketched steps and notes the user has not submitted yet -- "this bit here",
+      // without them having to paste it.
+      draft: draft ? { steps: draft.steps, prompts: draft.prompts ?? {} } : null,
+      flow: flow.steps.map((s) => ({ id: s.id, label: s.label, step: step(s.id) })),
+    })
+  );
+}
+
+// Pointing at a flow nobody is looking at changes nothing on screen, so say so
+// rather than reporting a success the user will never see.
+async function handleShowInFlow(args: any): Promise<McpToolResult> {
+  const caller = await callerSession(args);
+  if ("error" in caller) return refuse(caller.error);
+  const { sessionId } = caller.session;
+
+  const flow = store.get(flowBySessionAtom)[sessionId]?.flow;
+  if (!flow) return refuse("You have not drawn a flow yet -- call setFlow first.");
+  if (store.get(displayedSessionIdAtom) !== sessionId)
+    return refuse("The user is looking at a different session's flow, so there is nothing to point at.");
+
+  const known = new Set(flow.steps.map((s) => s.id));
+  const pick = (v: unknown) =>
+    (Array.isArray(v) ? v : []).filter(
+      (id): id is string => typeof id === "string" && known.has(id),
+    );
+
+  const select = pick(args?.select);
+  const highlight = pick(args?.highlight);
+  const note = typeof args?.note === "string" && args.note.trim() ? args.note.trim() : null;
+  const filter = typeof args?.filter === "string" ? args.filter : null;
+
+  // Ids that match nothing are the common failure -- claude guessing a slug rather
+  // than reading one back. Silently doing nothing would look like the tool is broken.
+  const asked = (args?.select?.length ?? 0) + (args?.highlight?.length ?? 0) > 0;
+  if (asked && !select.length && !highlight.length)
+    return refuse(`No such step id in the flow. Its ids are: ${[...known].join(", ")}`);
+
+  // Presence of the key is the gesture, not its length: an empty array is how the
+  // caller takes a pointer back down, and rejecting it as "nothing to show" would
+  // leave a stale ring on the canvas with no way to clear it.
+  const did: string[] = [];
+  if (select.length) {
+    store.set(selectNodesAtom, select);
+    did.push(`selected ${select.length} step(s)`);
+  }
+  if (Array.isArray(args?.highlight) || note) {
+    const on = highlight.length > 0 || !!note;
+    store.set(highlightAtom, on ? { sessionId, ids: highlight, note } : null);
+    did.push(on ? `highlighted ${highlight.length} step(s)` : "cleared the highlight");
+  }
+  if (filter !== null) {
+    store.set(flowSearchQueryAtom, filter);
+    did.push(filter ? `filtered by "${filter}"` : "cleared the filter");
+  }
+
+  if (!did.length) return errorResult("Nothing to show: pass select, highlight or filter.");
+  store.set(flowErrorAtom, null);
+  return textResult(`Flow: ${did.join(", ")}.`);
+}
+
+// Not gated on being on screen: progress is durable state on the session's own
+// record, so a claude working in the background is right to keep marking it.
+async function handleSetFlowStepStatus(args: any): Promise<McpToolResult> {
+  const caller = await callerSession(args);
+  if ("error" in caller) return errorResult(caller.error);
+
+  const steps = (Array.isArray(args?.steps) ? args.steps : []).filter(
+    (s: any) =>
+      s && typeof s.id === "string" && ["working", "done", "none"].includes(s.status),
+  );
+  if (!steps.length)
+    return errorResult("steps is required: [{ id, status: 'working' | 'done' | 'none' }]");
+
+  const ok = store.set(setStepStatusAtom, { sessionId: caller.session.sessionId, steps });
+  if (!ok) return errorResult("You have not drawn a flow yet -- call setFlow first.");
+  return textResult(`Marked ${steps.length} step(s).`);
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {
