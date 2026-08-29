@@ -2,7 +2,7 @@ import type { CommandContext } from "./gitUtils";
 import { exec, gitCommand, getFlag } from "./gitUtils";
 import { getBranches, getCurrentBranch } from "./gitOperations";
 import { getDefaultBranch } from "./gitRepositoryOperations";
-import { push, hasRemoteBranch } from "./gitRemoteOperations";
+import { hasRemoteBranch } from "./gitRemoteOperations";
 import { getWorktreeContext, getWorktreeForBranch, findBranchLocation } from "./gitWorktreeOperations";
 
 export type CheckoutResult = {
@@ -114,32 +114,15 @@ export const prune = async (context: CommandContext): Promise<void> => {
 };
 
 /**
- * Returns number of commits local branch is ahead of its remote, or null if no remote
- */
-const commitsAheadOfRemote = async (
-  branch: string,
-  directory: string
-): Promise<number | null> => {
-  if (!(await hasRemoteBranch(branch, directory))) return null;
-  try {
-    const out = await gitCommand(
-      ["rev-list", "--count", `origin/${branch}..HEAD`],
-      directory
-    );
-    return parseInt(out, 10) || 0;
-  } catch {
-    return null;
-  }
-};
-
-/**
  * Updates current branch from another branch (default or specified).
  * Checkout fromBranch, pull origin main, checkout back, merge fromBranch.
  */
-export const update = async (context: CommandContext): Promise<void> => {
+export const update = async (context: CommandContext): Promise<boolean> => {
   const currentBranch = await getCurrentBranch(context.directory);
 
-  let fromBranch = getFlag(context, "--from").value;
+  let fromBranch =
+    getFlag(context, "--from").value ??
+    context.args.find((arg) => !arg.startsWith("-"));
 
   if (!fromBranch) {
     fromBranch = await getDefaultBranch(context.directory);
@@ -163,7 +146,7 @@ export const update = async (context: CommandContext): Promise<void> => {
         icon: "pull",
       });
     }
-    return;
+    return true;
   }
   
   const fromLocation = await findBranchLocation(fromBranch, context.directory);
@@ -228,34 +211,7 @@ export const update = async (context: CommandContext): Promise<void> => {
     }
   }
 
-  // Merge (always from current directory)
-  if (context.add) {
-    context.add({
-      type: "git-message",
-      key: "gitMerging",
-      message: `Merging ${fromBranch} into ${currentBranch}`,
-      icon: "merging",
-    });
-  }
-  await exec(context, `git merge ${fromBranch}`, []);
-  if (context.add) {
-    context.add({
-      type: "git-message",
-      key: "gitMerge",
-      message: `Merged ${fromBranch} into ${currentBranch}`,
-      icon: "merge",
-    });
-  }
-
-  const shouldPush = context.args.some(
-    (arg) => arg === "--push" || arg === "-p"
-  );
-  if (shouldPush) {
-    const ahead = await commitsAheadOfRemote(currentBranch, context.directory);
-    if (ahead === null || ahead > 0) {
-      await push(context);
-    }
-  }
+  return await merge(context, fromBranch);
 };
 
 /**
@@ -310,7 +266,7 @@ export const traceBranches = async (
 export const merge = async (
   context: CommandContext,
   branch: string
-): Promise<void> => {
+): Promise<boolean> => {
   const currentBranch = await getCurrentBranch(context.directory);
   if (context.add) {
     context.add({
@@ -330,6 +286,7 @@ export const merge = async (
         icon: "merge",
       });
     }
+    return true;
   } catch {
     // Merge failed — check for conflicted files
     const conflictOutput = await gitCommand(
@@ -354,6 +311,7 @@ export const merge = async (
         message: `Failed to merge ${branch} into ${currentBranch}`,
       });
     }
+    return false;
   }
 };
 

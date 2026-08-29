@@ -70,6 +70,25 @@ interface Window {
     write: (filename: string, data: any) => Promise<boolean>;
     path: (filename: string) => Promise<string>;
   };
+  ai: {
+    list: () => Promise<import("./services/ai/presets").AiListResult>;
+    save: (
+      provider: Partial<import("./services/ai/presets").AiProvider> & {
+        id: string;
+        apiKey?: string | null;
+      }
+    ) => Promise<import("./services/ai/presets").AiListResult>;
+    remove: (id: string) => Promise<import("./services/ai/presets").AiListResult>;
+    setDefault: (
+      id: string
+    ) => Promise<import("./services/ai/presets").AiListResult>;
+    test: (id: string) => Promise<{ ok: true }>;
+    complete: (request: {
+      system: string;
+      user: string;
+      temperature?: number;
+    }) => Promise<string>;
+  };
   env: {
     homeDir: () => Promise<string>;
   };
