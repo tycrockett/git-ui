@@ -60,8 +60,9 @@ motion from `--ease-snap` / `--juice-stagger`. The store is grabbed once via
 # Common Pitfalls
 
 - `hooks/useKeyboardShortcuts.ts:71` returns early while `paneOverlayActiveAtom` is true, so the
-  global keybinding layer cannot close the overlay. Closing lives only in the overlay's own handler
-  (`Escape`, or `'` with meta/ctrl).
+  global keybinding layer never sees a second ⌘'. Both closing (`Escape`) and the cycle (`'` with
+  meta/ctrl, which hands off to `WorkspaceOverlay` via `activateWorkspaceOverlayAtom`) live only in
+  the overlay's own handler. `WorkspaceOverlay` mirrors it and hands back. There is no ⌘/ binding.
 - That handler `preventDefault()`s and `stopPropagation()`s **every** key, so while the panel is up
   only Esc, ⌘', and `ROWS` letters do anything at all.
 - `resolve` rejects any modifier, so a `ROWS` letter with shift/alt held is a no-op.

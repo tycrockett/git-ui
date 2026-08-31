@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAtomValue, getDefaultStore } from "jotai";
 import { paneOverlayActiveAtom, deactivatePaneOverlayAtom } from "../../stores/paneOverlayStore";
+import { activateWorkspaceOverlayAtom } from "../../stores/workspaceOverlayStore";
 import { columnsStateAtom, paneActionAtom } from "../../stores/editorStore";
 import { isAvailable, keepsOverlayOpen, type PaneAction } from "../../services/panes/paneActions";
 
@@ -56,9 +57,14 @@ export function PaneOverlay() {
       e.preventDefault();
       e.stopPropagation();
 
-      // The opening chord toggles: useKeyboardShortcuts bails while we are up, so it can only close here.
-      if (e.key === "Escape" || (e.key === "'" && (e.metaKey || e.ctrlKey))) {
+      // useKeyboardShortcuts bails while we are up, so Esc and the chord can only be handled here.
+      if (e.key === "Escape") {
         store.set(deactivatePaneOverlayAtom);
+        return;
+      }
+      if (e.key === "'" && (e.metaKey || e.ctrlKey)) {
+        store.set(deactivatePaneOverlayAtom);
+        store.set(activateWorkspaceOverlayAtom);
         return;
       }
 
@@ -184,7 +190,7 @@ export function PaneOverlay() {
             })}
           </div>
         ))}
-        <div style={{ marginTop: 10, color: "var(--theme-fg-faint)", fontSize: 10 }}>Move keys stay open · Esc or ⌘' to close</div>
+        <div style={{ marginTop: 10, color: "var(--theme-fg-faint)", fontSize: 10 }}>Move keys stay open · Esc to close · ⌘' for workspaces</div>
       </div>
     </div>
   );

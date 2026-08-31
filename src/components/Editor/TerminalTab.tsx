@@ -8,6 +8,7 @@ import { focusedTerminalAtom } from "../../stores/editorStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
 import { monacoToXtermTheme } from "../../services/monaco/xtermTheme";
 import { registerTerminal, unregisterTerminal, pendingScrollback } from "../../services/terminalBuffer";
+import { attachClipboardKeys } from "../../services/terminalClipboard";
 import { createTerminalLinkProvider } from "../../services/terminalLinkProvider";
 
 // --- Global terminal instance cache ---
@@ -180,25 +181,7 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
         term.write("\r\n\x1b[2m[Reconnected]\x1b[0m\r\n");
       }
 
-      // Linux terminal copy/paste: Ctrl+Shift+C / Ctrl+Shift+V
-      term.attachCustomKeyEventHandler((e) => {
-        if (e.ctrlKey && e.shiftKey && e.type === "keydown") {
-          if (e.key === "C") {
-            e.preventDefault();
-            const sel = term.getSelection();
-            if (sel) navigator.clipboard.writeText(sel);
-            return false;
-          }
-          if (e.key === "V") {
-            e.preventDefault();
-            navigator.clipboard.readText().then((text) => {
-              window.pty.write(sessionId, text);
-            });
-            return false;
-          }
-        }
-        return true;
-      });
+      attachClipboardKeys(term, (text) => window.pty.write(sessionId, text));
 
       // Send keystrokes to PTY
       term.onData((data) => {

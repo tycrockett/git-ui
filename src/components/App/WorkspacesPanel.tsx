@@ -4,8 +4,8 @@ import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, 
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
-import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type TermStatus } from "../../stores/editorStore";
-import { webTabLabel } from "../Editor/EditorGroup";
+import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
+import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
 import { pinnedCollapsedAtom } from "../../stores/searchStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
@@ -59,7 +59,7 @@ const withAlpha = (hex: string, alpha: number): string => {
   return `${hex}${a}`;
 };
 
-type Chip = WorkspaceTerminal | WorkspaceWeb;
+type Chip = WorkspaceTerminal | WorkspaceWeb | WorkspacePanel;
 
 const AnimatedChipList: React.FC<{
   chips: Chip[];
@@ -166,6 +166,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
 
   const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
   const webTabsByWs = useAtomValue(webTabsByWorkspaceAtom);
+  const panelTabsByWs = useAtomValue(panelTabsByWorkspaceAtom);
   const termStatus = useAtomValue(terminalStatusAtom);
 
   // Aggregate terminal state across pinned workspaces, for the indicator shown
@@ -252,7 +253,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   // without the selection changing, and a stale rect animates a delta the dot
   // never travelled.
   // With no chip active the name row stands in — it carries a data-chip-id of the
-  // path, which no real chip id can collide with (those are terminal:/web:).
+  // workspace directory path. Real chip ids are terminal:/web:/<panel>:panel, or
+  // for an image tab a file path, which is never its own directory.
   const activeChip = useAtomValue(activeChipAtom);
   const dotRef = useRef<HTMLSpanElement>(null);
   const dotShown = useRef(false);
@@ -491,9 +493,38 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     </div>
   );
 
+  // Same chip shape again, colored per panel type from the shared PANEL_ICONS
+  // table so a chip and its editor tab always carry the same icon.
+  const renderPanel = (workspacePath: string, panel: WorkspacePanel) => {
+    const { Icon, color } = PANEL_ICONS[panel.mode];
+    return (
+      <div
+        key={panel.id}
+        data-chip-id={panel.id}
+        title={panel.label}
+        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
+        onClick={(e) => {
+          e.stopPropagation();
+          onChipClick?.(workspacePath, panel.id);
+        }}
+      >
+        <span
+          className="flex items-center justify-center flex-shrink-0 rounded-[3px]"
+          style={{ width: 12, height: 12, background: color, color: "var(--theme-bg)" }}
+        >
+          <Icon size={9} weight="bold" />
+        </span>
+        <span className="truncate text-xs" style={{ color: "var(--theme-fg-muted)" }}>
+          {panel.label}
+        </span>
+      </div>
+    );
+  };
+
   const renderWorkspace = (tab: Tab, index: number, isPinned: boolean) => {
     const terms = terminalsByWs[tab.path] || [];
     const webs = webTabsByWs[tab.path] || [];
+    const panels = panelTabsByWs[tab.path] || [];
     const isActive = currentDirectory === tab.path;
     const isDragging = dragPath === tab.path;
     const tabColor = tab.color;
@@ -536,8 +567,14 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         )}
         {renderRow(tab, index, isPinned)}
         <AnimatedChipList
-          chips={[...terms, ...webs]}
-          renderChip={(c, i) => ("sessionId" in c ? renderTerminal(tab.path, c, i) : renderWeb(tab.path, c))}
+          chips={[...terms, ...webs, ...panels]}
+          renderChip={(c, i) =>
+            "sessionId" in c
+              ? renderTerminal(tab.path, c, i)
+              : "mode" in c
+                ? renderPanel(tab.path, c)
+                : renderWeb(tab.path, c)
+          }
         />
       </div>
     );

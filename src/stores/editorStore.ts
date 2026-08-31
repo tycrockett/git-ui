@@ -54,7 +54,7 @@ export type EditorGroup = {
   activeIndex: number;
 };
 
-type EditorColumns = {
+export type EditorColumns = {
   groups: EditorGroup[];
   activeGroupId: string;
 };
@@ -201,13 +201,14 @@ export const activeGroupAtom = atom((get) => {
   return getActiveGroup(state) || null;
 });
 
-// The terminal/web tab the editor currently shows, as {dir, tab id} — the sidebar
+// The chip-backed tab the editor currently shows, as {dir, tab id} — the sidebar
 // draws its single selection dot on that chip. `dir` resolves the same way the
 // grouping atoms below do, or the dot hunts in the wrong card mid-switch.
+// Every mode except the Monaco ones has a chip, so the guard lists what doesn't.
 export const activeChipAtom = atom((get) => {
   const group = get(activeGroupAtom);
   const tab = group?.tabs[group.activeIndex];
-  if (!tab || (tab.mode !== "terminal" && tab.mode !== "web")) return null;
+  if (!tab || tab.mode === "file" || tab.mode === "diff" || tab.mode === "none") return null;
   return { dir: get(liveColumnsDirAtom) || get(settingsAtom).directory, id: tab.id };
 });
 
@@ -1283,58 +1284,78 @@ export const termBg = (status: TermStatus): string =>
       ? "var(--theme-accent)"
       : "var(--theme-warning, #e5c07b)";
 
-// Open terminals grouped by their workspace directory. The active directory's
-// terminals come from the live columnsStateAtom; every other directory's come
-// from the saved workspacesAtom snapshot. Keyed by directory path; directories
-// with no terminals are omitted.
-export const terminalsByWorkspaceAtom = atom((get) => {
-  const activeDir = get(liveColumnsDirAtom) || get(settingsAtom).directory;
-  const activeCols = get(columnsStateAtom);
-  const others = get(workspacesAtom);
+// Every non-Monaco tab type that isn't a terminal or a web view. Chips for
+// these render off `mode` alone; the editor tab bar keys its icon off the same
+// list, so a mode missing here is a mode with no icon anywhere.
+const PANEL_MODES = ["settings", "debug", "changes", "flow", "flows", "buildsdk", "image"] as const;
+export type PanelMode = (typeof PANEL_MODES)[number];
 
-  const collect = (cols: EditorColumns): WorkspaceTerminal[] =>
+const PANEL_LABELS: Record<PanelMode, string> = {
+  settings: "Settings",
+  debug: "Debug",
+  changes: "Changes",
+  flow: "Call Graph",
+  flows: "Flows",
+  buildsdk: "Forge",
+  image: "",
+};
+
+export const isPanelMode = (mode: string): mode is PanelMode =>
+  (PANEL_MODES as readonly string[]).includes(mode);
+
+// `image` is the one panel tab that is per-file rather than a workspace
+// singleton, so its label comes from the path instead of the table.
+export const panelTabLabel = (mode: PanelMode, filePath: string): string =>
+  PANEL_LABELS[mode] || filePath.split("/").pop() || "Untitled";
+
+export type WorkspacePanel = { id: string; mode: PanelMode; label: string };
+
+export const collectPanelTabs = (cols: EditorColumns): WorkspacePanel[] =>
+  cols.groups
+    .flatMap((g) => g.tabs)
+    .filter((t) => isPanelMode(t.mode))
+    .map((t) => ({ id: t.id, mode: t.mode as PanelMode, label: panelTabLabel(t.mode as PanelMode, t.filePath) }));
+
+// Group whatever `collect` pulls out of an EditorColumns by workspace directory.
+// The active directory's tabs come from the live columnsStateAtom; every other
+// directory's come from its saved workspacesAtom snapshot. Directories that
+// collect nothing are omitted.
+const groupByWorkspace = <T,>(get: Getter, collect: (cols: EditorColumns) => T[]): Record<string, T[]> => {
+  const activeDir = get(liveColumnsDirAtom) || get(settingsAtom).directory;
+  const map: Record<string, T[]> = {};
+  for (const [path, cols] of Object.entries(get(workspacesAtom))) {
+    if (path === activeDir) continue; // active dir is authoritative from columnsState
+    const found = collect(cols);
+    if (found.length) map[path] = found;
+  }
+  const active = collect(get(columnsStateAtom));
+  if (active.length) map[activeDir] = active;
+  return map;
+};
+
+export const terminalsByWorkspaceAtom = atom((get) =>
+  groupByWorkspace(get, (cols) =>
     cols.groups
       .flatMap((g) => g.tabs)
       .filter((t) => t.mode === "terminal" && t.terminalSessionId)
-      .map((t) => ({ sessionId: t.terminalSessionId as string, cwd: t.filePath, id: t.id }));
-
-  const map: Record<string, WorkspaceTerminal[]> = {};
-  for (const [path, cols] of Object.entries(others)) {
-    if (path === activeDir) continue; // active dir is authoritative from columnsState
-    const terms = collect(cols);
-    if (terms.length) map[path] = terms;
-  }
-  const activeTerms = collect(activeCols);
-  if (activeTerms.length) map[activeDir] = activeTerms;
-  return map;
-});
+      .map((t) => ({ sessionId: t.terminalSessionId as string, cwd: t.filePath, id: t.id }) as WorkspaceTerminal)
+  )
+);
 
 export type WorkspaceWeb = { id: string; url: string };
 
-// Open webviews grouped by workspace, same structural split as the terminals
-// above: a tab belongs to whichever directory's EditorColumns snapshot it lives
-// in. A web tab's filePath is its URL, not a cwd, so there is nothing to key on.
-export const webTabsByWorkspaceAtom = atom((get) => {
-  const activeDir = get(liveColumnsDirAtom) || get(settingsAtom).directory;
-  const activeCols = get(columnsStateAtom);
-  const others = get(workspacesAtom);
-
-  const collect = (cols: EditorColumns): WorkspaceWeb[] =>
+// A web tab's filePath is its URL, not a cwd, so there is nothing to key on
+// besides which directory's snapshot the tab lives in.
+export const webTabsByWorkspaceAtom = atom((get) =>
+  groupByWorkspace(get, (cols) =>
     cols.groups
       .flatMap((g) => g.tabs)
       .filter((t) => t.mode === "web")
-      .map((t) => ({ id: t.id, url: t.url || t.filePath }));
+      .map((t) => ({ id: t.id, url: t.url || t.filePath }) as WorkspaceWeb)
+  )
+);
 
-  const map: Record<string, WorkspaceWeb[]> = {};
-  for (const [path, cols] of Object.entries(others)) {
-    if (path === activeDir) continue;
-    const webs = collect(cols);
-    if (webs.length) map[path] = webs;
-  }
-  const activeWebs = collect(activeCols);
-  if (activeWebs.length) map[activeDir] = activeWebs;
-  return map;
-});
+export const panelTabsByWorkspaceAtom = atom((get) => groupByWorkspace(get, collectPanelTabs));
 
 // Focus an existing terminal/web tab from its sidebar chip. For a background
 // workspace the edit lands on its snapshot rather than racing switchWorkspaceAtom

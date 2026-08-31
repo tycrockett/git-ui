@@ -43,13 +43,11 @@ export function useSplitPane(defaultWidth = 400) {
         document.removeEventListener("mousemove", onMouseMove);
         document.removeEventListener("mouseup", onMouseUp);
         document.body.style.cursor = "";
-        document.body.style.userSelect = "";
         document.body.classList.remove("dragging");
         window.store.write(STORE_KEY, { width: widthRef.current }).catch(() => {});
       };
 
       document.body.style.cursor = "col-resize";
-      document.body.style.userSelect = "none";
       document.body.classList.add("dragging");
       document.addEventListener("mousemove", onMouseMove);
       document.addEventListener("mouseup", onMouseUp);

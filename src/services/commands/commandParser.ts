@@ -6,14 +6,16 @@ import type { ParsedCommand } from "../../types/commands";
 export const parseCommand = (input: string): ParsedCommand => {
   const parts: string[] = [];
   let current = "";
-  let inQuotes = false;
+  let quote = "";
 
   for (let i = 0; i < input.length; i++) {
     const char = input[i];
 
-    if (char === '"') {
-      inQuotes = !inQuotes;
-    } else if (char === " " && !inQuotes) {
+    if (char === '"' || char === "'") {
+      if (!quote) quote = char;
+      else if (quote === char) quote = "";
+      else current += char;
+    } else if (char === " " && !quote) {
       if (current.trim()) {
         parts.push(current.trim());
         current = "";

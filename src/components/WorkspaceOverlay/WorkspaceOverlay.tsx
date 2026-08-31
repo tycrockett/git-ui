@@ -4,6 +4,7 @@ import {
   workspaceOverlayActiveAtom,
   deactivateWorkspaceOverlayAtom,
 } from "../../stores/workspaceOverlayStore";
+import { activatePaneOverlayAtom } from "../../stores/paneOverlayStore";
 import { settingsAtom, workspaceActionAtom, workspaceStateFrom } from "../../stores/directoryStore";
 import {
   activeTab,
@@ -66,9 +67,14 @@ export function WorkspaceOverlay({ onSwitch, onClose }: Props) {
       e.preventDefault();
       e.stopPropagation();
 
-      // The opening chord toggles: useKeyboardShortcuts bails while we are up, so it can only close here.
-      if (e.key === "Escape" || (e.key === ";" && (e.metaKey || e.ctrlKey))) {
+      // useKeyboardShortcuts bails while we are up, so Esc and the chord can only be handled here.
+      if (e.key === "Escape") {
         store.set(deactivateWorkspaceOverlayAtom);
+        return;
+      }
+      if (e.key === "'" && (e.metaKey || e.ctrlKey)) {
+        store.set(deactivateWorkspaceOverlayAtom);
+        store.set(activatePaneOverlayAtom);
         return;
       }
 
@@ -201,7 +207,7 @@ export function WorkspaceOverlay({ onSwitch, onClose }: Props) {
             })}
           </div>
         ))}
-        <div style={{ marginTop: 10, color: "var(--theme-fg-faint)", fontSize: 10 }}>Move keys stay open · Esc or ⌘; to close</div>
+        <div style={{ marginTop: 10, color: "var(--theme-fg-faint)", fontSize: 10 }}>Move keys stay open · Esc to close · ⌘' for panes</div>
       </div>
     </div>
   );

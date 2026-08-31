@@ -9,6 +9,7 @@ const {
   systemPreferences,
   clipboard,
   webContents,
+  Menu,
 } = require("electron");
 
 // Enable hardware-accelerated compositing on Linux/Wayland. Without the Ozone
@@ -40,6 +41,17 @@ import { PtyDaemonClient } from "./ptyDaemonClient.js";
 import { McpServer } from "./mcpServer.js";
 import { listTargets, openIn } from "./browserTargets.js";
 import * as permissions from "./permissions.js";
+import {
+  readProviders,
+  writeProviders,
+  toPublic,
+  upsert,
+  applyDefault,
+  removeProvider,
+  callProvider,
+  encryptionStatus,
+} from "./aiProviders.js";
+import { recordUsage } from "./aiUsage.js";
 
 // ---- PTY daemon client ---------------------------------------------
 
@@ -318,6 +330,91 @@ ipcMain.handle("env:home", () => {
 ipcMain.handle("store:path", (_evt, filename) => {
   return resolveDataPath(filename);
 });
+
+// ---- AI provider handlers -----------------------------------------
+// Secrets stay in the main process: the renderer never sends or receives an
+// apiKey, and the provider HTTP call happens here so the key never crosses IPC.
+
+const readJsonFile = async (filename) => {
+  try {
+    return JSON.parse(await fs.readFile(resolveDataPath(filename), "utf8"));
+  } catch (err) {
+    if (err?.code === "ENOENT" || err instanceof SyntaxError) return null;
+    throw err;
+  }
+};
+
+const writeJsonFile = async (filename, data) => {
+  const filePath = resolveDataPath(filename);
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.tmp`;
+  await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), "utf8");
+  await fs.rename(tmpPath, filePath);
+  return true;
+};
+
+const loadProviders = () => readProviders(readJsonFile);
+const saveProviders = (providers) => writeProviders(writeJsonFile, providers);
+
+const listPayload = async () => ({
+  providers: toPublic(await loadProviders()),
+  encryption: encryptionStatus(),
+});
+
+ipcMain.handle("ai:list", wrapCliHandler(listPayload));
+
+ipcMain.handle(
+  "ai:save",
+  wrapCliHandler(async (_evt, provider) => {
+    const next = upsert(await loadProviders(), provider);
+    await saveProviders(next);
+    return listPayload();
+  })
+);
+
+ipcMain.handle(
+  "ai:remove",
+  wrapCliHandler(async (_evt, id) => {
+    const next = removeProvider(await loadProviders(), id);
+    await saveProviders(next);
+    return listPayload();
+  })
+);
+
+ipcMain.handle(
+  "ai:setDefault",
+  wrapCliHandler(async (_evt, id) => {
+    const next = applyDefault(await loadProviders(), id);
+    await saveProviders(next);
+    return listPayload();
+  })
+);
+
+ipcMain.handle(
+  "ai:complete",
+  wrapCliHandler(async (_evt, { system, user, temperature }) => {
+    const providers = await loadProviders();
+    const active = providers.find((p) => p.isDefault) || providers[0];
+    const { text, usage } = await callProvider(active, { system, user, temperature });
+    await saveProviders(recordUsage(providers, active.id, usage));
+    return text;
+  })
+);
+
+ipcMain.handle(
+  "ai:test",
+  wrapCliHandler(async (_evt, id) => {
+    const providers = await loadProviders();
+    const provider = providers.find((p) => p.id === id);
+    if (!provider) throw new Error("Provider not found.");
+    const { usage } = await callProvider(provider, {
+      system: "Reply with the single word: ok",
+      user: "ping",
+    });
+    await saveProviders(recordUsage(providers, id, usage));
+    return { ok: true };
+  })
+);
 
 // ---- Interactive command handlers ---------------------------------
 
@@ -1650,6 +1747,16 @@ function createWindow() {
     if (/^https?:\/\//i.test(url)) routeUrl(url);
     else if (/^mailto:/i.test(url)) shell.openExternal(url);
     return { action: "deny" };
+  });
+
+  mainWindow.webContents.on("context-menu", (_e, { editFlags, isEditable }) => {
+    Menu.buildFromTemplate([
+      ...(isEditable ? [{ role: "cut", enabled: editFlags.canCut }] : []),
+      { role: "copy", enabled: editFlags.canCopy },
+      ...(isEditable ? [{ role: "paste", enabled: editFlags.canPaste }] : []),
+      { type: "separator" },
+      { role: "selectAll" },
+    ]).popup({ window: mainWindow });
   });
 
   // ✅ use the Vite globals exactly like the template
