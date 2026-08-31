@@ -4,11 +4,13 @@ import type { Node, Edge } from "@xyflow/react";
 export const NODE_WIDTH = 200;
 export const NODE_HEIGHT = 60;
 
-// Half the gap between the two columns of a staggered run. Doubled it spans one
-// card width plus a gutter -- the least that lets rows sit side by side.
-const STAGGER_X = 122;
-// Breathing room between one row's lowest card and the next row's top.
-const ROW_GAP = 28;
+// How far past half a card each column of a staggered run steps from centre, so
+// the two columns clear each other by twice this. Derived from the real card
+// width rather than a fixed x, which drifted whenever the card was resized.
+const STAGGER_GUTTER = 60;
+// Breathing room between one row's lowest card and the next row's top. In
+// stagger mode reflow throws away dagre's y, so this is the only vertical gap.
+export const ROW_GAP = 56;
 
 type Center = { x: number; y: number };
 type Size = { w: number; h: number };
@@ -25,6 +27,7 @@ function reflow(
   ranks: Map<number, string[]>,
   size: Map<string, Size>,
   fallback: number,
+  width: number,
 ) {
   const order = [...ranks.keys()].sort((a, b) => a - b);
   const solo = order.map((y) => ranks.get(y)!.length === 1);
@@ -53,7 +56,8 @@ function reflow(
       place.get(id)!.y = top + h / 2;
     }
     if (staggered[i]) {
-      place.get(ids[0])!.x += side % 2 === 0 ? -STAGGER_X : STAGGER_X;
+      const offset = width / 2 + STAGGER_GUTTER;
+      place.get(ids[0])!.x += side % 2 === 0 ? -offset : offset;
       side++;
     } else {
       // A snake always restarts on the same side after a fork.
@@ -75,7 +79,7 @@ export function computeHierarchicalLayout(
   const g = new dagre.graphlib.Graph({ compound: true });
   g.setGraph({
     rankdir: "TB",
-    nodesep: 30,
+    nodesep: 60,
     ranksep: 90,
     marginx: 20,
     marginy: 20,
@@ -123,7 +127,7 @@ export function computeHierarchicalLayout(
     else ranks.set(pos.y, [node.id]);
   }
 
-  if (opts?.stagger) reflow(place, ranks, size, height);
+  if (opts?.stagger) reflow(place, ranks, size, height, width);
 
   for (const node of nodes) {
     const c = place.get(node.id);

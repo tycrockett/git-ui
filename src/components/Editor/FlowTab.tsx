@@ -90,7 +90,16 @@ const NODE_WIDTH = 220;
 // flow rather than sizing each one. Only what the card actually draws counts, so
 // the caps are the same ones FlowNode renders with; highlights count double
 // because they wrap on a 220px card where a basename or an anchor does not.
-type CardContent = { files: string[]; highlights?: string[]; anchors?: string[] };
+type CardContent = { files: string[]; summary?: string; highlights?: string[]; anchors?: string[] };
+
+// The summary is the tallest block the card draws and wraps to roughly this many
+// characters at 10px on a 220px card; leaving it out of the estimate laid the
+// first pass out ~100px short and every card jumped when the measured pass ran.
+const SUMMARY_CHARS_PER_LINE = 38;
+const SUMMARY_LINE_HEIGHT = 14;
+
+const summaryLines = (s: CardContent) =>
+  Math.ceil((s.summary?.length ?? 0) / SUMMARY_CHARS_PER_LINE);
 
 const cardRows = (s: CardContent) =>
   Math.min(s.files.length, MAX_NODE_FILES) +
@@ -100,7 +109,10 @@ const cardRows = (s: CardContent) =>
 
 const nodeSizeFor = (steps: CardContent[]) => ({
   width: NODE_WIDTH,
-  height: 88 + 12 * Math.max(0, ...steps.map(cardRows)),
+  height:
+    88 +
+    12 * Math.max(0, ...steps.map(cardRows)) +
+    SUMMARY_LINE_HEIGHT * Math.max(0, ...steps.map(summaryLines)),
 });
 // The CLI composes its own selection footer from these params: with `text` left
 // off it renders "In <filePath>", the only slot a step label reaches verbatim.
