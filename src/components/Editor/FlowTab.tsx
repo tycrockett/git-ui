@@ -47,8 +47,6 @@ import {
   liveSessionsAtom,
   redrawingAtom,
   redrawFlowAtom,
-  shouldAutoRedraw,
-  type StatusMark,
   viewedStepsAtom,
   type Flow,
   type Draft,
@@ -72,7 +70,12 @@ import {
 } from "../../stores/flowStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { hintModeActiveAtom } from "../../stores/hintStore";
-import { FlowNode, MAX_NODE_FILES, MAX_NODE_HIGHLIGHTS, MAX_NODE_ANCHORS, type FlowNodeData } from "./FlowNode";
+import { FlowNode, type FlowNodeData } from "./FlowNode";
+import {
+  MAX_NODE_FILES,
+  MAX_NODE_HIGHLIGHTS,
+  MAX_NODE_ANCHORS,
+} from "../../services/flowText";
 import { FlowEdge as FlowEdgeView, FlowEdgeMarkers, type FlowEdgeData } from "./FlowEdge";
 import { FlowSidebar } from "./FlowSidebar";
 import { MagnifyingGlass, ArrowsClockwise, CircleNotch, Graph, Sidebar, X, ArrowsIn, Plus, PaperPlaneTilt, Trash, SelectionSlash, CaretDown, Export } from "@phosphor-icons/react";
@@ -210,20 +213,6 @@ function FlowTabInner() {
   const handleRedraw = useCallback(() => {
     void redrawFlow();
   }, [redrawFlow]);
-
-  // Nothing asks claude to redraw -- the turn ending is the ask. Same fork the
-  // button fires, so every guard on it still applies.
-  const lastMark = useRef<StatusMark>(null);
-  const lastAuto = useRef(0);
-
-  useEffect(() => {
-    const prev = lastMark.current;
-    lastMark.current = active ? { id: active.sessionId, status: active.status } : null;
-    if (disconnected) return;
-    if (!shouldAutoRedraw(prev, active, lastAuto.current, Date.now())) return;
-    lastAuto.current = Date.now();
-    void redrawFlow();
-  }, [active, disconnected, redrawFlow]);
 
   // The box is seeded from the atom at mount, but claude can set the query too --
   // without this a tool-set filter dims the canvas while the input still reads empty.

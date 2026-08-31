@@ -1,6 +1,6 @@
 // npx esbuild src/services/flowText.check.ts --bundle --platform=node --outfile=/tmp/ft.cjs && node /tmp/ft.cjs
 import assert from "node:assert/strict";
-import { splitFact, splitInferred, anchorTarget } from "./flowText";
+import { splitFact, splitInferred, anchorTarget, hiddenCount } from "./flowText";
 
 assert.deepEqual(splitFact("Loads: pending ports"), ["Loads:", "pending ports"]);
 assert.deepEqual(splitFact("Emits:port.submitted"), ["Emits:", "port.submitted"]);
@@ -22,5 +22,16 @@ assert.deepEqual(anchorTarget("  src/a/b.ts:9  "), { file: "src/a/b.ts", line: 9
 assert.equal(anchorTarget("submitTMobilePorts()"), null);
 assert.equal(anchorTarget("src/a.ts"), null);
 assert.equal(anchorTarget("src/a.ts:notaline"), null);
+
+// Nothing over a cap means nothing to expand, and no control on the card.
+assert.equal(hiddenCount({}), 0);
+assert.equal(hiddenCount({ tags: ["a", "b", "c"], highlights: ["x", "y"], anchors: ["p", "q"], files: ["1", "2", "3", "4"] }), 0);
+// Overflow is summed across all four lists, since one toggle uncaps them together.
+assert.equal(hiddenCount({ tags: ["a", "b", "c", "d"] }), 1);
+assert.equal(hiddenCount({ files: ["1", "2", "3", "4", "5", "6"] }), 2);
+assert.equal(
+  hiddenCount({ tags: ["a", "b", "c", "d"], highlights: ["x", "y", "z"], anchors: ["p", "q", "r"], files: ["1", "2", "3", "4", "5"] }),
+  4,
+);
 
 console.log("flowText checks passed");

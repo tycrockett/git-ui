@@ -60,6 +60,12 @@ assert.match(step.properties.highlights.description, /Likely:/);
 // The connectors already say sequence; saying it again wastes the card.
 assert.match(tool.description, /DO NOT REPEAT THE GRAPH/);
 
+// A drawn flow holds still. Without these the tool text goes back to asking for a
+// redraw after every read, which is how the user loses a layout they arranged.
+assert.match(tool.description, /Draw when the user asks for a flow, or when this session has no flow yet/);
+assert.match(tool.description, /A question about a step is a question/);
+assert.match(step.properties.id.description, /Give every step one/);
+
 // The write direction: claude pointing at its own flow, and marking progress on it.
 const show = list.json.result.tools.find((t) => t.name === "showInFlow");
 assert.deepEqual(show.inputSchema.required, ["cwd"]);
