@@ -21,6 +21,33 @@ export function splitInferred(text: string): [boolean, string] {
   return rest === text ? [false, text] : [true, rest];
 }
 
+// What the card shows of each list. Nothing is dropped from the step -- the
+// sidebar and the export show the lot -- but a card that scrolls past these stops
+// being scannable in the few seconds it gets, which is the only job it has.
+// Basenames only for files: a 220px card cannot hold a path.
+export const MAX_NODE_TAGS = 3;
+export const MAX_NODE_HIGHLIGHTS = 2;
+export const MAX_NODE_ANCHORS = 2;
+export const MAX_NODE_FILES = 4;
+
+// How many items the card is holding back. One number rather than four
+// comparisons, so a card can ask whether it has anything to expand at all -- and
+// so "show less" can never appear on a card that capped nothing.
+export function hiddenCount(step: {
+  tags?: string[];
+  highlights?: string[];
+  anchors?: string[];
+  files?: string[];
+}): number {
+  const over = (list: string[] | undefined, cap: number) => Math.max(0, (list?.length ?? 0) - cap);
+  return (
+    over(step.tags, MAX_NODE_TAGS) +
+    over(step.highlights, MAX_NODE_HIGHLIGHTS) +
+    over(step.anchors, MAX_NODE_ANCHORS) +
+    over(step.files, MAX_NODE_FILES)
+  );
+}
+
 // An anchor is only openable when it names a file and a line. A bare symbol like
 // submitTMobilePorts() has nowhere to go, and a link that does nothing is worse
 // than plain text.

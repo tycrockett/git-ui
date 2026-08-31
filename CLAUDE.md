@@ -55,7 +55,7 @@ Dual system: Monaco editor themes (JSON files in `src/services/monaco/themes/`) 
 
 ## Working in Bolt
 
-When running inside Bolt (the IDE MCP tools are available), call `setFlow` once you understand how something works or what a change involves — after orienting, planning, tracing a bug, or reading into an unfamiliar area. Use `editFlow` for a local change so the user keeps the nodes they arranged by hand.
+When running inside Bolt (the IDE MCP tools are available), draw a flow with `setFlow` when the user asks for one, or when this session has no flow yet. Otherwise leave the flow standing — reading, tracing, planning, or answering a question about a node is not a reason to redraw, and a question about a node is answered with `showInFlow`, not a new graph. Once a flow exists, a local change is `editFlow`, so the user keeps the nodes they arranged by hand.
 
 The graph is grounded in code but is not a call graph. A PM should understand the graph; the text in a node should let an engineer understand the behaviour and jump into the implementation.
 

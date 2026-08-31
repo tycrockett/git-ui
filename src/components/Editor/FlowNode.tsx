@@ -2,7 +2,15 @@ import { memo, useEffect, useState } from "react";
 import { useSetAtom } from "jotai";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { Check, X, DotsSixVertical, Circle, CheckCircle } from "@phosphor-icons/react";
-import { splitInferred, anchorTarget } from "../../services/flowText";
+import {
+  splitInferred,
+  anchorTarget,
+  hiddenCount,
+  MAX_NODE_TAGS,
+  MAX_NODE_HIGHLIGHTS,
+  MAX_NODE_ANCHORS,
+  MAX_NODE_FILES,
+} from "../../services/flowText";
 import {
   patchDraftStepAtom,
   removeDraftStepAtom,
@@ -39,15 +47,33 @@ export type FlowNodeData = {
   [key: string]: unknown;
 };
 
-// Basenames only: a 220px card can't hold a path, and the sidebar already shows
-// the full one. Enough of them to see the shape of the step, not all of them.
-export const MAX_NODE_FILES = 4;
-// The card's budget. Nothing is dropped from the step -- the sidebar shows the
-// lot -- but a card that scrolls past these stops being scannable in the few
-// seconds it gets, which is the only job it has.
-export const MAX_NODE_TAGS = 3;
-export const MAX_NODE_HIGHLIGHTS = 2;
-export const MAX_NODE_ANCHORS = 2;
+// The card's budget lives in flowText, where the layout estimate and the checks
+// can read it without pulling this component in.
+
+// Every capped list ends in one of these, and clicking any of them opens the
+// whole card. `nodrag` and stopPropagation so expanding is not also selecting the
+// step or towing the card, the same bargain the file names make.
+function MoreButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      className="nodrag text-[9px] leading-tight text-left cursor-pointer hover:underline"
+      style={{ color: "var(--theme-fg-faint)" }}
+    >
+      {children}
+    </button>
+  );
+}
+
+// Capped while collapsed, whole while expanded. The card never shows `facts` at
+// all -- that stays the sidebar's, expanded or not.
+const shown = (list: string[], cap: number, expanded: boolean) =>
+  expanded ? list : list.slice(0, cap);
+
+type Expandable = { expanded: boolean; onExpand: () => void };
 
 const CHANGE_COLOR = {
   new: "var(--theme-success)",
@@ -165,12 +191,12 @@ function DraftBody({ id, data }: { id: string; data: FlowNodeData }) {
 
 // `nodrag` so pressing a name does not tow the card, and stopPropagation so it
 // does not also count as clicking the step -- opening a file is not selecting one.
-function FileList({ files }: { files: string[] }) {
+function FileList({ files, expanded, onExpand }: Expandable & { files: string[] }) {
   const openStepFile = useSetAtom(openStepFileAtom);
 
   return (
     <div className="flex flex-col" style={{ color: "var(--theme-fg-faint)" }}>
-      {files.slice(0, MAX_NODE_FILES).map((file) => (
+      {shown(files, MAX_NODE_FILES, expanded).map((file) => (
         <button
           key={file}
           onClick={(e) => {
@@ -183,8 +209,8 @@ function FileList({ files }: { files: string[] }) {
           {basename(file)}
         </button>
       ))}
-      {files.length > MAX_NODE_FILES && (
-        <span className="text-[9px] leading-tight">+{files.length - MAX_NODE_FILES} more</span>
+      {!expanded && files.length > MAX_NODE_FILES && (
+        <MoreButton onClick={onExpand}>+{files.length - MAX_NODE_FILES} more</MoreButton>
       )}
     </div>
   );
@@ -192,10 +218,10 @@ function FileList({ files }: { files: string[] }) {
 
 // Execution facts drawn as chips, because they are meant to be found by scanning
 // rather than read: "CRON \u00b7 EVERY 6 MIN", "DB \u00b7 ATOMIC CLAIM", "GUARD".
-function Tags({ tags }: { tags: string[] }) {
+function Tags({ tags, expanded, onExpand }: Expandable & { tags: string[] }) {
   return (
-    <div className="flex flex-wrap gap-1 mt-1">
-      {tags.slice(0, MAX_NODE_TAGS).map((tag) => (
+    <div className="flex flex-wrap items-center gap-1 mt-1">
+      {shown(tags, MAX_NODE_TAGS, expanded).map((tag) => (
         <span
           key={tag}
           className="px-1 py-px rounded text-[8px] font-bold uppercase tracking-wide truncate max-w-full"
@@ -209,6 +235,9 @@ function Tags({ tags }: { tags: string[] }) {
           {tag}
         </span>
       ))}
+      {!expanded && tags.length > MAX_NODE_TAGS && (
+        <MoreButton onClick={onExpand}>+{tags.length - MAX_NODE_TAGS}</MoreButton>
+      )}
     </div>
   );
 }
@@ -216,10 +245,10 @@ function Tags({ tags }: { tags: string[] }) {
 // The one or two things worth knowing that the summary does not already say. A
 // highlight is a sentence, not a field, so there is no lead to draw apart -- only
 // an inferred one is marked, and it is marked as a guess rather than a fact.
-function Highlights({ highlights }: { highlights: string[] }) {
+function Highlights({ highlights, expanded, onExpand }: Expandable & { highlights: string[] }) {
   return (
     <div className="flex flex-col gap-0.5 mt-1.5">
-      {highlights.slice(0, MAX_NODE_HIGHLIGHTS).map((highlight) => {
+      {shown(highlights, MAX_NODE_HIGHLIGHTS, expanded).map((highlight) => {
         const [inferred, rest] = splitInferred(highlight);
         return (
           <div
@@ -237,22 +266,22 @@ function Highlights({ highlights }: { highlights: string[] }) {
           </div>
         );
       })}
-      {highlights.length > MAX_NODE_HIGHLIGHTS && (
-        <span className="text-[9px] leading-tight pl-3" style={{ color: "var(--theme-fg-faint)" }}>
-          +{highlights.length - MAX_NODE_HIGHLIGHTS} more
-        </span>
+      {!expanded && highlights.length > MAX_NODE_HIGHLIGHTS && (
+        <div className="pl-3">
+          <MoreButton onClick={onExpand}>+{highlights.length - MAX_NODE_HIGHLIGHTS} more</MoreButton>
+        </div>
       )}
     </div>
   );
 }
 
 // Monospace, because every anchor is something you paste into a search box.
-function Anchors({ anchors }: { anchors: string[] }) {
+function Anchors({ anchors, expanded, onExpand }: Expandable & { anchors: string[] }) {
   const openStepFile = useSetAtom(openStepFileAtom);
 
   return (
     <div className="flex flex-col mt-1.5" style={{ color: "var(--theme-fg-muted)" }}>
-      {anchors.slice(0, MAX_NODE_ANCHORS).map((anchor) => {
+      {shown(anchors, MAX_NODE_ANCHORS, expanded).map((anchor) => {
         const target = anchorTarget(anchor);
         if (!target)
           return (
@@ -274,6 +303,9 @@ function Anchors({ anchors }: { anchors: string[] }) {
           </button>
         );
       })}
+      {!expanded && anchors.length > MAX_NODE_ANCHORS && (
+        <MoreButton onClick={onExpand}>+{anchors.length - MAX_NODE_ANCHORS} more</MoreButton>
+      )}
     </div>
   );
 }
@@ -315,7 +347,9 @@ function StepGlyph({ d }: { d: FlowNodeData }) {
 
 // Ordered the way the card is read: what the unit is, how it runs, what it does,
 // then the way into the code and what it is made of.
-function ReadBody({ d }: { d: FlowNodeData }) {
+function ReadBody({ d, expanded, onToggle }: { d: FlowNodeData; expanded: boolean; onToggle: () => void }) {
+  const hidden = hiddenCount(d);
+  const props = { expanded, onExpand: onToggle };
   return (
     <div className="flex flex-col">
       <div className="flex items-baseline gap-1.5">
@@ -327,7 +361,7 @@ function ReadBody({ d }: { d: FlowNodeData }) {
           {d.label}
         </span>
       </div>
-      {!!d.tags?.length && <Tags tags={d.tags} />}
+      {!!d.tags?.length && <Tags tags={d.tags} {...props} />}
       {d.summary && (
         <div
           className="text-[10px] leading-snug mt-1"
@@ -336,8 +370,8 @@ function ReadBody({ d }: { d: FlowNodeData }) {
           {d.summary}
         </div>
       )}
-      {!!d.highlights?.length && <Highlights highlights={d.highlights} />}
-      {!!d.anchors?.length && <Anchors anchors={d.anchors} />}
+      {!!d.highlights?.length && <Highlights highlights={d.highlights} {...props} />}
+      {!!d.anchors?.length && <Anchors anchors={d.anchors} {...props} />}
       {/* Ruled off: the anchors above are where to start reading, the files below
           are what the step is made of, and the two are read differently. */}
       {d.files.length > 0 && (
@@ -345,7 +379,15 @@ function ReadBody({ d }: { d: FlowNodeData }) {
           className="mt-1.5 pt-1.5"
           style={{ borderTop: "1px solid var(--theme-border)" }}
         >
-          <FileList files={d.files} />
+          <FileList files={d.files} {...props} />
+        </div>
+      )}
+      {/* Only reachable from a "+N more", so it can only appear where something
+          was actually capped -- but guarded anyway, since a card with nothing
+          held back has nothing to collapse. */}
+      {expanded && hidden > 0 && (
+        <div className="mt-1.5">
+          <MoreButton onClick={onToggle}>show less</MoreButton>
         </div>
       )}
     </div>
@@ -354,6 +396,10 @@ function ReadBody({ d }: { d: FlowNodeData }) {
 
 function FlowNodeComponent({ id, data }: NodeProps) {
   const d = data as unknown as FlowNodeData;
+  // Per card, not per selection: expanding one card must not move any other, and
+  // this state is invisible to the layout, so none of them do. It resets on a
+  // redraw because the card unmounts -- new content, fresh card.
+  const [expanded, setExpanded] = useState(false);
   const edge = d.isSelected ? "var(--theme-accent)" : "var(--theme-border)";
   // An unwritten prompt is a hard block on Submit, not a warning, so it reads as one.
   const draftEdge = d.prompt?.trim() ? "var(--theme-accent)" : "var(--theme-error)";
@@ -366,6 +412,10 @@ function FlowNodeComponent({ id, data }: NodeProps) {
   return (
     <div
       data-hint-group="flow-card"
+      // The layout does not re-run for an expanded card, so it grows over its
+      // neighbours. FlowTab.css lifts this one above them; the shadow is what
+      // makes that read as raised rather than as a broken card.
+      className={expanded ? "flow-card-expanded" : undefined}
       style={{
         background: "var(--theme-bg-surface)",
         // All longhands: a `border` shorthand would wipe the change stripe on every
@@ -384,7 +434,13 @@ function FlowNodeComponent({ id, data }: NodeProps) {
         // A pointed-at step is never dimmed: claude filtering and then pointing at
         // something outside the filter is exactly how you ask "and look at this one".
         opacity: d.isDimmed && !d.isHighlighted ? 0.35 : 1,
-        boxShadow: d.isHighlighted ? "0 0 0 2px var(--theme-info)" : undefined,
+        boxShadow:
+          [
+            d.isHighlighted && "0 0 0 2px var(--theme-info)",
+            expanded && "0 6px 20px rgba(0, 0, 0, 0.35)",
+          ]
+            .filter(Boolean)
+            .join(", ") || undefined,
         width: 220,
         position: "relative",
         transition: "opacity 200ms ease, border-color 200ms ease, box-shadow 200ms ease",
@@ -396,7 +452,7 @@ function FlowNodeComponent({ id, data }: NodeProps) {
         <DraftBody id={id} data={d} />
       ) : (
         <>
-          <ReadBody d={d} />
+          <ReadBody d={d} expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
           {d.isDrafting && (d.isSelected || isEdited) && (
             <StepPrompt id={id} value={d.prompt ?? ""} />
           )}

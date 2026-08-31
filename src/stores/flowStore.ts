@@ -858,25 +858,6 @@ export const redrawFlowAtom = atom(null, async (get, set) => {
   }
 });
 
-// A turn ending is the only free signal that the session's understanding moved.
-// Throttled because a one-word turn costs the same fork as a real one.
-export const AUTO_REDRAW_MS = 60_000;
-
-export type StatusMark = { id: string; status: string } | null;
-
-// Same session on both sides or it is not a turn ending: focus moving between an
-// idle session and a busy one otherwise reads exactly like one.
-export function shouldAutoRedraw(
-  prev: StatusMark,
-  next: ClaudeSession | null,
-  lastAt: number,
-  now: number,
-): boolean {
-  if (!prev || !next || prev.id !== next.sessionId) return false;
-  if (prev.status !== "busy" || next.status !== "idle") return false;
-  return now - lastAt >= AUTO_REDRAW_MS;
-}
-
 // ---- Derived views ----
 
 export const searchIndexAtom = atom((get) => {

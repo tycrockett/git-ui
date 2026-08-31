@@ -79,3 +79,10 @@
 .flow-edge-button:focus-visible {
   opacity: 1;
 }
+
+/* An expanded card grows without the layout re-running, so it has to sit above
+   the nodes it now overlaps. React Flow gives every node its own positioned
+   wrapper with an inline z-index, so an inner z-index cannot escape it. */
+.flow-canvas .react-flow__node:has(.flow-card-expanded) {
+  z-index: 20;
+}

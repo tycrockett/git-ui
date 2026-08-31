@@ -21,8 +21,8 @@ export function buildStepPrompt(
 
   const lines: string[] = [
     steps.length === 1
-      ? `[Bolt flow] The user selected a step in Bolt's flow view${at(0)} and is asking about it.`
-      : `[Bolt flow] The user selected ${steps.length} steps in Bolt's flow view and is asking about them.`,
+      ? `[Bolt flow] The user selected a step in Bolt's flow view${at(0)} and is asking about it. Answer the question and leave the flow as it is -- a question is not a request to redraw it.`
+      : `[Bolt flow] The user selected ${steps.length} steps in Bolt's flow view and is asking about them. Answer the question and leave the flow as it is -- a question is not a request to redraw it.`,
   ];
 
   steps.forEach((step, i) => {
