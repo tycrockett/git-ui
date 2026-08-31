@@ -1,7 +1,7 @@
 // npx esbuild src/services/graphLayout.check.ts --bundle --platform=node --outfile=/tmp/l.cjs && node /tmp/l.cjs
 import assert from "node:assert/strict";
 import type { Node, Edge } from "@xyflow/react";
-import { computeHierarchicalLayout } from "./graphLayout";
+import { computeHierarchicalLayout, ROW_GAP } from "./graphLayout";
 
 const W = 220;
 const FALLBACK = 112;
@@ -62,8 +62,8 @@ const chainLinks = (ids: string[]) =>
   assert.ok(columns[1] - columns[0] >= W, `columns ${columns}`);
 
   // Rows are spaced off the taller card, not a single guess for the whole flow.
-  assert.equal(p.get("s2")!.y - p.get("s1")!.y, 135 + 28);
-  assert.equal(p.get("s6")!.y - p.get("s5")!.y, 110 + 28);
+  assert.equal(p.get("s2")!.y - p.get("s1")!.y, 135 + ROW_GAP);
+  assert.equal(p.get("s6")!.y - p.get("s5")!.y, 110 + ROW_GAP);
 
   // Shorter than the same chain laid out the old way.
   const plain = lay(ids.map((id) => node(id)), links, false);
@@ -93,7 +93,7 @@ const chainLinks = (ids: string[]) =>
   assert.equal(p.get("b")!.y, p.get("c")!.y);
   assert.notEqual(p.get("b")!.x, p.get("c")!.x);
   // The rank clears its tallest member before the next one starts.
-  assert.equal(p.get("d")!.y - p.get("b")!.y, 160 + 28);
+  assert.equal(p.get("d")!.y - p.get("b")!.y, 160 + ROW_GAP);
   const tail = ["e", "f", "g"].map((id) => p.get(id)!.x);
   assert.equal(new Set(tail).size, 2);
   assert.equal(tail[0], tail[2]);
