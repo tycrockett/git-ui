@@ -1,6 +1,6 @@
 // npx esbuild src/services/flowText.check.ts --bundle --platform=node --outfile=/tmp/ft.cjs && node /tmp/ft.cjs
 import assert from "node:assert/strict";
-import { splitFact, splitInferred, anchorTarget, hiddenCount } from "./flowText";
+import { splitFact, splitInferred, anchorTarget, hiddenCount, codeSegments } from "./flowText";
 
 assert.deepEqual(splitFact("Loads: pending ports"), ["Loads:", "pending ports"]);
 assert.deepEqual(splitFact("Emits:port.submitted"), ["Emits:", "port.submitted"]);
@@ -35,3 +35,16 @@ assert.equal(
 );
 
 console.log("flowText checks passed");
+
+const code = (t: string) => codeSegments(t).filter((s) => s.code).map((s) => s.text);
+assert.deepEqual(code("setFlow rebuilds the graph"), ["setFlow"]);
+assert.deepEqual(code("Writes: flow.json with records"), ["flow.json"]);
+assert.deepEqual(code("see flowStore.ts:182 and cleanEdges()"), ["flowStore.ts:182", "cleanEdges()"]);
+assert.deepEqual(code("answers initialize and tools/list itself"), ["tools/list"]);
+assert.deepEqual(code("Unsets CLAUDE_CODE_SSE_PORT or the fork attaches"), ["CLAUDE_CODE_SSE_PORT"]);
+// Ordinary prose stays prose: neither an address nor a hyphenated acronym is a name.
+assert.deepEqual(code("Both transports bind 127.0.0.1 only, one JSON-RPC dispatcher, e.g. this"), []);
+assert.deepEqual(codeSegments("a `literal` span")[1], { text: "literal", code: true });
+// The split loses nothing: every character of the sentence comes back out.
+const prose = "setFlow writes flow.json on a debounce, and useMcpBridge.ts:92 picks the session.";
+assert.equal(codeSegments(prose).map((s) => s.text).join(""), prose);

@@ -57,3 +57,21 @@ export function anchorTarget(anchor: string): { file: string; line: number } | n
   const hit = ANCHOR_AT_LINE.exec(anchor.trim());
   return hit ? { file: hit[1], line: Number(hit[2]) } : null;
 }
+
+// Identifiers, filenames and anchors are what a reader hunts for inside a
+// sentence, so they are drawn as code rather than left to blend into the prose.
+// Order matters: a path is matched before the camelCase name sitting inside it.
+const CODE_TOKEN =
+  /(`[^`]+`|[\w~<>][\w./~<>-]*\.[A-Za-z][A-Za-z0-9]{1,4}(?::\d+)?|[A-Za-z_$][\w$]*\(\)|[a-z][a-z0-9$]*(?:[A-Z][A-Za-z0-9$]*)+|[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+|\b[a-z]+\/[a-z]+\b)/;
+
+export type ProseSegment = { text: string; code: boolean };
+
+export function codeSegments(text: string): ProseSegment[] {
+  const out: ProseSegment[] = [];
+  text.split(CODE_TOKEN).forEach((part, i) => {
+    if (!part) return;
+    const code = i % 2 === 1;
+    out.push({ text: code && part.startsWith("`") ? part.slice(1, -1) : part, code });
+  });
+  return out;
+}

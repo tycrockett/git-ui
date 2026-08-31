@@ -25,6 +25,7 @@ import {
   type FlowStep,
 } from "../../stores/flowStore";
 import { splitFact, splitInferred, anchorTarget } from "../../services/flowText";
+import { Prose } from "./FlowProse";
 import { X, Copy, Trash, Plus, Check, ArrowSquareOut, PaperPlaneRight } from "@phosphor-icons/react";
 
 export function FlowSidebar() {
@@ -343,7 +344,7 @@ function StepDetails({
 
       {step.summary && (
         <div className="text-[11px] leading-snug" style={{ color: "var(--theme-fg-muted)" }}>
-          {step.summary}
+          <Prose text={step.summary} />
         </div>
       )}
 
@@ -358,11 +359,11 @@ function StepDetails({
                 style={{ color: "var(--theme-fg-muted)" }}
               >
                 <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
-                  \u203a
+                  ›
                 </span>
                 <span className={inferred ? "italic" : undefined}>
                   {inferred && <span style={{ color: "var(--theme-fg-faint)" }}>Likely: </span>}
-                  {rest}
+                  <Prose text={rest} />
                 </span>
               </div>
             );
@@ -453,7 +454,7 @@ function StepDetails({
                     {lead}{" "}
                   </span>
                 )}
-                {rest}
+                <Prose text={rest} />
               </div>
             );
           })}

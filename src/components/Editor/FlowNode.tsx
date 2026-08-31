@@ -11,6 +11,7 @@ import {
   MAX_NODE_ANCHORS,
   MAX_NODE_FILES,
 } from "../../services/flowText";
+import { Prose } from "./FlowProse";
 import {
   patchDraftStepAtom,
   removeDraftStepAtom,
@@ -257,11 +258,11 @@ function Highlights({ highlights, expanded, onExpand }: Expandable & { highlight
             style={{ color: "var(--theme-fg-muted)" }}
           >
             <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
-              \u203a
+              ›
             </span>
             <span className={inferred ? "italic" : undefined}>
               {inferred && <span style={{ color: "var(--theme-fg-faint)" }}>Likely: </span>}
-              {rest}
+              <Prose text={rest} />
             </span>
           </div>
         );
@@ -367,7 +368,7 @@ function ReadBody({ d, expanded, onToggle }: { d: FlowNodeData; expanded: boolea
           className="text-[10px] leading-snug mt-1"
           style={{ color: "var(--theme-fg-muted)" }}
         >
-          {d.summary}
+          <Prose text={d.summary} />
         </div>
       )}
       {!!d.highlights?.length && <Highlights highlights={d.highlights} {...props} />}
