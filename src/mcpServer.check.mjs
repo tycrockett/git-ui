@@ -43,7 +43,13 @@ assert.deepEqual(
 assert.match(step.properties.tags.description, /DB . ATOMIC CLAIM/);
 assert.match(step.properties.anchors.description, /db\.dart:613/);
 // The budget: every number the card is built around.
-assert.match(step.properties.label.description, /max 8 words/);
+assert.match(step.properties.label.description, /normally 2-6 words, max 8 words/);
+// A title names its subject: a bare mechanism verb tells the reader nothing.
+assert.match(step.properties.label.description, /'Reject Invalid Member Mutation', not 'Reject'/);
+assert.match(tool.description, /TITLES NAME THEIR SUBJECT/);
+assert.match(tool.description, /FAILURE MECHANICS ARE NOT NODES/);
+assert.match(tool.description, /ONE FLOW, ONE MENTAL MODEL/);
+assert.match(tool.description, /THE TITLES ARE THE FLOW/);
 assert.match(step.properties.summary.description, /2 sentences and 35 words/);
 assert.match(step.properties.highlights.description, /0-2/);
 assert.match(step.properties.tags.description, /up to 3/);

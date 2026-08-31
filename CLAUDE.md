@@ -65,7 +65,7 @@ The graph is grounded in code but is not a call graph. A PM should understand th
 
 | Field | Budget | What it is |
 | --- | --- | --- |
-| `label` | 8 words | The action or decision. "Claim a SIM from the pool", never "Call claimCarrierLine". |
+| `label` | 2-6 words | The action and the thing it acts on. "Reject Invalid Member Mutation", never "Reject" or "Call claimCarrierLine". |
 | `tags` | 3 | Scan chips: `CRON · EVERY 6 MIN`, `DB · ATOMIC CLAIM`, `GUARD`. Never bury the mechanism in prose. |
 | `summary` | 35 words | What the unit does in the system. Lead with behaviour, not structure. |
 | `highlights` | 2 | Only what is material and non-obvious. "SKIP LOCKED prevents concurrent claims." |
@@ -77,7 +77,9 @@ Everything else — full reads and writes, every guard, SQL conditions, exceptio
 
 The connectors already say sequence, so never write "then it calls" or "after that". The code is the source of truth: prefix an inferred reason with `Likely:` and never present it as established.
 
-Before sending, per node: scannable in 3-5 seconds, and an engineer knows where to start looking. If not, remove detail.
+A catch, a null return or an overwrite is not a node — collapse the mechanics into the consequence they produce. Two unrelated code paths found in one investigation are two mental models; draw the one the user is working on.
+
+Before sending, hide every summary and tag and read the titles alone: they must explain the behaviour to a PM. Per node: scannable in 3-5 seconds, and an engineer knows where to start looking. If not, remove detail.
 
 ## Code Conventions
 
