@@ -27,118 +27,113 @@ assert.equal(notif.status, 202);
 
 const list = await post({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
 const names = list.json.result.tools.map((t) => t.name);
-assert.ok(names.includes("setFlow"), names.join(","));
-const tool = list.json.result.tools.find((t) => t.name === "setFlow");
-// cwd is required: it is the only thing telling one running Claude from another.
-assert.deepEqual(tool.inputSchema.required, ["steps", "cwd"]);
-const step = tool.inputSchema.properties.steps.items;
-assert.deepEqual(step.required, ["label"]);
-assert.deepEqual(
-  Object.keys(step.properties).sort(),
-  ["anchors", "facts", "files", "highlights", "id", "label", "next", "summary", "tags"],
-);
-// The node content rules live entirely in the tool text. If they stop reaching
-// claude the cards quietly go back to being paragraphs, and nothing else catches
-// it -- so the rules that do the most work are asserted one by one.
-assert.match(step.properties.tags.description, /DB . ATOMIC CLAIM/);
-assert.match(step.properties.anchors.description, /db\.dart:613/);
-// The budget: every number the card is built around.
-assert.match(step.properties.label.description, /normally 2-6 words, max 8 words/);
-// A title names its subject: a bare mechanism verb tells the reader nothing.
-assert.match(step.properties.label.description, /'Reject Invalid Member Mutation', not 'Reject'/);
-assert.match(tool.description, /TITLES NAME THEIR SUBJECT/);
-// The graph is a map of the code: the identifiers that decide what happens next are
-// the point of a node, and a branching node exists to name the one that picks its
-// edges. Without these the cards go back to "takes the appropriate action".
-assert.match(tool.description, /GROUND IT IN IDENTIFIERS/);
-assert.match(tool.description, /BRANCHING NODES/);
-assert.match(tool.description, /order_status/);
-assert.match(step.properties.summary.description, /mapping form/);
-// Prose spent on a file name is prose the anchors already carry.
-assert.match(tool.description, /REFERENCES/);
-assert.match(tool.description, /EVERY SENTENCE JUSTIFIES ITSELF/);
-assert.match(tool.description, /FAILURE MECHANICS ARE NOT NODES/);
-assert.match(tool.description, /ONE FLOW, ONE MENTAL MODEL/);
-assert.match(tool.description, /THE TITLES ARE THE FLOW/);
-assert.match(step.properties.summary.description, /3 short sentences and 35 words/);
-assert.match(step.properties.highlights.description, /0-2/);
-assert.match(step.properties.tags.description, /up to 3/);
-assert.match(step.properties.anchors.description, /Up to 2/);
-assert.match(tool.description, /Title 8 words\. Tags 3\. Summary 35 words\. Highlights 2\. Anchors 2\./);
-// A node is behaviour, not a call graph, and the checklist belongs off the card.
-assert.match(tool.description, /smallest meaningful unit of behaviour/);
-assert.match(tool.description, /Do NOT open a new node every time the code calls another function/);
-assert.match(tool.description, /never drawn on the card/);
-assert.match(step.properties.highlights.description, /NOT a checklist of every read, write, guard/);
-// Inferred intent has to stay marked as inferred.
-assert.match(tool.description, /Never present inferred intent as confirmed/);
-assert.match(step.properties.highlights.description, /Likely:/);
-// The connectors already say sequence; saying it again wastes the card.
-assert.match(tool.description, /DO NOT REPEAT THE GRAPH/);
+const tool = (name) => {
+  const found = list.json.result.tools.find((t) => t.name === name);
+  assert.ok(found, `${name} missing from tools/list: ${names.join(",")}`);
+  return found;
+};
 
-// A drawn flow holds still. Without these the tool text goes back to asking for a
-// redraw after every read, which is how the user loses a layout they arranged.
-assert.match(tool.description, /Draw when the user asks for a flow, or when this session has no flow yet/);
-assert.match(tool.description, /A question about a step is a question/);
-assert.match(step.properties.id.description, /Give every step one/);
-
-// The write direction: claude pointing at its own flow, and marking progress on it.
-const show = list.json.result.tools.find((t) => t.name === "showInFlow");
-assert.deepEqual(show.inputSchema.required, ["cwd"]);
-// select and highlight are separate keys on purpose -- pointing must not move the
-// user's own selection, so collapsing them would be a behaviour change.
-assert.deepEqual(
-  Object.keys(show.inputSchema.properties).sort(),
-  ["cwd", "filter", "highlight", "note", "select"],
-);
-const status = list.json.result.tools.find((t) => t.name === "setFlowStepStatus");
-assert.deepEqual(status.inputSchema.required, ["steps", "cwd"]);
-assert.deepEqual(
-  status.inputSchema.properties.steps.items.properties.status.enum,
-  ["working", "done", "none"],
-);
-
-// The surgical edit: one array, and the verb comes from what the entry carries.
-const edit = list.json.result.tools.find((t) => t.name === "editFlow");
-assert.deepEqual(edit.inputSchema.required, ["steps", "cwd"]);
-const editStep = edit.inputSchema.properties.steps.items;
-// Only the id is required: everything else is the change being asked for.
-assert.deepEqual(editStep.required, ["id"]);
-assert.deepEqual(
-  Object.keys(editStep.properties).sort(),
-  ["after", "anchors", "facts", "files", "highlights", "id", "label", "next", "remove", "summary", "tags"],
-);
-// editFlow does not restate the rules, but it must carry the same budget, or a
-// surgical edit becomes the way the limits get quietly ignored.
-assert.match(edit.description, /8-word 'label'.*3 'tags'.*35-word 'summary'.*2 'highlights'.*2 'anchors'/s);
-
-// The plan tools. cwd is the storage key here, not caller disambiguation -- a
-// plan belongs to the repo and outlives the session that drew it.
-const setPlan = list.json.result.tools.find((t) => t.name === "setPlan");
-assert.deepEqual(setPlan.inputSchema.required, ["pieces", "cwd"]);
-const planPiece = setPlan.inputSchema.properties.pieces.items;
-assert.deepEqual(planPiece.required, ["id", "label", "settled", "open"]);
-assert.deepEqual(
-  Object.keys(planPiece.properties).sort(),
-  ["id", "label", "open", "settled", "summary"],
-);
-// Nothing about the drawing crosses the wire: claude sends decisions, and the
-// page derives colour and height. If that stops being said, claude starts
-// inventing a score and the honesty of the grid goes with it.
-assert.match(setPlan.description, /never send a score/i);
-assert.match(setPlan.description, /getPlan first/);
-
-const setHard = list.json.result.tools.find((t) => t.name === "setPlanHardness");
-assert.deepEqual(setHard.inputSchema.required, ["pieces", "cwd"]);
-assert.deepEqual(setHard.inputSchema.properties.pieces.items.required, ["id", "settled", "open"]);
-// A patch resends whole lists; a reader who thinks it appends will lose decisions.
-assert.match(setHard.description, /resend its whole settled and open lists/);
-
-for (const name of ["getPlan", "getSelectedPlan"]) {
-  const t = list.json.result.tools.find((x) => x.name === name);
-  assert.ok(t, `${name} missing`);
-  assert.deepEqual(t.inputSchema.required, ["cwd"]);
+// The ontology tools are the whole point of this server, so their names are pinned:
+// a rename that misses useMcpBridge's switch fails here rather than at runtime.
+for (const name of [
+  "upsertContainers",
+  "upsertComponents",
+  "setRelationships",
+  "removeContainers",
+  "removeComponents",
+  "removeRelationships",
+  "getOntology",
+  "getSelection",
+  "showInBolt",
+]) {
+  const t = tool(name);
+  // cwd is required everywhere: it is which repo's model this is.
+  assert.ok(t.inputSchema.required.includes("cwd"), `${name} must require cwd`);
 }
+
+// The flow and plan paradigms are gone. Their tools must be too, or a caller keeps
+// drawing into a page that no longer exists.
+for (const gone of ["setFlow", "editFlow", "showInFlow", "setFlowStepStatus", "setPlan", "setPlanHardness", "getPlan", "getSelectedPlan", "getSelectedFlow"])
+  assert.ok(!names.includes(gone), `${gone} should have been removed`);
+
+const containers = tool("upsertContainers");
+assert.deepEqual(containers.inputSchema.required, ["containers", "cwd"]);
+assert.deepEqual(
+  Object.keys(containers.inputSchema.properties.containers.items.properties).sort(),
+  ["componentIds", "description", "id", "inputPorts", "name", "outputPorts", "parentId", "purpose", "reasoning", "state"],
+);
+// A port with no name says nothing, so the schema insists on one.
+assert.deepEqual(containers.inputSchema.properties.containers.items.properties.inputPorts.items.required, ["name"]);
+
+const components = tool("upsertComponents");
+assert.deepEqual(components.inputSchema.required, ["components", "cwd"]);
+const componentFields = components.inputSchema.properties.components.items.properties;
+assert.deepEqual(
+  Object.keys(componentFields).sort(),
+  ["codeReferences", "description", "id", "metadata", "name", "parentId", "state", "type"],
+);
+// All 25 ontology types and all 6 lifecycle states reach the caller as an enum, or it
+// guesses -- and a guessed type is a wrong icon.
+assert.equal(componentFields.type.enum.length, 25);
+assert.deepEqual(componentFields.state.enum, [
+  "discovered",
+  "proposed",
+  "hardened",
+  "implementing",
+  "implemented",
+  "uncertain",
+]);
+assert.ok(componentFields.type.enum.includes("scheduled_job"));
+assert.ok(componentFields.type.enum.includes("external_vendor"));
+assert.deepEqual(componentFields.codeReferences.items.required, ["path"]);
+
+const relationships = tool("setRelationships");
+assert.equal(relationships.inputSchema.properties.relationships.items.properties.type.enum.length, 18);
+assert.deepEqual(relationships.inputSchema.properties.relationships.items.required, ["source", "target", "type"]);
+
+assert.deepEqual(tool("removeContainers").inputSchema.required, ["ids", "cwd"]);
+assert.ok(tool("removeContainers").inputSchema.properties.withComponents);
+assert.deepEqual(tool("removeComponents").inputSchema.required, ["ids", "cwd"]);
+assert.deepEqual(tool("removeRelationships").inputSchema.required, ["relationships", "cwd"]);
+assert.deepEqual(Object.keys(tool("getSelection").inputSchema.properties), ["cwd"]);
+assert.deepEqual(
+  Object.keys(tool("showInBolt").inputSchema.properties).sort(),
+  ["collapse", "cwd", "expand", "filter", "highlight", "note", "select"],
+);
+assert.deepEqual(
+  Object.keys(tool("getOntology").inputSchema.properties).sort(),
+  ["cwd", "depth", "includeRelationships", "rootId", "states", "types"],
+);
+
+// The descriptions are the contract with the model, and every rule below is one a
+// graph is wrong without. Losing one to an edit of this very long prose is silent, so
+// each gets an assertion of its own.
+const clustering = containers.description;
+assert.match(clustering, /NOT required to correspond to a directory/);
+assert.match(clustering, /must not recreate the repository's directory structure/);
+assert.match(clustering, /BOUNDARY SIGNALS, in descending importance/);
+assert.match(clustering, /Shared responsibility/);
+assert.match(clustering, /Shared change surface/);
+assert.match(clustering, /Treat proximity as supporting evidence only/);
+assert.match(clustering, /Prefer a shallow hierarchy/);
+assert.match(clustering, /PORTS ARE THE BOUNDARY/);
+assert.match(clustering, /because the semantic understanding changed, never because the repository structure changed/);
+assert.match(clustering, /A plan does not create plan nodes/);
+assert.match(clustering, /reasoning IS NOT DECORATION/);
+
+const classifying = components.description;
+assert.match(classifying, /DO NOT CREATE A COMPONENT FOR EVERY SYMBOL/);
+assert.match(classifying, /prefer making it a child of a larger component rather than a peer/);
+assert.match(classifying, /STATE IS THE LIFECYCLE, NOT A SCORE/);
+assert.match(classifying, /CODE IS EVIDENCE, NOT STRUCTURE/);
+assert.match(classifying, /never replaced by a second set of nodes/);
+
+assert.match(relationships.description, /contains IS HIERARCHY/);
+assert.match(relationships.description, /Hierarchy is stored once/);
+assert.match(relationships.description, /not which function calls which function/);
+assert.match(relationships.description, /Do not attempt to record every possible relationship/);
+assert.match(tool("showInBolt").description, /This is the answer to a question about a node — not a redraw/);
+assert.match(tool("getOntology").description, /Read before you write/);
 
 const bad = await post({ jsonrpc: "2.0", id: 3, method: "nope" });
 assert.equal(bad.json.error.code, -32601);

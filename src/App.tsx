@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { dropTab, loadSettingsAtom, restoreTab, settingsAtom, type RemovedTab } from "./stores/directoryStore";
-import { loadFlowAtom, initFlowListeners } from "./stores/flowStore";
-import { loadPlanAtom, initPlanListeners } from "./stores/planStore";
+import { loadOntologyAtom, initOntologyListeners } from "./stores/ontologyStore";
 import { loadThemeAtom } from "./stores/themeStore";
 import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
 import { loadSnippetsAtom } from "./services/snippets/snippetStore";
@@ -112,8 +111,7 @@ function App() {
   const [, loadKeybindings] = useAtom(loadKeybindingsAtom);
   const [, loadSession] = useAtom(loadSessionAtom);
   const [, loadTreeState] = useAtom(loadTreeStateAtom);
-  const [, loadFlow] = useAtom(loadFlowAtom);
-  const [, loadPlan] = useAtom(loadPlanAtom);
+  const [, loadOntology] = useAtom(loadOntologyAtom);
   const [, loadSnippets] = useAtom(loadSnippetsAtom);
   const [, loadMru] = useAtom(loadMruAtom);
   const [, loadCommandHistory] = useAtom(loadCommandHistoryAtom);
@@ -124,12 +122,11 @@ function App() {
     void loadKeybindings();
     void loadSession();
     void loadTreeState();
-    void loadFlow();
-    void loadPlan();
+    void loadOntology();
     void loadSnippets();
     void loadMru();
     void loadCommandHistory();
-  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadFlow, loadPlan, loadSnippets, loadMru, loadCommandHistory]);
+  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadOntology, loadSnippets, loadMru, loadCommandHistory]);
 
   // LSP diagnostics listener
   useLspDiagnostics();
@@ -148,8 +145,7 @@ function App() {
   useEffect(() => {
     initSessionListeners();
     initTreeListeners();
-    initFlowListeners();
-    initPlanListeners();
+    initOntologyListeners();
     initMruListeners();
     initCommandHistoryListeners();
     const store = getDefaultStore();
@@ -265,7 +261,7 @@ function App() {
       // Only avoids a visible flash for commands known to emit nothing; `onEmpty`
       // is what actually keeps the palette closed, so a missing name here is
       // self-correcting.
-      const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "open", "web", "changes", "flow", "mkdir", "clear"]);
+      const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "open", "web", "changes", "bolt", "mkdir", "clear"]);
       // `bm` and `bm go` open the browser view; `bm list` and friends still print.
       const isNonResultCommand =
         nonResultCommands.has(command) ||

@@ -26,7 +26,7 @@ const skipped = generateLabels(3, ["A"]);
 assert.deepEqual(skipped, ["S", "D", "F"], `skip dropped the wrong chars: ${skipped}`);
 
 // A scoped pass: flow nodes bare, the rest of the flow prefixed.
-const scoped = ["flow", "flow-card", "overlay"];
+const scoped = ["bolt", "bolt-card", "overlay"];
 const bare = generateLabels(30, scoped.map((g) => GROUP_PREFIXES[g]));
 const pass = [...bare, ...scoped.flatMap((g) => labelsForGroup(g, 30))];
 for (const a of pass) {

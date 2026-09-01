@@ -408,343 +408,447 @@ class McpServer {
           inputSchema: { type: "object", properties: {} },
         },
         {
-          name: "setFlow",
+          name: "upsertContainers",
           description:
-            "Draw what you are working on as a flow in the IDE, so the user can see the shape of it. Draw when the user asks for a flow, or when this session has no flow yet. Otherwise leave the flow standing: reading more code, tracing something, planning, or answering a question is not a reason to redraw, and understanding the thing better than you did an hour ago is not one either. A question about a step is a question \u2014 answer it, and call showInFlow to point at the step you mean rather than redrawing the flow around it. Once a flow exists, changing part of it is editFlow; setFlow replaces the whole flow and throws away the steps the user has sketched but not yet submitted, so it is right only when the whole shape turned out to be wrong. Send the whole flow each time; it replaces whatever was there before. Steps run in array order; give a step 'next' only to fork, jump, or end a branch. Aim for 4-10 steps.\n\nWHAT THE GRAPH IS. A map of the code, not documentation of it and not a call graph. The titles are behaviour a product manager would recognise; the text inside a node grounds that behaviour in the code that decides it, so an engineer knows where to start. Do not reproduce the source inside a node.\n\nWHAT A NODE IS. The smallest meaningful unit of behaviour needed to understand the flow: one thing the system does, decides, changes, waits for, sends, receives, or coordinates. It may be one function, several working together, a cron job, a business rule, a guard, a DB operation, an API interaction, an event-driven process, a state transition, a retry or recovery path, or a manual step outside the code. Do NOT open a new node every time the code calls another function. Split when the system moves into another responsibility, decision, state transition, external interaction, or independently understandable unit.\n\nGROUND IT IN IDENTIFIERS. Use the real names from the code whenever they decide what happens next, in backticks: condition variables, enum and status values, important fields, function names, events, queue and job names, API operations, database state, returned values. 'Branches on `order_status`: `COMPLETE` activates the carrier line, `FAILED` releases the claimed SIM' \u2014 never 'checks whether the order succeeded and takes the appropriate action'. The first lets a reader connect the diagram to the code; the second sends them back to grep. The identifiers that explain a branch are the ones to keep.\n\nBRANCHING NODES. When a node has more than one outgoing edge, the condition that selects the edge is the most important thing on the card. Name the expression evaluated, the values that matter, and the behaviour each one selects: '`apiOwned === true` reuses the existing carrier line; `apiOwned === false` claims a SIM from the pool'. From three values up, or where the values are themselves the point, use the mapping form \u2014 a lead line, then one line per value:\nBranches on `port_order_outcome`:\n- `success` \u2192 commit the claim\n- `failure` \u2192 roll it back\n- `unknown` \u2192 leave the line held\nNothing unrelated belongs in a branching node.\n\nSCOPE. A node explains three things and nothing else: what this step does, the code fact that controls its behaviour, and why the flow leaves through the edges it leaves through. If the function holds twelve interesting details and two of them affect the surrounding flow, describe those two. Do not summarise the whole function, and do not try to keep every fact you turned up while reading it. Ask what someone needs to know to understand why the graph enters this node and why it leaves through these edges \u2014 not what the function does in its entirety.\n\nTITLES NAME THEIR SUBJECT. The title carries the system behaviour, normally 2-6 words, and the body grounds it in code: 'Decide whether a held line is spent', not 'Check findHeldCarrierLineForMobileLine()'. Name the thing acted on, never a bare mechanism verb: 'Tick', 'Fail', 'Swallow', 'Drop', 'Overwrite', 'Loop', 'Process', 'Handle', 'Execute', 'Reject'. 'Reject Invalid Member Mutation', not 'Reject'. 'Replace Cached GraphQL Schema', not 'Overwrite'. 'Save Pending Carrier Lines', not 'Loop'. Never make the reader infer the subject.\n\nFAILURE MECHANICS ARE NOT NODES. A catch, a null return, a filter or an overwrite is not a node on its own. Collapse the mechanics into the consequence they produce: 'Subschema Unavailable' -> 'Exclude Failed Subschema' -> 'Replace Combined Schema' -> 'Requests Lose Those Fields', never 'Fail' -> 'Swallow' -> 'Drop' -> 'Overwrite' -> 'Reject'. The mechanics belong in the summary or in 'facts'.\n\nONE FLOW, ONE MENTAL MODEL. Two unrelated code paths are not one vertical narrative because the same investigation turned up both. Draw the one the user is working on \u2014 Bolt keeps one flow per session, so a second mental model wired onto the end of the first is theirs to untangle.\n\nTHE CARD. A node card holds a title, up to 3 tags, a short summary, 0-2 highlights, and up to 2 code anchors. That is the whole visible node. Plain language for the behaviour, exact names for the code, and nobody should have to read a paragraph.\n\nREFERENCES. File names, line numbers and secondary function names belong in 'anchors' and 'files', which the card already draws. Do not spend a sentence of prose saying where something lives when the reference says it.\n\nDENSITY AND BUDGET, and do not exceed it just because more is true. Title 8 words. Tags 3. Summary 35 words. Highlights 2. Anchors 2. A summary is 1-3 short sentences; a branch mapping's lines are part of it and count against its words. Total prose 45 words, excluding title, tags and anchors. Add nothing beyond the mapping unless it explains another outgoing edge. The source is still there for the rest.\n\nDO NOT REPEAT THE GRAPH. The connectors already say sequence and branching. Never write 'then it calls', 'next', 'after that', or 'if successful it moves on'. What a connector cannot say is the condition that chose it, which is the one thing a branching node must.\n\nFACT VS INFERENCE. The code is the source of truth; do not invent business intent. State what the code establishes. If a likely purpose is worth saying but is not established, prefix that highlight with 'Likely:' \u2014 it is then drawn as a guess. Never present inferred intent as confirmed.\n\nDETAIL GOES IN 'facts'. Full reads and writes, every guard, SQL conditions, exceptions, emitted events, counters, exact state mutations, secondary files: put them in 'facts', which is kept but never drawn on the card. Anything that does not earn a place on the card belongs there rather than nowhere. Detail that explains an outgoing edge is not detail \u2014 that goes in the summary.\n\nEVERY SENTENCE JUSTIFIES ITSELF. A sentence stays only if it says what this node represents, why it exists, or why the flow goes to the next one. If it does none of the three, cut it.\n\nTHE TITLES ARE THE FLOW. Before you send, hide every summary, tag and anchor and read the titles in order: they alone must explain the behaviour to a technically literate product manager. If they do not, fix the titles, not the summaries. Then per node: can someone scan it in 3-5 seconds and know what part of the system it is, and can an engineer tell where to start looking? If not, remove detail until both are true.",
+            "Create or update Containers in Bolt's model of this repo, so the user can see the shape of the system they are working on. Bolt does not draw a file tree or a call graph: it draws an AI-maintained semantic model made of Containers (units of responsibility), Components (typed ontology objects), Ports (a container's semantic boundary) and typed Relationships. Draw when the user asks, or when this repo has no model yet for the area you are working in. Otherwise leave the model standing: reading more code, tracing something or answering a question is not a reason to redraw. A question about a container is a question — answer it and call showInBolt to point at it.\n\nWHAT A CONTAINER IS. An AI-defined cohesive unit of software responsibility: the components an engineer would want to understand, discuss, plan against or change together. A container is NOT required to correspond to a directory, file, class, package, service or deployment boundary, and you must not recreate the repository's directory structure through containers. Ask: which pieces of this software work together to accomplish one recognisable responsibility, and would likely need to be reasoned about together when that responsibility changes?\n\nBOUNDARY SIGNALS, in descending importance. 1. Shared responsibility — they collectively accomplish one recognisable behaviour or outcome. 2. Shared change surface — a feature or a bug would commonly require reasoning about them together. 3. Shared business concept — they operate around the same business concept. 4. Execution relationship — they call, trigger, send to, receive from or otherwise execute together. 5. Shared state — they read or write the same important state. 6. Structural proximity — they sit in the same module or directory. Treat proximity as supporting evidence only, never as the primary reason for clustering.\n\nHIERARCHY. Prefer a shallow hierarchy: Domain, then Container, then an optional sub-container, then Components. Avoid arbitrary nesting. Use a sub-container only when it materially improves understanding — 'Carrier Submission' splitting into 'Standard Carrier Integration' and 'Progressive Integration' because Progressive genuinely behaves differently, not because two folders exist.\n\nPORTS ARE THE BOUNDARY. inputPorts and outputPorts name the meaningful information, events, resources or control entering and leaving the responsibility — 'Quote Request' in, 'Quote Received' and 'Submission Failed' out. Name each port's componentIds: the internals that consume an input or produce an output. When the user has the container collapsed, Bolt routes every crossing relationship through the port that names the internal it touches, and through the box itself when no port does. A container with no ports is a black box the user cannot read from the outside, so give every container the ports it actually has.\n\nreasoning IS NOT DECORATION. One sentence on why these components belong together, in terms of the signals above. It is what lets you, or the next session, decide later whether the cluster still holds.\n\nRE-CLUSTERING. Container boundaries are interpretations, not facts. Split, merge, rename or reorganise them as your understanding improves — but because the semantic understanding changed, never because the repository structure changed. Components and their code references survive it: move a component by naming it in the new container's componentIds and Bolt takes it out of the old one and tells you it did.\n\nPLANNING USES THE SAME MODEL. A plan does not create plan nodes. It creates proposed Containers, Components, Ports and Relationships with state 'proposed', beside the discovered ones, and they transition through 'hardened', 'implementing' and 'implemented' as the work lands. Never build a second representation of planned work.\n\nPATCH SEMANTICS. Send only what changes. A field you omit is left alone; a field you send replaces what was there; an empty string clears prose and an empty array clears a list. A container you name by an id that does not exist yet is created, and then it needs a name.\n\nBUDGET. name 2-5 words, and it names the responsibility, not the mechanism: 'Carrier Submission', never 'submitQuote() and friends'. purpose one sentence. description 1-3 sentences. reasoning one sentence. Nothing here reproduces the source.",
           inputSchema: {
             type: "object",
             properties: {
-              steps: {
+              containers: {
                 type: "array",
-                description: "The complete flow, in order, replacing any previous one",
+                description: "The containers to create or update. Only the fields you send change.",
                 items: {
                   type: "object",
                   properties: {
                     id: {
                       type: "string",
-                      description: "Short slug, unique within the flow. Give every step one, not just the ones another step's 'next' points at: a step without an id is keyed by its position in the array, so a later redraw that inserts or reorders a step hands the positions the user arranged by hand to the wrong nodes.",
+                      description:
+                        "The container's stable id. Omit it to create one from the name; send a known id to update that container.",
                     },
-                    label: {
+                    name: {
                       type: "string",
-                      description: "TITLE. The system behaviour this step carries, normally 2-6 words, max 8 words, active and concrete: 'Decide whether a held line is spent', not 'Check findHeldCarrierLineForMobileLine()' \u2014 the body is where the identifiers go. 'Claim a SIM from the pool', 'Submit pending T-Mobile ports', 'Keep the SIM claimed after failure'. Name the thing acted on, never a bare mechanism verb: 'Reject Invalid Member Mutation', not 'Reject'; 'Replace Cached GraphQL Schema', not 'Overwrite'. Not the function that does it either: never 'Call claimCarrierLine', 'Execute conditional', 'Run database query'. An implementation-only title is right only when the implementation is itself the meaningful concept.",
+                      description: "The responsibility this container owns, 2-5 words. Required when creating.",
                     },
-                    tags: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "TYPE / CONTEXT TAGS, up to 3, drawn as chips. Scan anchors, not a taxonomy: 'CRON \u00b7 EVERY 6 MIN', 'DB \u00b7 ATOMIC CLAIM', 'API \u00b7 T-MOBILE', 'EVENT \u00b7 PORT COMPLETED', 'QUEUE \u00b7 RETRY', 'GUARD', 'FAILURE', 'RECOVERY', 'STATE CHANGE', 'CACHE', 'LOOP', 'ROOT CAUSE', 'REGRESSION', 'UNVERIFIED'. Surface the execution mechanism here when it materially explains the behaviour \u2014 never bury it in prose as 'this happens to be executed by a cron job'. A tag never substitutes for a meaningful title. Omit them when they add nothing.",
-                    },
-                    summary: {
+                    purpose: {
                       type: "string",
-                      description: "SUMMARY. What this unit does in the system and the code fact that controls it: at most 3 short sentences and 35 words. Lead with the behaviour, then the identifier that decides it, in backticks \u2014 'Claims the oldest available SIM matching the port's BAN and SOC. `FOR UPDATE SKIP LOCKED` is what keeps two runs off the same row.' Do not restate the title as a sentence and do not narrate the implementation line by line. A branching step may use the mapping form instead: a lead line naming the expression, then one '- `value` \u2192 behaviour' line per outgoing edge. Line breaks are kept, so the mapping is drawn as rows.",
+                      description: "One sentence: the one responsibility this container owns.",
                     },
-                    highlights: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "0-2 things that are materially important and not obvious from the summary: a rule that changes what this unit does, or the condition behind another outgoing edge. 'SKIP LOCKED prevents concurrent claims.' 'The SIM stays claimed until the number actually ports.' 'Existing carrier orders are reused instead of resubmitted.' NOT a checklist of every read, write, guard, branch, exception, query condition, return value, emitted event or counter \u2014 those go in 'facts'. Include one only if it changes how someone understands or modifies this unit, or explains where an edge goes. Prefix an inferred reason with 'Likely:' so it is drawn as a guess.",
+                    description: {
+                      type: "string",
+                      description: "1-3 sentences on what lives here and what it does.",
                     },
-                    anchors: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "Up to 2 code references, the best engineer jump points: a symbol, job or event name ('submitTMobilePorts()', 'claimCarrierLine()'), or the most relevant file and line ('cron.dart:62', 'db.dart:613'). A compact path is fine when it helps: 'job.json \u2192 cron.dart \u2192 port_submitter.dart'. A 'path:line' anchor opens at that line when clicked. Do not list every file or function the behaviour touches.",
+                    reasoning: {
+                      type: "string",
+                      description:
+                        "One sentence on why these components belong together, in terms of the boundary signals.",
                     },
-                    files: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "Files that implement this step. Absolute or repo-relative. These are what the step is made of; 'anchors' is where to start reading.",
+                    parentId: {
+                      type: "string",
+                      description:
+                        "The container this one sits inside, usually a domain. Send an empty string to make it a root.",
                     },
-                    facts: {
+                    componentIds: {
                       type: "array",
+                      description:
+                        "Every component this container holds. Replaces the current membership, and moves a component out of whatever container held it before. A component belongs to exactly one container.",
                       items: { type: "string" },
-                      description: "The detail layer, kept with the step but never drawn on the card, so length here is not the enemy. Full reads and writes, every guard, SQL conditions, exceptions, emitted events, counters, exact state mutations, secondary files. Lead each line with the kind of fact and a colon \u2014 'Loads: pending ports, rollout state', 'Writes: port.status, submitted_at', 'Guards: FOR UPDATE SKIP LOCKED', 'Emits: port.submitted' \u2014 and the lead is emphasised where it is shown. Detail that explains an outgoing edge is not detail: that belongs in the summary.",
                     },
-                    next: {
+                    inputPorts: {
                       type: "array",
-                      items: { type: "string" },
-                      description: "Step ids this flows into. Omit to flow into the next step in the array; pass an empty array to end a branch.",
+                      description: "What meaningfully enters this responsibility.",
+                      items: {
+                        type: "object",
+                        properties: {
+                          name: { type: "string", description: "'Quote Request', 'Eligible Carriers'." },
+                          description: { type: "string" },
+                          state: {
+                            type: "string",
+                            enum: [
+                              "discovered",
+                              "proposed",
+                              "hardened",
+                              "implementing",
+                              "implemented",
+                              "uncertain",
+                            ],
+                          },
+                          componentIds: {
+                            type: "array",
+                            description: "The internals that consume this input.",
+                            items: { type: "string" },
+                          },
+                        },
+                        required: ["name"],
+                      },
+                    },
+                    outputPorts: {
+                      type: "array",
+                      description: "What meaningfully leaves this responsibility.",
+                      items: {
+                        type: "object",
+                        properties: {
+                          name: { type: "string", description: "'Quote Received', 'Submission Failed'." },
+                          description: { type: "string" },
+                          state: {
+                            type: "string",
+                            enum: [
+                              "discovered",
+                              "proposed",
+                              "hardened",
+                              "implementing",
+                              "implemented",
+                              "uncertain",
+                            ],
+                          },
+                          componentIds: {
+                            type: "array",
+                            description: "The internals that produce this output.",
+                            items: { type: "string" },
+                          },
+                        },
+                        required: ["name"],
+                      },
+                    },
+                    state: {
+                      type: "string",
+                      description:
+                        "Where this container is in its life: 'discovered' exists in the code, 'proposed' was introduced by a plan, 'hardened' is defined well enough to build, 'implementing' is being built, 'implemented' is backed by real code, 'uncertain' is not yet grounded.",
+                      enum: [
+                        "discovered",
+                        "proposed",
+                        "hardened",
+                        "implementing",
+                        "implemented",
+                        "uncertain",
+                      ],
                     },
                   },
-                  required: ["label"],
                 },
               },
               cwd: {
                 type: "string",
                 description:
-                  "Your working directory, absolute. It is how the IDE tells your session apart from every other Claude running \u2014 without it the flow can be filed under someone else's session, or refused outright.",
+                  "Your working directory, absolute. It says which repo's model this is; the model belongs to the repo, not to your session.",
               },
               sessionId: {
                 type: "string",
-                description:
-                  "The session this flow belongs to. Pass it only when you were told to, which means you are a fork drawing on behalf of the session you came from; otherwise leave it out and let cwd decide.",
+                description: "Optional. Attributes what you write to a session, for the user's own filtering.",
               },
             },
-            required: ["steps", "cwd"],
+            required: ["containers", "cwd"],
           },
         },
         {
-          name: "editFlow",
+          name: "upsertComponents",
           description:
-            "Change part of the flow you already drew, without redrawing it. Reach for this instead of setFlow whenever the change is local \u2014 retitling a step, adding a tag or a highlight, adding files or anchors, inserting a step, branching off one, dropping one \u2014 because setFlow replaces the whole flow and the user loses the nodes they have arranged by hand. Steps carry the same fields setFlow describes, under the same budget: an 8-word 'label', up to 3 'tags', a 35-word 'summary', at most 2 'highlights', at most 2 'anchors', plus 'files' and the off-card 'facts'. The same prose rules hold: the title is the behaviour, the summary grounds it in the identifiers that decide it, in backticks, and a step with more than one outgoing edge leads with the condition that selects them. Send only the steps that change. An entry naming a step you already drew patches it: only the keys you send change, the rest are left alone. An entry naming an id the flow does not have inserts a new step, which needs 'after'. Step ids come from getSelectedFlow or from what you sent to setFlow; ids the flow does not have are rejected rather than guessed at, so read them back. Use setFlow when your understanding of the whole thing changed.",
+            "Create or update Components: the typed ontology objects a container is made of. Every component has a stable ontology type saying WHAT KIND OF SOFTWARE THING it is, and a name saying what it means in this project. Bolt draws the icon from the type and the meaning from the name, so a wrong type is a wrong picture.\n\nDO NOT CREATE A COMPONENT FOR EVERY SYMBOL. A symbol existing is not a reason. Create a component when it helps an engineer understand, plan or change the system. Include low-level detail — a variable, a column, a parameter — only when it materially contributes to understanding the represented behaviour, and prefer making it a child of a larger component rather than a peer: a db_column under its db_table, a function under the service that owns it, via parentId.\n\nSTATE IS THE LIFECYCLE, NOT A SCORE. 'discovered' exists in the current implementation. 'proposed' was introduced by a plan and is not yet defined. 'hardened' is a planned component whose purpose and relationships are sufficiently defined. 'implementing' is being created or changed right now. 'implemented' is backed by actual implementation. 'uncertain' means you could not ground its classification or meaning. Planned work moves through these states; it is never replaced by a second set of nodes.\n\nCODE IS EVIDENCE, NOT STRUCTURE. codeReferences are how an engineer gets from the model to the source. Give the path, and the line when you have one. They are the grounding for the component, not its definition, so a component with no reference is fine when the thing it names is real — an external vendor, a proposed worker.\n\nPATCH SEMANTICS. Send only what changes. A field you omit is left alone; a field you send replaces what was there; an empty array clears a list and an empty string clears prose. Reclassifying is sending {id, type}; moving through the lifecycle is sending {id, state}. A component named by an unknown id is created, and then it needs a name and a type.\n\nBUDGET. name is the project-specific meaning — 'submitQuote()', 'carrier_quotes', 'Progressive'. description 1-2 sentences on what it does and the identifier that decides it. Nothing here reproduces the source.",
           inputSchema: {
             type: "object",
             properties: {
-              steps: {
+              components: {
                 type: "array",
-                description: "Only the steps that change. Applied in order.",
+                description: "The components to create or update. Only the fields you send change.",
                 items: {
                   type: "object",
                   properties: {
                     id: {
                       type: "string",
                       description:
-                        "The step to change. An id already in the flow patches that step; a new id inserts a step.",
+                        "The component's stable id. Omit it to create one from the name; send a known id to update that component.",
                     },
-                    label: {
-                      type: "string",
-                      description: "New title for the step \u2014 the behaviour it names and the thing it acts on, normally 2-6 words, max 8 words, active and concrete. Never a bare mechanism verb: 'Reject Invalid Member Mutation', not 'Reject'. Required when inserting.",
-                    },
-                    tags: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "Replaces the step's tags, up to 3 scan chips: 'CRON \u00b7 EVERY 6 MIN', 'DB \u00b7 ATOMIC CLAIM', 'GUARD'. Omit to leave them alone; an empty array clears them.",
-                    },
-                    summary: {
-                      type: "string",
-                      description: "New summary: what the unit does in the system and the code fact that controls it, at most 3 short sentences and 35 words, with the deciding identifiers in backticks. A branching step may use the mapping form instead \u2014 a lead line, then one '- `value` \u2192 behaviour' line per outgoing edge. An empty string clears it.",
-                    },
-                    highlights: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "Replaces the step's highlights \u2014 the 0-2 things that matter and are not obvious from the summary, such as a rule that changes what this unit does or the condition behind another outgoing edge. Prefix an inferred reason with 'Likely:'. Omit to leave them alone; an empty array clears them.",
-                    },
-                    anchors: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "Replaces the step's code anchors, at most 2 jump points into this unit. Omit to leave them alone; an empty array clears them.",
-                    },
-                    files: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "Replaces the step's files. Omit to leave them alone.",
-                    },
-                    facts: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "Replaces the step's detail layer \u2014 full reads and writes, guards, SQL conditions, exceptions, emitted events \u2014 which is kept but never drawn on the card. Omit to leave it alone; an empty array clears it.",
-                    },
-                    next: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "Rewires the step: it flows into exactly these ids, and an empty array ends the branch. On an insert, passing 'next' is how you branch \u2014 the step you inserted after keeps everything it already pointed at. Omit it on an insert and the new step goes in series, taking over what 'after' pointed at.",
-                    },
-                    after: {
+                    type: {
                       type: "string",
                       description:
-                        "Insert only: the id of the step this one follows. Required for a new id, ignored when patching.",
+                        "What kind of software thing this is. Required when creating. This drives the icon.",
+                      enum: [
+                        "domain",
+                        "capability",
+                        "workflow",
+                        "business_entity",
+                        "business_rule",
+                        "service",
+                        "function",
+                        "api_endpoint",
+                        "event",
+                        "queue",
+                        "trigger",
+                        "scheduled_job",
+                        "worker",
+                        "ui_surface",
+                        "database",
+                        "db_table",
+                        "db_column",
+                        "model",
+                        "variable",
+                        "cache",
+                        "file",
+                        "external_vendor",
+                        "external_api",
+                        "config",
+                        "infrastructure",
+                      ],
                     },
-                    remove: {
-                      type: "boolean",
+                    name: {
+                      type: "string",
+                      description: "What this is in this project. Required when creating.",
+                    },
+                    description: {
+                      type: "string",
                       description:
-                        "Delete this step. Its neighbours are wired to each other so the flow is not cut in two.",
+                        "1-2 sentences: what it does, and the identifier that decides what happens next.",
+                    },
+                    state: {
+                      type: "string",
+                      enum: [
+                        "discovered",
+                        "proposed",
+                        "hardened",
+                        "implementing",
+                        "implemented",
+                        "uncertain",
+                      ],
+                    },
+                    parentId: {
+                      type: "string",
+                      description:
+                        "A larger component this one is part of — a db_column under its db_table. Container membership is separate and lives on the container. Send an empty string to un-nest it.",
+                    },
+                    codeReferences: {
+                      type: "array",
+                      description:
+                        "Where this is in the source: the evidence for the component. 'src/quote.ts:42' or {path, line, symbol}.",
+                      items: {
+                        type: "object",
+                        properties: {
+                          path: { type: "string" },
+                          line: { type: "number" },
+                          symbol: { type: "string" },
+                        },
+                        required: ["path"],
+                      },
+                    },
+                    metadata: {
+                      type: "object",
+                      description:
+                        "Anything else worth keeping that is not prose — a cron expression, a queue name, a table's row count. Never drawn on the card.",
                     },
                   },
-                  required: ["id"],
                 },
               },
               cwd: {
                 type: "string",
-                description: "Your working directory, absolute. It identifies whose flow to edit.",
+                description: "Your working directory, absolute. It says which repo's model this is.",
+              },
+              sessionId: {
+                type: "string",
+                description: "Optional. Attributes what you write to a session.",
               },
             },
-            required: ["steps", "cwd"],
+            required: ["components", "cwd"],
           },
         },
         {
-          name: "getSelectedFlow",
+          name: "setRelationships",
           description:
-            "Read your own flow as drawn in Bolt and which of its steps the user has selected on the canvas. Bolt shows the flow of whichever Claude session the user has focused, so a selection exists only while that is you. Call this whenever the user points at the diagram rather than naming a file \u2014 \"this step\", \"the selected node\", \"what I have highlighted\", \"here\" \u2014 and before answering a question that assumes you know where they are looking. Returns the whole flow in order plus the selected steps with their labels, descriptions and files.",
+            "Create or update typed Relationships: the meaningful interaction between components and containers. A relationship says how the represented responsibility actually works, so prefer the ones that explain that. Do not attempt to record every possible relationship — a graph asserting everything shows nothing.\n\nWHAT TO DRAW. Flow should communicate how responsibilities interact, not which function calls which function. At the top level that is 'Quote Intake' to 'Carrier Eligibility' to 'Carrier Submission'. Inside a container it is the components that make the responsibility work.\n\ncontains IS HIERARCHY. Sending type 'contains' does not create an edge: a container containing a component sets that container's membership, a container containing a container nests it, and a component containing a component nests it. Hierarchy is stored once, and Bolt draws it as nesting rather than as a line. Reading the model gives those contains rows back, and removeRelationships on one cuts the link.\n\nSTATE. A relationship has the same lifecycle as everything else: a planned interaction is 'proposed' and hardens with the plan. A proposed relationship is drawn soft.\n\nSending a relationship that already exists updates it. Both ends must exist first.",
           inputSchema: {
             type: "object",
             properties: {
+              relationships: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    source: { type: "string", description: "The component or container the interaction starts from." },
+                    target: { type: "string", description: "The component or container it acts on." },
+                    type: {
+                      type: "string",
+                      enum: [
+                        "contains",
+                        "implements",
+                        "calls",
+                        "reads",
+                        "writes",
+                        "sends",
+                        "receives",
+                        "triggers",
+                        "schedules",
+                        "depends_on",
+                        "validates",
+                        "transforms",
+                        "routes_to",
+                        "stores",
+                        "represents",
+                        "integrates_with",
+                        "produces",
+                        "consumes",
+                      ],
+                    },
+                    state: {
+                      type: "string",
+                      enum: [
+                        "discovered",
+                        "proposed",
+                        "hardened",
+                        "implementing",
+                        "implemented",
+                        "uncertain",
+                      ],
+                    },
+                    description: {
+                      type: "string",
+                      description: "Optional: the condition or payload that makes this interaction what it is.",
+                    },
+                  },
+                  required: ["source", "target", "type"],
+                },
+              },
               cwd: {
                 type: "string",
-                description:
-                  "Your working directory, absolute. It identifies your session, whose flow this returns. `onScreen` is false when the user is looking at a different session, in which case nothing is selected.",
+                description: "Your working directory, absolute. It says which repo's model this is.",
               },
+              sessionId: { type: "string" },
+            },
+            required: ["relationships", "cwd"],
+          },
+        },
+        {
+          name: "removeContainers",
+          description:
+            "Remove containers. By default their components are released and become unassigned, which is what a merge or a re-cluster wants; pass withComponents to delete the components too, which is right only when the responsibility itself is gone from the code. A nested container rises to its grandparent rather than being stranded.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              ids: { type: "array", items: { type: "string" } },
+              withComponents: {
+                type: "boolean",
+                description:
+                  "Delete the components this container held, and anything nested under them. Off by default.",
+              },
+              cwd: { type: "string", description: "Your working directory, absolute." },
+            },
+            required: ["ids", "cwd"],
+          },
+        },
+        {
+          name: "removeComponents",
+          description:
+            "Remove components that are no longer part of the system. Their relationships go with them, they leave the container and the ports that named them, and anything nested under them rises to their parent. Removing a component because you reclassified it is wrong — send upsertComponents with the new type and keep its history and its code references.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              ids: { type: "array", items: { type: "string" } },
+              cwd: { type: "string", description: "Your working directory, absolute." },
+            },
+            required: ["ids", "cwd"],
+          },
+        },
+        {
+          name: "removeRelationships",
+          description:
+            "Remove relationships by naming the same source, target and type you created them with. A 'contains' triple cuts the hierarchy link it stands for: the component leaves the container, or the child is un-nested.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              relationships: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    source: { type: "string" },
+                    target: { type: "string" },
+                    type: { type: "string" },
+                  },
+                  required: ["source", "target", "type"],
+                },
+              },
+              cwd: { type: "string", description: "Your working directory, absolute." },
+            },
+            required: ["relationships", "cwd"],
+          },
+        },
+        {
+          name: "getOntology",
+          description:
+            "Read this repo's model back: its containers with their ports and membership, its components with their types, states and code references, and its relationships. Read before you write when you did not build the current model yourself — it is how you find the ids to update rather than creating a second component for something already there. Hierarchy comes back both as parentId and componentIds and as the 'contains' rows they stand for.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              rootId: {
+                type: "string",
+                description: "Only this container or component and what is under it.",
+              },
+              depth: {
+                type: "number",
+                description: "How many levels below rootId to include. Omit for all of them.",
+              },
+              types: {
+                type: "array",
+                description: "Only components of these ontology types.",
+                items: { type: "string" },
+              },
+              states: {
+                type: "array",
+                description: "Only objects in these lifecycle states — 'proposed' to read back a plan.",
+                items: { type: "string" },
+              },
+              includeRelationships: {
+                type: "boolean",
+                description: "Include relationships. On by default.",
+              },
+              cwd: { type: "string", description: "Your working directory, absolute." },
             },
             required: ["cwd"],
           },
         },
         {
-          name: "showInFlow",
+          name: "getSelection",
           description:
-            "Point at your own flow in the IDE so the user can see which step you mean. Use it whenever your answer is about a specific part of the flow — \"the node that does x\", \"where that happens\", \"this is the step that breaks\" — instead of describing where to look. Step ids come from getSelectedFlow or from the flow you sent to setFlow; ids that are not in the flow are rejected, so read them back rather than guessing. Highlighting and selecting are different: highlight is you pointing, select is you moving the user's own selection. Only works while the user is looking at your session's flow.",
+            "What the user has selected in Bolt's graph, which container they have opened, and whether they are looking at this repo at all. Call it when the user says 'this one' or 'these', or before answering a question about something they are pointing at.",
           inputSchema: {
             type: "object",
             properties: {
-              highlight: {
-                type: "array",
-                items: { type: "string" },
-                description:
-                  "Step ids to point at. This is the usual one: it rings the steps and moves the canvas to them, and leaves the user's selection untouched. Replaces any previous highlight; send an empty array to clear it.",
-              },
+              cwd: { type: "string", description: "Your working directory, absolute." },
+            },
+            required: ["cwd"],
+          },
+        },
+        {
+          name: "showInBolt",
+          description:
+            "Point the user at part of the model. Select the things you are talking about, expand the container whose insides you are describing, highlight a set with a note, or filter the canvas. This is the answer to a question about a node — not a redraw. Expanding a container opens the chain above it too, so the user actually sees it. Send an empty array to take a pointer back down.",
+          inputSchema: {
+            type: "object",
+            properties: {
               select: {
                 type: "array",
+                description: "Container or component ids to select, as if the user had clicked them.",
                 items: { type: "string" },
-                description:
-                  "Step ids to actually select, exactly as if the user had clicked them — it replaces whatever they had selected, and getSelectedFlow will read it back. Only when they asked you to select something; to merely draw attention, use highlight.",
+              },
+              expand: {
+                type: "array",
+                description: "Container ids to open, revealing what is inside them.",
+                items: { type: "string" },
+              },
+              collapse: {
+                type: "array",
+                description: "Container ids to close again.",
+                items: { type: "string" },
+              },
+              highlight: {
+                type: "array",
+                description: "Ids to ring on the canvas without changing the selection.",
+                items: { type: "string" },
               },
               note: {
                 type: "string",
-                description:
-                  "One line shown beside the highlight saying why you are pointing there. A few words: 'this is where the token is refreshed'.",
+                description: "One line shown beside the highlight, saying what the user is looking at.",
               },
               filter: {
                 type: "string",
-                description:
-                  "Dim every step that does not match this text, the same as the user typing it into the flow's search box. Pass an empty string to clear it.",
+                description: "Put text in the search box, dimming everything it does not match.",
               },
-              cwd: {
-                type: "string",
-                description:
-                  "Your working directory, absolute. It identifies whose flow to point at.",
-              },
-            },
-            required: ["cwd"],
-          },
-        },
-        {
-          name: "setFlowStepStatus",
-          description:
-            "Mark where you are in your own flow while you work, so the diagram shows progress rather than going stale. Call it as you go: mark a step 'working' when you start on it and 'done' when you finish, and the user can watch the work move through the flow they are looking at. Step ids come from the flow you drew with setFlow. Unlike showInFlow this works whether or not your session is the one on screen.",
-          inputSchema: {
-            type: "object",
-            properties: {
-              steps: {
-                type: "array",
-                description: "Only the steps whose status changed; the rest are left alone.",
-                items: {
-                  type: "object",
-                  properties: {
-                    id: { type: "string", description: "The step's id in your flow" },
-                    status: {
-                      type: "string",
-                      enum: ["working", "done", "none"],
-                      description: "'none' clears the mark and leaves the step plain",
-                    },
-                  },
-                  required: ["id", "status"],
-                },
-              },
-              cwd: {
-                type: "string",
-                description: "Your working directory, absolute. It identifies whose flow to mark.",
-              },
-            },
-            required: ["steps", "cwd"],
-          },
-        },
-        {
-          name: "setPlan",
-          description:
-            "Draw the plan you are holding as a grid of cubes the user can look at, one cube per piece of the plan. Call it in plan mode as soon as the plan has shape, and again whenever that shape changes. Each piece carries two lists: the decisions already settled and the ones still open. You never send a score -- the page colours a cube red to green by what fraction of its decisions are settled, and makes it taller the more decisions it has, so a short red cube is a piece nobody has thought about. This replaces the whole plan for that directory, so send every piece. If a plan may already exist here, call getPlan first and merge, or you will wipe decisions an earlier session settled.",
-          inputSchema: {
-            type: "object",
-            properties: {
-              pieces: {
-                type: "array",
-                description: "Every piece of the plan, in the order they should be laid out. 4-12 is the useful range.",
-                items: {
-                  type: "object",
-                  properties: {
-                    id: { type: "string", description: "Stable id for this piece; keep it the same across redraws or the user's selection is lost" },
-                    label: { type: "string", description: "2-6 words, the thing this piece of the plan decides" },
-                    summary: { type: "string", description: "One or two sentences on what this piece covers" },
-                    settled: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "Decisions already made, one short line each",
-                    },
-                    open: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "Decisions still unmade, one short question each",
-                    },
-                  },
-                  required: ["id", "label", "settled", "open"],
-                },
-              },
-              cwd: {
-                type: "string",
-                description: "Your working directory, absolute. The plan belongs to this repo and outlives your session.",
-              },
-            },
-            required: ["pieces", "cwd"],
-          },
-        },
-        {
-          name: "setPlanHardness",
-          description:
-            "Move decisions from open to settled as they get made, so the cubes harden from red to green while the user watches. Send only the pieces that changed, and for each one resend its whole settled and open lists -- they replace what was there. Use this rather than setPlan whenever the shape of the plan is the same and only the state of its decisions moved, which is the usual case while a plan is being probed.",
-          inputSchema: {
-            type: "object",
-            properties: {
-              pieces: {
-                type: "array",
-                description: "Only the pieces whose decisions moved; the rest are left alone.",
-                items: {
-                  type: "object",
-                  properties: {
-                    id: { type: "string", description: "Stable id for this piece; keep it the same across redraws or the user's selection is lost" },
-                    label: { type: "string", description: "2-6 words, the thing this piece of the plan decides" },
-                    summary: { type: "string", description: "One or two sentences on what this piece covers" },
-                    settled: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "Decisions already made, one short line each",
-                    },
-                    open: {
-                      type: "array",
-                      items: { type: "string" },
-                      description: "Decisions still unmade, one short question each",
-                    },
-                  },
-                  required: ["id", "settled", "open"],
-                },
-              },
-              cwd: {
-                type: "string",
-                description: "Your working directory, absolute. It says which repo's plan to update.",
-              },
-            },
-            required: ["pieces", "cwd"],
-          },
-        },
-        {
-          name: "getPlan",
-          description:
-            "Read the plan already drawn for this repo. A plan outlives the session that drew it, so a fresh session has no idea what earlier ones settled -- call this before setPlan and merge, rather than overwriting decisions you cannot see.",
-          inputSchema: {
-            type: "object",
-            properties: {
-              cwd: {
-                type: "string",
-                description: "Your working directory, absolute. It says which repo's plan to read.",
-              },
-            },
-            required: ["cwd"],
-          },
-        },
-        {
-          name: "getSelectedPlan",
-          description:
-            "Which pieces of the plan the user has clicked on the canvas, with their settled and open decisions. Call it when the user says 'this piece' or 'these' and you need to know what they are pointing at.",
-          inputSchema: {
-            type: "object",
-            properties: {
-              cwd: {
-                type: "string",
-                description: "Your working directory, absolute. It says which repo's plan to read.",
-              },
+              cwd: { type: "string", description: "Your working directory, absolute." },
             },
             required: ["cwd"],
           },

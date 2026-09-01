@@ -281,15 +281,9 @@ export const helpGroups: HelpGroup[] = [
         flags: [{ flag: "--commit <hash>" }, { flag: "--since <hash>" }],
       },
       {
-        name: "flow",
-        description: "Draw the flow, sketch new steps, submit as a plan",
+        name: "bolt",
+        description: "The model of this repo: responsibilities, what they hold, how they interact",
         icon: GraphIcon,
-        flags: [{ flag: "-l" }, { flag: "--list" }],
-      },
-      {
-        name: "plan",
-        description: "See the plan as cubes, hardened green to soft red",
-        icon: CubeIcon,
         flags: [],
       },
       {

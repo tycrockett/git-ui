@@ -21,12 +21,10 @@ import { SettingsTab } from "./SettingsTab";
 import { DebugTab } from "./DebugTab";
 import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
-import { FlowTab } from "./FlowTab";
-import { PlanTab } from "./PlanTab";
-import { FlowGallery } from "./FlowGallery";
+import { BoltTab } from "./BoltTab";
 import { WebTab } from "./WebTab";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Globe, Cube as CubeIcon } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Globe } from "@phosphor-icons/react";
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
 export const webTabLabel = (url: string) => {
@@ -260,13 +258,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                       ? "Debug"
                       : tab.mode === "changes"
                         ? "Changes"
-                        : tab.mode === "flow"
-                          ? "Call Graph"
-                          : tab.mode === "flows"
-                            ? "Flows"
-                            : tab.mode === "plan"
-                              ? "Plan"
-                            : tab.mode === "web"
+                        : tab.mode === "bolt"
+                          ? "Bolt"
+                          : tab.mode === "web"
                               ? webTabLabel(tab.url || "")
                               : tab.mode === "image"
                                 ? fileName
@@ -315,14 +309,8 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                       {tab.mode === "changes" && (
                         <GitDiffIcon size={12} className="flex-shrink-0" />
                       )}
-                      {tab.mode === "flow" && (
+                      {tab.mode === "bolt" && (
                         <GraphIcon size={12} className="flex-shrink-0" />
-                      )}
-                      {tab.mode === "flows" && (
-                        <GraphIcon size={12} className="flex-shrink-0" />
-                      )}
-                      {tab.mode === "plan" && (
-                        <CubeIcon size={12} className="flex-shrink-0" />
                       )}
                       {tab.mode === "web" && (
                         <Globe size={12} className="flex-shrink-0" />
@@ -481,8 +469,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         {activeTab?.mode === "settings" && <SettingsTab />}
         {activeTab?.mode === "debug" && <DebugTab />}
         {activeTab?.mode === "changes" && <ChangesTab />}
-        {activeTab?.mode === "flow" && <FlowTab />}
-        {activeTab?.mode === "flows" && <FlowGallery />}
         {activeTab?.mode === "image" && <ImageTab tab={activeTab} />}
         {group.tabs
           .filter((tab) => tab.mode === "file" || tab.mode === "diff")
@@ -496,10 +482,12 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
           ))}
         {/* Always mounted like Monaco/terminals — unmounting a webview destroys
             its guest page, so a tab switch would reload GitHub and wipe history. */}
+        {/* Always mounted: the canvas holds a live React Flow instance and a session
+            poll, and unmounting would clear the selection the CLI is showing. */}
         {group.tabs
-          .filter((tab) => tab.mode === "plan")
+          .filter((tab) => tab.mode === "bolt")
           .map((tab) => (
-            <PlanTab key={tab.id} visible={activeTab?.id === tab.id} groupActive={isActive} />
+            <BoltTab key={tab.id} visible={activeTab?.id === tab.id} groupActive={isActive} />
           ))}
         {group.tabs
           .filter((tab) => tab.mode === "web")

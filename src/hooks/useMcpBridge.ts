@@ -10,27 +10,30 @@ import {
   saveFileAtom,
 } from "../stores/editorStore";
 import {
-  flowBySessionAtom,
-  applyFlowAtom,
-  flowErrorAtom,
-  displayedSessionIdAtom,
-  selectedStepsAtom,
-  selectNodesAtom,
+  applyComponentsAtom,
+  applyContainersAtom,
+  applyRelationshipsAtom,
+  changeExpandedAtom,
   highlightAtom,
-  flowSearchQueryAtom,
-  setStepStatusAtom,
-  collectedAtom,
-  patchFlowAtom,
-} from "../stores/flowStore";
+  liveSessionsAtom,
+  ontologyDirectoryAtom,
+  ontologyErrorAtom,
+  readOntology,
+  removeComponentsAtom,
+  removeContainersAtom,
+  removeRelationshipsAtom,
+  searchQueryAtom,
+  selectNodesAtom,
+  type WriteResult,
+} from "../stores/ontologyStore";
+import { trimSlash } from "../services/ontology/normalize";
 import {
-  planByDirectoryAtom,
-  planDirectoryAtom,
-  applyPlanAtom,
-  patchPlanAtom,
-  planErrorAtom,
-  hardnessOf,
-  decisionCount,
-} from "../stores/planStore";
+  TYPE_LABELS,
+  type Component,
+  type Container,
+  type OntologyRecord,
+  type Relationship,
+} from "../services/ontology/types";
 
 const store = getDefaultStore();
 
@@ -68,164 +71,311 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleCloseTab(args);
     case "closeAllDiffTabs":
       return handleCloseAllDiffTabs();
-    case "setFlow":
-      return handleSetFlow(args);
-    case "editFlow":
-      return handleEditFlow(args);
-    case "getSelectedFlow":
-      return handleGetSelectedFlow(args);
-    case "showInFlow":
-      return handleShowInFlow(args);
-    case "setFlowStepStatus":
-      return handleSetFlowStepStatus(args);
-    case "setPlan":
-      return handleSetPlan(args);
-    case "setPlanHardness":
-      return handleSetPlanHardness(args);
-    case "getPlan":
-      return handleGetPlan(args);
-    case "getSelectedPlan":
-      return handleGetSelectedPlan(args);
+    case "upsertContainers":
+      return handleUpsertContainers(args);
+    case "upsertComponents":
+      return handleUpsertComponents(args);
+    case "setRelationships":
+      return handleSetRelationships(args);
+    case "removeContainers":
+      return handleRemoveContainers(args);
+    case "removeComponents":
+      return handleRemoveComponents(args);
+    case "removeRelationships":
+      return handleRemoveRelationships(args);
+    case "getOntology":
+      return handleGetOntology(args);
+    case "getSelection":
+      return handleGetSelection(args);
+    case "showInBolt":
+      return handleShowInBolt(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
 }
 
-// Rejections surface on the canvas too -- returning them only to the caller left
-// the user staring at an empty graph with no reason for it.
-function refuse(reason: string): McpToolResult {
-  store.set(flowErrorAtom, reason);
+// Rejections surface on the canvas too -- returning them only to the caller left the
+// user staring at an empty graph with no reason for it.
+function ontologyRefuse(reason: string): McpToolResult {
+  store.set(ontologyErrorAtom, reason);
   return errorResult(reason);
 }
 
-// The tool call carries no transport-level identity, so the caller names its cwd
-// and that decides whose flow this is: a flow belongs to the session that drew it,
-// not to whichever one Bolt happens to be showing. Without a cwd, fall back to
-// activity -- a lone session, or the single one mid-turn.
-const trimSlash = (p: unknown) => (typeof p === "string" ? p.trim().replace(/\/+$/, "") : "");
+// The model belongs to the repo, so cwd is the storage key rather than a way of
+// telling one running claude from another. A write for a directory nobody is looking
+// at still lands.
+const cwdOf = (args: any) => trimSlash(args?.cwd);
 
-type Caller = { session: ClaudeSession } | { error: string };
+const needCwd = "cwd is required: it is which repo's model this is.";
 
-async function callerSession(args: any): Promise<Caller> {
-  const live = await window.claude.sessions("");
-  const asked = trimSlash(args?.cwd);
-  const pool = asked ? live.filter((s) => trimSlash(s.cwd) === asked) : live;
-  if (pool.length === 0) {
-    return {
-      error: asked
-        ? `No Claude session is running in ${asked}.`
-        : "No Claude session is running.",
-    };
-  }
-  if (pool.length === 1) return { session: pool[0] };
-  // Two sessions mid-turn look identical from here; guessing is how a flow lands
-  // on the wrong session.
-  const busy = pool.filter((s) => s.status === "busy");
-  if (busy.length === 1) return { session: busy[0] };
-  return { error: "More than one Claude session here -- pass your cwd so I know which is yours." };
-}
-
-async function handleSetFlow(args: any): Promise<McpToolResult> {
-  const steps = Array.isArray(args?.steps) ? args.steps : null;
-  if (!steps) return errorResult("steps is required");
-
-  // The headless redraw runs in a fork, which is its own session with its own id.
-  // It names the session it came from, or the flow would land under one nobody is
-  // watching. Nothing else has any business claiming a session.
+// Attribution is a convenience for the user's own filtering, so it must never cost
+// anything on the tool path: the caller's own id when it sent one, the page's
+// already-polled session list when it did not, and null when that is ambiguous. A
+// write is never refused for want of a session.
+function attribution(args: any): string | null {
   const claimed = typeof args?.sessionId === "string" ? args.sessionId.trim() : "";
-  let sessionId = claimed;
-  let directory = trimSlash(args?.cwd);
-  let label: string | null = null;
-
-  if (claimed) {
-    const known = store.get(flowBySessionAtom)[claimed];
-    directory = directory || known?.directory || "";
-    label = known?.label ?? null;
-    if (!directory) return refuse("A claimed sessionId needs a cwd alongside it.");
-  } else {
-    const caller = await callerSession(args);
-    if ("error" in caller) return refuse(caller.error);
-    sessionId = caller.session.sessionId;
-    directory = caller.session.cwd;
-    label = caller.session.label;
-  }
-
-  store.set(flowErrorAtom, null);
-  const drawn = store.set(applyFlowAtom, { sessionId, directory, label, steps });
-  if (!drawn) return refuse("No usable steps -- every step needs a label.");
-  return textResult(`Flow drawn: ${drawn} step(s)`);
+  if (claimed) return claimed;
+  const cwd = cwdOf(args);
+  if (!cwd) return null;
+  const here = store.get(liveSessionsAtom).filter((s) => trimSlash(s.cwd) === cwd);
+  return here.length === 1 ? here[0].sessionId : null;
 }
 
-// A local change to a flow that is already drawn. Not gated on being on screen, and
-// deliberately does not touch the viewport, the dragged nodes or a draft in
-// progress -- redrawing over all of that is what this tool exists to avoid.
-async function handleEditFlow(args: any): Promise<McpToolResult> {
-  const steps = Array.isArray(args?.steps) ? args.steps : null;
-  if (!steps?.length) return errorResult("steps is required: the steps that change");
+const offscreen = (directory: string) =>
+  store.get(ontologyDirectoryAtom) === directory
+    ? ""
+    : " (not the open workspace, so it is not on screen)";
 
-  const caller = await callerSession(args);
-  if ("error" in caller) return refuse(caller.error);
-
-  const result = store.set(patchFlowAtom, { sessionId: caller.session.sessionId, steps });
-  if ("error" in result) return refuse(result.error);
-
-  const said = [
-    result.patched && `patched ${result.patched}`,
-    result.inserted && `inserted ${result.inserted}`,
-    result.removed && `removed ${result.removed}`,
-  ].filter(Boolean);
-  store.set(flowErrorAtom, null);
-  return textResult(`Flow: ${said.join(", ")} step(s).`);
+function report(
+  directory: string,
+  result: WriteResult,
+  said: (applied: number) => string,
+): McpToolResult {
+  if ("error" in result) return ontologyRefuse(result.error);
+  store.set(ontologyErrorAtom, null);
+  const notes = result.notes.length ? ` ${result.notes.join("; ")}.` : "";
+  return textResult(said(result.applied) + notes + offscreen(directory));
 }
 
-// The caller gets its own flow back, whether or not it is the one on screen. Only
-// the focused session's flow is drawn, so only that one can carry a selection.
-async function handleGetSelectedFlow(args: any): Promise<McpToolResult> {
-  const caller = await callerSession(args);
-  if ("error" in caller) return errorResult(caller.error);
-
-  const { sessionId, cwd } = caller.session;
-  const record = store.get(flowBySessionAtom)[sessionId];
-  const flow = record?.flow;
-  if (!flow) {
-    return textResult(JSON.stringify({ directory: cwd, onScreen: false, selected: [], flow: [] }));
-  }
-
-  const onScreen = store.get(displayedSessionIdAtom) === sessionId;
-  const step = (id: string) => flow.steps.findIndex((s) => s.id === id) + 1;
-  const draft = record.draft;
-  return textResult(
-    JSON.stringify({
-      directory: record.directory,
-      total: flow.steps.length,
-      onScreen,
-      selected: onScreen
-        ? store.get(selectedStepsAtom).map((s) => ({ ...s, step: step(s.id) }))
-        : [],
-      // The basket is one global list tied to whatever is on screen, so it says
-      // nothing about a session the user is not looking at.
-      collected: onScreen ? [...store.get(collectedAtom)] : [],
-      // Sketched steps and notes the user has not submitted yet -- "this bit here",
-      // without them having to paste it.
-      draft: draft ? { steps: draft.steps, prompts: draft.prompts ?? {} } : null,
-      flow: flow.steps.map((s) => ({ id: s.id, label: s.label, step: step(s.id) })),
-    })
+function handleUpsertContainers(args: any): McpToolResult {
+  const directory = cwdOf(args);
+  if (!directory) return ontologyRefuse(needCwd);
+  return report(
+    directory,
+    store.set(applyContainersAtom, {
+      directory,
+      containers: args?.containers,
+      sessionId: attribution(args),
+    }),
+    (n) => `${n} container(s) written.`,
   );
 }
 
-// Pointing at a flow nobody is looking at changes nothing on screen, so say so
-// rather than reporting a success the user will never see.
-async function handleShowInFlow(args: any): Promise<McpToolResult> {
-  const caller = await callerSession(args);
-  if ("error" in caller) return refuse(caller.error);
-  const { sessionId } = caller.session;
+function handleUpsertComponents(args: any): McpToolResult {
+  const directory = cwdOf(args);
+  if (!directory) return ontologyRefuse(needCwd);
+  return report(
+    directory,
+    store.set(applyComponentsAtom, {
+      directory,
+      components: args?.components,
+      sessionId: attribution(args),
+    }),
+    (n) => `${n} component(s) written.`,
+  );
+}
 
-  const flow = store.get(flowBySessionAtom)[sessionId]?.flow;
-  if (!flow) return refuse("You have not drawn a flow yet -- call setFlow first.");
-  if (store.get(displayedSessionIdAtom) !== sessionId)
-    return refuse("The user is looking at a different session's flow, so there is nothing to point at.");
+function handleSetRelationships(args: any): McpToolResult {
+  const directory = cwdOf(args);
+  if (!directory) return ontologyRefuse(needCwd);
+  return report(
+    directory,
+    store.set(applyRelationshipsAtom, {
+      directory,
+      relationships: args?.relationships,
+      sessionId: attribution(args),
+    }),
+    (n) => `${n} relationship(s) written.`,
+  );
+}
 
-  const known = new Set(flow.steps.map((s) => s.id));
+function handleRemoveContainers(args: any): McpToolResult {
+  const directory = cwdOf(args);
+  if (!directory) return ontologyRefuse(needCwd);
+  return report(
+    directory,
+    store.set(removeContainersAtom, {
+      directory,
+      ids: args?.ids,
+      withComponents: !!args?.withComponents,
+    }),
+    (n) =>
+      `${n} container(s) removed, ${args?.withComponents ? "with their components" : "their components released"}.`,
+  );
+}
+
+function handleRemoveComponents(args: any): McpToolResult {
+  const directory = cwdOf(args);
+  if (!directory) return ontologyRefuse(needCwd);
+  return report(
+    directory,
+    store.set(removeComponentsAtom, { directory, ids: args?.ids }),
+    (n) => `${n} component(s) removed.`,
+  );
+}
+
+function handleRemoveRelationships(args: any): McpToolResult {
+  const directory = cwdOf(args);
+  if (!directory) return ontologyRefuse(needCwd);
+  return report(
+    directory,
+    store.set(removeRelationshipsAtom, { directory, relationships: args?.relationships }),
+    (n) => `${n} relationship(s) removed.`,
+  );
+}
+
+const containerOut = (c: Container) => ({
+  id: c.id,
+  name: c.name,
+  purpose: c.purpose ?? null,
+  description: c.description ?? null,
+  reasoning: c.reasoning ?? null,
+  parentId: c.parentId,
+  componentIds: c.componentIds,
+  ports: c.ports.map((p) => ({
+    id: p.id,
+    direction: p.direction,
+    name: p.name,
+    description: p.description ?? null,
+    state: p.state,
+    componentIds: p.componentIds,
+  })),
+  state: c.state,
+  sessionId: c.sessionId,
+});
+
+const componentOut = (c: Component) => ({
+  id: c.id,
+  type: c.type,
+  typeLabel: TYPE_LABELS[c.type],
+  name: c.name,
+  description: c.description ?? null,
+  state: c.state,
+  parentId: c.parentId,
+  codeReferences: c.codeReferences,
+  metadata: c.metadata,
+  sessionId: c.sessionId,
+});
+
+const relationshipOut = (r: Relationship) => ({
+  id: r.id,
+  source: r.source,
+  target: r.target,
+  type: r.type,
+  state: r.state,
+  description: r.description ?? null,
+});
+
+// rootId and depth walk the hierarchy the model actually keeps -- a container's
+// child containers and members, and a component's nested components.
+function inScope(record: OntologyRecord, rootId: string, depth: number): Set<string> {
+  const out = new Set<string>([rootId]);
+  let frontier = [rootId];
+  for (let level = 0; frontier.length && level < depth; level++) {
+    const next: string[] = [];
+    for (const id of frontier) {
+      const container = record.containers[id];
+      if (container) {
+        for (const child of Object.values(record.containers))
+          if (child.parentId === id && !out.has(child.id)) (out.add(child.id), next.push(child.id));
+        for (const member of container.componentIds)
+          if (!out.has(member)) (out.add(member), next.push(member));
+      }
+      for (const component of Object.values(record.components))
+        if (component.parentId === id && !out.has(component.id))
+          (out.add(component.id), next.push(component.id));
+    }
+    frontier = next;
+  }
+  return out;
+}
+
+function handleGetOntology(args: any): McpToolResult {
+  const directory = cwdOf(args);
+  if (!directory) return errorResult(needCwd);
+
+  const { record, containsRows: hierarchy } = readOntology(directory);
+  const onScreen = store.get(ontologyDirectoryAtom) === directory;
+  if (!record)
+    return textResult(
+      JSON.stringify({ directory, onScreen, containers: [], components: [], relationships: [] }),
+    );
+
+  const rootId = typeof args?.rootId === "string" ? args.rootId.trim() : "";
+  if (rootId && !record.containers[rootId] && !record.components[rootId])
+    return errorResult(
+      `No such container or component: ${rootId}. Containers: ${Object.keys(record.containers).join(", ") || "none"}`,
+    );
+  const depth = Number.isFinite(args?.depth) ? Math.max(0, Number(args.depth)) : Infinity;
+  const scope = rootId ? inScope(record, rootId, depth) : null;
+
+  const types = new Set<string>(Array.isArray(args?.types) ? args.types : []);
+  const states = new Set<string>(Array.isArray(args?.states) ? args.states : []);
+
+  const containers = Object.values(record.containers).filter(
+    (c) => (!scope || scope.has(c.id)) && (!states.size || states.has(c.state)) && !types.size,
+  );
+  const components = Object.values(record.components).filter(
+    (c) =>
+      (!scope || scope.has(c.id)) &&
+      (!states.size || states.has(c.state)) &&
+      (!types.size || types.has(c.type)),
+  );
+
+  const kept = new Set([...containers.map((c) => c.id), ...components.map((c) => c.id)]);
+  const withRelationships = args?.includeRelationships !== false;
+  const relationships = withRelationships
+    ? [...Object.values(record.relationships), ...hierarchy].filter(
+        (r) => kept.has(r.source) && kept.has(r.target),
+      )
+    : [];
+
+  return textResult(
+    JSON.stringify({
+      directory,
+      onScreen,
+      expanded: record.expanded,
+      selected: record.selected,
+      containers: containers.map(containerOut),
+      components: components.map(componentOut),
+      relationships: relationships.map(relationshipOut),
+    }),
+  );
+}
+
+function handleGetSelection(args: any): McpToolResult {
+  const directory = cwdOf(args);
+  if (!directory) return errorResult(needCwd);
+
+  const { record } = readOntology(directory);
+  const onScreen = store.get(ontologyDirectoryAtom) === directory;
+  if (!record)
+    return textResult(JSON.stringify({ directory, onScreen, selected: [], expanded: [], total: 0 }));
+
+  const selected: Array<Record<string, unknown>> = [];
+  for (const id of record.selected) {
+    const container = record.containers[id];
+    if (container) {
+      selected.push({ kind: "container", ...containerOut(container) });
+      continue;
+    }
+    const component = record.components[id];
+    if (component) selected.push({ kind: "component", ...componentOut(component) });
+  }
+
+  return textResult(
+    JSON.stringify({
+      directory,
+      // A selection the user cannot see is not a selection: say so rather than
+      // reporting one they are not looking at.
+      onScreen,
+      selected: onScreen ? selected : [],
+      expanded: record.expanded,
+      total: Object.keys(record.containers).length + Object.keys(record.components).length,
+    }),
+  );
+}
+
+function handleShowInBolt(args: any): McpToolResult {
+  const directory = cwdOf(args);
+  if (!directory) return ontologyRefuse(needCwd);
+
+  const { record } = readOntology(directory);
+  if (!record) return ontologyRefuse("There is no model for this repo yet -- call upsertContainers first.");
+  if (store.get(ontologyDirectoryAtom) !== directory)
+    return ontologyRefuse("The user is looking at a different repo, so there is nothing to point at.");
+
+  const known = new Set([...Object.keys(record.containers), ...Object.keys(record.components)]);
   const pick = (v: unknown) =>
     (Array.isArray(v) ? v : []).filter(
       (id): id is string => typeof id === "string" && known.has(id),
@@ -233,54 +383,56 @@ async function handleShowInFlow(args: any): Promise<McpToolResult> {
 
   const select = pick(args?.select);
   const highlight = pick(args?.highlight);
+  const collapse = pick(args?.collapse).filter((id) => record.containers[id]);
   const note = typeof args?.note === "string" && args.note.trim() ? args.note.trim() : null;
   const filter = typeof args?.filter === "string" ? args.filter : null;
 
   // Ids that match nothing are the common failure -- claude guessing a slug rather
-  // than reading one back. Silently doing nothing would look like the tool is broken.
-  const asked = (args?.select?.length ?? 0) + (args?.highlight?.length ?? 0) > 0;
-  if (asked && !select.length && !highlight.length)
-    return refuse(`No such step id in the flow. Its ids are: ${[...known].join(", ")}`);
+  // than reading one back. Doing nothing quietly would look like the tool is broken.
+  const asked =
+    (args?.select?.length ?? 0) + (args?.highlight?.length ?? 0) + (args?.expand?.length ?? 0) > 0;
+  if (asked && !select.length && !highlight.length && !pick(args?.expand).length)
+    return ontologyRefuse(`No such id in the model. Its ids are: ${[...known].join(", ")}`);
 
-  // Presence of the key is the gesture, not its length: an empty array is how the
-  // caller takes a pointer back down, and rejecting it as "nothing to show" would
-  // leave a stale ring on the canvas with no way to clear it.
+  // Opening a container whose parent is shut shows nothing, so open the chain above
+  // it too.
+  const expand = new Set<string>();
+  for (const id of pick(args?.expand)) {
+    let at: string | null = record.containers[id] ? id : null;
+    const seen = new Set<string>();
+    while (at && !seen.has(at)) {
+      seen.add(at);
+      expand.add(at);
+      at = record.containers[at]?.parentId ?? null;
+    }
+  }
+
   const did: string[] = [];
   if (select.length) {
     store.set(selectNodesAtom, select);
-    did.push(`selected ${select.length} step(s)`);
+    did.push(`selected ${select.length}`);
   }
+  if (expand.size || collapse.length) {
+    store.set(changeExpandedAtom, { directory, expand: [...expand], collapse });
+    if (expand.size) did.push(`opened ${expand.size} container(s)`);
+    if (collapse.length) did.push(`closed ${collapse.length} container(s)`);
+  }
+  // Presence of the key is the gesture, not its length: an empty array is how a
+  // pointer comes back down, and rejecting it would leave a stale ring on screen.
   if (Array.isArray(args?.highlight) || note) {
     const on = highlight.length > 0 || !!note;
-    store.set(highlightAtom, on ? { sessionId, ids: highlight, note } : null);
-    did.push(on ? `highlighted ${highlight.length} step(s)` : "cleared the highlight");
+    store.set(highlightAtom, on ? { directory, ids: highlight, note } : null);
+    did.push(on ? `highlighted ${highlight.length}` : "cleared the highlight");
   }
   if (filter !== null) {
-    store.set(flowSearchQueryAtom, filter);
+    store.set(searchQueryAtom, filter);
     did.push(filter ? `filtered by "${filter}"` : "cleared the filter");
   }
 
-  if (!did.length) return errorResult("Nothing to show: pass select, highlight or filter.");
-  store.set(flowErrorAtom, null);
-  return textResult(`Flow: ${did.join(", ")}.`);
-}
-
-// Not gated on being on screen: progress is durable state on the session's own
-// record, so a claude working in the background is right to keep marking it.
-async function handleSetFlowStepStatus(args: any): Promise<McpToolResult> {
-  const caller = await callerSession(args);
-  if ("error" in caller) return errorResult(caller.error);
-
-  const steps = (Array.isArray(args?.steps) ? args.steps : []).filter(
-    (s: any) =>
-      s && typeof s.id === "string" && ["working", "done", "none"].includes(s.status),
-  );
-  if (!steps.length)
-    return errorResult("steps is required: [{ id, status: 'working' | 'done' | 'none' }]");
-
-  const ok = store.set(setStepStatusAtom, { sessionId: caller.session.sessionId, steps });
-  if (!ok) return errorResult("You have not drawn a flow yet -- call setFlow first.");
-  return textResult(`Marked ${steps.length} step(s).`);
+  if (!did.length)
+    return errorResult("Nothing to show: pass select, expand, collapse, highlight or filter.");
+  store.set(ontologyErrorAtom, null);
+  return textResult(`Bolt: ${did.join(", ")}.`);
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {
@@ -498,85 +650,6 @@ function handleCloseAllDiffTabs(): McpToolResult {
   }
 
   return textResult(`Closed ${closed} diff tab(s)`);
-}
-
-// ---- Plan tools ----
-// A plan belongs to the repo, not to the session that drew it, so `cwd` is the
-// storage key rather than a way of telling one running claude from another. No
-// session lookup, and a write for a directory nobody is looking at still lands.
-function planRefuse(reason: string): McpToolResult {
-  store.set(planErrorAtom, reason);
-  return errorResult(reason);
-}
-
-const planCwd = (args: any) =>
-  typeof args?.cwd === "string" ? args.cwd.trim().replace(/\/+$/, "") : "";
-
-const pieceOut = (p: any) => ({
-  id: p.id,
-  label: p.label,
-  summary: p.summary ?? null,
-  settled: p.settled,
-  open: p.open,
-  hardness: Number(hardnessOf(p).toFixed(2)),
-  decisions: decisionCount(p),
-});
-
-async function handleSetPlan(args: any): Promise<McpToolResult> {
-  const directory = planCwd(args);
-  if (!directory) return planRefuse("cwd is required: it is which repo's plan this is.");
-  if (!Array.isArray(args?.pieces)) return planRefuse("pieces is required");
-
-  const drawn = store.set(applyPlanAtom, { directory, pieces: args.pieces });
-  if (!drawn) return planRefuse("No usable pieces -- every piece needs a label.");
-  store.set(planErrorAtom, null);
-  const offscreen = store.get(planDirectoryAtom) !== directory;
-  return textResult(
-    `Plan drawn: ${drawn} piece(s) in ${directory}` +
-      (offscreen ? " (not the open workspace, so it is not on screen)" : "")
-  );
-}
-
-async function handleSetPlanHardness(args: any): Promise<McpToolResult> {
-  const directory = planCwd(args);
-  if (!directory) return planRefuse("cwd is required: it is which repo's plan this is.");
-  if (!Array.isArray(args?.pieces)) return planRefuse("pieces is required");
-
-  const result = store.set(patchPlanAtom, { directory, pieces: args.pieces });
-  if ("error" in result) return planRefuse(result.error);
-  store.set(planErrorAtom, null);
-  return textResult(`Plan updated: ${result.patched} piece(s).`);
-}
-
-async function handleGetPlan(args: any): Promise<McpToolResult> {
-  const directory = planCwd(args);
-  if (!directory) return errorResult("cwd is required: it is which repo's plan this is.");
-
-  const record = store.get(planByDirectoryAtom)[directory];
-  return textResult(
-    JSON.stringify({
-      directory,
-      onScreen: store.get(planDirectoryAtom) === directory,
-      selected: record?.selected ?? [],
-      pieces: (record?.pieces ?? []).map(pieceOut),
-    })
-  );
-}
-
-async function handleGetSelectedPlan(args: any): Promise<McpToolResult> {
-  const directory = planCwd(args);
-  if (!directory) return errorResult("cwd is required: it is which repo's plan this is.");
-
-  const record = store.get(planByDirectoryAtom)[directory];
-  const selected = new Set(record?.selected ?? []);
-  return textResult(
-    JSON.stringify({
-      directory,
-      onScreen: store.get(planDirectoryAtom) === directory,
-      total: record?.pieces.length ?? 0,
-      selected: (record?.pieces ?? []).filter((p) => selected.has(p.id)).map(pieceOut),
-    })
-  );
 }
 
 export function useMcpBridge() {
