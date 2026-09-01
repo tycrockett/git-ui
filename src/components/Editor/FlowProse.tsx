@@ -1,8 +1,8 @@
-import { codeSegments } from "../../services/flowText";
+import { codeSegments, proseLines } from "../../services/flowText";
 
 // Summary, highlight and fact text, with the identifiers in it drawn as code so
 // the eye finds them without the sentence turning into a code block.
-export function Prose({ text }: { text: string }) {
+function Segments({ text }: { text: string }) {
   return (
     <>
       {codeSegments(text).map((seg, i) =>
@@ -18,6 +18,30 @@ export function Prose({ text }: { text: string }) {
           seg.text
         ),
       )}
+    </>
+  );
+}
+
+// A branch mapping is written as rows -- the condition, then one line per edge --
+// and rows are how it has to read. One line is the common case and stays inline, so
+// nothing already drawn moves. Spans, not divs: Prose is used inside one.
+export function Prose({ text }: { text: string }) {
+  const lines = proseLines(text);
+  if (lines.length < 2) return <Segments text={lines[0]?.text ?? text} />;
+  return (
+    <>
+      {lines.map((line, i) => (
+        <span key={i} className={line.bullet ? "flex gap-1 pl-1" : "block"}>
+          {line.bullet && (
+            <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
+              -
+            </span>
+          )}
+          <span>
+            <Segments text={line.text} />
+          </span>
+        </span>
+      ))}
     </>
   );
 }

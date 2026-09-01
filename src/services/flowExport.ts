@@ -1,5 +1,5 @@
 import type { Flow } from "../stores/flowStore";
-import { splitFact, splitInferred } from "./flowText";
+import { splitFact, splitInferred, proseLines } from "./flowText";
 
 // A flow leaves Bolt as markdown with a mermaid fence: GitHub renders the fence
 // as a diagram in a PR comment, and the sections under it keep every step's id,
@@ -69,7 +69,14 @@ export function buildFlowMarkdown(
       "",
     );
 
-    if (step.summary) lines.push(oneLine(step.summary), "");
+    // A branch mapping's rows survive the export: flattened into a paragraph, the
+    // condition and the edges it selects run together into one sentence.
+    if (step.summary) {
+      for (const line of proseLines(step.summary)) {
+        lines.push(line.bullet ? `- ${oneLine(line.text)}` : oneLine(line.text));
+      }
+      lines.push("");
+    }
 
     if (step.highlights?.length) {
       for (const highlight of step.highlights) {
