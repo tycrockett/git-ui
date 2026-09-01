@@ -57,29 +57,35 @@ Dual system: Monaco editor themes (JSON files in `src/services/monaco/themes/`) 
 
 When running inside Bolt (the IDE MCP tools are available), draw a flow with `setFlow` when the user asks for one, or when this session has no flow yet. Otherwise leave the flow standing — reading, tracing, planning, or answering a question about a node is not a reason to redraw, and a question about a node is answered with `showInFlow`, not a new graph. Once a flow exists, a local change is `editFlow`, so the user keeps the nodes they arranged by hand.
 
-The graph is grounded in code but is not a call graph. A PM should understand the graph; the text in a node should let an engineer understand the behaviour and jump into the implementation.
+The graph is a **map of the code**, not documentation of it and not a call graph. The titles are behaviour a PM would recognise; the text in a node grounds that behaviour in the code that decides it, so an engineer knows where to start.
 
-**A node** is one PM-sized unit of behaviour: one thing the system does, decides, changes, waits for, sends, receives, or coordinates. It may be one function, several, a cron, a guard, a DB operation, an API call, an event, a state transition, or a recovery path. Do not open a new node every time the code calls another function — split when the system moves into another responsibility, decision, state transition, or external interaction. Aim for 4-10.
+**A node** is the smallest meaningful unit of behaviour needed to understand the flow: one thing the system does, decides, changes, waits for, sends, receives, or coordinates. It may be one function, several, a cron, a guard, a DB operation, an API call, an event, a state transition, or a recovery path. Do not open a new node every time the code calls another function — split when the system moves into another responsibility, decision, state transition, or external interaction. Aim for 4-10.
+
+**Ground it in identifiers.** Use the real names in backticks whenever they decide what happens next — condition variables, enum and status values, fields, function names, events, job names, API operations, DB state, returned values. "Branches on `order_status`: `COMPLETE` activates the carrier line, `FAILED` releases the claimed SIM", never "checks whether the order succeeded and takes the appropriate action".
+
+**A branching node** leads with the condition that selects the edge: the expression, the values that matter, and the behaviour each one picks. From three values up, use the mapping form — a lead line, then one `- \`value\` → behaviour` line per edge. Line breaks are drawn as rows.
+
+**Scope.** A node explains what the step does, the code fact that controls it, and why the flow leaves through these edges. Nothing else. Twelve interesting details in the function and two that affect the flow → describe those two.
 
 **The card** holds only these, under a hard budget. Do not exceed it because more is true; the source is still there.
 
 | Field | Budget | What it is |
 | --- | --- | --- |
-| `label` | 2-6 words | The action and the thing it acts on. "Reject Invalid Member Mutation", never "Reject" or "Call claimCarrierLine". |
+| `label` | 2-6 words | The behaviour and the thing it acts on. "Decide whether a held line is spent", never "Reject" or "Check findHeldCarrierLineForMobileLine()". |
 | `tags` | 3 | Scan chips: `CRON · EVERY 6 MIN`, `DB · ATOMIC CLAIM`, `GUARD`. Never bury the mechanism in prose. |
-| `summary` | 35 words | What the unit does in the system. Lead with behaviour, not structure. |
-| `highlights` | 2 | Only what is material and non-obvious. "SKIP LOCKED prevents concurrent claims." |
+| `summary` | 1-3 sentences, 35 words | What the unit does, then the identifier that decides it. |
+| `highlights` | 2 | A rule that changes the behaviour, or the condition behind another edge. "SKIP LOCKED prevents concurrent claims." |
 | `anchors` | 2 | Best jump points: `claimCarrierLine()`, `db.dart:613`. |
 
-Total prose 45 words, excluding title, tags and anchors.
+Total prose 45 words, excluding title, tags and anchors. File names, line numbers and secondary functions belong in `anchors` and `files`, not in prose.
 
-Everything else — full reads and writes, every guard, SQL conditions, exceptions, emitted events — goes in `facts`, which is kept but never drawn on the card.
+Everything else — full reads and writes, every guard, SQL conditions, exceptions, emitted events — goes in `facts`, which is kept but never drawn on the card. Detail that explains an outgoing edge is not detail: it goes in the summary.
 
-The connectors already say sequence, so never write "then it calls" or "after that". The code is the source of truth: prefix an inferred reason with `Likely:` and never present it as established.
+The connectors already say sequence, so never write "then it calls" or "after that"; what they cannot say is the condition that chose them. The code is the source of truth: prefix an inferred reason with `Likely:` and never present it as established.
 
 A catch, a null return or an overwrite is not a node — collapse the mechanics into the consequence they produce. Two unrelated code paths found in one investigation are two mental models; draw the one the user is working on.
 
-Before sending, hide every summary and tag and read the titles alone: they must explain the behaviour to a PM. Per node: scannable in 3-5 seconds, and an engineer knows where to start looking. If not, remove detail.
+Every sentence stays only if it says what the node represents, why it exists, or why the flow goes next. Before sending, hide every summary and tag and read the titles alone: they must explain the behaviour to a PM. Per node: scannable in 3-5 seconds, and an engineer knows where to start looking. If not, remove detail.
 
 ## Code Conventions
 

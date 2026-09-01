@@ -47,16 +47,26 @@ assert.match(step.properties.label.description, /normally 2-6 words, max 8 words
 // A title names its subject: a bare mechanism verb tells the reader nothing.
 assert.match(step.properties.label.description, /'Reject Invalid Member Mutation', not 'Reject'/);
 assert.match(tool.description, /TITLES NAME THEIR SUBJECT/);
+// The graph is a map of the code: the identifiers that decide what happens next are
+// the point of a node, and a branching node exists to name the one that picks its
+// edges. Without these the cards go back to "takes the appropriate action".
+assert.match(tool.description, /GROUND IT IN IDENTIFIERS/);
+assert.match(tool.description, /BRANCHING NODES/);
+assert.match(tool.description, /order_status/);
+assert.match(step.properties.summary.description, /mapping form/);
+// Prose spent on a file name is prose the anchors already carry.
+assert.match(tool.description, /REFERENCES/);
+assert.match(tool.description, /EVERY SENTENCE JUSTIFIES ITSELF/);
 assert.match(tool.description, /FAILURE MECHANICS ARE NOT NODES/);
 assert.match(tool.description, /ONE FLOW, ONE MENTAL MODEL/);
 assert.match(tool.description, /THE TITLES ARE THE FLOW/);
-assert.match(step.properties.summary.description, /2 sentences and 35 words/);
+assert.match(step.properties.summary.description, /3 short sentences and 35 words/);
 assert.match(step.properties.highlights.description, /0-2/);
 assert.match(step.properties.tags.description, /up to 3/);
 assert.match(step.properties.anchors.description, /Up to 2/);
 assert.match(tool.description, /Title 8 words\. Tags 3\. Summary 35 words\. Highlights 2\. Anchors 2\./);
 // A node is behaviour, not a call graph, and the checklist belongs off the card.
-assert.match(tool.description, /PM-sized unit of behaviour/);
+assert.match(tool.description, /smallest meaningful unit of behaviour/);
 assert.match(tool.description, /Do NOT open a new node every time the code calls another function/);
 assert.match(tool.description, /never drawn on the card/);
 assert.match(step.properties.highlights.description, /NOT a checklist of every read, write, guard/);

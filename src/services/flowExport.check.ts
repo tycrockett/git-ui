@@ -80,12 +80,17 @@ assert.ok(awkward.includes("  a_b_c --> a_b_c_2"), awkward);
 assert.ok(awkward.includes("\n`a.b/c`\n"), awkward);
 assert.ok(awkward.startsWith("## Flow\n"), awkward);
 
-// A newline inside a step's text would otherwise split the markdown into a block
-// of its own, orphaned from the step it belongs to.
-const messy = buildFlowMarkdown(
-  { steps: [step("s", "Step", { summary: "reads a\nthen writes" })], edges: [] },
+// A branch mapping keeps its rows: flattened, the condition and the edges it selects
+// run together into one sentence. Plain lines stay one markdown paragraph either way.
+const branching = buildFlowMarkdown(
+  {
+    steps: [
+      step("s", "Step", { summary: "Branches on `outcome`:\n- `ok` -> commit\n- `bad` -> roll back" }),
+    ],
+    edges: [],
+  },
   { date: new Date("2026-08-28T00:00:00Z") },
 );
-assert.ok(messy.includes("reads a then writes"), messy);
+assert.ok(branching.includes("Branches on `outcome`:\n- `ok` -> commit\n- `bad` -> roll back\n"), branching);
 
 console.log("flowExport checks passed");

@@ -22,9 +22,9 @@ import { getChangedFiles, type FileChange } from "../services/git/gitStatusOpera
 // A flow is what one Claude session reports it is working on: the steps of a
 // system, in order, with the files behind each step as metadata.
 
-// A step is one PM-sized unit of system behaviour, and the card has to answer
-// three things at a glance: what this is doing, what rule or trigger defines it,
-// and where to jump into the code. Everything past that is detail -- kept, but
+// A step is the smallest meaningful unit of system behaviour, and the card has to
+// answer three things at a glance: what this is doing, the code fact that controls
+// it, and why the flow leaves through the edges it does. Everything past that is detail -- kept, but
 // never drawn on the card. The card caps live in FlowNode; nothing is dropped
 // here, so a verbose step degrades to a compact card instead of losing text.
 export type FlowStep = {

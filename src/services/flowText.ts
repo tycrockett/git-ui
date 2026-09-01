@@ -75,3 +75,18 @@ export function codeSegments(text: string): ProseSegment[] {
   });
   return out;
 }
+
+// A branching summary is written as a lead line and one line per outgoing edge, so
+// its line breaks are content: collapsing them turns the mapping into a run-on
+// sentence. Shared so the card, the sidebar and the export break it the same way.
+const BULLET = /^[-*•]\s+/;
+
+export type ProseLine = { bullet: boolean; text: string };
+
+export function proseLines(text: string): ProseLine[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => ({ bullet: BULLET.test(line), text: line.replace(BULLET, "") }));
+}

@@ -75,6 +75,7 @@ import {
   MAX_NODE_FILES,
   MAX_NODE_HIGHLIGHTS,
   MAX_NODE_ANCHORS,
+  proseLines,
 } from "../../services/flowText";
 import { FlowEdge as FlowEdgeView, FlowEdgeMarkers, type FlowEdgeData } from "./FlowEdge";
 import { FlowSidebar } from "./FlowSidebar";
@@ -98,8 +99,13 @@ type CardContent = { files: string[]; summary?: string; highlights?: string[]; a
 const SUMMARY_CHARS_PER_LINE = 38;
 const SUMMARY_LINE_HEIGHT = 14;
 
+// Per line, then summed: a branch mapping's line breaks are drawn, so measuring the
+// whole summary as one run reserves one row for what the card draws as four.
 const summaryLines = (s: CardContent) =>
-  Math.ceil((s.summary?.length ?? 0) / SUMMARY_CHARS_PER_LINE);
+  proseLines(s.summary ?? "").reduce(
+    (n, line) => n + Math.max(1, Math.ceil(line.text.length / SUMMARY_CHARS_PER_LINE)),
+    0,
+  );
 
 const cardRows = (s: CardContent) =>
   Math.min(s.files.length, MAX_NODE_FILES) +

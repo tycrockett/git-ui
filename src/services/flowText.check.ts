@@ -1,6 +1,6 @@
 // npx esbuild src/services/flowText.check.ts --bundle --platform=node --outfile=/tmp/ft.cjs && node /tmp/ft.cjs
 import assert from "node:assert/strict";
-import { splitFact, splitInferred, anchorTarget, hiddenCount, codeSegments } from "./flowText";
+import { splitFact, splitInferred, anchorTarget, hiddenCount, codeSegments, proseLines } from "./flowText";
 
 assert.deepEqual(splitFact("Loads: pending ports"), ["Loads:", "pending ports"]);
 assert.deepEqual(splitFact("Emits:port.submitted"), ["Emits:", "port.submitted"]);
@@ -48,3 +48,21 @@ assert.deepEqual(codeSegments("a `literal` span")[1], { text: "literal", code: t
 // The split loses nothing: every character of the sentence comes back out.
 const prose = "setFlow writes flow.json on a debounce, and useMcpBridge.ts:92 picks the session.";
 assert.equal(codeSegments(prose).map((s) => s.text).join(""), prose);
+
+// A branch mapping is a lead line and one row per outgoing edge, so its line breaks
+// are content. Any of the three markers claude might reach for is a row.
+assert.deepEqual(proseLines("one line only"), [{ bullet: false, text: "one line only" }]);
+assert.deepEqual(proseLines("Branches on `s`:\n- `OK` -> commit\n* `BAD` -> roll back\n\u2022 `NEW` -> hold"), [
+  { bullet: false, text: "Branches on `s`:" },
+  { bullet: true, text: "`OK` -> commit" },
+  { bullet: true, text: "`BAD` -> roll back" },
+  { bullet: true, text: "`NEW` -> hold" },
+]);
+// Blank lines and stray indentation are formatting, not rows.
+assert.deepEqual(proseLines("  a  \n\n   -   b\n"), [
+  { bullet: false, text: "a" },
+  { bullet: true, text: "b" },
+]);
+assert.deepEqual(proseLines(""), []);
+// A hyphenated word is not a bullet: the marker needs the space after it.
+assert.deepEqual(proseLines("-not a row"), [{ bullet: false, text: "-not a row" }]);
