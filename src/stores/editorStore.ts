@@ -15,7 +15,7 @@ import {
   type PaneAction,
 } from "../services/panes/paneActions";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "flow" | "flows" | "web" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "flow" | "flows" | "plan" | "web" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -661,10 +661,46 @@ export const openChangesAtom = atom(null, (get, set) => {
 
 // The ids session restore rebuilds these panels under, so a restored tab is the
 // same tab the open actions find.
-const PANEL_IDS = { flow: "flow:panel", flows: "flows:panel" } as const;
+const PANEL_IDS = { flow: "flow:panel", flows: "flows:panel", plan: "plan:panel" } as const;
 
 // Returns true when it created the tab, false when it revealed an existing one —
 // the caller resets the flow's session only on a fresh tab.
+export const openPlanAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const planId = PANEL_IDS.plan;
+
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === planId);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id: planId,
+    mode: "plan",
+    filePath: "",
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
 export const openFlowAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
   const flowId = PANEL_IDS.flow;
@@ -1552,14 +1588,16 @@ type SerializedTab =
   | { mode: "web"; url: string; scrollY?: number }
   // The panels carry nothing: what they show lives in their own store file.
   | { mode: "flow" }
-  | { mode: "flows" };
+  | { mode: "flows" }
+  | { mode: "plan" };
 
 const persistable = (tab: Tab) =>
   (tab.mode === "file" && !!tab.filePath) ||
   (tab.mode === "terminal" && !!tab.filePath) ||
   (tab.mode === "web" && !!tab.url) ||
   tab.mode === "flow" ||
-  tab.mode === "flows";
+  tab.mode === "flows" ||
+  tab.mode === "plan";
 
 type SerializedGroup = {
   tabs: SerializedTab[];
@@ -1608,7 +1646,7 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
         const scrollY = getWebviewScroll(tab.id);
         if (scrollY) entry.scrollY = scrollY;
         tabs.push(entry);
-      } else if (tab.mode === "flow" || tab.mode === "flows") {
+      } else if (tab.mode === "flow" || tab.mode === "flows" || tab.mode === "plan") {
         tabs.push({ mode: tab.mode });
       } else if (i < group.activeIndex) {
         activeOffset++;
@@ -1728,7 +1766,7 @@ async function restoreSession(
         } catch {
           // PTY spawn/attach failed — skip
         }
-      } else if (st.mode === "flow" || st.mode === "flows") {
+      } else if (st.mode === "flow" || st.mode === "flows" || st.mode === "plan") {
         tabs.push({
           id: PANEL_IDS[st.mode],
           mode: st.mode,

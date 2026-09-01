@@ -112,6 +112,34 @@ assert.deepEqual(
 // surgical edit becomes the way the limits get quietly ignored.
 assert.match(edit.description, /8-word 'label'.*3 'tags'.*35-word 'summary'.*2 'highlights'.*2 'anchors'/s);
 
+// The plan tools. cwd is the storage key here, not caller disambiguation -- a
+// plan belongs to the repo and outlives the session that drew it.
+const setPlan = list.json.result.tools.find((t) => t.name === "setPlan");
+assert.deepEqual(setPlan.inputSchema.required, ["pieces", "cwd"]);
+const planPiece = setPlan.inputSchema.properties.pieces.items;
+assert.deepEqual(planPiece.required, ["id", "label", "settled", "open"]);
+assert.deepEqual(
+  Object.keys(planPiece.properties).sort(),
+  ["id", "label", "open", "settled", "summary"],
+);
+// Nothing about the drawing crosses the wire: claude sends decisions, and the
+// page derives colour and height. If that stops being said, claude starts
+// inventing a score and the honesty of the grid goes with it.
+assert.match(setPlan.description, /never send a score/i);
+assert.match(setPlan.description, /getPlan first/);
+
+const setHard = list.json.result.tools.find((t) => t.name === "setPlanHardness");
+assert.deepEqual(setHard.inputSchema.required, ["pieces", "cwd"]);
+assert.deepEqual(setHard.inputSchema.properties.pieces.items.required, ["id", "settled", "open"]);
+// A patch resends whole lists; a reader who thinks it appends will lose decisions.
+assert.match(setHard.description, /resend its whole settled and open lists/);
+
+for (const name of ["getPlan", "getSelectedPlan"]) {
+  const t = list.json.result.tools.find((x) => x.name === name);
+  assert.ok(t, `${name} missing`);
+  assert.deepEqual(t.inputSchema.required, ["cwd"]);
+}
+
 const bad = await post({ jsonrpc: "2.0", id: 3, method: "nope" });
 assert.equal(bad.json.error.code, -32601);
 

@@ -22,6 +22,15 @@ import {
   collectedAtom,
   patchFlowAtom,
 } from "../stores/flowStore";
+import {
+  planByDirectoryAtom,
+  planDirectoryAtom,
+  applyPlanAtom,
+  patchPlanAtom,
+  planErrorAtom,
+  hardnessOf,
+  decisionCount,
+} from "../stores/planStore";
 
 const store = getDefaultStore();
 
@@ -69,6 +78,14 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleShowInFlow(args);
     case "setFlowStepStatus":
       return handleSetFlowStepStatus(args);
+    case "setPlan":
+      return handleSetPlan(args);
+    case "setPlanHardness":
+      return handleSetPlanHardness(args);
+    case "getPlan":
+      return handleGetPlan(args);
+    case "getSelectedPlan":
+      return handleGetSelectedPlan(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
@@ -481,6 +498,85 @@ function handleCloseAllDiffTabs(): McpToolResult {
   }
 
   return textResult(`Closed ${closed} diff tab(s)`);
+}
+
+// ---- Plan tools ----
+// A plan belongs to the repo, not to the session that drew it, so `cwd` is the
+// storage key rather than a way of telling one running claude from another. No
+// session lookup, and a write for a directory nobody is looking at still lands.
+function planRefuse(reason: string): McpToolResult {
+  store.set(planErrorAtom, reason);
+  return errorResult(reason);
+}
+
+const planCwd = (args: any) =>
+  typeof args?.cwd === "string" ? args.cwd.trim().replace(/\/+$/, "") : "";
+
+const pieceOut = (p: any) => ({
+  id: p.id,
+  label: p.label,
+  summary: p.summary ?? null,
+  settled: p.settled,
+  open: p.open,
+  hardness: Number(hardnessOf(p).toFixed(2)),
+  decisions: decisionCount(p),
+});
+
+async function handleSetPlan(args: any): Promise<McpToolResult> {
+  const directory = planCwd(args);
+  if (!directory) return planRefuse("cwd is required: it is which repo's plan this is.");
+  if (!Array.isArray(args?.pieces)) return planRefuse("pieces is required");
+
+  const drawn = store.set(applyPlanAtom, { directory, pieces: args.pieces });
+  if (!drawn) return planRefuse("No usable pieces -- every piece needs a label.");
+  store.set(planErrorAtom, null);
+  const offscreen = store.get(planDirectoryAtom) !== directory;
+  return textResult(
+    `Plan drawn: ${drawn} piece(s) in ${directory}` +
+      (offscreen ? " (not the open workspace, so it is not on screen)" : "")
+  );
+}
+
+async function handleSetPlanHardness(args: any): Promise<McpToolResult> {
+  const directory = planCwd(args);
+  if (!directory) return planRefuse("cwd is required: it is which repo's plan this is.");
+  if (!Array.isArray(args?.pieces)) return planRefuse("pieces is required");
+
+  const result = store.set(patchPlanAtom, { directory, pieces: args.pieces });
+  if ("error" in result) return planRefuse(result.error);
+  store.set(planErrorAtom, null);
+  return textResult(`Plan updated: ${result.patched} piece(s).`);
+}
+
+async function handleGetPlan(args: any): Promise<McpToolResult> {
+  const directory = planCwd(args);
+  if (!directory) return errorResult("cwd is required: it is which repo's plan this is.");
+
+  const record = store.get(planByDirectoryAtom)[directory];
+  return textResult(
+    JSON.stringify({
+      directory,
+      onScreen: store.get(planDirectoryAtom) === directory,
+      selected: record?.selected ?? [],
+      pieces: (record?.pieces ?? []).map(pieceOut),
+    })
+  );
+}
+
+async function handleGetSelectedPlan(args: any): Promise<McpToolResult> {
+  const directory = planCwd(args);
+  if (!directory) return errorResult("cwd is required: it is which repo's plan this is.");
+
+  const record = store.get(planByDirectoryAtom)[directory];
+  const selected = new Set(record?.selected ?? []);
+  return textResult(
+    JSON.stringify({
+      directory,
+      onScreen: store.get(planDirectoryAtom) === directory,
+      total: record?.pieces.length ?? 0,
+      selected: (record?.pieces ?? []).filter((p) => selected.has(p.id)).map(pieceOut),
+    })
+  );
 }
 
 export function useMcpBridge() {

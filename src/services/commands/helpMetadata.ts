@@ -18,6 +18,7 @@ import {
   BookmarkIcon,
   BrowsersIcon,
   NotepadIcon,
+  Cube as CubeIcon,
   GitDiffIcon,
   GraphIcon,
   PlusIcon,
@@ -284,6 +285,12 @@ export const helpGroups: HelpGroup[] = [
         description: "Draw the flow, sketch new steps, submit as a plan",
         icon: GraphIcon,
         flags: [{ flag: "-l" }, { flag: "--list" }],
+      },
+      {
+        name: "plan",
+        description: "See the plan as cubes, hardened green to soft red",
+        icon: CubeIcon,
+        flags: [],
       },
       {
         name: "clear",

@@ -22,10 +22,11 @@ import { DebugTab } from "./DebugTab";
 import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
 import { FlowTab } from "./FlowTab";
+import { PlanTab } from "./PlanTab";
 import { FlowGallery } from "./FlowGallery";
 import { WebTab } from "./WebTab";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Globe } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Globe, Cube as CubeIcon } from "@phosphor-icons/react";
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
 export const webTabLabel = (url: string) => {
@@ -263,6 +264,8 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                           ? "Call Graph"
                           : tab.mode === "flows"
                             ? "Flows"
+                            : tab.mode === "plan"
+                              ? "Plan"
                             : tab.mode === "web"
                               ? webTabLabel(tab.url || "")
                               : tab.mode === "image"
@@ -317,6 +320,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                       )}
                       {tab.mode === "flows" && (
                         <GraphIcon size={12} className="flex-shrink-0" />
+                      )}
+                      {tab.mode === "plan" && (
+                        <CubeIcon size={12} className="flex-shrink-0" />
                       )}
                       {tab.mode === "web" && (
                         <Globe size={12} className="flex-shrink-0" />
@@ -490,6 +496,11 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
           ))}
         {/* Always mounted like Monaco/terminals — unmounting a webview destroys
             its guest page, so a tab switch would reload GitHub and wipe history. */}
+        {group.tabs
+          .filter((tab) => tab.mode === "plan")
+          .map((tab) => (
+            <PlanTab key={tab.id} visible={activeTab?.id === tab.id} groupActive={isActive} />
+          ))}
         {group.tabs
           .filter((tab) => tab.mode === "web")
           .map((tab) => (

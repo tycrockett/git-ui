@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { dropTab, loadSettingsAtom, restoreTab, settingsAtom, type RemovedTab } from "./stores/directoryStore";
 import { loadFlowAtom, initFlowListeners } from "./stores/flowStore";
+import { loadPlanAtom, initPlanListeners } from "./stores/planStore";
 import { loadThemeAtom } from "./stores/themeStore";
 import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
 import { loadSnippetsAtom } from "./services/snippets/snippetStore";
@@ -112,6 +113,7 @@ function App() {
   const [, loadSession] = useAtom(loadSessionAtom);
   const [, loadTreeState] = useAtom(loadTreeStateAtom);
   const [, loadFlow] = useAtom(loadFlowAtom);
+  const [, loadPlan] = useAtom(loadPlanAtom);
   const [, loadSnippets] = useAtom(loadSnippetsAtom);
   const [, loadMru] = useAtom(loadMruAtom);
   const [, loadCommandHistory] = useAtom(loadCommandHistoryAtom);
@@ -123,10 +125,11 @@ function App() {
     void loadSession();
     void loadTreeState();
     void loadFlow();
+    void loadPlan();
     void loadSnippets();
     void loadMru();
     void loadCommandHistory();
-  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadFlow, loadSnippets, loadMru, loadCommandHistory]);
+  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadFlow, loadPlan, loadSnippets, loadMru, loadCommandHistory]);
 
   // LSP diagnostics listener
   useLspDiagnostics();
@@ -146,6 +149,7 @@ function App() {
     initSessionListeners();
     initTreeListeners();
     initFlowListeners();
+    initPlanListeners();
     initMruListeners();
     initCommandHistoryListeners();
     const store = getDefaultStore();

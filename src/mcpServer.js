@@ -643,6 +643,112 @@ class McpServer {
             required: ["steps", "cwd"],
           },
         },
+        {
+          name: "setPlan",
+          description:
+            "Draw the plan you are holding as a grid of cubes the user can look at, one cube per piece of the plan. Call it in plan mode as soon as the plan has shape, and again whenever that shape changes. Each piece carries two lists: the decisions already settled and the ones still open. You never send a score -- the page colours a cube red to green by what fraction of its decisions are settled, and makes it taller the more decisions it has, so a short red cube is a piece nobody has thought about. This replaces the whole plan for that directory, so send every piece. If a plan may already exist here, call getPlan first and merge, or you will wipe decisions an earlier session settled.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              pieces: {
+                type: "array",
+                description: "Every piece of the plan, in the order they should be laid out. 4-12 is the useful range.",
+                items: {
+                  type: "object",
+                  properties: {
+                    id: { type: "string", description: "Stable id for this piece; keep it the same across redraws or the user's selection is lost" },
+                    label: { type: "string", description: "2-6 words, the thing this piece of the plan decides" },
+                    summary: { type: "string", description: "One or two sentences on what this piece covers" },
+                    settled: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "Decisions already made, one short line each",
+                    },
+                    open: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "Decisions still unmade, one short question each",
+                    },
+                  },
+                  required: ["id", "label", "settled", "open"],
+                },
+              },
+              cwd: {
+                type: "string",
+                description: "Your working directory, absolute. The plan belongs to this repo and outlives your session.",
+              },
+            },
+            required: ["pieces", "cwd"],
+          },
+        },
+        {
+          name: "setPlanHardness",
+          description:
+            "Move decisions from open to settled as they get made, so the cubes harden from red to green while the user watches. Send only the pieces that changed, and for each one resend its whole settled and open lists -- they replace what was there. Use this rather than setPlan whenever the shape of the plan is the same and only the state of its decisions moved, which is the usual case while a plan is being probed.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              pieces: {
+                type: "array",
+                description: "Only the pieces whose decisions moved; the rest are left alone.",
+                items: {
+                  type: "object",
+                  properties: {
+                    id: { type: "string", description: "Stable id for this piece; keep it the same across redraws or the user's selection is lost" },
+                    label: { type: "string", description: "2-6 words, the thing this piece of the plan decides" },
+                    summary: { type: "string", description: "One or two sentences on what this piece covers" },
+                    settled: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "Decisions already made, one short line each",
+                    },
+                    open: {
+                      type: "array",
+                      items: { type: "string" },
+                      description: "Decisions still unmade, one short question each",
+                    },
+                  },
+                  required: ["id", "settled", "open"],
+                },
+              },
+              cwd: {
+                type: "string",
+                description: "Your working directory, absolute. It says which repo's plan to update.",
+              },
+            },
+            required: ["pieces", "cwd"],
+          },
+        },
+        {
+          name: "getPlan",
+          description:
+            "Read the plan already drawn for this repo. A plan outlives the session that drew it, so a fresh session has no idea what earlier ones settled -- call this before setPlan and merge, rather than overwriting decisions you cannot see.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              cwd: {
+                type: "string",
+                description: "Your working directory, absolute. It says which repo's plan to read.",
+              },
+            },
+            required: ["cwd"],
+          },
+        },
+        {
+          name: "getSelectedPlan",
+          description:
+            "Which pieces of the plan the user has clicked on the canvas, with their settled and open decisions. Call it when the user says 'this piece' or 'these' and you need to know what they are pointing at.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              cwd: {
+                type: "string",
+                description: "Your working directory, absolute. It says which repo's plan to read.",
+              },
+            },
+            required: ["cwd"],
+          },
+        },
       ],
     };
   }
