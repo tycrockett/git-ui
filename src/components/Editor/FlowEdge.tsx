@@ -12,6 +12,8 @@ import { toggleDraftEdgeAtom, type EdgeMark } from "../../stores/flowStore";
 export type FlowEdgeData = {
   mark: EdgeMark;
   isHighlighted: boolean;
+  // The wire the work is crossing: source done, target not.
+  live?: boolean;
   [key: string]: unknown;
 };
 
@@ -66,6 +68,9 @@ function FlowEdgeComponent({
         }}
         markerEnd={`url(#${removed ? "flow-arrow-removed" : d.mark === "added" ? "flow-arrow-added" : d.isHighlighted ? "flow-arrow-on" : "flow-arrow"})`}
       />
+      {/* An overlay rather than a dash on the wire itself: a marked wire already
+          spends its dasharray saying it was cut. */}
+      {d.live && !d.mark && <path className="flow-edge-spark" d={path} />}
       <EdgeLabelRenderer>
         <button
           // nopan so the click lands on the button rather than starting a canvas drag.

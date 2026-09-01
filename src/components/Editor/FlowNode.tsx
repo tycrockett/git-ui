@@ -18,6 +18,7 @@ import {
   setStepPromptAtom,
   openStepFileAtom,
   type StepStatus,
+  type Phase,
 } from "../../stores/flowStore";
 
 export type FlowNodeData = {
@@ -38,6 +39,9 @@ export type FlowNodeData = {
   isHighlighted?: boolean;
   // Where claude says it is right now, drawn in the step-number slot.
   status?: StepStatus | null;
+  // How far the work has reached this step. Derived from status + wiring, never
+  // stored: it only decides how the card is lit.
+  phase?: Phase;
   // Set on steps the user sketched: the card becomes editable and carries the
   // prompt for what the step should become.
   isDraft?: boolean;
@@ -413,12 +417,15 @@ function FlowNodeComponent({ id, data }: NodeProps) {
   return (
     <div
       data-hint-group="flow-card"
+      // Draft and edited cards are asks, not progress, so they stay out of the
+      // phase lighting entirely.
+      data-phase={pending ? undefined : (d.phase ?? "next")}
+      data-selected={d.isSelected || undefined}
       // The layout does not re-run for an expanded card, so it grows over its
       // neighbours. FlowTab.css lifts this one above them; the shadow is what
       // makes that read as raised rather than as a broken card.
-      className={expanded ? "flow-card-expanded" : undefined}
+      className={expanded ? "flow-card flow-card-expanded" : "flow-card"}
       style={{
-        background: "var(--theme-bg-surface)",
         // All longhands: a `border` shorthand would wipe the change stripe on every
         // selection flip, since React only reapplies the properties that changed.
         borderStyle: pending ? "dashed" : "solid",
@@ -430,7 +437,6 @@ function FlowNodeComponent({ id, data }: NodeProps) {
             : d.change
               ? `${edge} ${edge} ${edge} ${CHANGE_COLOR[d.change]}`
               : edge,
-        borderRadius: 6,
         padding: d.change && !pending ? "8px 10px 8px 8px" : "8px 10px",
         // A pointed-at step is never dimmed: claude filtering and then pointing at
         // something outside the filter is exactly how you ask "and look at this one".
@@ -442,12 +448,10 @@ function FlowNodeComponent({ id, data }: NodeProps) {
           ]
             .filter(Boolean)
             .join(", ") || undefined,
-        width: 220,
-        position: "relative",
-        transition: "opacity 200ms ease, border-color 200ms ease, box-shadow 200ms ease",
         cursor: d.isDraft ? "default" : "pointer",
       }}
     >
+      {!pending && d.phase === "working" && <div className="charge-sweep" />}
       <Handle type="target" position={Position.Top} style={HANDLE_STYLE} />
       {d.isDraft ? (
         <DraftBody id={id} data={d} />
