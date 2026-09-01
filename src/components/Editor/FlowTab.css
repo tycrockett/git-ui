@@ -86,3 +86,108 @@
 .flow-canvas .react-flow__node:has(.flow-card-expanded) {
   z-index: 20;
 }
+
+/* ---- Holo HUD ---- */
+
+/* Every colour is mixed off --theme-accent / --theme-bg-*, so the treatment lands
+   on all 11 themes including the light ones instead of assuming a dark ground. */
+.flow-card {
+  position: relative;
+  width: 220px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--theme-bg-surface) 82%, transparent);
+  transition:
+    opacity 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease,
+    scale 140ms var(--ease-snap);
+}
+
+/* Scanlines and corner brackets are pseudo-elements so the card's box never grows
+   -- nodeSizeFor estimates the layout from that box before it is ever measured. */
+.flow-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--theme-accent) 7%, transparent) 0 1px,
+    transparent 1px 3px
+  );
+}
+
+.flow-card::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  pointer-events: none;
+  --bracket: color-mix(in srgb, var(--theme-accent) 55%, transparent);
+  background-image:
+    linear-gradient(var(--bracket), var(--bracket)), linear-gradient(var(--bracket), var(--bracket)),
+    linear-gradient(var(--bracket), var(--bracket)), linear-gradient(var(--bracket), var(--bracket)),
+    linear-gradient(var(--bracket), var(--bracket)), linear-gradient(var(--bracket), var(--bracket)),
+    linear-gradient(var(--bracket), var(--bracket)), linear-gradient(var(--bracket), var(--bracket));
+  background-repeat: no-repeat;
+  background-size:
+    7px 1px, 1px 7px,
+    7px 1px, 1px 7px,
+    7px 1px, 1px 7px,
+    7px 1px, 1px 7px;
+  background-position:
+    top left, top left,
+    top right, top right,
+    bottom left, bottom left,
+    bottom right, bottom right;
+}
+
+.flow-card[data-phase="done"] {
+  box-shadow: inset 0 0 12px -4px color-mix(in srgb, var(--theme-accent) 60%, transparent);
+}
+
+.flow-card[data-phase="working"]::after {
+  --bracket: var(--theme-accent);
+}
+
+/* Ahead of the work, not gated: legible enough to read, quiet enough to skip.
+   Dimmed through filter, not opacity -- the card sets opacity inline for the search
+   filter, and an inline declaration would win. */
+.flow-card[data-phase="ahead"] {
+  filter: saturate(0.35) opacity(0.5);
+}
+
+.flow-card[data-selected] {
+  scale: 1.02;
+}
+
+/* The live wire: source finished, target has not. One overlay path with a short
+   dash chasing a long gap, which is a spark without a JS timer. */
+@keyframes flowSpark {
+  to {
+    stroke-dashoffset: -126;
+  }
+}
+
+.flow-canvas .flow-edge-spark {
+  fill: none;
+  stroke: var(--theme-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 6 120;
+  animation: flowSpark 1.6s linear infinite;
+  pointer-events: none;
+}
+
+/* The grid reads as a HUD ground; the vignette stops it tiling to the edges. */
+.flow-canvas::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 45%,
+    color-mix(in srgb, var(--theme-bg) 85%, transparent) 100%
+  );
+}

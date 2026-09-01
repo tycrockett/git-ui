@@ -240,6 +240,37 @@ export const flowAtom = atom(
   (get, set, flow: Flow | null) => writeRecord(get, set, { flow }),
 );
 
+export type Phase = "done" | "working" | "next" | "ahead";
+
+export const stepPhaseAtom = atom((get) => {
+  const flow = get(flowAtom);
+  const phases: Record<string, Phase> = {};
+  if (!flow) return phases;
+
+  const status = get(stepStatusAtom);
+  // Nothing marked is the normal case -- setFlowStepStatus is opt-in. Without this
+  // every non-root card would dim itself on a flow nobody has started.
+  const cold = !status || !Object.keys(status).length;
+
+  const upstream = new Map<string, string[]>();
+  for (const e of flow.edges) {
+    const seen = upstream.get(e.target);
+    if (seen) seen.push(e.source);
+    else upstream.set(e.target, [e.source]);
+  }
+
+  for (const s of flow.steps) {
+    const mark = status?.[s.id];
+    if (mark) phases[s.id] = mark;
+    else if (cold) phases[s.id] = "next";
+    else
+      phases[s.id] = (upstream.get(s.id) ?? []).every((from) => status?.[from] === "done")
+        ? "next"
+        : "ahead";
+  }
+  return phases;
+});
+
 export const viewportAtom = atom(
   (get) => {
     const vp = get(activeRecordAtom)?.viewport;

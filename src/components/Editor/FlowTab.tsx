@@ -31,6 +31,7 @@ import {
   selectedNodeIdsAtom,
   highlightedIdsAtom,
   stepStatusAtom,
+  stepPhaseAtom,
   flowSearchQueryAtom,
   activeSessionAtom,
   pinnedSessionAtom,
@@ -149,6 +150,7 @@ function FlowTabInner() {
   const [selectedIds] = useAtom(selectedNodeIdsAtom);
   const [highlightedIds] = useAtom(highlightedIdsAtom);
   const [stepStatus] = useAtom(stepStatusAtom);
+  const [phases] = useAtom(stepPhaseAtom);
   const [searchQuery, setSearchQuery] = useAtom(flowSearchQueryAtom);
   const [active] = useAtom(activeSessionAtom);
   const [, setPinned] = useAtom(pinnedSessionAtom);
@@ -366,12 +368,16 @@ function FlowTabInner() {
         const isSelected = selectedIds.has(n.id);
         const isHighlighted = highlightedIds.has(n.id);
         const status = stepStatus?.[n.id] ?? null;
+        const phase = phases[n.id] ?? "next";
         // Same object back when nothing changed, so a drag frame re-renders one card.
-        return d.isSelected === isSelected && d.isHighlighted === isHighlighted && d.status === status
+        return d.isSelected === isSelected &&
+          d.isHighlighted === isHighlighted &&
+          d.status === status &&
+          d.phase === phase
           ? n
-          : { ...n, data: { ...d, isSelected, isHighlighted, status } };
+          : { ...n, data: { ...d, isSelected, isHighlighted, status, phase } };
       }),
-    [nodes, selectedIds, highlightedIds, stepStatus],
+    [nodes, selectedIds, highlightedIds, stepStatus, phases],
   );
 
   // Colour is the edge component's; this only says which wires are in scope.
@@ -379,10 +385,14 @@ function FlowTabInner() {
     () =>
       edges.map((e) => {
         const on = selectedIds.has(e.source) || selectedIds.has(e.target);
+        // The wire the work is crossing right now: behind it is done, ahead is not.
+        const live = phases[e.source] === "done" && phases[e.target] !== "done";
         const d = (e.data ?? {}) as FlowEdgeData;
-        return d.isHighlighted === on ? e : { ...e, data: { ...d, isHighlighted: on } };
+        return d.isHighlighted === on && d.live === live
+          ? e
+          : { ...e, data: { ...d, isHighlighted: on, live } };
       }),
-    [edges, selectedIds],
+    [edges, selectedIds, phases],
   );
 
   // Claude pointing gives the user no cursor to orient by, so frame what it pointed
@@ -743,7 +753,7 @@ function FlowTabInner() {
                 <MiniMap nodeStrokeWidth={3} style={{ backgroundColor: "var(--theme-bg-surface)" }} />
                 <Controls />
               </div>
-              <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--theme-border-subtle)" />
+              <Background variant={BackgroundVariant.Lines} gap={40} size={1} color="color-mix(in srgb, var(--theme-accent) 10%, transparent)" />
             </ReactFlow>
           ) : (
             <EmptyState active={active} sessionCount={sessions.length} error={error} />

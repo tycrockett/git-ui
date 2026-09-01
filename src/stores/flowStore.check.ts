@@ -38,6 +38,7 @@ import {
   highlightNoteAtom,
   stepStatusAtom,
   setStepStatusAtom,
+  stepPhaseAtom,
   selectNodesAtom,
   selectedNodeIdsAtom,
   flowAtom,
@@ -790,6 +791,46 @@ prog.set(setStepStatusAtom, {
 });
 prog.set(applyFlowAtom, { sessionId: "sess-1", directory: DIR, steps: [{ id: "a", label: "A" }] });
 assert.deepEqual(prog.get(stepStatusAtom), { a: "done" });
+
+// ---- Step phase ----
+
+const phase = focused();
+phase.set(applyFlowAtom, {
+  sessionId: "sess-1",
+  directory: DIR,
+  steps: [
+    { id: "a", label: "A" },
+    { id: "b", label: "B" },
+    { id: "c", label: "C" },
+  ],
+});
+
+// Nothing marked: the whole flow is neutral rather than dimming everything past
+// the first step.
+assert.deepEqual(phase.get(stepPhaseAtom), { a: "next", b: "next", c: "next" });
+
+phase.set(setStepStatusAtom, { sessionId: "sess-1", steps: [{ id: "a", status: "done" }] });
+assert.deepEqual(phase.get(stepPhaseAtom), { a: "done", b: "next", c: "ahead" });
+
+// A step in flight does not open the one behind it.
+phase.set(setStepStatusAtom, { sessionId: "sess-1", steps: [{ id: "b", status: "working" }] });
+assert.deepEqual(phase.get(stepPhaseAtom), { a: "done", b: "working", c: "ahead" });
+
+// Every upstream has to be done, not just one of them.
+const fork = focused();
+fork.set(applyFlowAtom, {
+  sessionId: "sess-1",
+  directory: DIR,
+  steps: [
+    { id: "a", label: "A", next: ["join"] },
+    { id: "b", label: "B", next: ["join"] },
+    { id: "join", label: "Join", next: [] },
+  ],
+});
+fork.set(setStepStatusAtom, { sessionId: "sess-1", steps: [{ id: "a", status: "done" }] });
+assert.equal(fork.get(stepPhaseAtom).join, "ahead");
+fork.set(setStepStatusAtom, { sessionId: "sess-1", steps: [{ id: "b", status: "done" }] });
+assert.equal(fork.get(stepPhaseAtom).join, "next");
 
 // ---- Browsing a stored flow ----
 
