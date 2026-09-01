@@ -65,10 +65,6 @@ export function isAvailable(state: PaneState, action: PaneAction): boolean {
   }
 }
 
-export function keepsOverlayOpen(action: PaneAction): boolean {
-  return action.startsWith("move-") || action.startsWith("reorder-");
-}
-
 export function equalWidths(state: PaneState): Record<string, number> {
   const frac = 1 / Math.max(state.groups.length, 1);
   return Object.fromEntries(state.groups.map((g) => [g.id, frac]));

@@ -3,7 +3,7 @@ import { useAtomValue, getDefaultStore } from "jotai";
 import { paneOverlayActiveAtom, deactivatePaneOverlayAtom } from "../../stores/paneOverlayStore";
 import { activateWorkspaceOverlayAtom } from "../../stores/workspaceOverlayStore";
 import { columnsStateAtom, paneActionAtom } from "../../stores/editorStore";
-import { isAvailable, keepsOverlayOpen, type PaneAction } from "../../services/panes/paneActions";
+import { isAvailable, type PaneAction } from "../../services/panes/paneActions";
 
 type Row = { keys: string; label: string; action: PaneAction };
 
@@ -75,9 +75,8 @@ export function PaneOverlay() {
 
       setPressed(action);
       store.set(paneActionAtom, action);
-      // Sticky actions repeat, so the cap has to spring back on its own.
-      if (keepsOverlayOpen(action)) setTimeout(() => setPressed(null), 120);
-      else store.set(deactivatePaneOverlayAtom);
+      // The panel stays up so actions chain, so the cap has to spring back on its own.
+      setTimeout(() => setPressed(null), 120);
     };
 
     document.addEventListener("keydown", handleKeyDown, true);
@@ -190,7 +189,7 @@ export function PaneOverlay() {
             })}
           </div>
         ))}
-        <div style={{ marginTop: 10, color: "var(--theme-fg-faint)", fontSize: 10 }}>Move keys stay open · Esc to close · ⌘' for workspaces</div>
+        <div style={{ marginTop: 10, color: "var(--theme-fg-faint)", fontSize: 10 }}>Esc to close · ⌘' for workspaces</div>
       </div>
     </div>
   );
