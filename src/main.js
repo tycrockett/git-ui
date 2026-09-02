@@ -1789,7 +1789,6 @@ function createWindow() {
     fileWatchers.clear();
     lspManager.stopAll();
     dapManager.stopAll();
-    mcpServer.stop();
     mainWindow = null;
   });
 }
@@ -1876,7 +1875,9 @@ app.on("window-all-closed", () => {
   fileWatchers.clear();
   lspManager.stopAll();
   dapManager.stopAll();
-  mcpServer.stop();
+  // Not stopped here: on macOS the app outlives its last window, and stopping the MCP
+  // server released port 41777 for good -- nothing restarts it on `activate`. The
+  // exit/SIGINT/SIGTERM handlers below still clean up on a real quit.
   if (process.platform !== "darwin") app.quit();
 });
 
