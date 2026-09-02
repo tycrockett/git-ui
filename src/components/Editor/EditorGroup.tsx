@@ -24,6 +24,7 @@ import { ChangesTab } from "./ChangesTab";
 import { BoltTab } from "./BoltTab";
 import { WebTab } from "./WebTab";
 import { Breadcrumbs } from "./Breadcrumbs";
+import { ErrorBoundary } from "../ErrorBoundary";
 import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Globe } from "@phosphor-icons/react";
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
@@ -466,52 +467,54 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
           onClick={() => handleTabClick(group.activeIndex)}
           className="absolute left-1/2 top-1/2 w-1 h-1 pointer-events-none"
         />
-        {activeTab?.mode === "settings" && <SettingsTab />}
-        {activeTab?.mode === "debug" && <DebugTab />}
-        {activeTab?.mode === "changes" && <ChangesTab />}
-        {activeTab?.mode === "image" && <ImageTab tab={activeTab} />}
-        {group.tabs
-          .filter((tab) => tab.mode === "file" || tab.mode === "diff")
-          .map((tab) => (
-            <MonacoEditor
-              key={tab.id}
-              tab={tab}
-              visible={activeTab?.id === tab.id}
-              groupActive={isActive}
-            />
-          ))}
-        {/* Always mounted like Monaco/terminals — unmounting a webview destroys
-            its guest page, so a tab switch would reload GitHub and wipe history. */}
-        {/* Always mounted: the canvas holds a live React Flow instance and a session
-            poll, and unmounting would clear the selection the CLI is showing. */}
-        {group.tabs
-          .filter((tab) => tab.mode === "bolt")
-          .map((tab) => (
-            <BoltTab key={tab.id} visible={activeTab?.id === tab.id} groupActive={isActive} />
-          ))}
-        {group.tabs
-          .filter((tab) => tab.mode === "web")
-          .map((tab) => (
-            <WebTab key={tab.id} tab={tab} visible={activeTab?.id === tab.id} groupActive={isActive} />
-          ))}
-        {group.tabs
-          .filter((tab) => tab.mode === "terminal" && tab.terminalSessionId)
-          .map((tab) => {
-            const tabIndex = group.tabs.indexOf(tab);
-            return (
-              <TerminalTab
+        <ErrorBoundary>
+          {activeTab?.mode === "settings" && <SettingsTab />}
+          {activeTab?.mode === "debug" && <DebugTab />}
+          {activeTab?.mode === "changes" && <ChangesTab />}
+          {activeTab?.mode === "image" && <ImageTab tab={activeTab} />}
+          {group.tabs
+            .filter((tab) => tab.mode === "file" || tab.mode === "diff")
+            .map((tab) => (
+              <MonacoEditor
                 key={tab.id}
-                sessionId={tab.terminalSessionId!}
+                tab={tab}
                 visible={activeTab?.id === tab.id}
                 groupActive={isActive}
-                cwd={tab.filePath}
-                onExit={() => {
-                  setActiveGroup(group.id);
-                  closeTab(tabIndex);
-                }}
               />
-            );
-          })}
+            ))}
+          {/* Always mounted like Monaco/terminals — unmounting a webview destroys
+              its guest page, so a tab switch would reload GitHub and wipe history. */}
+          {/* Always mounted: the canvas holds a live React Flow instance and a session
+              poll, and unmounting would clear the selection the CLI is showing. */}
+          {group.tabs
+            .filter((tab) => tab.mode === "bolt")
+            .map((tab) => (
+              <BoltTab key={tab.id} visible={activeTab?.id === tab.id} groupActive={isActive} />
+            ))}
+          {group.tabs
+            .filter((tab) => tab.mode === "web")
+            .map((tab) => (
+              <WebTab key={tab.id} tab={tab} visible={activeTab?.id === tab.id} groupActive={isActive} />
+            ))}
+          {group.tabs
+            .filter((tab) => tab.mode === "terminal" && tab.terminalSessionId)
+            .map((tab) => {
+              const tabIndex = group.tabs.indexOf(tab);
+              return (
+                <TerminalTab
+                  key={tab.id}
+                  sessionId={tab.terminalSessionId!}
+                  visible={activeTab?.id === tab.id}
+                  groupActive={isActive}
+                  cwd={tab.filePath}
+                  onExit={() => {
+                    setActiveGroup(group.id);
+                    closeTab(tabIndex);
+                  }}
+                />
+              );
+            })}
+        </ErrorBoundary>
         {/* Split-right overlay when dragging a tab over content */}
         {contentDragOver && (
           <div

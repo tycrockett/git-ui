@@ -217,7 +217,16 @@ function BoltTabInner() {
         return built.map((node) => {
           const was = previous.get(node.id);
           return was
-            ? { ...node, position: was.position, width: was.width, height: was.height, style: was.style }
+            ? {
+                ...node,
+                position: was.position,
+                // xyflow reads measured off the node it is handed: dropping it re-measures
+                // everything, and useNodesInitialized never settles.
+                measured: was.measured,
+                width: was.width,
+                height: was.height,
+                style: was.style,
+              }
             : node;
         });
       });
