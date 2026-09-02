@@ -11,11 +11,13 @@ const REQUEST_TIMEOUT = 10000;
 // Bolt's own tools are reachable only over an ordinary MCP transport. Fixed port
 // because `claude mcp add` stores a literal URL; a second instance loses it.
 const HTTP_PORT = Number(process.env.BOLT_MCP_HTTP_PORT) || 41777;
+const HTTP_RETRY_MS = 5000;
 
 class McpServer {
   constructor() {
     this._wss = null;
     this._http = null;
+    this._httpRetry = null;
     this._port = 0;
     this._authToken = randomUUID();
     this._lockFilePath = null;
@@ -113,6 +115,14 @@ class McpServer {
     this._http.on("error", (err) => {
       console.error(`[mcp] HTTP transport unavailable on ${HTTP_PORT}:`, err.message);
       this._http = null;
+      // The port is fixed because .claude.json pins the URL, so a second Bolt loses
+      // the bind and used to stay dead for its whole life -- retry until it is free.
+      if (!this._httpRetry) {
+        this._httpRetry = setTimeout(() => {
+          this._httpRetry = null;
+          this._startHttp();
+        }, HTTP_RETRY_MS);
+      }
     });
 
     this._http.listen(HTTP_PORT, "127.0.0.1", () => {
@@ -121,6 +131,10 @@ class McpServer {
   }
 
   stop() {
+    if (this._httpRetry) {
+      clearTimeout(this._httpRetry);
+      this._httpRetry = null;
+    }
     if (this._http) {
       this._http.close();
       this._http = null;
