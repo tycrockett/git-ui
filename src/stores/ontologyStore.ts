@@ -57,7 +57,11 @@ function writeAt(directory: string, patch: (rec: OntologyRecord) => OntologyReco
   const store = getDefaultStore();
   const all = store.get(ontologyByDirectoryAtom);
   const current = all[directory] ?? emptyRecord();
-  store.set(ontologyByDirectoryAtom, { ...all, [directory]: patch(current) });
+  const next = patch(current);
+  // A write that changes nothing still invalidates every derived atom, and a listener
+  // that writes back on each render turns that into an unbounded re-render loop.
+  if (next === current) return;
+  store.set(ontologyByDirectoryAtom, { ...all, [directory]: next });
   debouncedSaveOntology();
 }
 
@@ -205,7 +209,13 @@ export const selectNodeAtom = atom(
 );
 
 export const selectNodesAtom = atom(null, (get, _set, ids: string[]) => {
-  writeHere(get, (rec) => ({ ...rec, selected: [...new Set(ids)] }));
+  writeHere(get, (rec) => {
+    const next = [...new Set(ids)];
+    const held = new Set(rec.selected);
+    return next.length === held.size && next.every((id) => held.has(id))
+      ? rec
+      : { ...rec, selected: next };
+  });
 });
 
 export const clearSelectionAtom = atom(null, (get) => {
