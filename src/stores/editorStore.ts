@@ -15,7 +15,7 @@ import {
   type PaneAction,
 } from "../services/panes/paneActions";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "flow" | "flows" | "web" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "bolt" | "web" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -662,16 +662,15 @@ export const openChangesAtom = atom(null, (get, set) => {
 
 // The ids session restore rebuilds these panels under, so a restored tab is the
 // same tab the open actions find.
-const PANEL_IDS = { flow: "flow:panel", flows: "flows:panel" } as const;
+const PANEL_IDS = { bolt: "bolt:panel" } as const;
 
-// Returns true when it created the tab, false when it revealed an existing one —
-// the caller resets the flow's session only on a fresh tab.
-export const openFlowAtom = atom(null, (get, set) => {
+// Returns true when it created the tab, false when it revealed an existing one.
+export const openBoltAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
-  const flowId = PANEL_IDS.flow;
+  const boltId = PANEL_IDS.bolt;
 
   for (const group of state.groups) {
-    const existingIndex = group.tabs.findIndex((t) => t.id === flowId);
+    const existingIndex = group.tabs.findIndex((t) => t.id === boltId);
     if (existingIndex !== -1) {
       set(columnsStateAtom, {
         ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
@@ -682,8 +681,8 @@ export const openFlowAtom = atom(null, (get, set) => {
   }
 
   const newTab: Tab = {
-    id: flowId,
-    mode: "flow",
+    id: boltId,
+    mode: "bolt",
     filePath: "",
     content: "",
     language: "",
@@ -701,42 +700,6 @@ export const openFlowAtom = atom(null, (get, set) => {
     }))
   );
   return true;
-});
-
-export const openFlowsAtom = atom(null, (get, set) => {
-  const state = get(columnsStateAtom);
-  const flowsId = PANEL_IDS.flows;
-
-  for (const group of state.groups) {
-    const existingIndex = group.tabs.findIndex((t) => t.id === flowsId);
-    if (existingIndex !== -1) {
-      set(columnsStateAtom, {
-        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
-        activeGroupId: group.id,
-      });
-      return;
-    }
-  }
-
-  const newTab: Tab = {
-    id: flowsId,
-    mode: "flows",
-    filePath: "",
-    content: "",
-    language: "",
-    isDirty: false,
-    diff: null,
-  };
-
-  const { state: ensured, groupId } = ensureGroup(state);
-  set(
-    columnsStateAtom,
-    updateGroup(ensured, groupId, (g) => ({
-      ...g,
-      tabs: [...g.tabs, newTab],
-      activeIndex: g.tabs.length,
-    }))
-  );
 });
 
 export const switchTabAtom = atom(null, (get, set, index: number) => {
@@ -1287,15 +1250,14 @@ export const termBg = (status: TermStatus): string =>
 // Every non-Monaco tab type that isn't a terminal or a web view. Chips for
 // these render off `mode` alone; the editor tab bar keys its icon off the same
 // list, so a mode missing here is a mode with no icon anywhere.
-const PANEL_MODES = ["settings", "debug", "changes", "flow", "flows", "buildsdk", "image"] as const;
+const PANEL_MODES = ["settings", "debug", "changes", "bolt", "buildsdk", "image"] as const;
 export type PanelMode = (typeof PANEL_MODES)[number];
 
 const PANEL_LABELS: Record<PanelMode, string> = {
   settings: "Settings",
   debug: "Debug",
   changes: "Changes",
-  flow: "Call Graph",
-  flows: "Flows",
+  bolt: "Bolt",
   buildsdk: "Forge",
   image: "",
 };
@@ -1571,16 +1533,14 @@ type SerializedTab =
   | { mode: "file"; filePath: string }
   | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string; label?: string }
   | { mode: "web"; url: string; scrollY?: number }
-  // The panels carry nothing: what they show lives in their own store file.
-  | { mode: "flow" }
-  | { mode: "flows" };
+  // The panel carries nothing: what it shows lives in bolt.json.
+  | { mode: "bolt" };
 
 const persistable = (tab: Tab) =>
   (tab.mode === "file" && !!tab.filePath) ||
   (tab.mode === "terminal" && !!tab.filePath) ||
   (tab.mode === "web" && !!tab.url) ||
-  tab.mode === "flow" ||
-  tab.mode === "flows";
+  tab.mode === "bolt";
 
 type SerializedGroup = {
   tabs: SerializedTab[];
@@ -1629,8 +1589,8 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
         const scrollY = getWebviewScroll(tab.id);
         if (scrollY) entry.scrollY = scrollY;
         tabs.push(entry);
-      } else if (tab.mode === "flow" || tab.mode === "flows") {
-        tabs.push({ mode: tab.mode });
+      } else if (tab.mode === "bolt") {
+        tabs.push({ mode: "bolt" });
       } else if (i < group.activeIndex) {
         activeOffset++;
       }
@@ -1749,16 +1709,20 @@ async function restoreSession(
         } catch {
           // PTY spawn/attach failed — skip
         }
-      } else if (st.mode === "flow" || st.mode === "flows") {
+      } else if (st.mode === "bolt") {
         tabs.push({
-          id: PANEL_IDS[st.mode],
-          mode: st.mode,
+          id: PANEL_IDS.bolt,
+          mode: "bolt",
           filePath: "",
           content: "",
           language: "",
           isDirty: false,
           diff: null,
         });
+      } else if (["flow", "flows", "plan"].includes((st as { mode: string }).mode)) {
+        // Written before the flow and plan panels became one. Skipped rather than
+        // left to the file branch below, which would read an undefined path and take
+        // the whole column with it when this was its only tab.
       } else if (st.mode === "web") {
         // Keyed off the restored id, which pins to the last url the guest was on
         // rather than the id the tab carried when it was saved.

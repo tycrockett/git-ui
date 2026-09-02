@@ -70,9 +70,10 @@ function reflow(
 export function computeHierarchicalLayout(
   nodes: Node[],
   edges: Edge[],
-  // `stagger` is flow mode: measured card heights plus the snake. Without it the
-  // layout is dagre's, on one estimated size for every node.
-  opts?: { width: number; height: number; stagger?: boolean },
+  // `stagger` is flow mode: measured card heights plus the snake. `measure` takes the
+  // real card sizes without the snake, which is what a graph of mixed node kinds
+  // wants. Without either, the layout is dagre's on one estimated size for every node.
+  opts?: { width: number; height: number; stagger?: boolean; measure?: boolean },
 ): Node[] {
   const width = opts?.width ?? NODE_WIDTH;
   const height = opts?.height ?? NODE_HEIGHT;
@@ -97,9 +98,10 @@ export function computeHierarchicalLayout(
   // What the card actually measures once rendered, when the caller asked for it.
   // Estimating from content undercounts wrapped descriptions by 50px and more.
   const size = new Map<string, Size>();
+  const sized = opts?.stagger || opts?.measure;
   for (const node of nodes) {
-    const w = (opts?.stagger && node.measured?.width) || width;
-    const h = (opts?.stagger && node.measured?.height) || height;
+    const w = (sized && (node.measured?.width ?? node.width)) || width;
+    const h = (sized && (node.measured?.height ?? node.height)) || height;
     size.set(node.id, { w, h });
     g.setNode(node.id, { width: w + 10, height: h });
   }
@@ -144,11 +146,12 @@ export function computeHierarchicalLayout(
     for (let i = 0; i < orphans.length; i++) {
       const col = i % cols;
       const row = Math.floor(i / cols);
+      const own = size.get(orphans[i].id) ?? { w: width, h: height };
       positioned.push({
         ...orphans[i],
         position: {
           x: col * (width + 15),
-          y: startY + row * (height + 20),
+          y: startY + row * (own.h + 20),
         },
       });
     }

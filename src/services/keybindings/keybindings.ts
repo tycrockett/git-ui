@@ -125,8 +125,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+shift+o", command: "branch.openRemote" },
   { key: "cmd+'", command: "panes.activate" },
   { key: "ctrl+'", command: "panes.activate" },
-  { key: "cmd+;", command: "hints.flow" },
-  { key: "ctrl+;", command: "hints.flow" },
+  { key: "cmd+;", command: "hints.bolt" },
+  { key: "ctrl+;", command: "hints.bolt" },
   { key: "cmd+`",  command: "editor.openTerminal" },
   { key: "ctrl+`", command: "editor.openTerminal" },
   { key: "cmd+shift+y",  command: "sidebar.nudgeWidth" },
@@ -245,8 +245,8 @@ export function createCommandHandlers(deps: {
     "hints.activate": () => {
       store.set(activateHintsAtom);
     },
-    "hints.flow": () => {
-      store.set(activateHintsAtom, ["flow-node", "flow", "flow-card", "overlay"]);
+    "hints.bolt": () => {
+      store.set(activateHintsAtom, ["bolt-node", "bolt", "bolt-card", "overlay"]);
     },
     "pinned.toggle": () => {
       store.set(togglePinnedCollapsedAtom);

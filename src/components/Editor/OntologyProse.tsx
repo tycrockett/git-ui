@@ -1,4 +1,4 @@
-import { codeSegments, proseLines } from "../../services/flowText";
+import { codeSegments, proseLines } from "../../services/ontology/text";
 
 // Summary, highlight and fact text, with the identifiers in it drawn as code so
 // the eye finds them without the sentence turning into a code block.

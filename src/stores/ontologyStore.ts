@@ -1,0 +1,548 @@
+import { atom, getDefaultStore } from "jotai";
+import Fuse from "fuse.js";
+import {
+  columnsStateAtom,
+  focusedTerminalAtom,
+  moveTabToGroupAtom,
+  openFileAtLineAtom,
+  openFileAtom,
+  openTerminalAtom,
+  terminalStatusAtom,
+} from "./editorStore";
+import { settingsAtom } from "./directoryStore";
+import { getChangedFiles, type FileChange } from "../services/git/gitStatusOperations";
+import { bracketedPaste, buildAskPrompt, forkCommand } from "../services/ontology/prompt";
+import { buildView } from "../services/ontology/graphView";
+import {
+  applyComponents,
+  applyContainers,
+  applyRelationships,
+  containsRows,
+  removeComponentsFrom,
+  removeContainersFrom,
+  removeRelationshipsFrom,
+  reviveRecord,
+  toRepoRelative,
+  trimSlash,
+  type Applied,
+} from "../services/ontology/normalize";
+import {
+  TYPE_LABELS,
+  emptyRecord,
+  type CodeReference,
+  type Component,
+  type Container,
+  type LifecycleState,
+  type OntologyRecord,
+  type Viewport,
+  type XY,
+} from "../services/ontology/types";
+
+// The model belongs to the repo, not to the session that drew it: a plan written by
+// one claude is the same model the next one implements. Session identity survives
+// only as attribution on each object.
+
+export const ontologyByDirectoryAtom = atom<Record<string, OntologyRecord>>({});
+
+export const ontologyDirectoryAtom = atom((get) => trimSlash(get(settingsAtom).directory));
+
+export const ontologyAtom = atom<OntologyRecord | null>((get) => {
+  const dir = get(ontologyDirectoryAtom);
+  return dir ? get(ontologyByDirectoryAtom)[dir] ?? null : null;
+});
+
+export const ontologyErrorAtom = atom<string | null>(null);
+
+function writeAt(directory: string, patch: (rec: OntologyRecord) => OntologyRecord) {
+  const store = getDefaultStore();
+  const all = store.get(ontologyByDirectoryAtom);
+  const current = all[directory] ?? emptyRecord();
+  store.set(ontologyByDirectoryAtom, { ...all, [directory]: patch(current) });
+  debouncedSaveOntology();
+}
+
+function writeHere(get: (a: typeof ontologyDirectoryAtom) => string, patch: (rec: OntologyRecord) => OntologyRecord) {
+  const directory = get(ontologyDirectoryAtom);
+  if (!directory) return;
+  writeAt(directory, patch);
+}
+
+// ---- Writes from the MCP ----
+
+export type WriteResult = { error: string } | { applied: number; notes: string[] };
+
+function runWrite(directory: unknown, run: (rec: OntologyRecord) => Applied): WriteResult {
+  const dir = trimSlash(directory);
+  if (!dir) return { error: "cwd is required: it is which repo's model this is." };
+  const store = getDefaultStore();
+  const result = run(store.get(ontologyByDirectoryAtom)[dir] ?? emptyRecord());
+  if ("error" in result) return result;
+  writeAt(dir, () => result.record);
+  return { applied: result.applied, notes: result.notes };
+}
+
+type Write<T> = { directory: unknown; sessionId: string | null } & T;
+
+export const applyContainersAtom = atom(
+  null,
+  (_get, _set, p: Write<{ containers: unknown }>): WriteResult =>
+    runWrite(p.directory, (rec) => applyContainers(rec, p.containers, p.sessionId)),
+);
+
+export const applyComponentsAtom = atom(
+  null,
+  (_get, _set, p: Write<{ components: unknown }>): WriteResult =>
+    runWrite(p.directory, (rec) => applyComponents(rec, p.components, trimSlash(p.directory), p.sessionId)),
+);
+
+export const applyRelationshipsAtom = atom(
+  null,
+  (_get, _set, p: Write<{ relationships: unknown }>): WriteResult =>
+    runWrite(p.directory, (rec) => applyRelationships(rec, p.relationships, p.sessionId)),
+);
+
+export const removeContainersAtom = atom(
+  null,
+  (_get, _set, p: { directory: unknown; ids: unknown; withComponents?: boolean }): WriteResult =>
+    runWrite(p.directory, (rec) => removeContainersFrom(rec, p.ids, !!p.withComponents)),
+);
+
+export const removeComponentsAtom = atom(
+  null,
+  (_get, _set, p: { directory: unknown; ids: unknown }): WriteResult =>
+    runWrite(p.directory, (rec) => removeComponentsFrom(rec, p.ids)),
+);
+
+export const removeRelationshipsAtom = atom(
+  null,
+  (_get, _set, p: { directory: unknown; relationships: unknown }): WriteResult =>
+    runWrite(p.directory, (rec) => removeRelationshipsFrom(rec, p.relationships)),
+);
+
+// What a read hands back: the stored graph plus the contains rows the hierarchy
+// stands for, so a caller that diffs its writes against a read sees no difference.
+export function readOntology(directory: unknown) {
+  const dir = trimSlash(directory);
+  const store = getDefaultStore();
+  const record = store.get(ontologyByDirectoryAtom)[dir] ?? null;
+  return { directory: dir, record, containsRows: record ? containsRows(record) : [] };
+}
+
+// ---- Derived views ----
+
+export const containersAtom = atom((get) => get(ontologyAtom)?.containers ?? {});
+export const componentsAtom = atom((get) => get(ontologyAtom)?.components ?? {});
+export const relationshipsAtom = atom((get) => get(ontologyAtom)?.relationships ?? {});
+export const expandedAtom = atom((get) => get(ontologyAtom)?.expanded ?? []);
+
+export const isEmptyAtom = atom((get) => {
+  const record = get(ontologyAtom);
+  return !record || (!Object.keys(record.containers).length && !Object.keys(record.components).length);
+});
+
+export const viewAtom = atom((get) => {
+  const record = get(ontologyAtom);
+  return record ? buildView(record, record.expanded) : { nodes: [], edges: [] };
+});
+
+export const rootContainersAtom = atom((get) =>
+  Object.values(get(containersAtom))
+    .filter((c) => !c.parentId)
+    .sort((a, b) => a.name.localeCompare(b.name)),
+);
+
+export const childContainersAtom = atom((get) => {
+  const byParent = new Map<string, Container[]>();
+  for (const c of Object.values(get(containersAtom))) {
+    if (!c.parentId) continue;
+    const list = byParent.get(c.parentId) ?? [];
+    list.push(c);
+    byParent.set(c.parentId, list);
+  }
+  for (const list of byParent.values()) list.sort((a, b) => a.name.localeCompare(b.name));
+  return byParent;
+});
+
+export const unassignedComponentsAtom = atom((get) => {
+  const owned = new Set(Object.values(get(containersAtom)).flatMap((c) => c.componentIds));
+  return Object.values(get(componentsAtom)).filter((c) => !owned.has(c.id) && !c.parentId);
+});
+
+// ---- Selection ----
+
+export const selectedIdsAtom = atom((get) => new Set(get(ontologyAtom)?.selected ?? []));
+
+export type Picked =
+  | { kind: "container"; container: Container }
+  | { kind: "component"; component: Component };
+
+export const selectedObjectsAtom = atom<Picked[]>((get) => {
+  const record = get(ontologyAtom);
+  if (!record) return [];
+  return record.selected.flatMap((id): Picked[] => {
+    const container = record.containers[id];
+    if (container) return [{ kind: "container", container }];
+    const component = record.components[id];
+    return component ? [{ kind: "component", component }] : [];
+  });
+});
+
+export const selectNodeAtom = atom(
+  null,
+  (get, _set, payload: { id: string; additive?: boolean }) => {
+    writeHere(get, (rec) => {
+      const has = rec.selected.includes(payload.id);
+      const selected = payload.additive
+        ? has
+          ? rec.selected.filter((id) => id !== payload.id)
+          : [...rec.selected, payload.id]
+        : has && rec.selected.length === 1
+          ? []
+          : [payload.id];
+      return { ...rec, selected };
+    });
+  },
+);
+
+export const selectNodesAtom = atom(null, (get, _set, ids: string[]) => {
+  writeHere(get, (rec) => ({ ...rec, selected: [...new Set(ids)] }));
+});
+
+export const clearSelectionAtom = atom(null, (get) => {
+  writeHere(get, (rec) => (rec.selected.length ? { ...rec, selected: [] } : rec));
+});
+
+// ---- Expansion: the level the user is reading at ----
+
+export const toggleExpandedAtom = atom(null, (get, _set, id: string) => {
+  writeHere(get, (rec) => ({
+    ...rec,
+    expanded: rec.expanded.includes(id)
+      ? rec.expanded.filter((x) => x !== id)
+      : [...rec.expanded, id],
+  }));
+});
+
+export const changeExpandedAtom = atom(
+  null,
+  (get, _set, payload: { expand?: string[]; collapse?: string[]; directory?: string }) => {
+    const directory = trimSlash(payload.directory) || get(ontologyDirectoryAtom);
+    if (!directory) return;
+    writeAt(directory, (rec) => {
+      const next = new Set(rec.expanded);
+      for (const id of payload.expand ?? []) if (rec.containers[id]) next.add(id);
+      for (const id of payload.collapse ?? []) next.delete(id);
+      return { ...rec, expanded: [...next] };
+    });
+  },
+);
+
+// Opening a container whose parent is shut shows nothing, so opening one opens the
+// whole chain above it -- the alternative is a click that appears to do nothing.
+export const revealAtom = atom(null, (get, _set, id: string) => {
+  const record = get(ontologyAtom);
+  if (!record) return;
+  const chain: string[] = [];
+  let at: string | null = record.containers[id] ? id : findOwner(record, id);
+  const seen = new Set<string>();
+  while (at && !seen.has(at)) {
+    seen.add(at);
+    chain.push(at);
+    at = record.containers[at]?.parentId ?? null;
+  }
+  writeHere(get, (rec) => ({ ...rec, expanded: [...new Set([...rec.expanded, ...chain])] }));
+});
+
+export const expandAllAtom = atom(null, (get) => {
+  writeHere(get, (rec) => ({ ...rec, expanded: Object.keys(rec.containers) }));
+});
+
+export const collapseAllAtom = atom(null, (get) => {
+  writeHere(get, (rec) => ({ ...rec, expanded: [] }));
+});
+
+function findOwner(record: OntologyRecord, componentId: string): string | null {
+  let at: string | null = componentId;
+  const seen = new Set<string>();
+  while (at && !seen.has(at)) {
+    seen.add(at);
+    const owner = Object.values(record.containers).find((c) => c.componentIds.includes(at!));
+    if (owner) return owner.id;
+    at = record.components[at]?.parentId ?? null;
+  }
+  return null;
+}
+
+export { findOwner as ownerOfComponent };
+
+// ---- Camera and hand-placed nodes ----
+
+export const viewportAtom = atom(
+  (get) => get(ontologyAtom)?.viewport ?? null,
+  (get, _set, viewport: Viewport) => {
+    // An empty canvas's camera is not worth keeping: it would hand the next graph a
+    // viewpoint framing nothing.
+    if (get(isEmptyAtom)) return;
+    writeHere(get, (rec) => ({ ...rec, viewport }));
+  },
+);
+
+export const nodePositionsAtom = atom(
+  (get) => get(ontologyAtom)?.positions ?? null,
+  (get, _set, positions: Record<string, XY>) => {
+    writeHere(get, (rec) => ({ ...rec, positions: { ...(rec.positions ?? {}), ...positions } }));
+  },
+);
+
+export const clearPositionsAtom = atom(null, (get) => {
+  writeHere(get, (rec) => ({ ...rec, positions: null }));
+});
+
+// ---- Search and filters ----
+
+export const searchQueryAtom = atom("");
+export const stateFilterAtom = atom<Set<LifecycleState>>(new Set<LifecycleState>());
+export const sessionFilterAtom = atom<string | null>(null);
+
+export const searchIndexAtom = atom((get) => {
+  const record = get(ontologyAtom);
+  if (!record) return null;
+  const records = [
+    ...Object.values(record.containers).map((c) => ({
+      id: c.id,
+      name: c.name,
+      prose: [c.purpose, c.description, c.reasoning].filter(Boolean).join(" "),
+      kind: "container",
+      code: c.ports.map((p) => p.name).join(" "),
+    })),
+    ...Object.values(record.components).map((c) => ({
+      id: c.id,
+      name: c.name,
+      prose: c.description ?? "",
+      kind: TYPE_LABELS[c.type],
+      code: c.codeReferences.map((r) => r.path).join(" "),
+    })),
+  ];
+  return new Fuse(records, {
+    includeScore: false,
+    threshold: 0.35,
+    ignoreLocation: true,
+    keys: [
+      { name: "name", weight: 3 },
+      // The type is how you find a thing you remember by its mechanism rather than
+      // by its name -- "every worker", "the cron".
+      { name: "kind", weight: 2 },
+      { name: "prose", weight: 1 },
+      { name: "code", weight: 1 },
+    ],
+  });
+});
+
+// null means nothing is filtering: the canvas draws everything at full strength.
+export const filteredIdsAtom = atom<Set<string> | null>((get) => {
+  const record = get(ontologyAtom);
+  if (!record) return null;
+  const query = get(searchQueryAtom).trim();
+  const states = get(stateFilterAtom);
+  const session = get(sessionFilterAtom);
+  if (!query && !states.size && !session) return null;
+
+  let ids: Set<string> | null = null;
+  if (query) {
+    const index = get(searchIndexAtom);
+    ids = new Set(index ? index.search(query).map((hit) => hit.item.id) : []);
+  }
+
+  const keep = (id: string) => {
+    if (ids && !ids.has(id)) return false;
+    const container = record.containers[id];
+    const component = record.components[id];
+    if (states.size && !states.has((container ?? component)!.state)) return false;
+    if (session && (container ?? component)!.sessionId !== session) return false;
+    return true;
+  };
+
+  const out = new Set<string>();
+  for (const id of [...Object.keys(record.containers), ...Object.keys(record.components)])
+    if (keep(id)) out.add(id);
+  return out;
+});
+
+// ---- Claude's pointer ----
+
+export type Highlight = { directory: string; ids: string[]; note: string | null };
+
+export const highlightAtom = atom<Highlight | null>(null);
+
+const activeHighlightAtom = atom((get) => {
+  const highlight = get(highlightAtom);
+  return highlight && highlight.directory === get(ontologyDirectoryAtom) ? highlight : null;
+});
+
+export const highlightedIdsAtom = atom((get) => new Set(get(activeHighlightAtom)?.ids ?? []));
+export const highlightNoteAtom = atom((get) => get(activeHighlightAtom)?.note ?? null);
+
+// ---- What the branch changes ----
+// Not persisted: it is a read of the working tree, stale the moment it is saved.
+
+export const changedFilesAtom = atom<Record<string, FileChange>>({});
+
+export const refreshChangedFilesAtom = atom(null, async (get, set) => {
+  set(changedFilesAtom, await getChangedFiles(get(ontologyDirectoryAtom)));
+});
+
+// A component made entirely of files this branch adds is new work; one that touches
+// a file that already existed is a change to something. Files the branch leaves
+// alone say nothing either way, so they do not count against it.
+export function componentChange(
+  refs: CodeReference[],
+  changed: Record<string, FileChange>,
+): FileChange | null {
+  let sawNew = false;
+  for (const ref of refs) {
+    const change = changed[ref.path];
+    if (change === "changed") return "changed";
+    if (change === "new") sawNew = true;
+  }
+  return sawNew ? "new" : null;
+}
+
+// Code references are stored repo-relative for display; main.js resolves a relative
+// path against wherever Electron was launched, which is rarely the repo.
+export const openCodeRefAtom = atom(
+  null,
+  (get, set, payload: { ref: CodeReference; background?: boolean }) => {
+    const dir = get(ontologyDirectoryAtom);
+    const path = payload.ref.path;
+    const filePath = !dir || path.startsWith("/") ? path : `${dir}/${path}`;
+    if (payload.ref.line)
+      return set(openFileAtLineAtom, { filePath, line: payload.ref.line, column: 1 });
+    return set(openFileAtom, { filePath, background: !!payload.background });
+  },
+);
+
+export { toRepoRelative };
+
+// ---- Asking about the selection ----
+
+export const liveSessionsAtom = atom<ClaudeSession[]>([]);
+
+export const activeSessionAtom = atom<ClaudeSession | null>((get) => {
+  const live = get(liveSessionsAtom);
+  const terminal = get(focusedTerminalAtom);
+  const pid = terminal ? get(terminalStatusAtom)[terminal]?.claudePid : null;
+  const focused = pid ? live.find((s) => s.pid === pid) : null;
+  if (focused) return focused;
+  const here = get(ontologyDirectoryAtom);
+  const inRepo = live.filter((s) => trimSlash(s.cwd) === here);
+  return inRepo.length === 1 ? inRepo[0] : null;
+});
+
+// The Bolt terminal running the active session, if Bolt is hosting it at all. pid
+// comes from the live listing, never one captured earlier: a resumed claude keeps
+// its sessionId and gets a new process.
+export const hostTerminalAtom = atom((get) => {
+  const active = get(activeSessionAtom);
+  if (!active) return null;
+  const hit = Object.entries(get(terminalStatusAtom)).find(
+    ([, info]) => info.claudePid === active.pid,
+  );
+  return hit ? { sessionId: hit[0], busy: hit[1].status === "claude" } : null;
+});
+
+export type AskMode = "same" | "fork";
+
+// Not persisted: the choice is per-question, and "same" is the right default to come
+// back to. Kept in an atom only so the toggle survives a re-render.
+export const askModeAtom = atom<AskMode>("same");
+
+function findTerminalTab(
+  state: { groups: { id: string; tabs: { terminalSessionId?: string }[] }[] },
+  sessionId: string,
+): { groupId: string; index: number } | null {
+  for (const group of state.groups) {
+    const index = group.tabs.findIndex((t) => t.terminalSessionId === sessionId);
+    if (index !== -1) return { groupId: group.id, index };
+  }
+  return null;
+}
+
+export const askAboutAtom = atom(
+  null,
+  async (get, set, payload: { ids: string[]; question: string; mode: AskMode }) => {
+    const record = get(ontologyAtom);
+    const active = get(activeSessionAtom);
+    const host = get(hostTerminalAtom);
+    const directory = get(ontologyDirectoryAtom);
+    if (!record || !active || !host || !directory || !payload.question.trim()) return false;
+
+    const prompt = buildAskPrompt(record, payload.ids, payload.question);
+
+    // Same session: type it into the terminal already running it. No new tab, no
+    // snapshot -- the answer lands in the conversation holding the model.
+    if (payload.mode === "same") {
+      window.pty.write(host.sessionId, bracketedPaste(prompt) + "\r");
+      return true;
+    }
+
+    const sessionId = await set(openTerminalAtom, directory);
+
+    // Land it beside the terminal running the parent session rather than wherever
+    // the active group happens to be. Two ptys cannot share one tab.
+    const state = get(columnsStateAtom);
+    const from = findTerminalTab(state, sessionId);
+    const to = findTerminalTab(state, host.sessionId);
+    if (from && to && from.groupId !== to.groupId) {
+      set(moveTabToGroupAtom, {
+        fromGroupId: from.groupId,
+        tabIndex: from.index,
+        toGroupId: to.groupId,
+        insertIndex: to.index + 1,
+      });
+    }
+
+    window.pty.write(sessionId, forkCommand(active.sessionId, prompt) + "\r");
+    return true;
+  },
+);
+
+// ---- Persistence ----
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let ready = false;
+
+export function flushOntologySave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  if (!ready) return;
+  window.store.write("bolt.json", { records: getDefaultStore().get(ontologyByDirectoryAtom) });
+}
+
+export function debouncedSaveOntology() {
+  if (!ready) return;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushOntologySave, 500);
+}
+
+export function initOntologyListeners() {
+  window.addEventListener("beforeunload", flushOntologySave);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushOntologySave();
+  });
+}
+
+export const loadOntologyAtom = atom(null, async (_get, set) => {
+  try {
+    const saved = await window.store.read("bolt.json");
+    const records = saved?.records;
+    if (records && typeof records === "object") {
+      const kept: Record<string, OntologyRecord> = {};
+      for (const [dir, raw] of Object.entries(records as Record<string, unknown>))
+        kept[dir] = reviveRecord(raw);
+      set(ontologyByDirectoryAtom, kept);
+    }
+  } catch {
+    // A corrupt or missing file just means no model yet.
+  }
+  ready = true;
+});

@@ -177,7 +177,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
           <TerminalIcon size={14} weight="bold" />
         </button>
         <button
-          onClick={() => onRunCommand?.("flow")}
+          onClick={() => onRunCommand?.("bolt")}
           className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
           style={{
             color: "var(--theme-fg-muted)",
@@ -185,7 +185,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
             border: "1px solid var(--theme-border)",
             borderRadius: 6,
           }}
-          title="Open flow"
+          title="Open Bolt"
         >
           <GraphIcon size={14} weight="bold" />
         </button>

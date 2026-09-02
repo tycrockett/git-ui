@@ -23,11 +23,10 @@ import { SettingsTab } from "./SettingsTab";
 import { DebugTab } from "./DebugTab";
 import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
-import { FlowTab } from "./FlowTab";
-import { FlowGallery } from "./FlowGallery";
+import { BoltTab } from "./BoltTab";
 import { WebTab } from "./WebTab";
 import { Breadcrumbs } from "./Breadcrumbs";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Hammer as HammerIcon, Globe, SquaresFour } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Hammer as HammerIcon, Globe } from "@phosphor-icons/react";
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
 export const webTabLabel = (url: string) => {
@@ -51,8 +50,7 @@ export const PANEL_ICONS: Record<PanelMode, { Icon: typeof GearSix; color: strin
   settings: { Icon: GearSix, color: "#94a3b8" },
   debug: { Icon: Bug, color: "#fb7185" },
   changes: { Icon: GitDiffIcon, color: "#c084fc" },
-  flow: { Icon: GraphIcon, color: "#2dd4bf" },
-  flows: { Icon: SquaresFour, color: "#22d3ee" },
+  bolt: { Icon: GraphIcon, color: "#2dd4bf" },
   buildsdk: { Icon: HammerIcon, color: "#fb923c" },
   image: { Icon: FileImage, color: "#f472b6" },
 };
@@ -465,8 +463,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
         {activeTab?.mode === "settings" && <SettingsTab />}
         {activeTab?.mode === "debug" && <DebugTab />}
         {activeTab?.mode === "changes" && <ChangesTab />}
-        {activeTab?.mode === "flow" && <FlowTab />}
-        {activeTab?.mode === "flows" && <FlowGallery />}
         {activeTab?.mode === "image" && <ImageTab tab={activeTab} />}
         {group.tabs
           .filter((tab) => tab.mode === "file" || tab.mode === "diff")
@@ -480,6 +476,13 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
           ))}
         {/* Always mounted like Monaco/terminals — unmounting a webview destroys
             its guest page, so a tab switch would reload GitHub and wipe history. */}
+        {/* Always mounted: the canvas holds a live React Flow instance and a session
+            poll, and unmounting would clear the selection the CLI is showing. */}
+        {group.tabs
+          .filter((tab) => tab.mode === "bolt")
+          .map((tab) => (
+            <BoltTab key={tab.id} visible={activeTab?.id === tab.id} groupActive={isActive} />
+          ))}
         {group.tabs
           .filter((tab) => tab.mode === "web")
           .map((tab) => (
