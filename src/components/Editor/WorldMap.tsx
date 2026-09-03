@@ -16,8 +16,11 @@ import {
 } from "../../services/world/route";
 import { structureShape } from "../../services/world/structure";
 import { EXTERNAL_TERRITORY, type World } from "../../services/world/types";
+import type { JourneyRole } from "../../services/world/journey";
 import {
   cameraTargetAtom,
+  journeyAtom,
+  journeyModeAtom,
   clearSelectionAtom,
   hiddenIdsAtom,
   ontologyAtom,
@@ -93,6 +96,8 @@ type Standing = {
   weight: number;
   slot: number;
   dominant: boolean;
+  role: JourneyRole;
+  gate: boolean;
 };
 type MapLabel = {
   id: string;
@@ -116,6 +121,8 @@ export function WorldMap() {
   const selected = useAtomValue(selectedIdsAtom);
   const hidden = useAtomValue(hiddenIdsAtom);
   const traceSteps = useAtomValue(traceStepsAtom);
+  const journey = useAtomValue(journeyAtom);
+  const journeyMode = useAtomValue(journeyModeAtom);
   const [savedCamera, saveCamera] = useAtom(viewportAtom);
   const [target, setTarget] = useAtom(cameraTargetAtom);
   const selectNode = useSetAtom(selectNodeAtom);
@@ -164,10 +171,12 @@ export function WorldMap() {
           weight,
           slot: at.slot,
           dominant: isDominant(component.type),
+          role: journey?.roles.get(id) ?? "supporting",
+          gate: !!journey?.gates.has(id),
         };
       })
       .filter((s): s is Standing => !!s);
-  }, [record, world]);
+  }, [record, world, journey]);
 
   const byId = useMemo(() => new Map(structures.map((s) => [s.id, s])), [structures]);
 
@@ -203,7 +212,15 @@ export function WorldMap() {
   const labels = useMemo(() => {
     const busy = new Map<string, number>();
     for (const s of structures) busy.set(s.hexKey, (busy.get(s.hexKey) ?? 0) + 1);
-    const out: Array<{ id: string; name: string; x: number; y: number; size: number; kind: string }> = [];
+    const out: Array<{
+      id: string;
+      name: string;
+      x: number;
+      y: number;
+      size: number;
+      kind: string;
+      stage: number | null;
+    }> = [];
     // One place name never sits on another: the first one down keeps its ground.
     const taken: Box[] = [];
 
@@ -300,10 +317,19 @@ export function WorldMap() {
         place.name.length * put.size * PLACE_CHAR,
         put.size * 1.8,
       ]);
-      out.push({ id, name: place.name, x: put.at.x, y: put.at.y, size: put.size, kind: place.kind });
+      const stage = journey ? journey.stages.indexOf(id) : -1;
+      out.push({
+        id,
+        name: place.name,
+        x: put.at.x,
+        y: put.at.y,
+        size: put.size,
+        kind: place.kind,
+        stage: stage >= 0 ? stage + 1 : null,
+      });
     }
     return out;
-  }, [territoryHexes, terr, structures, camera.zoom]);
+  }, [territoryHexes, terr, structures, camera.zoom, journey]);
 
   // Frame the world the first time it is seen, and never again: the camera is the only
   // thing allowed to move. A camera saved by an older renderer frames nothing, so it is
@@ -327,17 +353,21 @@ export function WorldMap() {
     // Fitting every parcel into one viewport is what made them too small to use.
     const on = tiles.filter((tile) => built.has(tile.hexKey));
     const spots = (on.length ? on : tiles).map((tile) => toPixel(tile.hex, HEX));
-    const centre = {
+    const middle = {
       x: spots.reduce((n, p) => n + p.x, 0) / spots.length,
       y: spots.reduce((n, p) => n + p.y, 0) / spots.length,
     };
+    // Open where the work starts, held near the top of the frame, so the road runs down
+    // and away rather than beginning off screen.
+    const start = journey?.stages[0] ? world.homes[journey.stages[0]] : null;
+    const at = start ? toPixel(parseKey(start), HEX) : middle;
     const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, REST_TILE_PX / HEX_WIDTH));
     setCamera({
-      x: size.width / 2 - centre.x * zoom,
-      y: size.height / 2 - centre.y * zoom,
+      x: size.width / 2 - at.x * zoom,
+      y: (start ? size.height * 0.36 : size.height / 2) - at.y * zoom,
       zoom,
     });
-  }, [tiles, built, savedCamera, size]);
+  }, [tiles, built, journey, world, savedCamera, size]);
 
   // Search and reveal both ask the camera to travel. The object does not move, and it
   // is selected on arrival, which is what puts its name on the map.
@@ -478,10 +508,13 @@ export function WorldMap() {
   // One named landmark per place, and only when it dominates its parcel. This is the
   // whole resting-state vocabulary for components: everything else is read by shape.
   const landmarks = useMemo(() => {
-    const score = (s: Standing) => s.weight * 4 + Math.min(degree.get(s.id) ?? 0, 6);
+    const score = (s: Standing) =>
+      s.weight * 4 + Math.min(degree.get(s.id) ?? 0, 6) + (s.gate ? 8 : 0);
     const best = new Map<string, Standing>();
     for (const s of structures) {
-      if (!s.dominant || hidden.has(s.id)) continue;
+      // A gate is named wherever it stands: where the work enters and leaves is the one
+      // thing a first look at the map has to find.
+      if ((!s.dominant && !s.gate) || hidden.has(s.id)) continue;
       const place = territoryOf.get(s.id) ?? "";
       const held = best.get(place);
       if (!held || score(s) > score(held) || (score(s) === score(held) && s.id < held.id))
@@ -639,6 +672,8 @@ export function WorldMap() {
                 built={built}
                 lit={!lit ? null : lit.has(route.source) && lit.has(route.target)}
                 zoom={camera.zoom}
+                spine={!!journey?.spine.has(route.relationshipId)}
+                journeyMode={journeyMode}
                 hidden={hidden.has(route.source) || hidden.has(route.target)}
               />
             ))}
@@ -660,6 +695,21 @@ export function WorldMap() {
                   {label.name}
                 </text>
               ))}
+            {journeyMode &&
+              tilePx >= PLACE_TILE_PX &&
+              labels.map((label) =>
+                label.stage === null ? null : (
+                  <text
+                    key={`${label.id}:stage`}
+                    x={label.x - (label.name.length * label.size * 0.95) / 2 - label.size * 0.7}
+                    y={label.y}
+                    className="world-stage-number"
+                    style={{ fontSize: label.size * 1.05 }}
+                  >
+                    {label.stage}
+                  </text>
+                ),
+              )}
           </g>
 
           <g className="world-structures">
@@ -671,7 +721,8 @@ export function WorldMap() {
                   standing={s}
                   zoom={camera.zoom}
                   selected={selected.has(s.id)}
-                  dim={!!lit && !lit.has(s.id)}
+                  dim={(!!lit && !lit.has(s.id)) || (journeyMode && s.role === "supporting")}
+                  journeyMode={journeyMode}
                   step={traceSteps?.get(s.id)}
                   onPick={(additive) => selectNode({ id: s.id, additive })}
                   onTrace={() => setTrace({ rootId: s.id, depth: 1 })}
@@ -734,6 +785,8 @@ const RouteLine = memo(function RouteLine({
   built,
   lit,
   zoom,
+  spine,
+  journeyMode,
   hidden,
 }: {
   route: Route;
@@ -742,6 +795,8 @@ const RouteLine = memo(function RouteLine({
   built: Set<string>;
   lit: boolean | null;
   zoom: number;
+  spine: boolean;
+  journeyMode: boolean;
   hidden: boolean;
 }) {
   const points = useMemo(
@@ -759,6 +814,8 @@ const RouteLine = memo(function RouteLine({
       data-lit={lit === true ? "" : undefined}
       data-dim={lit === false ? "" : undefined}
       data-crossing={route.crossesBorder ? "" : undefined}
+      data-spine={spine ? "" : undefined}
+      data-aside={journeyMode && !spine ? "" : undefined}
     >
       <path d={d} />
       {/* Quiet by default: the kind of a relationship is read when it is asked about. */}
@@ -781,6 +838,7 @@ const Structure = memo(function Structure({
   zoom,
   selected,
   dim,
+  journeyMode,
   step,
   onPick,
   onTrace,
@@ -790,12 +848,13 @@ const Structure = memo(function Structure({
   zoom: number;
   selected: boolean;
   dim: boolean;
+  journeyMode: boolean;
   step?: number;
   onPick: (additive: boolean) => void;
   onTrace: () => void;
   onHover: (at: { x: number; y: number } | null) => void;
 }) {
-  const { component, x, y, radius, dominant } = standing;
+  const { component, x, y, radius, dominant, role, gate } = standing;
   const Icon = TYPE_ICONS[component.type];
   const outline = structureShape(TYPE_SHAPE[component.type], radius);
   // The mark is the label. It is drawn as large as the silhouette will hold, because
@@ -812,6 +871,8 @@ const Structure = memo(function Structure({
       data-selected={selected ? "" : undefined}
       data-dim={dim ? "" : undefined}
       data-dominant={dominant ? "" : undefined}
+      data-role={role}
+      data-journey={journeyMode ? "" : undefined}
       data-step={step}
       onPointerDown={(e) => e.stopPropagation()}
       onPointerEnter={(e) => onHover({ x: e.clientX, y: e.clientY })}
@@ -825,6 +886,20 @@ const Structure = memo(function Structure({
         onTrace();
       }}
     >
+      {/* A gate is marked on the ground it stands on: work arrives here, or leaves from
+          here. The arrow points the way the work is going. */}
+      {gate && role === "entry" && (
+        <path
+          d={`M${-radius * 0.42} ${-radius * 1.62}H${radius * 0.42}L0 ${-radius * 1.12}Z`}
+          className="world-structure-gate"
+        />
+      )}
+      {gate && (role === "exit" || role === "outcome") && (
+        <path
+          d={`M${-radius * 0.62} ${radius * 1.5}H${radius * 0.62}`}
+          className="world-structure-gate"
+        />
+      )}
       <path d={outline.body} className="world-structure-body" />
       {outline.detail && <path d={outline.detail} className="world-structure-detail" />}
       {showIcon && (

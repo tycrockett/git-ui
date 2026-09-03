@@ -10,6 +10,7 @@ import { LIFECYCLE_STATES } from "../../services/ontology/types";
 import {
   activeSessionAtom,
   cameraTargetAtom,
+  journeyModeAtom,
   hiddenFamiliesAtom,
   isEmptyAtom,
   liveSessionsAtom,
@@ -80,6 +81,7 @@ function BoltTabInner() {
   const persistWorld = useSetAtom(persistWorldAtom);
   const selectNode = useSetAtom(selectNodeAtom);
   const setCameraTarget = useSetAtom(cameraTargetAtom);
+  const [journeyMode, setJourneyMode] = useAtom(journeyModeAtom);
   const searchRef = useRef<HTMLInputElement>(null);
   const [sidebarVisible, setSidebarVisible] = useState(true);
 
@@ -220,6 +222,17 @@ function BoltTabInner() {
               this session
             </button>
           )}
+          <button
+            data-hint-group="bolt"
+            onClick={() => setJourneyMode((on) => !on)}
+            className="bolt-chip cursor-pointer"
+            style={
+              journeyMode ? { background: "var(--theme-accent)", color: "var(--theme-bg)" } : undefined
+            }
+            title="Follow the work from where it enters to where it ends"
+          >
+            journey
+          </button>
           <span className="bolt-chip flex-shrink-0" title="Parcels of land claimed">
             {claimed} hexes
           </span>

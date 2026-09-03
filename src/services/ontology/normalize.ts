@@ -181,6 +181,7 @@ export function sweep(record: OntologyRecord): OntologyRecord {
   // territory that still exists: empty ground is what keeps the map recognisable.
   const world = record.world
     ? {
+        version: record.world.version,
         placements: Object.fromEntries(
           Object.entries(record.world.placements).filter(([id]) => componentIds.has(id)),
         ),
@@ -855,7 +856,13 @@ function reviveWorld(src: any): World | null {
     const at = text(hex);
     if (at) homes[t] = at;
   }
-  return { placements, owners, homes, pinned: strings(src.pinned) };
+  return {
+    version: num(src.version) ?? 0,
+    placements,
+    owners,
+    homes,
+    pinned: strings(src.pinned),
+  };
 }
 
 export function containsRows(record: OntologyRecord): Relationship[] {
