@@ -144,6 +144,43 @@
   stroke-width: 3;
 }
 
+/* Where the work enters the world and where it leaves it. A gate reads before any label
+   does -- finding the beginning of the map should take about a second. */
+.world-structure-gate {
+  fill: var(--theme-accent);
+  stroke: var(--theme-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.9;
+}
+
+.world-structure[data-role="entry"] .world-structure-body {
+  stroke: color-mix(in srgb, var(--theme-accent) 55%, var(--hue));
+  stroke-width: 2.6;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--theme-accent) 40%, transparent));
+}
+
+/* An ending is drawn closed: a heavier outline standing on its own line. */
+.world-structure[data-role="exit"] .world-structure-body,
+.world-structure[data-role="outcome"] .world-structure-body {
+  stroke-width: 2.6;
+  stroke-dasharray: none;
+}
+
+.world-structure[data-role="outcome"] .world-structure-gate {
+  opacity: 0.5;
+}
+
+/* Reading the story: the road and its gates stay lit, the rest of the world steps back. */
+.world-structure[data-journey][data-role="supporting"] {
+  opacity: 0.4;
+}
+
+.world-structure[data-journey][data-role="entry"] .world-structure-gate,
+.world-structure[data-journey][data-role="exit"] .world-structure-gate {
+  opacity: 1;
+}
+
 /* ---- Infrastructure ---- */
 /* Different relationships are different kinds of route. The metaphor never replaces the
    label: the type is still written on the line. */
@@ -176,6 +213,25 @@
 .world-route[data-kind="logistics"] path { stroke-dasharray: 4 4; }
 .world-route[data-kind="boundary"] path { stroke-dasharray: 9 5; stroke-width: 2; }
 .world-route[data-kind="interaction"] path { stroke-dasharray: 1.5 5; }
+
+/* The main road. Enough to follow at a glance, not enough to become a flowchart. */
+.world-route[data-spine] path {
+  opacity: 0.3;
+  stroke-width: 2.2;
+}
+
+.world-route[data-spine][data-crossing] path {
+  opacity: 0.42;
+}
+
+/* While the story is being read the road is the map, and everything else is terrain. */
+.world-route[data-spine]:not([data-dim]) path {
+  stroke-linecap: round;
+}
+
+.world-route[data-aside] path {
+  opacity: 0.05;
+}
 
 /* A planned interaction is drawn as the guess it is, like the thing it connects. */
 .world-route[data-state="proposed"] path { opacity: 0.08; }
@@ -214,6 +270,17 @@
 .world-territory-label[data-kind="external"] {
   fill: var(--theme-fg-faint);
   font-style: italic;
+}
+
+/* Which stage of the journey this place is. Only drawn while the story is being read. */
+.world-stage-number {
+  fill: var(--theme-accent);
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: color-mix(in srgb, var(--theme-bg) 70%, transparent);
+  stroke-width: 4;
 }
 
 /* Names belong to the interaction, not to the map. A landmark's name is quiet enough to

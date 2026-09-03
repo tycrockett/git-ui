@@ -4,7 +4,12 @@
 
 export type Placement = { q: number; r: number; slot: number };
 
+// What the geography was laid out to mean. When this changes the world is founded
+// again -- once -- because the arrangement itself now says something different.
+export const WORLD_VERSION = 2;
+
 export type World = {
+  version: number;
   // Component id -> its permanent parcel and the unit it starts on inside that parcel.
   placements: Record<string, Placement>;
   // Hex key -> the territory holding it. A territory's shape is just the hexes it owns.
@@ -15,7 +20,13 @@ export type World = {
   pinned: string[];
 };
 
-export const emptyWorld = (): World => ({ placements: {}, owners: {}, homes: {}, pinned: [] });
+export const emptyWorld = (): World => ({
+  version: WORLD_VERSION,
+  placements: {},
+  owners: {},
+  homes: {},
+  pinned: [],
+});
 
 // Where anything with no container of its own lives: outside the application's border.
 export const EXTERNAL_TERRITORY = "~external";

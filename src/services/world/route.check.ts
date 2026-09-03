@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { distance, key, toPixel, type Hex } from "./hex";
 import { placeWorld } from "./place";
+import { WORLD_VERSION } from "./types";
 import { ROUTE_KIND, borderEdges, occupiedHexes, routeAll, routePoints, routeShape, structurePoint } from "./route";
 import {
   RELATIONSHIP_TYPES,
@@ -162,7 +163,7 @@ for (const edge of edges) {
   assert.equal(edge.outer, !world.owners[key(beyond)], "outer means the land beyond is unclaimed");
 }
 // A lone parcel is bordered on all six sides; a parcel deep inside its own land on none.
-const lonely = { placements: {}, owners: { "0,0": "solo" }, homes: { solo: "0,0" }, pinned: [] };
+const lonely = { version: WORLD_VERSION, placements: {}, owners: { "0,0": "solo" }, homes: { solo: "0,0" }, pinned: [] };
 assert.equal(borderEdges(lonely).length, 6);
 const packed = { ...lonely, owners: { "0,0": "solo" } as Record<string, string> };
 for (const side of [

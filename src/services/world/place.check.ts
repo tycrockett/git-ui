@@ -289,4 +289,66 @@ assert.ok(
   `nine structures were crammed into ${Object.keys(spread.owners).length} parcels`,
 );
 
+// ---- The world reads north to south ----
+
+// A webhook in, a table, a submission out to a vendor, and a helper that only supports
+// the middle. Three places on the road and one beside it.
+const story = emptyRecord();
+for (const [id, type] of [
+  ["hook", "api_endpoint"],
+  ["intake", "function"],
+  ["pull", "db_table"],
+  ["convert", "function"],
+  ["submit", "function"],
+  ["ezlynx", "external_vendor"],
+  ["helper", "function"],
+] as Array<[string, OntologyType]>)
+  story.components[id] = component(id, type);
+story.containers.intake = container("intake", null, ["hook", "intake"]);
+story.containers.store = container("store", null, ["pull"]);
+story.containers.outbound = container("outbound", null, ["convert", "submit"]);
+story.containers.shared = container("shared", null, ["helper"]);
+for (const [source, type, target] of [
+  ["hook", "routes_to", "intake"],
+  ["intake", "writes", "pull"],
+  ["pull", "transforms", "convert"],
+  ["convert", "calls", "submit"],
+  ["submit", "integrates_with", "ezlynx"],
+  ["intake", "depends_on", "helper"],
+  ["helper", "depends_on", "intake"],
+] as Array<[string, RelationshipType, string]>) {
+  const row = rel(source, type, target);
+  story.relationships[row.id] = row;
+}
+
+const told = placeWorld(story, null);
+const homeRow = (t: string) => parseKey(told.homes[t]).r;
+const homeCol = (t: string) => {
+  const at = parseKey(told.homes[t]);
+  return at.q + at.r / 2;
+};
+
+assert.ok(homeRow("intake") < homeRow("store"), "work arrives north of where it is kept");
+assert.ok(homeRow("store") < homeRow("outbound"), "and leaves from the south of that");
+assert.ok(
+  homeRow(EXTERNAL_TERRITORY) < homeRow("intake"),
+  "what is outside the system stands at the frontier",
+);
+assert.ok(
+  Math.abs(homeCol("shared")) > Math.abs(homeCol("intake")) + 2,
+  "support stands aside from the road, not on it",
+);
+for (const t of ["intake", "store", "outbound"])
+  assert.ok(Math.abs(homeCol(t)) <= 2, `${t} should sit on the road, not ${homeCol(t)} off it`);
+
+// The orientation is founded once and then kept: rebuilding moves nothing.
+assert.deepEqual(placeWorld(story, told), told, "a settled world is not re-oriented");
+
+// A world laid out under an older meaning is founded again, and the hand-placed
+// parcels survive it.
+const older: World = { ...told, version: 0, pinned: ["pull"] };
+const again = placeWorld(story, older);
+assert.deepEqual(again.pinned, ["pull"], "what was placed by hand is kept");
+assert.equal(again.version, told.version);
+
 console.log("place.check ok");

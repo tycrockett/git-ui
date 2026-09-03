@@ -13,6 +13,7 @@ import { settingsAtom } from "./directoryStore";
 import { getChangedFiles, type FileChange } from "../services/git/gitStatusOperations";
 import { bracketedPaste, buildAskPrompt, forkCommand } from "../services/ontology/prompt";
 import { TYPE_FAMILY, type Family } from "../services/ontology/visuals";
+import { journeyOf } from "../services/world/journey";
 import { hexesByTerritory, ownerOf, placeWorld, territories } from "../services/world/place";
 import { routeAll } from "../services/world/route";
 import { emptyWorld, type World } from "../services/world/types";
@@ -213,6 +214,16 @@ export const pinPlacementAtom = atom(
 // ---- Trace: the same world, with one run through it lit up ----
 
 export type Trace = { rootId: string; depth: number };
+
+// Where the software begins, what happens next, and where it ends. Derived from the
+// relationships every time the model changes -- never authored, never stored.
+export const journeyAtom = atom((get) => {
+  const record = get(ontologyAtom);
+  return record ? journeyOf(record) : null;
+});
+
+// The overlay. The world does not move for it: it is the same map, read as a story.
+export const journeyModeAtom = atom(false);
 
 export const traceAtom = atom<Trace | null>(null);
 

@@ -1,6 +1,13 @@
 import { HEX_SLOTS, LAND_TYPES, VISUAL_LIMIT, cost, freeStart, isDominant, reserve } from "./capacity";
 import { distance, key, neighbors, parseKey, ring, type Hex } from "./hex";
-import { EXTERNAL_TERRITORY, emptyWorld, type Territory, type World } from "./types";
+import { journeyOf } from "./journey";
+import {
+  EXTERNAL_TERRITORY,
+  WORLD_VERSION,
+  emptyWorld,
+  type Territory,
+  type World,
+} from "./types";
 import type { OntologyRecord } from "../ontology/types";
 
 // Who owns which land, and where each thing stands on it.
@@ -10,6 +17,19 @@ import type { OntologyRecord } from "../ontology/types";
 // room, never because a different arrangement would look tidier.
 
 const ORIGIN: Hex = { q: 0, r: 0 };
+
+// How far apart the world sets down one stage of the journey and the next, and how far
+// off the road it sets down the places that only support a stage. Loose on purpose: the
+// map should read north to south, not line up.
+const STAGE_ROWS = 2;
+const ASIDE_COLUMNS = 4;
+
+// The road runs down the middle of the map, so a stage's home is the parcel that keeps
+// it on that line: x is zero when q is minus half of r.
+const onRoad = (row: number, aside: number): Hex => ({
+  q: -Math.round(row / 2) + aside,
+  r: row,
+});
 
 const innermostLandAncestor = (record: OntologyRecord, id: string): string | null => {
   let at: string | null = record.components[id]?.parentId ?? null;
@@ -105,11 +125,37 @@ function attractions(record: OntologyRecord): Map<string, string[]> {
   return out;
 }
 
+// Which places actually talk to which, so a supporting territory can be set down beside
+// the stage it supports rather than wherever there was room.
+function neighbourly(record: OntologyRecord, owner: Map<string, string>): Map<string, Map<string, number>> {
+  const out = new Map<string, Map<string, number>>();
+  const add = (a: string, b: string) => {
+    if (a === b) return;
+    const row = out.get(a) ?? new Map<string, number>();
+    row.set(b, (row.get(b) ?? 0) + 1);
+    out.set(a, row);
+  };
+  for (const rel of Object.values(record.relationships)) {
+    const a = owner.get(rel.source);
+    const b = owner.get(rel.target);
+    if (!a || !b) continue;
+    add(a, b);
+    add(b, a);
+  }
+  return out;
+}
+
 export function placeWorld(record: OntologyRecord, previous: World | null): World {
   const terr = territories(record);
   const owner = ownerOf(record);
   const wants = attractions(record);
-  const prev = previous ?? emptyWorld();
+  const journey = journeyOf(record);
+  // A world laid out to mean something else is not spatial memory worth keeping. The
+  // arrangement is founded again once, and is permanent from then on.
+  const prev =
+    previous && previous.version === WORLD_VERSION
+      ? previous
+      : { ...emptyWorld(), pinned: previous?.pinned ?? [] };
 
   if (owner.size && !terr.has(EXTERNAL_TERRITORY)) {
     for (const t of owner.values())
@@ -125,6 +171,7 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
   }
 
   const world: World = {
+    version: WORLD_VERSION,
     placements: {},
     owners: {},
     homes: {},
@@ -193,21 +240,63 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
     take(hexKey, at.slot, weight);
   }
 
-  // Somewhere for a new territory to stand: the first parcel whose whole neighbourhood
-  // is unclaimed, so a territory is founded with room to grow rather than wedged in.
-  const found = (): Hex => {
+  // Somewhere for a new territory to stand: the nearest parcel to where the journey says
+  // it belongs whose whole neighbourhood is unclaimed, so it is founded with room to
+  // grow rather than wedged in.
+  const found = (near: Hex = ORIGIN): Hex => {
     for (let radius = 0; radius < 500; radius++)
-      for (const hex of ring(ORIGIN, radius)) {
+      for (const hex of ring(near, radius)) {
         if (world.owners[key(hex)]) continue;
         if (neighbors(hex).some((n) => world.owners[key(n)])) continue;
         return hex;
       }
-    return ORIGIN;
+    return near;
   };
 
-  for (const t of [...terr.keys()].sort()) {
+  // North is where work arrives, south is where it ends up, and what only supports a
+  // stage stands beside it. A soft rule: the ground is taken in this order, and each
+  // territory settles on the nearest free parcel to where it belongs.
+  const stages = journey.stages.filter((id) => terr.has(id));
+  const rowOf = new Map<string, number>();
+  const wander = new Map<string, number>();
+  stages.forEach((id, index) => {
+    rowOf.set(id, index * STAGE_ROWS);
+    // The road wanders. A stage sits a parcel east or west of the last one, so the world
+    // reads north to south without looking like a column of boxes.
+    wander.set(id, index % 2 ? 1 : -1);
+  });
+  const aside = new Map<string, number>();
+
+  const beside = (t: string): Hex => {
+    const near = neighbourly(record, owner).get(t);
+    let best: string | null = null;
+    let most = 0;
+    for (const [other, count] of near ?? [])
+      if (rowOf.has(other) && (count > most || (count === most && best && other < best))) {
+        best = other;
+        most = count;
+      }
+    const row = best === null ? Math.round(((stages.length - 1) * STAGE_ROWS) / 2) : rowOf.get(best)!;
+    // Alternating sides, so support does not all pile up on one flank of the road.
+    const taken = (aside.get(String(row)) ?? 0) + 1;
+    aside.set(String(row), taken);
+    return onRoad(row, (taken % 2 ? 1 : -1) * (ASIDE_COLUMNS + Math.floor((taken - 1) / 2)));
+  };
+
+  // Outside systems are the frontier: north of where the work begins.
+  const order = [
+    ...stages,
+    ...[...terr.keys()].filter((id) => !rowOf.has(id)).sort(),
+  ];
+  for (const t of order) {
     if (world.homes[t]) continue;
-    const home = found();
+    const want =
+      t === EXTERNAL_TERRITORY
+        ? onRoad(-STAGE_ROWS, 0)
+        : rowOf.has(t)
+          ? onRoad(rowOf.get(t)!, wander.get(t)!)
+          : beside(t);
+    const home = found(want);
     claim(home, t);
     world.homes[t] = key(home);
   }
