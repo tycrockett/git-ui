@@ -6,7 +6,8 @@ import {
   equalWidths,
   isAvailable,
   maximizedWidths,
-  MAXIMIZED_FRACTION,
+  MAXIMIZE_STEPS,
+  nextMaximizeStep,
   type PaneState,
 } from "./paneActions.ts";
 
@@ -54,10 +55,21 @@ assert.deepEqual(Object.keys(equal), ["group-1", "group-2", "group-3"]);
 assert.ok(Object.values(equal).every((v) => Math.abs(v - 1 / 3) < 1e-9));
 assert.ok(Object.values(equal).every((v) => v > 0), "fractions must stay positive — negative means pixels");
 
-const maxed = maximizedWidths(three);
-assert.equal(maxed["group-2"], MAXIMIZED_FRACTION, "active group gets the big share");
-assert.ok(Math.abs(Object.values(maxed).reduce((a, b) => a + b, 0) - 1) < 1e-9, "widths must sum to 1");
-assert.ok(Object.values(maxed).every((v) => v > 0));
-assert.deepEqual(maximizedWidths(build([1], 0)), equalWidths(build([1], 0)), "single column falls back to equal");
+for (const frac of MAXIMIZE_STEPS) {
+  const sized = maximizedWidths(three, frac);
+  assert.equal(sized["group-2"], frac, "active group gets the step's share");
+  assert.ok(Math.abs(Object.values(sized).reduce((a, b) => a + b, 0) - 1) < 1e-9, "widths must sum to 1");
+  assert.ok(Object.values(sized).every((v) => v > 0));
+}
+assert.ok(MAXIMIZE_STEPS[0] < MAXIMIZE_STEPS[1], "cycle shrinks before it grows");
+assert.deepEqual(
+  maximizedWidths(build([1], 0), MAXIMIZE_STEPS[0]),
+  equalWidths(build([1], 0)),
+  "single column falls back to equal"
+);
 
-console.log(`ok — pane actions: ${three.groups.length}-column cursor, edges, widths`);
+assert.equal(nextMaximizeStep(null), 0, "first press starts the cycle");
+assert.equal(nextMaximizeStep(0), 1);
+assert.equal(nextMaximizeStep(MAXIMIZE_STEPS.length - 1), null, "last step restores");
+
+console.log(`ok — pane actions: ${three.groups.length}-column cursor, edges, ${MAXIMIZE_STEPS.length}-step width cycle`);

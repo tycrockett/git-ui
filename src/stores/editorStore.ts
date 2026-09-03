@@ -12,6 +12,8 @@ import {
   equalWidths,
   isAvailable,
   maximizedWidths,
+  MAXIMIZE_STEPS,
+  nextMaximizeStep,
   type PaneAction,
 } from "../services/panes/paneActions";
 
@@ -1115,9 +1117,9 @@ export const splitWithTabAtom = atom(
 
 export const columnWidthsAtom = atom<Record<string, number>>({});
 
-// Snapshot of the widths a maximize replaced, keyed by the group set it was taken from
+// Snapshot of the widths the width cycle replaced, keyed by the group set it was taken from
 // so a split or close in between can never restore ids that no longer exist.
-let maximizeSnapshot: { ids: string; widths: Record<string, number> } | null = null;
+let maximizeSnapshot: { ids: string; widths: Record<string, number>; step: number } | null = null;
 
 export const paneActionAtom = atom(null, (get, set, action: PaneAction) => {
   const state = get(columnsStateAtom);
@@ -1158,12 +1160,15 @@ export const paneActionAtom = atom(null, (get, set, action: PaneAction) => {
       return;
     case "maximize": {
       const ids = state.groups.map((g) => g.id).join(",");
-      if (maximizeSnapshot?.ids === ids) {
-        set(columnWidthsAtom, maximizeSnapshot.widths);
+      const snapshot = maximizeSnapshot?.ids === ids ? maximizeSnapshot : null;
+      const step = nextMaximizeStep(snapshot ? snapshot.step : null);
+      if (step === null) {
+        set(columnWidthsAtom, snapshot!.widths);
         maximizeSnapshot = null;
       } else {
-        maximizeSnapshot = { ids, widths: get(columnWidthsAtom) };
-        set(columnWidthsAtom, maximizedWidths(state));
+        // Carry the original widths forward — re-snapshotting mid-cycle would make restore a no-op.
+        maximizeSnapshot = { ids, widths: snapshot ? snapshot.widths : get(columnWidthsAtom), step };
+        set(columnWidthsAtom, maximizedWidths(state, MAXIMIZE_STEPS[step]));
       }
       return;
     }
