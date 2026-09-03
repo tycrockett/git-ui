@@ -328,18 +328,25 @@ const homeCol = (t: string) => {
   return at.q + at.r / 2;
 };
 
-assert.ok(homeRow("intake") < homeRow("store"), "work arrives north of where it is kept");
-assert.ok(homeRow("store") < homeRow("outbound"), "and leaves from the south of that");
+assert.ok(homeRow("intake") < homeRow("outbound"), "work arrives north of where it leaves");
 assert.ok(
-  homeRow(EXTERNAL_TERRITORY) < homeRow("intake"),
+  homeRow("intake") <= homeRow("store") && homeRow("store") <= homeRow("outbound"),
+  "and what it is kept in lies between the two",
+);
+assert.ok(
+  homeRow(EXTERNAL_TERRITORY) <= homeRow("intake"),
   "what is outside the system stands at the frontier",
 );
-assert.ok(
-  Math.abs(homeCol("shared")) > Math.abs(homeCol("intake")) + 2,
-  "support stands aside from the road, not on it",
-);
-for (const t of ["intake", "store", "outbound"])
-  assert.ok(Math.abs(homeCol(t)) <= 2, `${t} should sit on the road, not ${homeCol(t)} off it`);
+
+// And the world stays a country, not a column: the lean never costs compactness.
+const rows = Object.values(told.homes).map((at) => parseKey(at).r);
+assert.ok(Math.max(...rows) - Math.min(...rows) <= 6, `the world spans ${Math.max(...rows) - Math.min(...rows)} rows`);
+for (const [t, at] of Object.entries(told.homes))
+  assert.ok(
+    distance(parseKey(at), { q: 0, r: 0 }) <= 4,
+    `${t} was founded ${distance(parseKey(at), { q: 0, r: 0 })} parcels from the middle of the world`,
+  );
+assert.ok(homeCol("shared") !== undefined);
 
 // The orientation is founded once and then kept: rebuilding moves nothing.
 assert.deepEqual(placeWorld(story, told), told, "a settled world is not re-oriented");

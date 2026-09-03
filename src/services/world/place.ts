@@ -18,18 +18,19 @@ import type { OntologyRecord } from "../ontology/types";
 
 const ORIGIN: Hex = { q: 0, r: 0 };
 
-// How far apart the world sets down one stage of the journey and the next, and how far
-// off the road it sets down the places that only support a stage. Loose on purpose: the
-// map should read north to south, not line up.
-const STAGE_ROWS = 2;
-const ASIDE_COLUMNS = 4;
+// How many rows of land the whole journey leans across, however many stages it has. A
+// handful: the lifecycle tilts the world, it does not stretch it into a column.
+const JOURNEY_SPREAD = 5;
 
-// The road runs down the middle of the map, so a stage's home is the parcel that keeps
-// it on that line: x is zero when q is minus half of r.
-const onRoad = (row: number, aside: number): Hex => ({
-  q: -Math.round(row / 2) + aside,
-  r: row,
-});
+// What founding a territory weighs. Staying near the rest of the world counts for more
+// than sitting on the right row, so the map stays a compact country with a road through
+// it rather than a flowchart drawn in hexes.
+const COMPACT = 1.6;
+const NORTHING = 1;
+
+// The row a stage leans towards: the first stages north of the middle, the last south.
+const leanRow = (index: number, count: number): number =>
+  Math.round(((index + 0.5) / Math.max(count, 1) - 0.5) * JOURNEY_SPREAD);
 
 const innermostLandAncestor = (record: OntologyRecord, id: string): string | null => {
   let at: string | null = record.components[id]?.parentId ?? null;
@@ -240,63 +241,56 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
     take(hexKey, at.slot, weight);
   }
 
-  // Somewhere for a new territory to stand: the nearest parcel to where the journey says
-  // it belongs whose whole neighbourhood is unclaimed, so it is founded with room to
-  // grow rather than wedged in.
-  const found = (near: Hex = ORIGIN): Hex => {
-    for (let radius = 0; radius < 500; radius++)
-      for (const hex of ring(near, radius)) {
+  // Somewhere for a new territory to stand: a parcel whose whole neighbourhood is
+  // unclaimed, so it is founded with room to grow. Of those, the one that keeps the
+  // world compact -- and, all else close to equal, the one on the row the journey wants.
+  const found = (row: number | null): Hex => {
+    let best: Hex | null = null;
+    let bestScore = Infinity;
+    for (let radius = 0; radius < 60; radius++) {
+      for (const hex of ring(ORIGIN, radius)) {
         if (world.owners[key(hex)]) continue;
         if (neighbors(hex).some((n) => world.owners[key(n)])) continue;
-        return hex;
+        const score = radius * COMPACT + (row === null ? 0 : Math.abs(hex.r - row) * NORTHING);
+        if (score < bestScore || (score === bestScore && best && key(hex) < key(best))) {
+          best = hex;
+          bestScore = score;
+        }
       }
-    return near;
+      // Nothing further out can beat what is already found: the ring alone costs more.
+      if (best && (radius + 1) * COMPACT >= bestScore) break;
+    }
+    return best ?? ORIGIN;
   };
 
-  // North is where work arrives, south is where it ends up, and what only supports a
-  // stage stands beside it. A soft rule: the ground is taken in this order, and each
-  // territory settles on the nearest free parcel to where it belongs.
+  // North is where the work arrives, south is where it ends up. This is a lean on the
+  // packing, not a lane: the ground is taken in journey order and each territory settles
+  // wherever keeps the country whole.
   const stages = journey.stages.filter((id) => terr.has(id));
   const rowOf = new Map<string, number>();
-  const wander = new Map<string, number>();
-  stages.forEach((id, index) => {
-    rowOf.set(id, index * STAGE_ROWS);
-    // The road wanders. A stage sits a parcel east or west of the last one, so the world
-    // reads north to south without looking like a column of boxes.
-    wander.set(id, index % 2 ? 1 : -1);
-  });
-  const aside = new Map<string, number>();
+  stages.forEach((id, index) => rowOf.set(id, leanRow(index, stages.length)));
 
-  const beside = (t: string): Hex => {
-    const near = neighbourly(record, owner).get(t);
+  // A place that only supports a stage leans on the same row as the stage it supports.
+  const near = neighbourly(record, owner);
+  const supports = (t: string): number | null => {
     let best: string | null = null;
     let most = 0;
-    for (const [other, count] of near ?? [])
+    for (const [other, count] of near.get(t) ?? [])
       if (rowOf.has(other) && (count > most || (count === most && best && other < best))) {
         best = other;
         most = count;
       }
-    const row = best === null ? Math.round(((stages.length - 1) * STAGE_ROWS) / 2) : rowOf.get(best)!;
-    // Alternating sides, so support does not all pile up on one flank of the road.
-    const taken = (aside.get(String(row)) ?? 0) + 1;
-    aside.set(String(row), taken);
-    return onRoad(row, (taken % 2 ? 1 : -1) * (ASIDE_COLUMNS + Math.floor((taken - 1) / 2)));
+    return best === null ? null : rowOf.get(best)!;
   };
 
-  // Outside systems are the frontier: north of where the work begins.
-  const order = [
-    ...stages,
-    ...[...terr.keys()].filter((id) => !rowOf.has(id)).sort(),
-  ];
-  for (const t of order) {
+  for (const t of [...stages, ...[...terr.keys()].filter((id) => !rowOf.has(id)).sort()]) {
     if (world.homes[t]) continue;
-    const want =
+    // Outside systems are the frontier, beyond where the work begins.
+    const row =
       t === EXTERNAL_TERRITORY
-        ? onRoad(-STAGE_ROWS, 0)
-        : rowOf.has(t)
-          ? onRoad(rowOf.get(t)!, wander.get(t)!)
-          : beside(t);
-    const home = found(want);
+        ? leanRow(0, stages.length) - 1
+        : (rowOf.get(t) ?? supports(t));
+    const home = found(row ?? null);
     claim(home, t);
     world.homes[t] = key(home);
   }
@@ -365,7 +359,7 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
             bestScore = score;
           }
         }
-      const hex = best ?? found();
+      const hex = best ?? found(null);
       claim(hex, t);
       target = { hex, slot: 0 };
     }
