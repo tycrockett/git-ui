@@ -13,7 +13,7 @@ import {
   ring,
   spiral,
   toPixel,
-} from "./hex";
+  fromPixel,} from "./hex";
 
 const O = { q: 0, r: 0 };
 
@@ -76,5 +76,14 @@ assert.deepEqual(line(O, O), [O]);
 // Same input, same world: nothing here may depend on order or on a seed.
 assert.deepEqual(line(O, { q: 4, r: -2 }), line(O, { q: 4, r: -2 }));
 assert.deepEqual(spiral(add(O, { q: 2, r: 2 }), 2), spiral({ q: 2, r: 2 }, 2));
+
+
+
+// A pointer lands where the tile is drawn: round-trip every hex near the origin.
+for (const hex of spiral({ q: 0, r: 0 }, 3)) {
+  assert.deepEqual(fromPixel(toPixel(hex, 46), 46), hex, `${key(hex)} does not round-trip`);
+  const off = toPixel(hex, 46);
+  assert.deepEqual(fromPixel({ x: off.x + 12, y: off.y - 9 }, 46), hex, "a point inside the tile is that tile");
+}
 
 console.log("hex.check ok");

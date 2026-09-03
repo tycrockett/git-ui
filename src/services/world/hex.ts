@@ -89,7 +89,15 @@ function round(q: number, r: number): Hex {
   const ds = Math.abs(rs - s);
   if (dq > dr && dq > ds) rq = -rr - rs;
   else if (dr > ds) rr = -rq - rs;
-  return { q: rq, r: rr };
+  // + 0 so a rounded -0 comes back as 0 and two names for the same tile cannot exist.
+  return { q: rq + 0, r: rr + 0 };
+}
+
+// Which parcel a point on the map falls in. The pointer works in pixels; the world
+// works in tiles, and this is the only place the two meet.
+export function fromPixel(point: Point, size: number): Hex {
+  const r = point.y / (size * 1.5);
+  return round(point.x / (size * SQRT3) - r / 2, r);
 }
 
 // The hexes a straight run from a to b passes through: the tiles a road is laid on.

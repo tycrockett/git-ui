@@ -81,7 +81,14 @@ export function freeStart(taken: readonly boolean[], weight: number, dominant: b
   return -1;
 }
 
-const RING_RADIUS = 0.6;
+// The rim sits this far out, in tile radii. Far enough that two neighbouring occupants
+// read as two things standing apart rather than one cluster.
+const RING_RADIUS = 0.61;
+
+// Nothing is drawn closer than this to the tile's own edge, and no two occupants come
+// closer than this to each other: a parcel is sized for its capacity, not filled to it.
+export const SAFE_MARGIN = 0.05;
+export const MIN_GAP = 0.12;
 
 // The six standing places round the rim, clockwise from the top. Fixed, so a structure
 // never drifts inside its own tile.
@@ -96,6 +103,9 @@ export function anchor(slot: number, size: number): Point {
 // several places sits at the middle of the arc it covers; a middle object holding the
 // whole parcel fills it. Sublinear in weight, because a heavy thing and a light one
 // cannot both be drawn proportional and still fit in the same tile.
+//
+// These are fractions of the tile, so growing the land grows the room between the
+// structures on it rather than the structures themselves.
 export function footprint(start: number, weight: number, size: number): { at: Point; radius: number } {
   const w = Math.min(Math.max(weight, 1), HEX_SLOTS);
   if (start === CENTRE)
@@ -103,7 +113,7 @@ export function footprint(start: number, weight: number, size: number): { at: Po
       at: { x: 0, y: 0 },
       // Capped, because the middle has to stay clear of whatever is left on the rim --
       // holding four places does not entitle it to the room the other three need.
-      radius: size * (w >= HEX_SLOTS ? 0.62 : Math.min(0.34, 0.16 + 0.05 * w)),
+      radius: size * (w >= HEX_SLOTS ? 0.56 : Math.min(0.26, 0.115 + 0.048 * w)),
     };
 
   const index = (((start - 1) % RING_SLOTS) + RING_SLOTS) % RING_SLOTS;
@@ -116,6 +126,6 @@ export function footprint(start: number, weight: number, size: number): { at: Po
     at: { x: Math.cos(angle) * out, y: Math.sin(angle) * out },
     // Capped so a wide rim run still ends inside the tile: the rim sits RING_RADIUS out
     // and the parcel's own inradius is size*√3/2.
-    radius: size * Math.min(0.26, 0.155 + 0.035 * span),
+    radius: size * Math.min(0.2, 0.085 + 0.04 * span),
   };
 }
