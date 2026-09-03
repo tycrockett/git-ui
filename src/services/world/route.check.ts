@@ -440,4 +440,70 @@ const westWorld: World = {
 const westAt = gatePoint(portGates(facing, westWorld, 1).get("app:out:call")!, 1);
 assert.ok(westAt.x < eastAt.x, "the gate follows what it faces");
 
+// ---- A road always arrives somewhere, and nothing is dropped for want of a placement ----
+
+const reaching: OntologyRecord = emptyRecord();
+for (const spec of [
+  ["Billing", "service"],
+  ["charge", "function", "Billing"],
+  ["Quoting", "service"],
+  ["runQuote", "function", "Quoting"],
+  ["flags", "config", "Quoting"],
+] as Array<[string, OntologyType, string?]>)
+  reaching.components[spec[0]] = component(spec[0], spec[1], spec[2] ?? null);
+reaching.containers.app = container("app", ["Billing", "Quoting"]);
+reaching.containers.empty = container("empty", []);
+for (const [a, t, b] of [
+  // A road to a service: ground, which never gets a placement of its own.
+  ["runQuote", "calls", "Billing"],
+  // A road to a grouping, which owns no land at all -- its children's is its land.
+  ["charge", "sends", "app"],
+  // And to a container nothing has been mapped into, which is drawn as a marker.
+  ["runQuote", "sends", "empty"],
+  // Across a border, to a config that has no bond on this side of it.
+  ["charge", "reads", "flags"],
+] as Array<[string, RelationshipType, string]>)
+  reaching.relationships[rel(a, t, b).id] = rel(a, t, b);
+
+const reachSites = formSites(reaching, ownerOf(reaching), null);
+const reachWorld = placeWorld(reaching, null, reachSites);
+const reachRoutes = routeAll(reaching, reachWorld, reachSites, portGates(reaching, reachWorld));
+
+// Every relationship the model holds is on the map. Routing decides how a road goes,
+// never whether it exists.
+assert.equal(
+  reachRoutes.length,
+  Object.keys(reaching.relationships).length,
+  `${Object.keys(reaching.relationships).length - reachRoutes.length} relationship(s) were dropped by routing`,
+);
+
+const somethingStands = new Set(Object.values(reachWorld.placements).map(key));
+const markers = new Set(Object.values(reachWorld.homes));
+for (const route of reachRoutes)
+  for (const end of [route.hexes[0], route.hexes[route.hexes.length - 1]])
+    assert.ok(
+      somethingStands.has(key(end)) || markers.has(key(end)),
+      `${route.id} ends at ${key(end)}, where nothing stands and no marker is drawn`,
+    );
+
+// A declared port nothing ever crosses is not stood on the border: a named tick on empty
+// ground reads as a flow, and there is no flow.
+const quiet: OntologyRecord = {
+  ...reaching,
+  containers: {
+    ...reaching.containers,
+    app: {
+      ...reaching.containers.app,
+      ports: [
+        { id: "app:in:never", direction: "in", name: "Never Used", state: "discovered", componentIds: ["runQuote"] },
+      ],
+    },
+  },
+};
+assert.equal(
+  portGates(quiet, reachWorld).size,
+  0,
+  "a door nothing goes through must not be drawn",
+);
+
 console.log("route.check ok");
