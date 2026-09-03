@@ -1,4 +1,4 @@
-import { HEX_SLOTS, LAND_TYPES, cost, freeStart } from "./capacity";
+import { HEX_SLOTS, LAND_TYPES, VISUAL_LIMIT, cost, freeStart, isDominant, reserve } from "./capacity";
 import { distance, key, neighbors, parseKey, ring, type Hex } from "./hex";
 import { EXTERNAL_TERRITORY, emptyWorld, type Territory, type World } from "./types";
 import type { OntologyRecord } from "../ontology/types";
@@ -145,6 +145,7 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
     if (world.owners[hexKey] === t) world.homes[t] = hexKey;
 
   const units = new Map<string, boolean[]>();
+  const standing = new Map<string, number>();
   const unitsOf = (hexKey: string) => {
     let u = units.get(hexKey);
     if (!u) {
@@ -154,15 +155,19 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
     return u;
   };
   const fits = (hexKey: string, slot: number, weight: number) => {
-    if (slot < 0 || slot + weight > HEX_SLOTS) return false;
+    const slots = reserve(slot, weight);
+    if (!slots) return false;
     const u = unitsOf(hexKey);
-    for (let i = 0; i < weight; i++) if (u[slot + i]) return false;
-    return true;
+    return slots.every((s) => !u[s]);
   };
   const take = (hexKey: string, slot: number, weight: number) => {
     const u = unitsOf(hexKey);
-    for (let i = 0; i < weight; i++) u[slot + i] = true;
+    for (const s of reserve(slot, weight) ?? []) u[s] = true;
+    standing.set(hexKey, (standing.get(hexKey) ?? 0) + 1);
   };
+  // A parcel can be numerically half empty and still be too busy to read. Past this,
+  // look for another parcel before cramming another structure onto this one.
+  const crowded = (hexKey: string) => (standing.get(hexKey) ?? 0) >= VISUAL_LIMIT;
   const claim = (hex: Hex, t: string) => {
     world.owners[key(hex)] = t;
     const list = held.get(t);
@@ -246,9 +251,11 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
       return byNear || (key(a) < key(b) ? -1 : 1);
     });
 
+    const dominant = isDominant(record.components[id].type);
     let target: { hex: Hex; slot: number } | null = null;
     for (const hex of owned) {
-      const slot = freeStart(unitsOf(key(hex)), weight);
+      if (crowded(key(hex))) continue;
+      const slot = freeStart(unitsOf(key(hex)), weight, dominant);
       if (slot >= 0) {
         target = { hex, slot };
         break;

@@ -1,8 +1,8 @@
 // npx esbuild src/services/world/route.check.ts --bundle --platform=node --outfile=/tmp/route.cjs && node /tmp/route.cjs
 import assert from "node:assert/strict";
-import { distance, key, type Hex } from "./hex";
+import { distance, key, toPixel, type Hex } from "./hex";
 import { placeWorld } from "./place";
-import { ROUTE_KIND, borderEdges, routeAll, routePoints, routeShape, structurePoint } from "./route";
+import { ROUTE_KIND, borderEdges, occupiedHexes, routeAll, routePoints, routeShape, structurePoint } from "./route";
 import {
   RELATIONSHIP_TYPES,
   emptyRecord,
@@ -117,6 +117,25 @@ assert.equal(tight.length, 2);
 assert.equal(routeShape(tight, 10).split("L").length, 2);
 assert.equal(routeShape([], 10), "");
 
+// ---- A road skirts what is built on and crosses what is not ----
+
+const built = occupiedHexes(world);
+assert.ok(built.size > 0);
+for (const route of routes) {
+  if (route.hexes.length < 3) continue;
+  const points = routePoints(route, world, record, SIZE, built);
+  for (let i = 1; i < route.hexes.length - 1; i++) {
+    const hex = route.hexes[i];
+    if (!built.has(key(hex))) continue;
+    const centre = toPixel(hex, SIZE);
+    const nearest = Math.min(...points.map((p) => Math.hypot(p.x - centre.x, p.y - centre.y)));
+    assert.ok(
+      nearest > SIZE * 0.3,
+      `${route.id} runs straight over what is standing on ${key(hex)}`,
+    );
+  }
+}
+
 // ---- Borders come from owned land, never from a drawn shape ----
 
 const edges = borderEdges(world);
@@ -124,6 +143,23 @@ assert.ok(edges.length > 0);
 for (const edge of edges) {
   assert.equal(world.owners[key(edge.hex)], edge.territory);
   assert.ok(edge.side >= 0 && edge.side < 6);
+}
+
+// A side two territories share is one border, not two strokes laid on each other.
+const drawn = new Set<string>();
+for (const edge of edges) {
+  const beyond = [
+    { q: edge.hex.q + 1, r: edge.hex.r },
+    { q: edge.hex.q + 1, r: edge.hex.r - 1 },
+    { q: edge.hex.q, r: edge.hex.r - 1 },
+    { q: edge.hex.q - 1, r: edge.hex.r },
+    { q: edge.hex.q - 1, r: edge.hex.r + 1 },
+    { q: edge.hex.q, r: edge.hex.r + 1 },
+  ][edge.side];
+  const pair = [key(edge.hex), key(beyond)].sort().join("|");
+  assert.ok(!drawn.has(pair), `${pair} is bordered twice`);
+  drawn.add(pair);
+  assert.equal(edge.outer, !world.owners[key(beyond)], "outer means the land beyond is unclaimed");
 }
 // A lone parcel is bordered on all six sides; a parcel deep inside its own land on none.
 const lonely = { placements: {}, owners: { "0,0": "solo" }, homes: { solo: "0,0" }, pinned: [] };
