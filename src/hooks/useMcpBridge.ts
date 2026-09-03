@@ -28,6 +28,7 @@ import {
   type WriteResult,
 } from "../stores/ontologyStore";
 import { trimSlash } from "../services/ontology/normalize";
+import { flowGaps, type Flow } from "../services/world/flow";
 import type { Sites } from "../services/world/site";
 import type { Layer } from "../services/ontology/types";
 import {
@@ -240,7 +241,12 @@ const containerOut = (c: Container) => ({
 // Site membership travels with the component, because "why is this object in this site?"
 // is a question about the model and not about the renderer. Provenance included: derived
 // is the engine's own answer, ai is a nomination that was honoured, manual is the user's.
-const componentOut = (c: Component, sites: Sites | null, layers: Map<string, Layer> | null) => {
+const componentOut = (
+  c: Component,
+  sites: Sites | null,
+  layers: Map<string, Layer> | null,
+  flow: Map<string, Flow> | null,
+) => {
   const site = sites?.of.get(c.id);
   return {
     id: c.id,
@@ -257,6 +263,9 @@ const componentOut = (c: Component, sites: Sites | null, layers: Map<string, Lay
     // or the engine's reading of the evidence.
     layer: layers?.get(c.id) ?? null,
     layerSource: c.layer ? "authored" : "derived",
+    // Whether the model can say why this runs and where its result goes. A question here
+    // is a relationship the graph is missing, not a rendering problem.
+    flow: flow?.get(c.id) ?? null,
     site: site
       ? {
           id: site.siteId,
@@ -309,7 +318,7 @@ function handleGetOntology(args: any): McpToolResult {
   const directory = cwdOf(args);
   if (!directory) return errorResult(needCwd);
 
-  const { record, containsRows: hierarchy, sites, layers } = readOntology(directory);
+  const { record, containsRows: hierarchy, sites, layers, flow } = readOntology(directory);
   const onScreen = store.get(ontologyDirectoryAtom) === directory;
   if (!record)
     return textResult(
@@ -352,7 +361,7 @@ function handleGetOntology(args: any): McpToolResult {
       expanded: record.expanded,
       selected: record.selected,
       containers: containers.map(containerOut),
-      components: components.map((c) => componentOut(c, sites, layers)),
+      components: components.map((c) => componentOut(c, sites, layers, flow)),
       relationships: relationships.map(relationshipOut),
       // Sites are the middle level of the model: a region says which area, a site says
       // what this place is about. Read them back rather than guessing at the picture.
@@ -366,6 +375,10 @@ function handleGetOntology(args: any): McpToolResult {
       })),
       // A nomination that named something the map cannot draw. Ignored, and said so.
       refusedAnchors: Object.fromEntries(sites?.refused ?? []),
+      // Every component the model cannot yet explain the running of. Answer these by
+      // adding the relationship the code shows, or by saying outright that it begins or
+      // ends a flow -- never by leaving it floating.
+      flowGaps: flow ? flowGaps(flow) : [],
     }),
   );
 }
@@ -374,7 +387,7 @@ function handleGetSelection(args: any): McpToolResult {
   const directory = cwdOf(args);
   if (!directory) return errorResult(needCwd);
 
-  const { record, sites, layers } = readOntology(directory);
+  const { record, sites, layers, flow } = readOntology(directory);
   const onScreen = store.get(ontologyDirectoryAtom) === directory;
   if (!record)
     return textResult(JSON.stringify({ directory, onScreen, selected: [], expanded: [], total: 0 }));
@@ -387,7 +400,8 @@ function handleGetSelection(args: any): McpToolResult {
       continue;
     }
     const component = record.components[id];
-    if (component) selected.push({ kind: "component", ...componentOut(component, sites, layers) });
+    if (component)
+      selected.push({ kind: "component", ...componentOut(component, sites, layers, flow) });
   }
 
   return textResult(

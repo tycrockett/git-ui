@@ -21,6 +21,7 @@ import {
   relationshipsAtom,
   revealAtom,
   rootContainersAtom,
+  flowAtom,
   selectNodeAtom,
   sitesAtom,
   selectedIdsAtom,
@@ -256,6 +257,7 @@ function ComponentDetails({ component }: { component: Component }) {
   const places = useAtomValue(territoriesAtom);
   const standsIn = useAtomValue(territoryOfAtom);
   const sites = useAtomValue(sitesAtom);
+  const flows = useAtomValue(flowAtom);
   const select = useSetAtom(selectNodeAtom);
   const setTrace = useSetAtom(traceAtom);
   const setCamera = useSetAtom(cameraTargetAtom);
@@ -269,6 +271,7 @@ function ComponentDetails({ component }: { component: Component }) {
   );
   const metadata = Object.entries(component.metadata);
   const site = sites.of.get(component.id);
+  const flow = flows.get(component.id);
   const anchor = site ? components[site.anchorId] : undefined;
   const notDrawn = sites.unplaced.get(component.id);
 
@@ -295,6 +298,15 @@ function ComponentDetails({ component }: { component: Component }) {
           </span>
         </div>
       </Section>
+      {/* Why this runs and where its result goes. An unanswered question here is a
+          relationship the model is missing, not something the map is hiding. */}
+      {flow?.question && (
+        <Section title="Flow">
+          <div className="text-[11px]" style={{ color: "var(--theme-fg-muted)" }}>
+            {flow.question}
+          </div>
+        </Section>
+      )}
       {/* A region says which area of the system this is. A site says what this particular
           place is about, and why this object is one of the things in it. */}
       {(site || notDrawn) && (

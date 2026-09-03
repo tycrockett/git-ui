@@ -13,6 +13,7 @@ import { settingsAtom } from "./directoryStore";
 import { getChangedFiles, type FileChange } from "../services/git/gitStatusOperations";
 import { bracketedPaste, buildAskPrompt, forkCommand } from "../services/ontology/prompt";
 import { TYPE_FAMILY, type Family } from "../services/ontology/visuals";
+import { flowGaps, flowOf, type Flow } from "../services/world/flow";
 import { layersOf } from "../services/world/gravity";
 import { journeyOf } from "../services/world/journey";
 import { hexesByTerritory, ownerOf, placeWorld, territories } from "../services/world/place";
@@ -142,6 +143,7 @@ export function readOntology(directory: unknown) {
     containsRows: record ? containsRows(record) : [],
     sites: record ? formSites(record, ownerOf(record), record.world) : null,
     layers: record ? layersOf(record) : null,
+    flow: record ? flowOf(record, journeyOf(record)) : null,
   };
 }
 
@@ -172,6 +174,15 @@ export const sitesAtom = atom<Sites>((get) => {
 });
 
 export const siteOfAtom = atom((get) => get(sitesAtom).of);
+
+// What the model cannot yet say about why each thing runs. Read, never enforced: a gap
+// is a question for whoever is building the model, not something the map papers over.
+export const flowAtom = atom((get) => {
+  const record = get(ontologyAtom);
+  return record ? flowOf(record, journeyOf(record)) : new Map<string, Flow>();
+});
+
+export const flowGapsAtom = atom((get) => flowGaps(get(flowAtom)));
 
 export const worldAtom = atom<World>((get) => {
   const record = get(ontologyAtom);
