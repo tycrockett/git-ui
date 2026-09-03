@@ -38,6 +38,12 @@
   stroke-dasharray: 3 3;
 }
 
+/* The parcel the pointer is standing in, which is the one naming its occupants. */
+.world-tile[data-under] {
+  stroke: color-mix(in srgb, var(--theme-fg) 26%, transparent);
+  stroke-width: 1.4;
+}
+
 .world-border {
   stroke-width: 1.2;
   stroke-linecap: round;
@@ -74,7 +80,7 @@
 
 .world-structure-body {
   fill: color-mix(in srgb, var(--hue) 26%, var(--theme-bg-surface));
-  stroke: color-mix(in srgb, var(--hue) 72%, transparent);
+  stroke: color-mix(in srgb, var(--hue) 78%, transparent);
   stroke-width: 1.5;
   stroke-linejoin: round;
 }
@@ -82,13 +88,20 @@
 .world-structure-detail {
   fill: none;
   stroke: color-mix(in srgb, var(--hue) 62%, transparent);
-  stroke-width: 1.1;
+  stroke-width: 1.3;
+}
+
+/* A landmark is drawn heavier than the buildings around it: the eye finds the centre of
+   a settlement before it finds anything standing on the rim. */
+.world-structure[data-dominant] .world-structure-body {
+  stroke-width: 2.2;
+  fill: color-mix(in srgb, var(--hue) 32%, var(--theme-bg-surface));
 }
 
 .world-structure-icon {
-  color: color-mix(in srgb, var(--hue) 78%, var(--theme-fg));
+  color: color-mix(in srgb, var(--hue) 62%, var(--theme-fg));
   pointer-events: none;
-  opacity: 0.9;
+  opacity: 1;
 }
 
 .world-structure:hover .world-structure-body {
@@ -146,7 +159,7 @@
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
-  opacity: 0.32;
+  opacity: 0.13;
 }
 
 .world-route[data-kind="execution"] { --route: var(--bolt-family-compute); }
@@ -165,9 +178,10 @@
 .world-route[data-kind="interaction"] path { stroke-dasharray: 1.5 5; }
 
 /* A planned interaction is drawn as the guess it is, like the thing it connects. */
-.world-route[data-state="proposed"] path { opacity: 0.18; }
+.world-route[data-state="proposed"] path { opacity: 0.08; }
 
-.world-route[data-crossing] path { opacity: 0.42; }
+/* A road between two places is the one worth seeing from a distance. */
+.world-route[data-crossing] path { opacity: 0.24; }
 
 .world-route[data-lit] path {
   opacity: 1;
@@ -182,15 +196,15 @@
 
 /* A place name, not a node title: spread out, quiet, and never over a structure. */
 .world-territory-label {
-  fill: color-mix(in srgb, var(--theme-fg) 42%, transparent);
+  fill: color-mix(in srgb, var(--theme-fg) 44%, transparent);
   font-weight: 600;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
   text-anchor: middle;
   pointer-events: none;
   paint-order: stroke;
-  stroke: color-mix(in srgb, var(--theme-bg) 70%, transparent);
-  stroke-width: 4;
+  stroke: color-mix(in srgb, var(--theme-bg) 60%, transparent);
+  stroke-width: 5;
 }
 
 .world-territory-label[data-home] {
@@ -200,6 +214,22 @@
 .world-territory-label[data-kind="external"] {
   fill: var(--theme-fg-faint);
   font-style: italic;
+}
+
+/* Names belong to the interaction, not to the map. A landmark's name is quiet enough to
+   read as part of the terrain; what is held is bright and carries its exact identity. */
+.world-label {
+  pointer-events: none;
+}
+
+.world-label[data-tone="landmark"] .world-structure-name {
+  fill: color-mix(in srgb, var(--theme-fg) 78%, transparent);
+  font-weight: 500;
+}
+
+.world-label[data-tone="held"] .world-structure-name {
+  fill: var(--theme-accent);
+  stroke-width: 5;
 }
 
 .world-structure-name {
@@ -222,10 +252,6 @@
   paint-order: stroke;
   stroke: color-mix(in srgb, var(--theme-bg) 78%, transparent);
   stroke-width: 3;
-}
-
-.world-structure[data-selected] .world-structure-name {
-  fill: var(--theme-accent);
 }
 
 .world-route-label {

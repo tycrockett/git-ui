@@ -4,7 +4,7 @@ import { TYPE_ICONS } from "./boltIcons";
 import { TYPE_FAMILY, TYPE_SHAPE } from "../../services/ontology/visuals";
 import { TYPE_LABELS } from "../../services/ontology/types";
 import { LAND_TYPES, cost, footprint, isDominant } from "../../services/world/capacity";
-import { corners, key, parseKey, toPixel, type Hex } from "../../services/world/hex";
+import { corners, fromPixel, key, parseKey, toPixel, type Hex } from "../../services/world/hex";
 import { clip, naming, type Naming } from "../../services/world/naming";
 import {
   borderEdges,
@@ -36,20 +36,34 @@ import type { Component, OntologyRecord } from "../../services/ontology/types";
 
 // The world. Land is hexes, territory is the hexes a responsibility owns, structures
 // stand in fixed slots on them and relationships are roads laid over the tiles. Nothing
-// here decides where anything goes -- placement is upstream and permanent. This draws
-// what is already true, and it draws names a person can read rather than identifiers.
+// here decides where anything goes -- placement is upstream and permanent.
+//
+// The map is read through its objects, not through a label on every object. At rest it
+// carries place names and the landmark that gives each place its character; everything
+// else is silhouette, size and hue. Names arrive on hover, on the hex under the pointer
+// and on what is picked, and leave again with them.
 
-const HEX = 46;
-// A hex is this wide on screen at zoom 1; label budgets are derived from it so text can
-// never run into the tile next door.
+// A parcel is sized from what has to stand on it: seven places, an icon in each, a name
+// beside the ones that earn one, and room left over. Everything else on the map is a
+// fraction of this, so the land is the one number that sets the scale of the world.
+const HEX = 96;
 const HEX_WIDTH = HEX * Math.sqrt(3);
-const NAME_ZOOM = 0.9;
-const TECHNICAL_ZOOM = 1.5;
-const ICON_ZOOM = 0.4;
-const TERRITORY_LABEL_ZOOM = 0.14;
-const MIN_ZOOM = 0.08;
-const MAX_ZOOM = 3.5;
+
+// How wide one parcel is on screen. The map is read in parcels, not in worlds: the
+// camera opens at the size a tile is readable at and the world runs off the edge, which
+// is what a map is meant to do.
+const REST_TILE_PX = 220;
+// What a tile has to be worth on screen before each thing is drawn on it.
+const LANDMARK_TILE_PX = 150;
+const TECHNICAL_TILE_PX = 260;
+const ICON_TILE_PX = 40;
+const PLACE_TILE_PX = 14;
+const MIN_ZOOM = 24 / HEX_WIDTH;
+const MAX_ZOOM = 900 / HEX_WIDTH;
 const CHAR_PX = 7;
+// A picked or pointed-at thing is always identifiable, so its name is cut rather than
+// dropped. This is the only place on the map where a name is ever shortened.
+const HELD_LABEL_MAX = 34;
 
 // Ownership colour is a property of the territory, never of what stands on it: the
 // ground says whose land this is, the structure says what kind of thing it is.
@@ -80,6 +94,17 @@ type Standing = {
   slot: number;
   dominant: boolean;
 };
+type MapLabel = {
+  id: string;
+  x: number;
+  y: number;
+  size: number;
+  text: string;
+  technical: string | null;
+  tone: "held" | "landmark";
+  above: boolean;
+};
+type Box = [number, number, number, number];
 
 export function WorldMap() {
   const record = useAtomValue(ontologyAtom);
@@ -98,9 +123,14 @@ export function WorldMap() {
   const setTrace = useSetAtom(traceAtom);
 
   const svgRef = useRef<SVGSVGElement>(null);
-  const [size, setSize] = useState({ width: 1200, height: 800 });
+  // Zero until the frame is measured: framing the world against a guessed viewport is
+  // what used to open the map half off the edge of it.
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const [camera, setCamera] = useState<Camera>(() => savedCamera ?? { x: 0, y: 0, zoom: 0.7 });
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
+  // The parcel under the pointer. Entering one is what lets a settlement say the names
+  // of the things standing on it, without the rest of the world saying anything.
+  const [hoverHex, setHoverHex] = useState<string | null>(null);
   const dragRef = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
   const framedRef = useRef(false);
 
@@ -139,6 +169,8 @@ export function WorldMap() {
       .filter((s): s is Standing => !!s);
   }, [record, world]);
 
+  const byId = useMemo(() => new Map(structures.map((s) => [s.id, s])), [structures]);
+
   // Every parcel, with how full it is: a dense tile reads more solid, so a busy corner
   // of the world looks busy before anything is read.
   const tiles = useMemo(() => {
@@ -153,10 +185,16 @@ export function WorldMap() {
   }, [world, structures]);
 
   const borders = useMemo(() => borderEdges(world), [world]);
+  // What one parcel is worth on screen right now. Every "is there room for this" question
+  // on the map is asked in these terms.
+  const tilePx = HEX_WIDTH * camera.zoom;
   // A place name is set smaller the longer it is, so it stays within its own ground
   // instead of spanning the territory next door.
   const placeSize = (name: string) =>
-    Math.min(24, 12 / camera.zoom) * Math.max(0.6, Math.min(1, 15 / Math.max(name.length, 1)));
+    Math.min(HEX * 0.5, 26 / camera.zoom) * Math.max(0.62, Math.min(1, 16 / Math.max(name.length, 1)));
+  // Uppercase and widely tracked, a character is about this much of the type size, which
+  // is how a name's drawn width is known before it is drawn.
+  const PLACE_CHAR = 0.78;
   const built = useMemo(() => occupiedHexes(world), [world]);
 
   // A place name belongs over open ground, not on top of the structures. Score every
@@ -165,14 +203,27 @@ export function WorldMap() {
   const labels = useMemo(() => {
     const busy = new Map<string, number>();
     for (const s of structures) busy.set(s.hexKey, (busy.get(s.hexKey) ?? 0) + 1);
-    const out: Array<{ id: string; name: string; x: number; y: number; kind: string }> = [];
+    const out: Array<{ id: string; name: string; x: number; y: number; size: number; kind: string }> = [];
+    // One place name never sits on another: the first one down keeps its ground.
+    const taken: Box[] = [];
 
     for (const [id, hexes] of territoryHexes) {
       const place = terr.get(id);
       if (!place || !hexes.length) continue;
-      const size = placeSize(place.name);
-      const halfW = (place.name.length * size * 0.95) / 2;
-      const halfH = size * 0.8;
+      // A name belongs to its own land: it may span several parcels of it, and it is set
+      // down to whatever size keeps it from reaching across the border.
+      const points = hexes.map((hex) => toPixel(hex, HEX));
+      const span =
+        Math.max(...points.map((p) => p.x)) - Math.min(...points.map((p) => p.x)) + HEX * 1.7;
+      // A name may reach past its own border -- a one-parcel place still deserves one --
+      // but not by so much that it reads as a caption for the country next door.
+      const size = Math.min(
+        placeSize(place.name),
+        (span * 2.2) / (place.name.length * PLACE_CHAR),
+      );
+      // Too small to read is not a name. Far enough out the world is terrain and shape,
+      // which is better than a caption wider than the country it belongs to.
+      if (size * camera.zoom < 8) continue;
 
       const ranked = hexes
         .map((hex) => {
@@ -189,14 +240,67 @@ export function WorldMap() {
         })
         .sort((a, b) => a.score - b.score || (a.k < b.k ? -1 : 1));
 
-      const clearOf = (at: { x: number; y: number }) =>
+      // Above the settlement first, the way a name sits over a city on a map, then the
+      // openest ground it owns. Nothing on the map gives way to a label: if no setting
+      // clears the structures and the names already down, this one is set at its
+      // smallest over the emptiest parcel and left there.
+      const top = Math.min(...points.map((p) => p.y));
+      const bottom = Math.max(...points.map((p) => p.y));
+      const left = Math.min(...points.map((p) => p.x));
+      const right = Math.max(...points.map((p) => p.x));
+      const row = (pick: (p: { y: number }) => boolean) =>
+        points.filter(pick).reduce((n, p) => n + p.x, 0) /
+        Math.max(points.filter(pick).length, 1);
+      const middle = (top + bottom) / 2;
+      const candidates = [
+        { x: row((p) => p.y <= top + 1), y: top - HEX * 0.95 },
+        { x: row((p) => p.y >= bottom - 1), y: bottom + HEX * 1.05 },
+        ...ranked.map((r) => toPixel(r.hex, HEX)),
+        { x: left - HEX * 0.9, y: middle },
+        { x: right + HEX * 0.9, y: middle },
+      ];
+      const clearOf = (at: { x: number; y: number }, halfW: number, halfH: number) =>
         !structures.some(
           (s) =>
             Math.abs(s.x - at.x) < halfW + s.radius && Math.abs(s.y - at.y) < halfH + s.radius,
+        ) &&
+        !taken.some(
+          ([cx, cy, cw, ch]) =>
+            Math.abs(at.x - cx) < halfW + cw / 2 && Math.abs(at.y - cy) < halfH + ch / 2,
         );
 
-      const at = ranked.map((r) => toPixel(r.hex, HEX)).find(clearOf) ?? toPixel(ranked[0].hex, HEX);
-      out.push({ id, name: place.name, x: at.x, y: at.y, kind: place.kind });
+      const overlaps = (at: { x: number; y: number }, halfW: number, halfH: number) =>
+        structures.filter(
+          (s) =>
+            Math.abs(s.x - at.x) < halfW + s.radius && Math.abs(s.y - at.y) < halfH + s.radius,
+        ).length;
+
+      let put: { at: { x: number; y: number }; size: number } | null = null;
+      outer: for (const scale of [1, 0.84, 0.66]) {
+        const halfW = (place.name.length * size * scale * PLACE_CHAR) / 2;
+        const halfH = size * scale * 0.9;
+        for (const at of candidates)
+          if (clearOf(at, halfW, halfH)) {
+            put = { at, size: size * scale };
+            break outer;
+          }
+      }
+      if (!put) {
+        // Nowhere is clear. Take the least covered ground rather than the first ground.
+        const small = size * 0.66;
+        const halfW = (place.name.length * small * PLACE_CHAR) / 2;
+        const at = candidates.reduce((best, next) =>
+          overlaps(next, halfW, small * 0.9) < overlaps(best, halfW, small * 0.9) ? next : best,
+        );
+        put = { at, size: small };
+      }
+      taken.push([
+        put.at.x,
+        put.at.y,
+        place.name.length * put.size * PLACE_CHAR,
+        put.size * 1.8,
+      ]);
+      out.push({ id, name: place.name, x: put.at.x, y: put.at.y, size: put.size, kind: place.kind });
     }
     return out;
   }, [territoryHexes, terr, structures, camera.zoom]);
@@ -219,29 +323,24 @@ export function WorldMap() {
       }
     }
     framedRef.current = true;
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const tile of tiles) {
-      const p = toPixel(tile.hex, HEX);
-      minX = Math.min(minX, p.x - HEX);
-      maxX = Math.max(maxX, p.x + HEX);
-      minY = Math.min(minY, p.y - HEX);
-      maxY = Math.max(maxY, p.y + HEX);
-    }
-    const zoom = Math.min(
-      MAX_ZOOM,
-      Math.max(MIN_ZOOM, Math.min(size.width / (maxX - minX + 160), size.height / (maxY - minY + 160))),
-    );
+    // Open on the settled part of the world at a tile size that can actually be read.
+    // Fitting every parcel into one viewport is what made them too small to use.
+    const on = tiles.filter((tile) => built.has(tile.hexKey));
+    const spots = (on.length ? on : tiles).map((tile) => toPixel(tile.hex, HEX));
+    const centre = {
+      x: spots.reduce((n, p) => n + p.x, 0) / spots.length,
+      y: spots.reduce((n, p) => n + p.y, 0) / spots.length,
+    };
+    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, REST_TILE_PX / HEX_WIDTH));
     setCamera({
-      x: size.width / 2 - ((minX + maxX) / 2) * zoom,
-      y: size.height / 2 - ((minY + maxY) / 2) * zoom,
+      x: size.width / 2 - centre.x * zoom,
+      y: size.height / 2 - centre.y * zoom,
       zoom,
     });
-  }, [tiles, savedCamera, size]);
+  }, [tiles, built, savedCamera, size]);
 
-  // Search and reveal both ask the camera to travel. The object does not move.
+  // Search and reveal both ask the camera to travel. The object does not move, and it
+  // is selected on arrival, which is what puts its name on the map.
   useEffect(() => {
     if (!target || !record) return;
     const at =
@@ -292,13 +391,26 @@ export function WorldMap() {
 
   const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
     const drag = dragRef.current;
-    if (!drag) return;
-    setHover(null);
-    setCamera((prev) => ({
-      ...prev,
-      x: drag.cx + (event.clientX - drag.x),
-      y: drag.cy + (event.clientY - drag.y),
-    }));
+    if (drag) {
+      setHover(null);
+      setHoverHex(null);
+      setCamera((prev) => ({
+        ...prev,
+        x: drag.cx + (event.clientX - drag.x),
+        y: drag.cy + (event.clientY - drag.y),
+      }));
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const at = fromPixel(
+      {
+        x: (event.clientX - rect.left - camera.x) / camera.zoom,
+        y: (event.clientY - rect.top - camera.y) / camera.zoom,
+      },
+      HEX,
+    );
+    const k = key(at);
+    setHoverHex((prev) => (prev === k ? prev : k));
   };
 
   const endDrag = (event: React.PointerEvent<SVGSVGElement>) => {
@@ -348,48 +460,110 @@ export function WorldMap() {
   // How many characters fit beside a structure at this zoom. Labels are held at a
   // constant size on screen, so the budget grows as the world is approached -- and a
   // rim structure only gets its share of the tile, never the whole width of it.
-  const tilePx = HEX_WIDTH * camera.zoom;
   const budgetFor = (dominant: boolean) =>
     Math.max(6, Math.min(30, Math.round((tilePx * (dominant ? 0.9 : 0.62)) / CHAR_PX)));
-  const showNames = camera.zoom >= NAME_ZOOM;
-  const showTechnical = camera.zoom >= TECHNICAL_ZOOM;
 
-  // Which names actually get drawn. Labels are claimed in order of standing -- place
-  // names first, then the dominant structures, then the rest -- and a label that would
-  // land on one already claimed is not drawn at all. Nothing moves; a name is simply
-  // left to hover and the inspector.
-  const named = useMemo(() => {
-    if (!showNames) return new Set<string>();
-    const line = 11 / camera.zoom;
-    const claimed: Array<[number, number, number, number]> = [];
-    const clear = (x: number, y: number, w: number, h: number) => {
+  // How busy a thing is, which is half of what makes it a landmark rather than a
+  // building. Degree is capped: past a handful of relationships it says nothing more.
+  const degree = useMemo(() => {
+    const out = new Map<string, number>();
+    if (record)
+      for (const rel of Object.values(record.relationships)) {
+        out.set(rel.source, (out.get(rel.source) ?? 0) + 1);
+        out.set(rel.target, (out.get(rel.target) ?? 0) + 1);
+      }
+    return out;
+  }, [record]);
+
+  // One named landmark per place, and only when it dominates its parcel. This is the
+  // whole resting-state vocabulary for components: everything else is read by shape.
+  const landmarks = useMemo(() => {
+    const score = (s: Standing) => s.weight * 4 + Math.min(degree.get(s.id) ?? 0, 6);
+    const best = new Map<string, Standing>();
+    for (const s of structures) {
+      if (!s.dominant || hidden.has(s.id)) continue;
+      const place = territoryOf.get(s.id) ?? "";
+      const held = best.get(place);
+      if (!held || score(s) > score(held) || (score(s) === score(held) && s.id < held.id))
+        best.set(place, s);
+    }
+    return new Set([...best.values()].map((s) => s.id));
+  }, [structures, territoryOf, degree, hidden]);
+
+  // Which names are actually drawn, and where. Claimed in order of standing -- place
+  // names, then what is held, then the landmarks -- and a name that would land on one
+  // already claimed is not drawn at all. Nothing on the map moves to make room for text.
+  const drawn = useMemo(() => {
+    const claimed: Box[] = [];
+    const clear = (box: Box) => {
+      const [x, y, w, h] = box;
       for (const [cx, cy, cw, ch] of claimed)
         if (Math.abs(x - cx) < (w + cw) / 2 && Math.abs(y - cy) < (h + ch) / 2) return false;
-      claimed.push([x, y, w, h]);
+      claimed.push(box);
       return true;
     };
 
-    if (camera.zoom >= TERRITORY_LABEL_ZOOM)
-      for (const label of labels) {
-        const size = placeSize(label.name);
-        clear(label.x, label.y, label.name.length * size * 0.95, size * 1.6);
-      }
+    if (tilePx >= PLACE_TILE_PX)
+      for (const label of labels)
+        clear([label.x, label.y, label.name.length * label.size * PLACE_CHAR, label.size * 1.9]);
 
-    const out = new Set<string>();
-    const order = [...structures].sort(
-      (a, b) => Number(b.dominant) - Number(a.dominant) || b.radius - a.radius || (a.id < b.id ? -1 : 1),
-    );
-    for (const s of order) {
-      if (hidden.has(s.id) || !onScreen(s.x, s.y)) continue;
-      const text = clip(s.names.display, budgetFor(s.dominant));
+    const out: MapLabel[] = [];
+    const seen = new Set<string>();
+    const add = (s: Standing, tone: MapLabel["tone"]) => {
+      if (seen.has(s.id) || hidden.has(s.id) || !onScreen(s.x, s.y)) return;
+      const held = tone === "held";
+      const budget = budgetFor(s.dominant);
+      const text = held ? clip(s.names.display, HELD_LABEL_MAX) : s.names.display;
+      // No room is no label. An ellipsis on the map costs a word and says nothing.
+      if (!held && text.length > budget) return;
+      const size = (held ? 12.5 : 11) / camera.zoom;
+      // The exact name is a second line, and it is only worth the room on a parcel with
+      // room to spare.
+      const roomy = tilePx >= TECHNICAL_TILE_PX && (s.names.technical?.length ?? 0) <= budget * 0.8;
+      const technical = held || roomy ? s.names.technical : null;
       const above = s.slot === 5 || s.slot === 6 || s.slot === 1;
-      const y = s.y + (above ? -s.radius - line * 0.45 : s.radius + line);
-      if (clear(s.x, y, text.length * (CHAR_PX / camera.zoom), line * 1.25)) out.add(s.id);
-    }
-    return out;
-  }, [structures, labels, showNames, camera.zoom, hidden, view]);
+      const y = s.y + (above ? -s.radius - size * 0.5 : s.radius + size);
+      const lines = technical ? 2 : 1;
+      const width = Math.max(text.length, technical?.length ?? 0) * CHAR_PX * (held ? 0.95 : 1);
+      const box: Box = [
+        s.x,
+        y + (above ? -1 : 1) * size * 0.55 * (lines - 1),
+        width / camera.zoom,
+        size * (0.4 + lines),
+      ];
+      // A resting name never sits on a structure that is not its own.
+      if (
+        !held &&
+        structures.some(
+          (other) =>
+            other.id !== s.id &&
+            Math.abs(other.x - box[0]) < box[2] / 2 + other.radius &&
+            Math.abs(other.y - box[1]) < box[3] / 2 + other.radius,
+        )
+      )
+        return;
+      if (!held && !clear(box)) return;
+      if (held) claimed.push(box);
+      seen.add(s.id);
+      out.push({ id: s.id, x: s.x, y, size, text, technical, tone, above });
+    };
 
-  const hovered = hover ? structures.find((s) => s.id === hover.id) : null;
+    for (const id of selected) {
+      const s = byId.get(id);
+      if (s) add(s, "held");
+    }
+    if (hover) {
+      const s = byId.get(hover.id);
+      if (s) add(s, "held");
+    }
+    // Entering a settlement names what stands in it, and only what stands in it.
+    if (hoverHex) for (const s of structures) if (s.hexKey === hoverHex) add(s, "held");
+    if (tilePx >= LANDMARK_TILE_PX)
+      for (const s of structures) if (landmarks.has(s.id)) add(s, "landmark");
+    return out;
+  }, [structures, byId, labels, landmarks, selected, hover, hoverHex, hidden, camera, view]);
+
+  const hovered = hover ? byId.get(hover.id) : null;
 
   if (!record) return null;
 
@@ -403,7 +577,10 @@ export function WorldMap() {
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={() => (dragRef.current = null)}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={() => {
+          setHover(null);
+          setHoverHex(null);
+        }}
       >
         <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.zoom})`}>
           <g className="world-land">
@@ -419,6 +596,7 @@ export function WorldMap() {
                   className="world-tile"
                   data-external={external ? "" : undefined}
                   data-home={home ? "" : undefined}
+                  data-under={tile.hexKey === hoverHex ? "" : undefined}
                   style={{
                     fill: external
                       ? `hsl(0 0% 55% / ${0.05 + tile.full * 0.05})`
@@ -466,9 +644,9 @@ export function WorldMap() {
             ))}
           </g>
 
-          {/* Place names sit under the structures, on the open ground chosen for them. */}
+          {/* Place names are the map's own layer: under the structures, over open ground. */}
           <g className="world-places">
-            {camera.zoom >= TERRITORY_LABEL_ZOOM &&
+            {tilePx >= PLACE_TILE_PX &&
               labels.map((label) => (
                 <text
                   key={label.id}
@@ -477,7 +655,7 @@ export function WorldMap() {
                   className="world-territory-label"
                   data-kind={label.kind}
                   data-home={homeTerritories.has(label.id) ? "" : undefined}
-                  style={{ fontSize: placeSize(label.name) }}
+                  style={{ fontSize: label.size }}
                 >
                   {label.name}
                 </text>
@@ -492,9 +670,6 @@ export function WorldMap() {
                   key={s.id}
                   standing={s}
                   zoom={camera.zoom}
-                  budget={budgetFor(s.dominant)}
-                  showName={named.has(s.id) || selected.has(s.id)}
-                  showTechnical={showTechnical}
                   selected={selected.has(s.id)}
                   dim={!!lit && !lit.has(s.id)}
                   step={traceSteps?.get(s.id)}
@@ -505,10 +680,36 @@ export function WorldMap() {
               );
             })}
           </g>
+
+          {/* Names sit above everything so a structure can never bury one. */}
+          <g className="world-labels">
+            {drawn.map((label) => (
+              <g key={label.id} className="world-label" data-tone={label.tone}>
+                <text
+                  x={label.x}
+                  y={label.y}
+                  className="world-structure-name"
+                  style={{ fontSize: label.size }}
+                >
+                  {label.text}
+                </text>
+                {label.technical && (
+                  <text
+                    x={label.x}
+                    y={label.y + (label.above ? -1 : 1) * label.size * 1.05}
+                    className="world-structure-technical"
+                    style={{ fontSize: label.size * 0.78 }}
+                  >
+                    {label.technical}
+                  </text>
+                )}
+              </g>
+            ))}
+          </g>
         </g>
       </svg>
 
-      {/* Hover says the exact identity without moving anything on the map. */}
+      {/* Hover says the exact identity without the map label growing to hold it. */}
       {hovered && hover && (
         <div className="world-tip" style={{ left: hover.x + 14, top: hover.y + 14 }}>
           <div className="world-tip-name">{hovered.names.display}</div>
@@ -560,7 +761,7 @@ const RouteLine = memo(function RouteLine({
       data-crossing={route.crossesBorder ? "" : undefined}
     >
       <path d={d} />
-      {/* Quiet by default: the type of a relationship is read when it is asked about. */}
+      {/* Quiet by default: the kind of a relationship is read when it is asked about. */}
       {lit === true && (
         <text
           x={mid.x}
@@ -578,9 +779,6 @@ const RouteLine = memo(function RouteLine({
 const Structure = memo(function Structure({
   standing,
   zoom,
-  budget,
-  showName,
-  showTechnical,
   selected,
   dim,
   step,
@@ -590,9 +788,6 @@ const Structure = memo(function Structure({
 }: {
   standing: Standing;
   zoom: number;
-  budget: number;
-  showName: boolean;
-  showTechnical: boolean;
   selected: boolean;
   dim: boolean;
   step?: number;
@@ -600,18 +795,13 @@ const Structure = memo(function Structure({
   onTrace: () => void;
   onHover: (at: { x: number; y: number } | null) => void;
 }) {
-  const { component, names, x, y, radius, slot, dominant } = standing;
-  // Labels radiate the way the structures do: what stands on the upper rim is named
-  // above it, so two neighbouring tiles do not put their names in the same gap.
-  const above = slot === 5 || slot === 6 || slot === 1;
+  const { component, x, y, radius, dominant } = standing;
   const Icon = TYPE_ICONS[component.type];
   const outline = structureShape(TYPE_SHAPE[component.type], radius);
-  // A dominant structure carries a bigger mark: category has to read before the label.
-  const glyph = radius * (dominant ? 1.15 : 0.95);
-  const showIcon = zoom >= ICON_ZOOM && glyph * zoom >= 7;
-  const line = 11 / zoom;
-  const display = clip(names.display, selected ? budget + 10 : budget);
-  const technical = names.technical ? clip(names.technical, budget) : null;
+  // The mark is the label. It is drawn as large as the silhouette will hold, because
+  // nothing else on a resting map says what this is.
+  const glyph = radius * (dominant ? 1 : 1.15);
+  const showIcon = HEX_WIDTH * zoom >= ICON_TILE_PX && glyph * zoom >= 6;
 
   return (
     <g
@@ -645,24 +835,6 @@ const Structure = memo(function Structure({
           weight="duotone"
           className="world-structure-icon"
         />
-      )}
-      {showName && (
-        <text
-          y={above ? -radius - line * 0.45 : radius + line}
-          className="world-structure-name"
-          style={{ fontSize: line }}
-        >
-          {display}
-        </text>
-      )}
-      {showName && showTechnical && technical && (
-        <text
-          y={above ? -radius - line * 1.5 : radius + line * 2.05}
-          className="world-structure-technical"
-          style={{ fontSize: line * 0.82 }}
-        >
-          {technical}
-        </text>
       )}
     </g>
   );

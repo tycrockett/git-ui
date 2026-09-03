@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import {
   CENTRE,
+  MIN_GAP,
+  SAFE_MARGIN,
   HEX_SLOTS,
   LAND_TYPES,
   RING_SLOTS,
@@ -108,15 +110,15 @@ for (const run of arrangements) {
   for (let i = 0; i < drawn.length; i++) {
     const a = drawn[i];
     assert.ok(
-      Math.hypot(a.x, a.y) + a.r <= INRADIUS + 0.5,
-      `slot ${a.start} weight ${a.weight} overruns the tile`,
+      Math.hypot(a.x, a.y) + a.r + SAFE_MARGIN * SIZE <= INRADIUS + 0.5,
+      `slot ${a.start} weight ${a.weight} reaches the edge of the tile`,
     );
     for (let j = i + 1; j < drawn.length; j++) {
       const b = drawn[j];
       const gap = Math.hypot(a.x - b.x, a.y - b.y);
       assert.ok(
-        gap >= a.r + b.r - 0.5,
-        `${a.start}/${a.weight} and ${b.start}/${b.weight} overlap by ${(a.r + b.r - gap).toFixed(1)}`,
+        gap >= a.r + b.r + MIN_GAP * SIZE - 0.5,
+        `${a.start}/${a.weight} and ${b.start}/${b.weight} stand ${(gap - a.r - b.r).toFixed(1)} apart`,
       );
     }
   }
@@ -131,6 +133,32 @@ for (let w = 1; w < HEX_SLOTS; w++)
 assert.ok(
   footprint(CENTRE, 3, SIZE).radius > footprint(1, 1, SIZE).radius,
   "a table in the middle outweighs a variable on the rim",
+);
+
+// One parcel at full occupancy, measured in screen pixels at the size the map rests at:
+// a settlement of six has to be comfortable before a world of them can be.
+const REST_PX = 220 / Math.sqrt(3);
+const dense = [
+  { start: CENTRE, weight: 3 },
+  { start: 3, weight: 2 },
+  { start: 5, weight: 1 },
+  { start: 6, weight: 1 },
+];
+const drawnDense = dense.map(({ start, weight }) => {
+  const { at, radius } = footprint(start, weight, REST_PX);
+  return { ...at, r: radius, start };
+});
+for (const a of drawnDense) {
+  assert.ok(a.r * 2 >= 28, `slot ${a.start} draws only ${(a.r * 2).toFixed(0)}px across`);
+  for (const b of drawnDense) {
+    if (a === b) continue;
+    const gap = Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r;
+    assert.ok(gap >= 18, `slots ${a.start} and ${b.start} stand ${gap.toFixed(0)}px apart`);
+  }
+}
+assert.ok(
+  footprint(CENTRE, 3, REST_PX).radius * 2 >= 60,
+  "a landmark on a resting tile is smaller than 60px across",
 );
 
 console.log("capacity.check ok");

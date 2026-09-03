@@ -2,7 +2,7 @@ import type { Shape } from "../ontology/visuals";
 
 // A structure's outline, in world units around its own centre. Silhouette is what says
 // what a thing is before any label does, so every shape has to be recognisable at the
-// size a full tile draws it -- roughly 12 to 40 units across.
+// size a parcel draws it -- roughly 25 to 110 units across.
 
 export type Outline = { body: string; detail?: string };
 
