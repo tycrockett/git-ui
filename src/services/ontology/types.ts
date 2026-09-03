@@ -1,6 +1,10 @@
 // The ontology every layer agrees on. Pure data and guards: no store, no React, so
 // the normaliser, the view builder and their checks bundle this on its own.
 
+import type { World } from "../world/types";
+
+export type { World };
+
 export const ONTOLOGY_TYPES = [
   "domain",
   "capability",
@@ -175,6 +179,9 @@ export type OntologyRecord = {
   positions: Record<string, XY> | null;
   viewport: Viewport | null;
   selected: string[];
+  // Where everything stands. Renderer state, not ontology truth, but persisted with the
+  // record: a world the user learned has to be the world they come back to.
+  world: World | null;
 };
 
 export const relationshipId = (source: string, type: string, target: string) =>
@@ -192,5 +199,6 @@ export function emptyRecord(): OntologyRecord {
     positions: null,
     viewport: null,
     selected: [],
+    world: null,
   };
 }

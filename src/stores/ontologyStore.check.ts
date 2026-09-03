@@ -16,12 +16,19 @@ import {
   ontologyDirectoryAtom,
   ontologyErrorAtom,
   readOntology,
+  persistWorldAtom,
   removeComponentsAtom,
   revealAtom,
   selectNodeAtom,
   selectedObjectsAtom,
+<<<<<<< HEAD
   viewAtom,
   zoomTierAtom,
+=======
+  territoriesAtom,
+  territoryHexesAtom,
+  worldAtom,
+>>>>>>> builder
   type WriteResult,
 } from "./ontologyStore";
 
@@ -104,6 +111,7 @@ store.set(settingsAtom, { ...store.get(settingsAtom), directory: DIR });
 assert.equal(store.get(ontologyDirectoryAtom), DIR);
 assert.equal(store.get(isEmptyAtom), false);
 
+<<<<<<< HEAD
 // Collapsed: the domain stands for everything under it.
 assert.deepEqual(
   store.get(viewAtom).nodes.map((n) => n.id),
@@ -121,9 +129,30 @@ const opened = store.get(viewAtom);
 assert.deepEqual(opened.nodes.map((n) => n.id).sort(), ["carrier_quotes", "quoting", "submission", "submitquote"]);
 assert.equal(opened.edges.length, 1);
 assert.equal(opened.edges[0].source, "submitquote");
+=======
+// Everything the model holds has been given ground to stand on, inside the territory
+// that owns it.
+const world = store.get(worldAtom);
+const places = store.get(territoriesAtom);
+assert.ok(places.has("quoting"), "a container is territory");
+for (const id of ["submitquote", "carrier_quotes"]) {
+  const at = world.placements[id];
+  assert.ok(at, `${id} was never given a parcel`);
+  assert.ok(world.owners[`${at.q},${at.r}`], `${id} stands on unclaimed land`);
+}
+assert.ok(store.get(territoryHexesAtom).get("quoting")!.length > 0);
+>>>>>>> builder
 
-// Selecting a component opens the chain above it, or the click looks like it did
-// nothing.
+// The ground survives the session that handed it out.
+store.set(persistWorldAtom);
+const kept = store.get(ontologyAtom)!.world!;
+assert.deepEqual(kept.placements, world.placements, "the world has to be persisted as drawn");
+
+// Rebuilding never moves anything: this is the whole of spatial memory.
+assert.deepEqual(store.get(worldAtom).placements, world.placements);
+
+// Selecting a component opens the chain above it in the panel, or the click looks like
+// it did nothing.
 store.set(changeExpandedAtom, { collapse: ["quoting", "submission"] });
 store.set(revealAtom, "submitquote");
 assert.deepEqual(store.get(ontologyAtom)!.expanded.sort(), ["quoting", "submission"]);

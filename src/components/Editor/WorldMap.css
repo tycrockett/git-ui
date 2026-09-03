@@ -1,0 +1,205 @@
+/* The world. Ownership is in the ground, ontology is in the structures, and the routes
+   are infrastructure laid over both. Every colour is mixed off the theme so all eleven
+   of them hold, including the light ones. */
+
+.world-map {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+  background: var(--theme-bg);
+  user-select: none;
+}
+
+.world-map:active {
+  cursor: grabbing;
+}
+
+/* ---- Land ---- */
+
+.world-tile {
+  stroke: color-mix(in srgb, var(--theme-fg) 7%, transparent);
+  stroke-width: 0.75;
+}
+
+.world-tile[data-external] {
+  stroke-dasharray: 3 3;
+}
+
+.world-border {
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.world-border[data-external] {
+  stroke-dasharray: 6 5;
+  stroke-width: 2;
+}
+
+/* ---- Structures ---- */
+/* The silhouette says what kind of thing this is; the family hue confirms it. Ownership
+   is never carried here -- that is what the ground under it is for. */
+
+.world-structure {
+  cursor: pointer;
+  --hue: var(--bolt-family-concept);
+}
+
+.world-structure[data-family="data"] { --hue: var(--bolt-family-data); }
+.world-structure[data-family="compute"] { --hue: var(--bolt-family-compute); }
+.world-structure[data-family="external"] { --hue: var(--bolt-family-external); }
+.world-structure[data-family="ingress"] { --hue: var(--bolt-family-ingress); }
+.world-structure[data-family="automation"] { --hue: var(--bolt-family-automation); }
+.world-structure[data-family="policy"] { --hue: var(--bolt-family-policy); }
+.world-structure[data-family="messaging"] { --hue: var(--bolt-family-messaging); }
+.world-structure[data-family="ui"] { --hue: var(--bolt-family-ui); }
+.world-structure[data-family="concept"] { --hue: var(--bolt-family-concept); }
+
+.world-structure-body {
+  fill: color-mix(in srgb, var(--hue) 26%, var(--theme-bg-surface));
+  stroke: color-mix(in srgb, var(--hue) 72%, transparent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.world-structure-detail {
+  fill: none;
+  stroke: color-mix(in srgb, var(--hue) 62%, transparent);
+  stroke-width: 1.1;
+}
+
+.world-structure-icon {
+  color: color-mix(in srgb, var(--hue) 78%, var(--theme-fg));
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.world-structure:hover .world-structure-body {
+  fill: color-mix(in srgb, var(--hue) 38%, var(--theme-bg-surface));
+}
+
+.world-structure[data-selected] .world-structure-body {
+  stroke: var(--theme-accent);
+  stroke-width: 2.5;
+}
+
+.world-structure[data-dim] {
+  opacity: 0.16;
+}
+
+/* Lifecycle: a plan is a foundation, the thing being built is lit, a guess is dotted.
+   Planning reserves land the same way finished code holds it. */
+.world-structure[data-state="proposed"] .world-structure-body {
+  fill: none;
+  stroke-dasharray: 5 4;
+}
+
+.world-structure[data-state="hardened"] .world-structure-body {
+  fill: color-mix(in srgb, var(--hue) 14%, var(--theme-bg-surface));
+  stroke-dasharray: 9 3;
+}
+
+.world-structure[data-state="implementing"] .world-structure-body {
+  stroke: var(--theme-accent);
+  stroke-width: 2;
+}
+
+.world-structure[data-state="uncertain"] .world-structure-body {
+  stroke-dasharray: 1.5 3;
+}
+
+/* How far down the trace this one sits. */
+.world-structure[data-step="0"] .world-structure-body {
+  stroke: var(--theme-accent);
+  stroke-width: 3;
+}
+
+/* ---- Infrastructure ---- */
+/* Different relationships are different kinds of route. The metaphor never replaces the
+   label: the type is still written on the line. */
+
+.world-route {
+  --route: var(--bolt-family-concept);
+  pointer-events: none;
+}
+
+.world-route path {
+  fill: none;
+  stroke: var(--route);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.32;
+}
+
+.world-route[data-kind="execution"] { --route: var(--bolt-family-compute); }
+.world-route[data-kind="data"] { --route: var(--bolt-family-data); }
+.world-route[data-kind="signal"] { --route: var(--bolt-family-messaging); }
+.world-route[data-kind="automation"] { --route: var(--bolt-family-automation); }
+.world-route[data-kind="logistics"] { --route: var(--bolt-family-policy); }
+.world-route[data-kind="boundary"] { --route: var(--bolt-family-external); }
+.world-route[data-kind="interaction"] { --route: var(--bolt-family-ui); }
+
+.world-route[data-kind="data"] path { stroke-dasharray: 7 3; }
+.world-route[data-kind="signal"] path { stroke-dasharray: 2 4; }
+.world-route[data-kind="automation"] path { stroke-dasharray: 11 3 2 3; }
+.world-route[data-kind="logistics"] path { stroke-dasharray: 4 4; }
+.world-route[data-kind="boundary"] path { stroke-dasharray: 9 5; stroke-width: 2; }
+.world-route[data-kind="interaction"] path { stroke-dasharray: 1.5 5; }
+
+/* A planned interaction is drawn as the guess it is, like the thing it connects. */
+.world-route[data-state="proposed"] path { opacity: 0.18; }
+
+.world-route[data-crossing] path { opacity: 0.42; }
+
+.world-route[data-lit] path {
+  opacity: 1;
+  stroke-width: 2.6;
+}
+
+.world-route[data-dim] path {
+  opacity: 0.06;
+}
+
+/* ---- Text ---- */
+
+.world-territory-label {
+  fill: var(--theme-fg-muted);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-anchor: middle;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: color-mix(in srgb, var(--theme-bg) 82%, transparent);
+  stroke-width: 4;
+}
+
+.world-territory-label[data-kind="external"] {
+  fill: var(--theme-fg-faint);
+  font-style: italic;
+}
+
+.world-structure-label {
+  fill: var(--theme-fg);
+  font-weight: 500;
+  text-anchor: middle;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: color-mix(in srgb, var(--theme-bg) 78%, transparent);
+  stroke-width: 3.5;
+}
+
+.world-structure-label[data-dim] {
+  opacity: 0.14;
+}
+
+.world-route-label {
+  fill: var(--theme-fg-faint);
+  text-anchor: middle;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: color-mix(in srgb, var(--theme-bg) 85%, transparent);
+  stroke-width: 3;
+}

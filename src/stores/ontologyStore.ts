@@ -12,8 +12,10 @@ import {
 import { settingsAtom } from "./directoryStore";
 import { getChangedFiles, type FileChange } from "../services/git/gitStatusOperations";
 import { bracketedPaste, buildAskPrompt, forkCommand } from "../services/ontology/prompt";
-import { buildView } from "../services/ontology/graphView";
-import { type Tier } from "../services/ontology/tiers";
+import { TYPE_FAMILY, type Family } from "../services/ontology/visuals";
+import { hexesByTerritory, ownerOf, placeWorld, territories } from "../services/world/place";
+import { routeAll } from "../services/world/route";
+import { emptyWorld, type World } from "../services/world/types";
 import {
   applyComponents,
   applyContainers,
@@ -145,14 +147,118 @@ export const isEmptyAtom = atom((get) => {
   return !record || (!Object.keys(record.containers).length && !Object.keys(record.components).length);
 });
 
-// How far back the user is standing. Written by the canvas off the live viewport;
-// four values, so it settles at a boundary rather than changing every frame.
-export const zoomTierAtom = atom<Tier>("district");
+// ---- The world ----
+// Placement is incremental: it is handed the world the repo already has and only finds
+// ground for what has none. Deterministic, so recomputing it never moves anything.
 
-export const viewAtom = atom((get) => {
+export const worldAtom = atom<World>((get) => {
   const record = get(ontologyAtom);
-  return record ? buildView(record, record.expanded, get(zoomTierAtom)) : { nodes: [], edges: [] };
+  return record ? placeWorld(record, record.world) : emptyWorld();
 });
+
+const sameWorld = (a: World | null, b: World): boolean => {
+  if (!a) return false;
+  const placements = Object.keys(b.placements);
+  if (Object.keys(a.placements).length !== placements.length) return false;
+  if (Object.keys(a.owners).length !== Object.keys(b.owners).length) return false;
+  for (const id of placements) {
+    const was = a.placements[id];
+    const now = b.placements[id];
+    if (!was || was.q !== now.q || was.r !== now.r || was.slot !== now.slot) return false;
+  }
+  for (const [hex, owner] of Object.entries(b.owners)) if (a.owners[hex] !== owner) return false;
+  return true;
+};
+
+// Ground the allocator just handed out has to survive the session that saw it.
+export const persistWorldAtom = atom(null, (get) => {
+  const world = get(worldAtom);
+  writeHere(get, (rec) => (sameWorld(rec.world, world) ? rec : { ...rec, world }));
+});
+
+export const territoriesAtom = atom((get) => {
+  const record = get(ontologyAtom);
+  return record ? territories(record) : new Map<string, ReturnType<typeof territories> extends Map<string, infer T> ? T : never>();
+});
+
+export const territoryOfAtom = atom((get) => {
+  const record = get(ontologyAtom);
+  return record ? ownerOf(record) : new Map<string, string>();
+});
+
+export const territoryHexesAtom = atom((get) => hexesByTerritory(get(worldAtom)));
+
+export const routesAtom = atom((get) => {
+  const record = get(ontologyAtom);
+  return record ? routeAll(record, get(worldAtom)) : [];
+});
+
+// Moving an object by hand makes it authoritative; the allocator never overrules it.
+export const pinPlacementAtom = atom(
+  null,
+  (get, _set, payload: { id: string; q: number; r: number; slot: number }) => {
+    const world = get(worldAtom);
+    writeHere(get, (rec) => ({
+      ...rec,
+      world: {
+        ...world,
+        placements: { ...world.placements, [payload.id]: { q: payload.q, r: payload.r, slot: payload.slot } },
+        owners: { ...world.owners },
+        pinned: [...new Set([...world.pinned, payload.id])],
+      },
+    }));
+  },
+);
+
+// ---- Trace: the same world, with one run through it lit up ----
+
+export type Trace = { rootId: string; depth: number };
+
+export const traceAtom = atom<Trace | null>(null);
+
+export const traceStepsAtom = atom((get) => {
+  const trace = get(traceAtom);
+  const record = get(ontologyAtom);
+  if (!trace || !record) return null;
+  // One graph hop at a time, following direction, so the user walks the route rather
+  // than being handed the whole neighbourhood.
+  const reach = new Map<string, number>([[trace.rootId, 0]]);
+  let frontier = [trace.rootId];
+  for (let hop = 1; hop <= trace.depth; hop++) {
+    const next: string[] = [];
+    for (const rel of Object.values(record.relationships)) {
+      if (frontier.includes(rel.source) && !reach.has(rel.target)) {
+        reach.set(rel.target, hop);
+        next.push(rel.target);
+      }
+      if (frontier.includes(rel.target) && !reach.has(rel.source)) {
+        reach.set(rel.source, hop);
+        next.push(rel.source);
+      }
+    }
+    if (!next.length) break;
+    frontier = next;
+  }
+  return reach;
+});
+
+// ---- What is drawn, which is never what exists ----
+
+export const hiddenFamiliesAtom = atom<Set<Family>>(new Set<Family>());
+
+export const hiddenIdsAtom = atom((get) => {
+  const hidden = get(hiddenFamiliesAtom);
+  const record = get(ontologyAtom);
+  if (!hidden.size || !record) return new Set<string>();
+  const out = new Set<string>();
+  for (const component of Object.values(record.components))
+    if (hidden.has(TYPE_FAMILY[component.type])) out.add(component.id);
+  return out;
+});
+
+// Where the camera has been asked to go. Search and reveal both write it; nothing here
+// changes a coordinate, only what is looked at.
+export const cameraTargetAtom = atom<{ id: string; at: number } | null>(null);
 
 export const rootContainersAtom = atom((get) =>
   Object.values(get(containersAtom))
@@ -227,37 +333,7 @@ export const clearSelectionAtom = atom(null, (get) => {
   writeHere(get, (rec) => (rec.selected.length ? { ...rec, selected: [] } : rec));
 });
 
-// Picking a landmark is asking what it touches. null means nothing is picked and the
-// whole world stays at full strength.
-export const focusIdsAtom = atom<Set<string> | null>((get) => {
-  const selected = get(selectedIdsAtom);
-  if (!selected.size) return null;
-  const out = new Set(selected);
-  for (const edge of get(viewAtom).edges) {
-    if (selected.has(edge.source)) out.add(edge.target);
-    if (selected.has(edge.target)) out.add(edge.source);
-  }
-  const record = get(ontologyAtom);
-  if (!record) return out;
-  // Whatever holds a lit thing stays lit, or the selection sits in a hole where its
-  // district used to be.
-  for (const id of [...out]) {
-    let at: string | null = id;
-    const seen = new Set<string>();
-    while (at && !seen.has(at)) {
-      seen.add(at);
-      const next: string | null =
-        record.components[at]?.parentId ?? record.containers[at]?.parentId ?? findOwner(record, at);
-      if (!next) break;
-      out.add(next);
-      at = next;
-    }
-  }
-  return out;
-});
-
-// ---- Expansion: the level the user is reading at ----
-
+// The panel's tree still opens and closes. Nothing on the map does: land does not fold.
 export const toggleExpandedAtom = atom(null, (get, _set, id: string) => {
   writeHere(get, (rec) => ({
     ...rec,
