@@ -1,11 +1,13 @@
 import { footprint } from "./capacity";
-import { corners, distance, key, line, toPixel, type Hex, type Point } from "./hex";
+import { corners, distance, key, line, neighbors, toPixel, type Hex, type Point } from "./hex";
 import { territories } from "./place";
 import type { Sites } from "./site";
 import type { World } from "./types";
+import type { Territory } from "./types";
 import type {
   LifecycleState,
   OntologyRecord,
+  Port,
   PortDirection,
   RelationshipType,
 } from "../ontology/types";
@@ -82,6 +84,91 @@ export type Route = {
 
 const LANE_GAP = 0.11;
 
+// What a run pays to cross a parcel. Legibility, not distance: a road that goes the long
+// way round reads; one that cuts through the middle of a settlement does not. So an
+// occupied parcel costs several empty ones, and land belonging to a region the run has
+// no business in costs more again.
+//
+// Passing behind a structure is allowed -- the structure occludes the line and that is
+// what makes it feel like a thing standing in space -- but it is never the cheap option.
+const STEP = 1;
+const OCCUPIED = 2.6;
+const FOREIGN = 3.2;
+// What a parcel already carrying roads costs the next one. Enough that runs spread over
+// the country instead of laying themselves alongside each other where they cannot be
+// told apart; capped so a busy corridor does not become impassable.
+const CONGESTION = 0.55;
+const CONGESTION_CAP = 6;
+// How far outside the straight run the search is allowed to wander. A detour worth
+// taking is a few parcels long; anything further is a different road.
+const DETOUR = 4;
+
+type Terrain = {
+  standing: Map<string, number>;
+  owners: Record<string, string>;
+  traffic: Map<string, number>;
+};
+
+// Where the road may go and what it costs there. Home territories are the two the run
+// belongs to; everything else is somebody else's ground.
+function stepCost(terrain: Terrain, hex: Hex, home: Set<string>): number {
+  const hexKey = key(hex);
+  const owner = terrain.owners[hexKey];
+  return (
+    STEP +
+    (terrain.standing.get(hexKey) ?? 0) * OCCUPIED +
+    (owner && !home.has(owner) ? FOREIGN : 0) +
+    Math.min(CONGESTION_CAP, (terrain.traffic.get(hexKey) ?? 0) * CONGESTION)
+  );
+}
+
+// The most readable way from one parcel to another, which is rarely the shortest. Plain
+// Dijkstra over the parcels within reach of the straight run, so it stays cheap on a
+// world this size and is decided the same way every time.
+function wayThrough(terrain: Terrain, from: Hex, to: Hex, home: Set<string>): Hex[] {
+  if (key(from) === key(to)) return [from];
+  const span = distance(from, to) + DETOUR;
+  const within = (hex: Hex) => distance(hex, from) <= span && distance(hex, to) <= span;
+
+  const best = new Map<string, number>([[key(from), 0]]);
+  const cameFrom = new Map<string, Hex>();
+  // Small worlds, so a sorted frontier beats the bookkeeping of a real heap.
+  const frontier: Array<{ hex: Hex; cost: number }> = [{ hex: from, cost: 0 }];
+  const done = new Set<string>();
+
+  while (frontier.length) {
+    frontier.sort((a, b) => a.cost - b.cost || (key(a.hex) < key(b.hex) ? -1 : 1));
+    const at = frontier.shift()!;
+    const atKey = key(at.hex);
+    if (done.has(atKey)) continue;
+    done.add(atKey);
+    if (atKey === key(to)) break;
+
+    for (const side of neighbors(at.hex)) {
+      const sideKey = key(side);
+      if (done.has(sideKey) || !within(side)) continue;
+      // The destination is paid for by arriving, never by what stands on it.
+      const cost = at.cost + (sideKey === key(to) ? STEP : stepCost(terrain, side, home));
+      if (cost >= (best.get(sideKey) ?? Infinity)) continue;
+      best.set(sideKey, cost);
+      cameFrom.set(sideKey, at.hex);
+      frontier.push({ hex: side, cost });
+    }
+  }
+
+  if (!best.has(key(to))) return line(from, to);
+
+  const back: Hex[] = [to];
+  let at = key(to);
+  while (at !== key(from)) {
+    const prev = cameFrom.get(at);
+    if (!prev) return line(from, to);
+    back.push(prev);
+    at = key(prev);
+  }
+  return back.reverse();
+}
+
 export function routeAll(
   record: OntologyRecord,
   world: World,
@@ -90,15 +177,37 @@ export function routeAll(
 ): Route[] {
   const out: Route[] = [];
   const doors = gates ?? portGates(record, world);
+
+  // What the country looks like to a road: what stands where, who owns what, and how
+  // much traffic the ground is already carrying. Traffic accumulates as runs are laid,
+  // in the same stable order every time, so later roads spread away from earlier ones.
+  const terrain: Terrain = {
+    standing: new Map<string, number>(),
+    owners: world.owners,
+    traffic: new Map<string, number>(),
+  };
+  for (const at of Object.values(world.placements)) {
+    const hexKey = key(at);
+    terrain.standing.set(hexKey, (terrain.standing.get(hexKey) ?? 0) + 1);
+  }
   // Which port of which container speaks for a given component. The component itself
   // when the port names it, otherwise the anchor of its site: a container declaring its
   // way out in terms of a place is declaring it for everything standing there.
-  const doorFor = (id: string, territory: string, direction: PortDirection): Gate | null => {
+  // A container's door speaks for the land inside it, including its children's: a port
+  // naming a function is naming it wherever that function stands within the boundary.
+  // And only for the crossings it was placed for.
+  const family = territories(record);
+  const doorFor = (
+    id: string,
+    far: string,
+    territory: string,
+    direction: PortDirection,
+  ): Gate | null => {
     const anchor = sites.of.get(id)?.anchorId;
     let best: Gate | null = null;
     for (const gate of doors.values()) {
-      if (gate.direction !== direction) continue;
-      if (gate.containerId !== territory && gate.territory !== territory) continue;
+      if (gate.direction !== direction || !gate.serves.includes(far)) continue;
+      if (gate.territory !== territory && !inside(territory, gate.containerId, family)) continue;
       if (gate.componentIds.includes(id)) return gate;
       if (anchor && gate.componentIds.includes(anchor) && (!best || gate.portId < best.portId))
         best = gate;
@@ -141,19 +250,26 @@ export function routeAll(
     // cross, and putting a gate on one would say there was.
     const through: Gate[] = [];
     if (fromTerritory && toTerritory && fromTerritory !== toTerritory) {
-      const leaving = doorFor(rel.source, fromTerritory, "out");
-      const arriving = doorFor(rel.target, toTerritory, "in");
+      const leaving = doorFor(rel.source, rel.target, fromTerritory, "out");
+      const arriving = doorFor(rel.target, rel.source, toTerritory, "in");
       if (leaving) through.push(leaving);
       if (arriving) through.push(arriving);
     }
 
     // The run is laid through the gates it uses, so several crossings that share a door
-    // share a corridor and bundle into lanes instead of fanning across the border.
+    // share a corridor and bundle into lanes instead of fanning across the border. Each
+    // leg goes the readable way rather than the short way.
     const waypoints = [fromHex, ...through.map((gate) => gate.hex), toHex];
+    const home = new Set([fromTerritory, toTerritory].filter(Boolean) as string[]);
+    for (const gate of through) home.add(gate.territory);
     const hexes: Hex[] = [];
     for (let i = 1; i < waypoints.length; i++)
-      for (const hex of line(waypoints[i - 1], waypoints[i]))
+      for (const hex of wayThrough(terrain, waypoints[i - 1], waypoints[i], home))
         if (!hexes.length || key(hexes[hexes.length - 1]) !== key(hex)) hexes.push(hex);
+    for (const hex of hexes) {
+      const hexKey = key(hex);
+      terrain.traffic.set(hexKey, (terrain.traffic.get(hexKey) ?? 0) + 1);
+    }
     // Runs over the same tiles share a corridor and are spread across lanes in it.
     const corridor = hexes.map(key).join(">");
     const lane = lanes.get(corridor) ?? 0;
@@ -328,13 +444,31 @@ export type Gate = {
   side: number;
   state: LifecycleState;
   componentIds: string[];
+  // The far ends of the crossings this door was placed for -- which is what decides
+  // where it stands. A crossing of some inner boundary is not one of them.
+  serves: string[];
 };
 
-// Where each port stands. Work arrives from the north and leaves to the south, so a way
-// in is set on the northern border and a way out on the southern one -- and a territory
-// with more ports than border on the right side wraps round rather than stacking two on
-// one stretch. Depends only on the land and the ports, so a gate does not move unless
-// one of those does.
+// Where each port stands. A gate belongs on the stretch of border that faces what it
+// connects: if the vendor is off to the east, the way out to it is on the eastern edge,
+// because a gate on the far side would send the road all the way round the region before
+// it could leave. A port with nothing placed on the other side of it falls back to the
+// direction the work runs -- ways in on the north, ways out on the south.
+//
+// Depends only on the land, the ports and where the far ends stand, so a gate does not
+// drift; it moves when the thing it faces moves, which is the point.
+// Is this land within that container's boundary -- its own, or one of its children's?
+function inside(territory: string, containerId: string, terr: Map<string, Territory>): boolean {
+  let at: string | null = territory;
+  const seen = new Set<string>();
+  while (at && !seen.has(at)) {
+    if (at === containerId) return true;
+    seen.add(at);
+    at = terr.get(at)?.parentId ?? null;
+  }
+  return false;
+}
+
 export function portGates(record: OntologyRecord, world: World, size = 1): Map<string, Gate> {
   const edges = new Map<string, BorderEdge[]>();
   for (const edge of borderEdges(world)) {
@@ -343,14 +477,13 @@ export function portGates(record: OntologyRecord, world: World, size = 1): Map<s
     else edges.set(edge.territory, [edge]);
   }
 
-  // A container's own border when it holds land, and its children's outer border when
-  // its land is really theirs. A grouping still has a boundary; it is just drawn round
-  // what stands inside it.
+  // A container's boundary is the boundary of everything inside it: its own parcels and
+  // its children's. A port on a grouping has to be able to stand anywhere on that outer
+  // edge, or a crossing from a child's land would have to travel to the parent's parcels
+  // before it could leave. Regions never share an edge, so the union is the outer edge.
   const terr = territories(record);
   const family = (containerId: string): BorderEdge[] => {
-    const own = edges.get(containerId) ?? [];
-    if (own.length) return own;
-    const out: BorderEdge[] = [];
+    const out = [...(edges.get(containerId) ?? [])];
     for (const [id, place] of terr) {
       let at: string | null = place.parentId;
       const seen = new Set<string>();
@@ -364,6 +497,53 @@ export function portGates(record: OntologyRecord, world: World, size = 1): Map<s
       }
     }
     return out;
+  };
+
+  // What is on the other side of this port: the far ends of the crossings it speaks for.
+  // Their average is the direction the gate should face, and the set itself is what the
+  // gate carries -- so a door named for one crossing does not end up carrying another
+  // that merely happens to leave from the same component.
+  // Where the port's own internals stand. A gate should face what it connects, but not at
+  // the cost of a long run inside the boundary to reach it: both are what makes a
+  // crossing readable, so both are scored.
+  const internals = (port: Port): Point | null => {
+    let x = 0;
+    let y = 0;
+    let n = 0;
+    for (const id of port.componentIds) {
+      const at = world.placements[id];
+      if (!at) continue;
+      const point = toPixel({ q: at.q, r: at.r }, size);
+      x += point.x;
+      y += point.y;
+      n++;
+    }
+    return n ? { x: x / n, y: y / n } : null;
+  };
+
+  const counterpart = (port: Port, containerId: string) => {
+    const mine = new Set(port.componentIds);
+    const serves: string[] = [];
+    let x = 0;
+    let y = 0;
+    for (const rel of Object.values(record.relationships)) {
+      const near = port.direction === "out" ? rel.source : rel.target;
+      const far = port.direction === "out" ? rel.target : rel.source;
+      if (!mine.has(near)) continue;
+      const nearAt = world.placements[near];
+      const farAt = world.placements[far];
+      if (!nearAt || !farAt) continue;
+      // A crossing of this container's boundary, not of some inner one.
+      const farOwner = world.owners[key(farAt)];
+      if (!farOwner || inside(farOwner, containerId, terr)) continue;
+      const at = toPixel({ q: farAt.q, r: farAt.r }, size);
+      x += at.x;
+      y += at.y;
+      serves.push(far);
+    }
+    return serves.length
+      ? { at: { x: x / serves.length, y: y / serves.length }, serves }
+      : { at: null, serves };
   };
 
   const out = new Map<string, Gate>();
@@ -387,23 +567,49 @@ export function portGates(record: OntologyRecord, world: World, size = 1): Map<s
         const a = pts[edge.side];
         const b = pts[(edge.side + 1) % 6];
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        return { edge, dy: mid.y - cy, angle: Math.atan2(mid.y - cy, mid.x - cx) };
+        return { edge, mid, dy: mid.y - cy, id: `${key(edge.hex)}:${edge.side}` };
       })
-      .sort((a, b) => a.angle - b.angle || (key(a.edge.hex) < key(b.edge.hex) ? -1 : 1));
+      .sort((a, b) => (a.id < b.id ? -1 : 1));
 
-    const north = facing.filter((f) => f.dy < 0);
-    const south = facing.filter((f) => f.dy >= 0);
-    const queue = { in: [...north, ...south], out: [...south, ...north] };
-    const taken = new Set<string>();
+    const taken = new Map<string, Point>();
+    const span = Math.hypot(...[1, 1]) * size || 1;
 
     for (const port of [...container.ports].sort((a, b) =>
       a.direction === b.direction ? (a.id < b.id ? -1 : 1) : a.direction === "in" ? -1 : 1,
     )) {
-      const spot =
-        queue[port.direction].find((f) => !taken.has(`${key(f.edge.hex)}:${f.edge.side}`)) ??
-        queue[port.direction][0];
+      const { at: aim, serves } = counterpart(port, container.id);
+      const home = internals(port);
+      let spot = facing[0];
+      let bestScore = Infinity;
+      for (const candidate of facing) {
+        if (taken.has(candidate.id)) continue;
+        // Facing what it connects, or failing that facing the way the work runs.
+        const towards = aim
+          ? Math.hypot(candidate.mid.x - aim.x, candidate.mid.y - aim.y) / span
+          : port.direction === "in"
+            ? candidate.dy / size
+            : -candidate.dy / size;
+        // Two gates on adjacent stretches of the same border read as one wide gap, so
+        // they are pushed apart when there is border to spare.
+        let crowding = 0;
+        for (const other of taken.values())
+          crowding += Math.max(
+            0,
+            2 - Math.hypot(candidate.mid.x - other.x, candidate.mid.y - other.y) / span,
+          );
+        // The run from the gate to what it serves inside. Weighed under facing, because a
+        // gate on the wrong side sends the road right round the region.
+        const within = home
+          ? (Math.hypot(candidate.mid.x - home.x, candidate.mid.y - home.y) / span) * 0.6
+          : 0;
+        const score = towards + within + crowding * 1.5;
+        if (score < bestScore || (score === bestScore && candidate.id < spot.id)) {
+          spot = candidate;
+          bestScore = score;
+        }
+      }
       if (!spot) continue;
-      taken.add(`${key(spot.edge.hex)}:${spot.edge.side}`);
+      taken.set(spot.id, spot.mid);
       out.set(port.id, {
         portId: port.id,
         containerId: container.id,
@@ -414,6 +620,7 @@ export function portGates(record: OntologyRecord, world: World, size = 1): Map<s
         side: spot.edge.side,
         state: port.state,
         componentIds: port.componentIds,
+        serves,
       });
     }
   }
