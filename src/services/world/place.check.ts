@@ -358,4 +358,52 @@ const again = placeWorld(story, older);
 assert.deepEqual(again.pinned, ["pull"], "what was placed by hand is kept");
 assert.equal(again.version, told.version);
 
+// ---- Regions are separated by neutral land ----
+
+// Two parcels that touch always belong to the same country. Everything else is read
+// across a gap, which is what makes a region legible as a region.
+const touching = (world: World) => {
+  const bad: string[] = [];
+  for (const [hexKey, t] of Object.entries(world.owners))
+    for (const side of neighbors(parseKey(hexKey))) {
+      const other = world.owners[key(side)];
+      if (other && other !== t) bad.push(`${hexKey}:${t} touches ${key(side)}:${other}`);
+    }
+  return bad;
+};
+assert.deepEqual(touching(told), [], "regions may not share an edge");
+
+// Enough land to force growth, and the gutter still holds.
+const crowd = emptyRecord();
+for (let i = 0; i < 5; i++) {
+  crowd.containers[`c${i}`] = container(`c${i}`, null, []);
+  for (let n = 0; n < 9; n++) {
+    const id = `c${i}-${n}`;
+    crowd.components[id] = component(id, n % 3 === 0 ? "db_table" : "function");
+    crowd.containers[`c${i}`].componentIds.push(id);
+  }
+}
+const packed = placeWorld(crowd, null);
+assert.deepEqual(touching(packed), [], "growth may not close the gap either");
+assert.ok(Object.keys(packed.owners).length >= 10, "five crowded places need real land");
+
+// ---- A place with nothing mapped in it is a marker, not a parcel ----
+
+const sparse = emptyRecord();
+sparse.components.CanopyClient = component("CanopyClient", "service");
+sparse.components.Quoting = component("Quoting", "service");
+sparse.components.run = component("run", "function", "Quoting");
+const thin = placeWorld(sparse, null);
+
+assert.ok(thin.homes.CanopyClient, "an unmapped place still holds its spot");
+assert.ok(
+  !Object.values(thin.owners).includes("CanopyClient"),
+  "but it does not claim a parcel to leave empty",
+);
+assert.ok(Object.values(thin.owners).includes("Quoting"), "a place with something in it owns land");
+assert.ok(
+  !thin.owners[thin.homes.CanopyClient],
+  "and nothing settles on the spot the marker stands on",
+);
+
 console.log("place.check ok");

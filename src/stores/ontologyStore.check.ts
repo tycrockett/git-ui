@@ -116,7 +116,11 @@ for (const id of ["submitquote", "carrier_quotes"]) {
   assert.ok(at, `${id} was never given a parcel`);
   assert.ok(world.owners[`${at.q},${at.r}`], `${id} stands on unclaimed land`);
 }
-assert.ok(store.get(territoryHexesAtom).get("quoting")!.length > 0);
+// The container that holds the work owns the land; the one that only holds containers
+// is a grouping, and takes no parcel it would leave empty.
+assert.ok(store.get(territoryHexesAtom).get("submission")!.length > 0);
+assert.ok(!store.get(territoryHexesAtom).get("quoting"), "a grouping claims no land of its own");
+assert.ok(!world.homes.quoting, "and is not marked as a place either");
 
 // The ground survives the session that handed it out.
 store.set(persistWorldAtom);

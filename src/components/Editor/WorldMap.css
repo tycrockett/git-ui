@@ -44,6 +44,13 @@
   stroke-width: 1.4;
 }
 
+/* Claimed, and nothing built on it yet: land the world knows about but has not been
+   inside of. Distinct from open country, which belongs to nobody. */
+.world-tile[data-fog] {
+  stroke-dasharray: 4 6;
+  stroke: color-mix(in srgb, var(--theme-fg) 9%, transparent);
+}
+
 .world-border {
   stroke-width: 1.2;
   stroke-linecap: round;
@@ -57,6 +64,43 @@
 .world-border[data-external] {
   stroke-dasharray: 6 5;
   stroke-width: 2;
+}
+
+/* ---- Markers ---- */
+/* A place with nothing mapped inside it: a concept or a dependency that has a position
+   in the world but no land, because there is nothing to put on it yet. */
+
+.world-outpost {
+  cursor: pointer;
+}
+
+.world-outpost-mark {
+  fill: color-mix(in srgb, var(--theme-fg) 7%, transparent);
+  stroke: color-mix(in srgb, var(--theme-fg) 30%, transparent);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+  stroke-linejoin: round;
+}
+
+.world-outpost[data-selected] .world-outpost-mark {
+  stroke: var(--theme-accent);
+  stroke-dasharray: none;
+}
+
+.world-outpost-icon {
+  color: color-mix(in srgb, var(--theme-fg) 45%, transparent);
+  pointer-events: none;
+}
+
+.world-outpost-name {
+  fill: color-mix(in srgb, var(--theme-fg) 45%, transparent);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-anchor: middle;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: color-mix(in srgb, var(--theme-bg) 78%, transparent);
+  stroke-width: 3.5;
 }
 
 /* ---- Structures ---- */

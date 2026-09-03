@@ -216,6 +216,9 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
   // A parcel can be numerically half empty and still be too busy to read. Past this,
   // look for another parcel before cramming another structure onto this one.
   const crowded = (hexKey: string) => (standing.get(hexKey) ?? 0) >= VISUAL_LIMIT;
+  // Ground kept clear: the home of a territory that owns no land, so nothing settles on
+  // the spot its marker stands on.
+  const reserved = new Set<string>();
   const claim = (hex: Hex, t: string) => {
     world.owners[key(hex)] = t;
     const list = held.get(t);
@@ -249,8 +252,8 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
     let bestScore = Infinity;
     for (let radius = 0; radius < 60; radius++) {
       for (const hex of ring(ORIGIN, radius)) {
-        if (world.owners[key(hex)]) continue;
-        if (neighbors(hex).some((n) => world.owners[key(n)])) continue;
+        if (world.owners[key(hex)] || reserved.has(key(hex))) continue;
+        if (neighbors(hex).some((n) => world.owners[key(n)] || reserved.has(key(n)))) continue;
         const score = radius * COMPACT + (row === null ? 0 : Math.abs(hex.r - row) * NORTHING);
         if (score < bestScore || (score === bestScore && best && key(hex) < key(best))) {
           best = hex;
@@ -283,16 +286,27 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
     return best === null ? null : rowOf.get(best)!;
   };
 
+  // What actually stands somewhere. A territory nobody has mapped anything into is a
+  // concept, not a country: it keeps a spot on the map and is drawn as a marker, but it
+  // does not claim land it has nothing to put on.
+  const settled = new Set<string>();
+  for (const t of owner.values()) settled.add(t);
+  // A place whose land is really its children's land is not a marker either -- it is a
+  // grouping, and the children are what stand on the map.
+  const umbrella = new Set<string>();
+  for (const place of terr.values()) if (place.parentId) umbrella.add(place.parentId);
+
   for (const t of [...stages, ...[...terr.keys()].filter((id) => !rowOf.has(id)).sort()]) {
-    if (world.homes[t]) continue;
+    if (world.homes[t] || (!settled.has(t) && umbrella.has(t))) continue;
     // Outside systems are the frontier, beyond where the work begins.
     const row =
       t === EXTERNAL_TERRITORY
         ? leanRow(0, stages.length) - 1
         : (rowOf.get(t) ?? supports(t));
     const home = found(row ?? null);
-    claim(home, t);
     world.homes[t] = key(home);
+    if (settled.has(t)) claim(home, t);
+    else reserved.add(key(home));
   }
 
   // Whatever is already standing that this one wants to be near, averaged. Falls back to
@@ -348,18 +362,29 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
     // Full. The border moves outward, from the edge nearest what this thing belongs
     // beside -- which is how a territory ends up the shape its contents made it.
     if (!target) {
+      // Land is taken from the border nearest what this thing belongs beside -- but never
+      // into contact with another territory. Regions are separated by neutral ground, so
+      // touching parcels always mean the same country.
+      const open = (side: Hex) =>
+        !world.owners[key(side)] &&
+        !reserved.has(key(side)) &&
+        !neighbors(side).some((n) => {
+          const held = world.owners[key(n)];
+          return (held && held !== t) || reserved.has(key(n));
+        });
+
       let best: Hex | null = null;
       let bestScore = Infinity;
       for (const hex of held.get(t) ?? [])
         for (const side of neighbors(hex)) {
-          if (world.owners[key(side)]) continue;
+          if (!open(side)) continue;
           const score = distance(side, towards);
           if (score < bestScore || (score === bestScore && best && key(side) < key(best))) {
             best = side;
             bestScore = score;
           }
         }
-      const hex = best ?? found(null);
+      const hex = best ?? found(rowOf.get(t) ?? supports(t) ?? null);
       claim(hex, t);
       target = { hex, slot: 0 };
     }
