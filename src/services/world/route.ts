@@ -195,7 +195,8 @@ export function routeAll(
   // way out in terms of a place is declaring it for everything standing there.
   // A container's door speaks for the land inside it, including its children's: a port
   // naming a function is naming it wherever that function stands within the boundary.
-  // And only for the crossings it was placed for.
+  // And only for the crossings it was placed for. The same tree answers for a grouping
+  // that owns no land of its own.
   const family = territories(record);
   const doorFor = (
     id: string,
@@ -220,8 +221,10 @@ export function routeAll(
 
   for (const rel of ordered) {
     if (rel.type === "contains") continue;
-    const from = standingHex(world, rel.source);
-    const to = standingHex(world, rel.target);
+    const roughFrom = standingHex(world, rel.source, undefined, family);
+    const roughTo = standingHex(world, rel.target, undefined, family);
+    const from = standingHex(world, rel.source, roughTo ?? undefined, family);
+    const to = standingHex(world, rel.target, roughFrom ?? undefined, family);
     // Only when neither end is anywhere at all. A relationship the model knows about is
     // never dropped because routing found it inconvenient.
     if (!from || !to) continue;
@@ -240,8 +243,8 @@ export function routeAll(
 
     const fromId = routeEnd(sites, rel.source, scale);
     const toId = routeEnd(sites, rel.target, scale);
-    const fromHex = standingHex(world, fromId) ?? from;
-    const toHex = standingHex(world, toId) ?? to;
+    const fromHex = standingHex(world, fromId, to, family) ?? from;
+    const toHex = standingHex(world, toId, from, family) ?? to;
     const fromTerritory = world.owners[key(fromHex)];
     const toTerritory = world.owners[key(toHex)];
 
@@ -315,9 +318,36 @@ function routeEnd(sites: Sites, id: string, scale: RouteScale): string {
 // standing on it -- is answered for by the parcel it was founded on. Without this, every
 // relationship touching one of them was dropped for want of a placement, which is the
 // layout quietly deciding a relationship does not exist.
-export function standingHex(world: World, id: string): Hex | null {
+export function standingHex(
+  world: World,
+  id: string,
+  towards?: Hex,
+  within?: Map<string, Territory>,
+): Hex | null {
   const at = world.placements[id];
   if (at) return { q: at.q, r: at.r };
+
+  // A territory answers from where something of it actually stands, and from the parcel
+  // nearest whatever is asking. Its founding parcel is often empty, and a road that ends
+  // on bare ground inside a border has arrived nowhere -- which is worse than not being
+  // drawn, because it looks like a flow into space.
+  //
+  // A grouping owns no land of its own: its land is its children's, so it answers from
+  // there. Without this a relationship naming a container was dropped outright.
+  const owns = (t: string) => t === id || (!!within && inside(t, id, within));
+  const mine: Hex[] = [];
+  for (const [hexKey, t] of Object.entries(world.owners)) if (owns(t)) mine.push(parseKey(hexKey));
+  const built = new Set(Object.values(world.placements).map(key));
+  const pool = mine.filter((hex) => built.has(key(hex)));
+
+  if (pool.length)
+    return pool.sort((a, b) =>
+      towards ? distance(a, towards) - distance(b, towards) || (key(a) < key(b) ? -1 : 1)
+      : key(a) < key(b) ? -1 : 1,
+    )[0];
+
+  // Nothing stands on it. Then it is a marker on the map, and the marker is drawn, so
+  // arriving at it is arriving somewhere.
   const home = world.homes[id];
   return home ? parseKey(home) : null;
 }
@@ -330,11 +360,7 @@ export function structurePoint(
   size: number,
 ): Point | null {
   const at = world.placements[id];
-  if (!at) {
-    // A territory answers for itself from the middle of the parcel it was founded on.
-    const home = standingHex(world, id);
-    return home ? toPixel(home, size) : null;
-  }
+  if (!at) return null;
   const component = record.components[id];
   if (!component) return null;
   const centre = toPixel({ q: at.q, r: at.r }, size);
@@ -374,9 +400,14 @@ export function routePoints(
   occupied?: Set<string>,
   gates?: Map<string, Gate>,
 ): Point[] {
-  const start = structurePoint(world, record, route.fromId, size);
-  const end = structurePoint(world, record, route.toId, size);
-  if (!start || !end) return [];
+  // A territory has no structure to leave from, so the run begins and ends on the parcel
+  // the chain itself begins and ends on -- which standingHex already chose to be one
+  // something stands on.
+  const start =
+    structurePoint(world, record, route.fromId, size) ?? toPixel(route.hexes[0], size);
+  const end =
+    structurePoint(world, record, route.toId, size) ??
+    toPixel(route.hexes[route.hexes.length - 1], size);
   if (route.hexes.length <= 1) return [start, end];
 
   const built = occupied ?? occupiedHexes(world);
@@ -623,7 +654,10 @@ export function portGates(record: OntologyRecord, world: World, size = 1): Map<s
           bestScore = score;
         }
       }
-      if (!spot) continue;
+      // A door nothing goes through is a mark on an empty border. It can never carry a
+      // crossing -- doorFor only ever takes a gate that serves the far end -- so drawing
+      // it would say something happens here when nothing does.
+      if (!spot || !serves.length) continue;
       taken.set(spot.id, spot.mid);
       out.set(port.id, {
         portId: port.id,
