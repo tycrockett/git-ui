@@ -142,18 +142,21 @@ export function computeHierarchicalLayout(
 
   if (orphans.length > 0) {
     const cols = Math.max(4, Math.ceil(Math.sqrt(orphans.length)));
-    const startY = maxY + 80;
-    for (let i = 0; i < orphans.length; i++) {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const own = size.get(orphans[i].id) ?? { w: width, h: height };
-      positioned.push({
-        ...orphans[i],
-        position: {
-          x: col * (width + 15),
-          y: startY + row * (own.h + 20),
-        },
-      });
+    // Packed on the sizes the nodes actually are. A fixed column pitch lays a wide node
+    // straight over the one beside it, which is how an expanded box ends up on top of
+    // its sibling.
+    let y = maxY + 80;
+    for (let i = 0; i < orphans.length; i += cols) {
+      const row = orphans.slice(i, i + cols);
+      let x = 0;
+      let tallest = 0;
+      for (const node of row) {
+        const own = size.get(node.id) ?? { w: width, h: height };
+        positioned.push({ ...node, position: { x, y } });
+        x += own.w + 24;
+        if (own.h > tallest) tallest = own.h;
+      }
+      y += tallest + 24;
     }
   }
 

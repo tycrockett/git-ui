@@ -9,6 +9,7 @@ import {
   useNodesInitialized,
   useNodesState,
   useReactFlow,
+  useStore,
   type Edge,
   type Node,
   type NodeChange,
@@ -23,6 +24,7 @@ import { BoltEdgeView } from "./BoltEdge";
 import { BoltSidebar } from "./BoltSidebar";
 import { CARD_HEIGHT, CARD_WIDTH, layoutNested } from "../../services/ontology/nest";
 import { LIFECYCLE_STATES, type XY } from "../../services/ontology/types";
+import { prominence, tierRank, zoomTier, type Tier } from "../../services/ontology/tiers";
 import {
   activeSessionAtom,
   changedFilesAtom,
@@ -32,6 +34,7 @@ import {
   clearPositionsAtom,
   expandAllAtom,
   filteredIdsAtom,
+  focusIdsAtom,
   highlightedIdsAtom,
   isEmptyAtom,
   liveSessionsAtom,
@@ -46,8 +49,10 @@ import {
   selectedIdsAtom,
   sessionFilterAtom,
   stateFilterAtom,
+  toggleExpandedAtom,
   viewAtom,
   viewportAtom,
+  zoomTierAtom,
 } from "../../stores/ontologyStore";
 
 const nodeTypes = { boltNode: BoltNode, boltContainer: BoltContainer };
@@ -83,6 +88,7 @@ function BoltTabInner() {
   const selectedIds = useAtomValue(selectedIdsAtom);
   const highlighted = useAtomValue(highlightedIdsAtom);
   const filtered = useAtomValue(filteredIdsAtom);
+  const focus = useAtomValue(focusIdsAtom);
   const changedFiles = useAtomValue(changedFilesAtom);
   const activeSession = useAtomValue(activeSessionAtom);
   const [query, setQuery] = useAtom(searchQueryAtom);
@@ -98,6 +104,8 @@ function BoltTabInner() {
   const expandAll = useSetAtom(expandAllAtom);
   const collapseAll = useSetAtom(collapseAllAtom);
   const clearPositions = useSetAtom(clearPositionsAtom);
+  const toggleExpanded = useSetAtom(toggleExpandedAtom);
+  const setZoomTier = useSetAtom(zoomTierAtom);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges] = useEdgesState<Edge>([]);
@@ -105,7 +113,20 @@ function BoltTabInner() {
   const searchRef = useRef<HTMLInputElement>(null);
   const [sidebarVisible, setSidebarVisible] = useState(true);
 
+  const tierRef = useRef<Tier>("district");
+  // Selecting the tier rather than the zoom is what keeps this off the render path:
+  // four values, so a pan or a pinch only lands here when the world changes level.
+  const tier = useStore((state) => {
+    tierRef.current = zoomTier(state.transform[2], tierRef.current);
+    return tierRef.current;
+  });
+
+  useEffect(() => {
+    setZoomTier(tier);
+  }, [tier, setZoomTier]);
+
   const laidRef = useRef("");
+  const laidIdsRef = useRef(new Set<string>());
   const measuredRef = useRef("");
   const positionsRef = useRef(new Map<string, XY>());
   const programmaticRef = useRef(false);
@@ -137,22 +158,36 @@ function BoltTabInner() {
 
   const rfEdges = useMemo<Edge[]>(
     () =>
-      view.edges.map((edge) => ({
-        id: edge.id,
-        source: edge.source,
-        target: edge.target,
-        // A container endpoint with no port to speak through still needs a named
-        // handle, or React Flow picks whichever it measured first.
-        sourceHandle: edge.sourceHandle ?? (record?.containers[edge.source] ? "out" : undefined),
-        targetHandle: edge.targetHandle ?? (record?.containers[edge.target] ? "in" : undefined),
-        type: "boltEdge",
-        data: {
-          label: edge.types.join(", ") + (edge.count > 1 ? ` ×${edge.count}` : ""),
-          state: edge.state,
-        },
-      })),
-    [view.edges, record],
+      view.edges.map((edge) => {
+        const touches = selectedIds.has(edge.source) || selectedIds.has(edge.target);
+        return {
+          id: edge.id,
+          source: edge.source,
+          target: edge.target,
+          // A container endpoint with no port to speak through still needs a named
+          // handle, or React Flow picks whichever it measured first.
+          sourceHandle: edge.sourceHandle ?? (record?.containers[edge.source] ? "out" : undefined),
+          targetHandle: edge.targetHandle ?? (record?.containers[edge.target] ? "in" : undefined),
+          type: "boltEdge",
+          data: {
+            label: edge.types.join(", ") + (edge.count > 1 ? ` ×${edge.count}` : ""),
+            state: edge.state,
+            lit: !!focus && touches,
+            faded: !!focus && !touches,
+            showLabel: tierRank(tier) >= tierRank("building"),
+          },
+        };
+      }),
+    [view.edges, record, focus, selectedIds, tier],
   );
+
+  // Architectural weight is a fact about the model, not about the camera, so it is
+  // computed once per model rather than on every tier change.
+  const weights = useMemo(() => {
+    const out = new Map<string, number>();
+    if (record) for (const id of Object.keys(record.components)) out.set(id, prominence(id, record));
+    return out;
+  }, [record]);
 
   const built = useMemo<Node[]>(() => {
     if (!record) return [];
@@ -161,7 +196,7 @@ function BoltTabInner() {
       for (const member of container.componentIds) owner.set(member, container.id);
 
     return view.nodes.map((node) => {
-      const dimmed = !!filtered && !filtered.has(node.id);
+      const dimmed = (!!filtered && !filtered.has(node.id)) || (!!focus && !focus.has(node.id));
       const base = {
         id: node.id,
         position: { x: 0, y: 0 },
@@ -179,6 +214,7 @@ function BoltTabInner() {
           inside,
           dimmed,
           highlighted: highlighted.has(node.id),
+          tier,
         };
         return { ...base, type: "boltContainer", data, zIndex: node.expanded ? 0 : 1 };
       }
@@ -189,10 +225,14 @@ function BoltTabInner() {
         dimmed,
         highlighted: highlighted.has(node.id),
         containerName: record.containers[owner.get(node.id) ?? ""]?.name ?? null,
+        tier,
+        open: !!node.expanded,
+        size: weights.get(node.id) ?? 0.5,
       };
-      return { ...base, type: "boltNode", data, zIndex: 2 };
+      // An opened landmark has to sit under whatever it holds.
+      return { ...base, type: "boltNode", data, zIndex: node.expanded ? 2 : 3 };
     });
-  }, [record, view.nodes, selectedIds, highlighted, filtered, changedFiles]);
+  }, [record, view.nodes, selectedIds, highlighted, filtered, focus, changedFiles, tier, weights]);
 
   // The shape is the thing worth re-laying out for: which nodes exist, what is open
   // and what is wired. Renaming a node or moving it through its lifecycle is not.
@@ -210,7 +250,11 @@ function BoltTabInner() {
   }, [rfEdges, setEdges]);
 
   useEffect(() => {
-    if (shapeKey === laidRef.current) {
+    // A node the last layout never saw has no position to keep, and would sit at the
+    // origin under whatever holds it. Crossing a zoom tier adds nodes, so the shape key
+    // alone is not enough to say the placement still covers them.
+    const covered = built.every((node) => laidIdsRef.current.has(node.id));
+    if (shapeKey === laidRef.current && covered) {
       // Same shape: keep every position, including the ones the user dragged.
       setNodes((current) => {
         const previous = new Map(current.map((n) => [n.id, n]));
@@ -239,6 +283,7 @@ function BoltTabInner() {
     );
     positionsRef.current = new Map(laid.map((n) => [n.id, n.position]));
     laidRef.current = shapeKey;
+    laidIdsRef.current = new Set(laid.map((n) => n.id));
     measuredRef.current = "";
     setNodes(laid);
   }, [built, rfEdges, shapeKey, savedPositions, setNodes]);
@@ -250,12 +295,23 @@ function BoltTabInner() {
   useEffect(() => {
     if (!initialized || measuredRef.current === shapeKey || !nodes.length) return;
     measuredRef.current = shapeKey;
-    const laid = layoutNested(getNodes(), rfEdges).map((node) =>
+    // Measure off what xyflow currently holds, but lay out the set the view says exists:
+    // reading getNodes() alone re-lays a stale set whenever a tier change is still in
+    // flight, and the nodes it has not caught up to never get placed at all.
+    const held = new Map(getNodes().map((n) => [n.id, n]));
+    const sized = built.map((node) => {
+      const was = held.get(node.id);
+      return was
+        ? { ...node, position: was.position, measured: was.measured, width: was.width, height: was.height, style: was.style }
+        : node;
+    });
+    const laid = layoutNested(sized, rfEdges).map((node) =>
       !node.parentId && savedPositions?.[node.id]
         ? { ...node, position: savedPositions[node.id] }
         : node,
     );
     positionsRef.current = new Map(laid.map((n) => [n.id, n.position]));
+    laidIdsRef.current = new Set(laid.map((n) => n.id));
     setNodes(laid);
     if (!savedViewport) {
       programmaticRef.current = true;
@@ -264,7 +320,7 @@ function BoltTabInner() {
         setTimeout(() => (programmaticRef.current = false), 400);
       });
     }
-  }, [initialized, shapeKey, nodes.length, getNodes, rfEdges, savedPositions, savedViewport, setNodes, fitView]);
+  }, [initialized, shapeKey, nodes.length, built, getNodes, rfEdges, savedPositions, savedViewport, setNodes, fitView]);
 
   // Claude pointing at something is only useful if the camera follows it.
   useEffect(() => {
@@ -306,6 +362,21 @@ function BoltTabInner() {
     [onNodesChange, getNodes, savePositions],
   );
 
+  // Entering is one motion: open the thing and fly into it, so the user travels deeper
+  // into the same world instead of being handed a different diagram. The camera is
+  // moved after the relayout, or it frames the box at the size it was before.
+  const enter = useCallback(
+    (id: string) => {
+      toggleExpanded(id);
+      programmaticRef.current = true;
+      setTimeout(() => {
+        void fitView({ nodes: [{ id }], padding: 0.35, duration: 400, maxZoom: 1.8 });
+        setTimeout(() => (programmaticRef.current = false), 500);
+      }, 160);
+    },
+    [toggleExpanded, fitView],
+  );
+
   const toggleState = (state: string) => {
     const next = new Set(stateFilter);
     if (next.has(state as never)) next.delete(state as never);
@@ -314,7 +385,7 @@ function BoltTabInner() {
   };
 
   return (
-    <div className="flex h-full w-full min-h-0" style={{ background: "var(--theme-bg)" }}>
+    <div className="bolt-world flex h-full w-full min-h-0" style={{ background: "var(--theme-bg)" }}>
       <div className="flex flex-col flex-1 min-w-0">
         <div
           className="flex items-center gap-1 px-2 py-1 flex-shrink-0"
@@ -419,6 +490,7 @@ function BoltTabInner() {
               edgeTypes={edgeTypes}
               onNodesChange={handleNodesChange}
               onNodeClick={(event, node) => selectNode({ id: node.id, additive: event.metaKey || event.ctrlKey })}
+              onNodeDoubleClick={(_event, node) => enter(node.id)}
               onPaneClick={() => clearSelection()}
               onSelectionChange={({ nodes: picked }) => {
                 if (picked.length > 1) selectNodes(picked.map((n) => n.id));
@@ -429,7 +501,7 @@ function BoltTabInner() {
               defaultViewport={savedViewport ?? undefined}
               fitView={!savedViewport}
               minZoom={0.1}
-              maxZoom={2}
+              maxZoom={3}
               nodesConnectable={false}
               proOptions={{ hideAttribution: true }}
             >

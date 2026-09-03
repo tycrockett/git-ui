@@ -3,6 +3,7 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ArrowBendUpRight, CaretDown, CaretRight, PaperPlaneRight } from "@phosphor-icons/react";
 import { Prose } from "./OntologyProse";
 import { TYPE_ICONS } from "./boltIcons";
+import { TYPE_FAMILY } from "../../services/ontology/tiers";
 import { TYPE_LABELS, type Component, type Container } from "../../services/ontology/types";
 import {
   askAboutAtom,
@@ -108,7 +109,14 @@ function Tree() {
         name={component.name}
         chip={component.state === "discovered" ? undefined : component.state}
         selected={selected.has(component.id)}
-        icon={<Icon size={11} className="flex-shrink-0" />}
+        icon={
+          <Icon
+            size={11}
+            className="flex-shrink-0"
+            data-family={TYPE_FAMILY[component.type]}
+            style={{ color: "var(--bolt-ink)" }}
+          />
+        }
         onClick={() => {
           reveal(component.id);
           select({ id: component.id });
@@ -213,7 +221,12 @@ function ContainerDetails({ container }: { container: Container }) {
               const Icon = TYPE_ICONS[component.type];
               return (
                 <div key={component.id} className="flex items-center gap-1 text-[11px]">
-                  <Icon size={11} className="flex-shrink-0" />
+                  <Icon
+                    size={11}
+                    className="flex-shrink-0"
+                    data-family={TYPE_FAMILY[component.type]}
+                    style={{ color: "var(--bolt-ink)" }}
+                  />
                   <span className="truncate" style={{ color: "var(--theme-fg-muted)" }}>
                     {component.name}
                   </span>

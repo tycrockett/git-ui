@@ -38,8 +38,14 @@ export function layoutNested(nodes: Node[], edges: Edge[]): Node[] {
     const sized = group.map((node) => {
       const inner = placed.get(node.id);
       if (!inner?.length) {
-        size.set(node.id, own(node));
-        return node;
+        // A box whose contents just folded away still carries the size it was drawn at,
+        // and that size is fed back in as `measured` next pass. Without dropping it, a
+        // district that empties on a zoom out stands as a large empty field.
+        const bare = node.style?.height
+          ? { ...node, width: undefined, height: undefined, measured: undefined, style: { ...node.style, width: undefined, height: undefined } }
+          : node;
+        size.set(node.id, own(bare));
+        return bare;
       }
       let right = 0;
       let bottom = 0;
@@ -51,8 +57,16 @@ export function layoutNested(nodes: Node[], edges: Edge[]): Node[] {
       const box = { w: Math.max(MIN_BOX, right + PAD), h: bottom + PAD };
       size.set(node.id, box);
       // React Flow sizes a group node from style, and dagre reads width/height, so
-      // an expanded box has to carry the same number in both.
-      return { ...node, width: box.w, height: box.h, style: { ...node.style, width: box.w, height: box.h } };
+      // an expanded box has to carry the same number in both. `measured` is overwritten
+      // too: it is what the ranking prefers, and the stale size a box was last drawn at
+      // is exactly how a box ends up laid on top of its sibling.
+      return {
+        ...node,
+        width: box.w,
+        height: box.h,
+        measured: { width: box.w, height: box.h },
+        style: { ...node.style, width: box.w, height: box.h },
+      };
     });
 
     const ids = new Set(group.map((n) => n.id));

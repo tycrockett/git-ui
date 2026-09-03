@@ -64,19 +64,6 @@
 /* Every colour is mixed off --theme-accent / --theme-bg-*, so the treatment lands on
    all 11 themes including the light ones rather than assuming a dark ground. */
 
-.bolt-card {
-  position: relative;
-  width: 220px;
-  border-radius: 6px;
-  border: 1px solid var(--theme-border);
-  background: color-mix(in srgb, var(--theme-bg-surface) 88%, transparent);
-  transition:
-    opacity 180ms ease,
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    scale 140ms ease;
-}
-
 .bolt-box {
   position: relative;
   width: 100%;
@@ -88,7 +75,6 @@
 
 /* Lifecycle is the only thing state changes: a proposed thing is soft and dashed, an
    implemented one is solid and lit. Nothing here encodes a score. */
-.bolt-card[data-state="proposed"],
 .bolt-box[data-state="proposed"] {
   border-style: dashed;
   border-color: color-mix(in srgb, var(--theme-accent) 45%, transparent);
@@ -96,48 +82,26 @@
   opacity: 0.72;
 }
 
-.bolt-card[data-state="hardened"],
 .bolt-box[data-state="hardened"] {
   border-color: color-mix(in srgb, var(--theme-accent) 60%, transparent);
 }
 
-.bolt-card[data-state="implementing"],
 .bolt-box[data-state="implementing"] {
   border-color: var(--theme-accent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-accent) 35%, transparent);
 }
 
-.bolt-card[data-state="implemented"] {
-  box-shadow: inset 0 0 12px -4px color-mix(in srgb, var(--theme-accent) 60%, transparent);
-}
-
-.bolt-card[data-state="uncertain"],
 .bolt-box[data-state="uncertain"] {
   border-style: dotted;
   border-color: color-mix(in srgb, var(--theme-warning) 60%, transparent);
 }
 
-.bolt-card[data-selected],
 .bolt-box[data-selected] {
   border-color: var(--theme-accent);
 }
 
-.bolt-card[data-selected] {
-  scale: 1.02;
-}
-
-.bolt-card[data-highlighted],
 .bolt-box[data-highlighted] {
   box-shadow: 0 0 0 2px var(--theme-info);
-}
-
-/* What this branch is touching, read off the working tree rather than the model. */
-.bolt-card[data-change="new"] {
-  border-left: 3px solid var(--theme-gutter-added);
-}
-
-.bolt-card[data-change="changed"] {
-  border-left: 3px solid var(--theme-gutter-modified);
 }
 
 .bolt-chip {
@@ -173,4 +137,252 @@
   color: var(--theme-fg-muted);
   background: color-mix(in srgb, var(--theme-bg) 85%, transparent);
   white-space: nowrap;
+}
+
+/* ---- Landmarks ---- */
+/* A landmark is a silhouette with its name under it, not text in a rectangle: the
+   outline and the hue have to say what kind of infrastructure this is before the label
+   is legible. Size comes from prominence(), set inline as --bolt-size. */
+
+.bolt-landmark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  max-width: 170px;
+  transition:
+    opacity 180ms ease,
+    scale 140ms ease;
+}
+
+.bolt-silhouette {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--bolt-size, 48px);
+  height: var(--bolt-size, 48px);
+  border: 1px solid var(--bolt-edge);
+  background: var(--bolt-fill);
+  color: var(--bolt-ink);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background 180ms ease;
+}
+
+.bolt-landmark-name {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+  color: var(--theme-fg);
+  text-wrap: balance;
+}
+
+.bolt-landmark-sub {
+  font-size: 10px;
+  line-height: 13px;
+  text-align: center;
+  color: var(--theme-fg-muted);
+  text-wrap: balance;
+}
+
+.bolt-landmark[data-selected] {
+  scale: 1.04;
+}
+
+.bolt-landmark[data-selected] .bolt-silhouette {
+  border-color: var(--theme-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-accent) 35%, transparent);
+}
+
+.bolt-landmark[data-highlighted] .bolt-silhouette {
+  box-shadow: 0 0 0 2px var(--theme-info);
+}
+
+/* Lifecycle reads the same on a silhouette as it did on a card: a guess is soft and
+   dashed, the thing being built is lit. */
+.bolt-silhouette[data-state="proposed"] {
+  border-style: dashed;
+  opacity: 0.72;
+}
+
+.bolt-silhouette[data-state="implementing"] {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-accent) 45%, transparent);
+}
+
+.bolt-silhouette[data-state="uncertain"] {
+  border-style: dotted;
+  border-color: color-mix(in srgb, var(--theme-warning) 65%, transparent);
+}
+
+.bolt-silhouette[data-change="new"],
+.bolt-silhouette[data-change="changed"] {
+  outline: 2px solid var(--bolt-change);
+  outline-offset: 2px;
+}
+
+.bolt-silhouette[data-change="new"] {
+  --bolt-change: var(--theme-gutter-added);
+}
+
+.bolt-silhouette[data-change="changed"] {
+  --bolt-change: var(--theme-gutter-modified);
+}
+
+/* ---- Silhouettes ---- */
+/* Each outline is one rule. The category has to survive being 30px tall with no text. */
+
+.bolt-silhouette[data-shape="slab"] {
+  clip-path: polygon(0% 32%, 24% 32%, 24% 13%, 61% 13%, 61% 0%, 100% 0%, 100% 100%, 0% 100%);
+  border-radius: 3px;
+}
+
+.bolt-silhouette[data-shape="cylinder"] {
+  border-radius: 50% / 17% 17% 15% 15%;
+}
+
+.bolt-silhouette[data-shape="cylinder"]::before {
+  content: "";
+  position: absolute;
+  inset: 5% 6% auto 6%;
+  height: 26%;
+  border: 1px solid var(--bolt-edge);
+  border-radius: 50%;
+}
+
+.bolt-silhouette[data-shape="stacked"] {
+  border-radius: 3px;
+}
+
+.bolt-silhouette[data-shape="stacked"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 24%,
+    var(--bolt-edge) 24% calc(24% + 1px)
+  );
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.bolt-silhouette[data-shape="hexagon"] {
+  clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
+}
+
+.bolt-silhouette[data-shape="arch"] {
+  border-radius: 46% 46% 6% 6% / 62% 62% 6% 6%;
+}
+
+.bolt-silhouette[data-shape="shield"] {
+  clip-path: polygon(50% 0%, 100% 20%, 100% 62%, 50% 100%, 0% 62%, 0% 20%);
+}
+
+.bolt-silhouette[data-shape="diamond"] {
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+}
+
+.bolt-silhouette[data-shape="dial"] {
+  border-radius: 50%;
+}
+
+.bolt-silhouette[data-shape="dial"]::before {
+  content: "";
+  position: absolute;
+  inset: 13%;
+  border: 1px solid var(--bolt-edge);
+  border-radius: 50%;
+  opacity: 0.65;
+}
+
+.bolt-silhouette[data-shape="cog"] {
+  clip-path: polygon(
+    22% 0%, 78% 0%, 78% 11%, 100% 22%, 100% 78%, 78% 89%,
+    78% 100%, 22% 100%, 22% 89%, 0% 78%, 0% 22%, 22% 11%
+  );
+}
+
+.bolt-silhouette[data-shape="window"] {
+  border-radius: 4px;
+}
+
+.bolt-silhouette[data-shape="window"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 22%;
+  border-bottom: 1px solid var(--bolt-edge);
+  background: color-mix(in srgb, var(--bolt-edge) 30%, transparent);
+  border-radius: 4px 4px 0 0;
+}
+
+.bolt-silhouette[data-shape="chute"] {
+  clip-path: polygon(15% 0%, 100% 0%, 85% 100%, 0% 100%);
+}
+
+.bolt-silhouette[data-shape="pill"] {
+  border-radius: 999px;
+}
+
+.bolt-silhouette[data-shape="dot"] {
+  border-radius: 50%;
+}
+
+/* ---- Families ---- */
+/* Restrained on purpose: the hue is mixed into the theme's own ground so the world
+   stays dark (and the light themes stay light) while category is still readable. */
+
+[data-family] {
+  --bolt-hue: var(--bolt-family-concept);
+  --bolt-fill: color-mix(in srgb, var(--bolt-hue) 14%, var(--theme-bg-surface));
+  --bolt-edge: color-mix(in srgb, var(--bolt-hue) 45%, transparent);
+  --bolt-ink: color-mix(in srgb, var(--bolt-hue) 80%, var(--theme-fg));
+}
+
+.bolt-world {
+  --bolt-family-data: #3d8bfd;
+  --bolt-family-compute: #9b8cff;
+  --bolt-family-external: #ff8a5c;
+  --bolt-family-ingress: #2fd4a7;
+  --bolt-family-automation: #f5c451;
+  --bolt-family-policy: #ff6b8a;
+  --bolt-family-messaging: #5ad1ff;
+  --bolt-family-ui: #6be09a;
+  --bolt-family-concept: #9aa4b2;
+}
+
+[data-family="data"] { --bolt-hue: var(--bolt-family-data); }
+[data-family="compute"] { --bolt-hue: var(--bolt-family-compute); }
+[data-family="external"] { --bolt-hue: var(--bolt-family-external); }
+[data-family="ingress"] { --bolt-hue: var(--bolt-family-ingress); }
+[data-family="automation"] { --bolt-hue: var(--bolt-family-automation); }
+[data-family="policy"] { --bolt-hue: var(--bolt-family-policy); }
+[data-family="messaging"] { --bolt-hue: var(--bolt-family-messaging); }
+[data-family="ui"] { --bolt-hue: var(--bolt-family-ui); }
+[data-family="concept"] { --bolt-hue: var(--bolt-family-concept); }
+
+/* ---- An entered landmark ---- */
+/* Once something is drawn inside it, a landmark is a frame you are standing in rather
+   than an object you are looking at. */
+
+.bolt-open {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--bolt-edge);
+  background: color-mix(in srgb, var(--bolt-hue) 7%, transparent);
+}
+
+.bolt-open-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
 }

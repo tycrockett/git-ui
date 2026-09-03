@@ -13,6 +13,7 @@ import { settingsAtom } from "./directoryStore";
 import { getChangedFiles, type FileChange } from "../services/git/gitStatusOperations";
 import { bracketedPaste, buildAskPrompt, forkCommand } from "../services/ontology/prompt";
 import { buildView } from "../services/ontology/graphView";
+import { type Tier } from "../services/ontology/tiers";
 import {
   applyComponents,
   applyContainers,
@@ -144,9 +145,13 @@ export const isEmptyAtom = atom((get) => {
   return !record || (!Object.keys(record.containers).length && !Object.keys(record.components).length);
 });
 
+// How far back the user is standing. Written by the canvas off the live viewport;
+// four values, so it settles at a boundary rather than changing every frame.
+export const zoomTierAtom = atom<Tier>("district");
+
 export const viewAtom = atom((get) => {
   const record = get(ontologyAtom);
-  return record ? buildView(record, record.expanded) : { nodes: [], edges: [] };
+  return record ? buildView(record, record.expanded, get(zoomTierAtom)) : { nodes: [], edges: [] };
 });
 
 export const rootContainersAtom = atom((get) =>
@@ -222,6 +227,35 @@ export const clearSelectionAtom = atom(null, (get) => {
   writeHere(get, (rec) => (rec.selected.length ? { ...rec, selected: [] } : rec));
 });
 
+// Picking a landmark is asking what it touches. null means nothing is picked and the
+// whole world stays at full strength.
+export const focusIdsAtom = atom<Set<string> | null>((get) => {
+  const selected = get(selectedIdsAtom);
+  if (!selected.size) return null;
+  const out = new Set(selected);
+  for (const edge of get(viewAtom).edges) {
+    if (selected.has(edge.source)) out.add(edge.target);
+    if (selected.has(edge.target)) out.add(edge.source);
+  }
+  const record = get(ontologyAtom);
+  if (!record) return out;
+  // Whatever holds a lit thing stays lit, or the selection sits in a hole where its
+  // district used to be.
+  for (const id of [...out]) {
+    let at: string | null = id;
+    const seen = new Set<string>();
+    while (at && !seen.has(at)) {
+      seen.add(at);
+      const next: string | null =
+        record.components[at]?.parentId ?? record.containers[at]?.parentId ?? findOwner(record, at);
+      if (!next) break;
+      out.add(next);
+      at = next;
+    }
+  }
+  return out;
+});
+
 // ---- Expansion: the level the user is reading at ----
 
 export const toggleExpandedAtom = atom(null, (get, _set, id: string) => {
@@ -240,7 +274,7 @@ export const changeExpandedAtom = atom(
     if (!directory) return;
     writeAt(directory, (rec) => {
       const next = new Set(rec.expanded);
-      for (const id of payload.expand ?? []) if (rec.containers[id]) next.add(id);
+      for (const id of payload.expand ?? []) if (rec.containers[id] || rec.components[id]) next.add(id);
       for (const id of payload.collapse ?? []) next.delete(id);
       return { ...rec, expanded: [...next] };
     });
@@ -253,6 +287,16 @@ export const revealAtom = atom(null, (get, _set, id: string) => {
   const record = get(ontologyAtom);
   if (!record) return;
   const chain: string[] = [];
+  // A component's own ancestors are landmarks you have to be inside before you can see
+  // it -- a column is only reachable through its table.
+  let component: string | null = record.components[id] ? id : null;
+  const walked = new Set<string>();
+  while (component && !walked.has(component)) {
+    walked.add(component);
+    const parent = record.components[component]?.parentId ?? null;
+    component = parent && record.components[parent] ? parent : null;
+    if (component) chain.push(component);
+  }
   let at: string | null = record.containers[id] ? id : findOwner(record, id);
   const seen = new Set<string>();
   while (at && !seen.has(at)) {

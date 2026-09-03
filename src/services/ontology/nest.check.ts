@@ -66,4 +66,44 @@ assert.equal(CARD_HEIGHT, 120);
 // An empty graph lays out to nothing rather than throwing.
 assert.deepEqual(layoutNested([], []), []);
 
+// A box that grew past the size it was last drawn at must be ranked at the new one, or
+// it is laid straight over the sibling beside it.
+const stale = layoutNested(
+  [
+    node("root"),
+    node("wide", "root", { width: 60, height: 40 }),
+    node("a", "wide", { width: 400, height: 300 }),
+    node("beside", "root", { width: 200, height: 90 }),
+  ],
+  [],
+);
+const grown = stale.find((n) => n.id === "wide")!;
+const sibling = stale.find((n) => n.id === "beside")!;
+const w = grown.width as number;
+const h = grown.height as number;
+assert.ok(w >= 400, `the box has to carry its real width, got ${w}`);
+assert.equal((grown.measured as { width: number }).width, w, "and rank on it");
+const apart =
+  sibling.position.x >= grown.position.x + w ||
+  grown.position.x >= sibling.position.x + 200 ||
+  sibling.position.y >= grown.position.y + h ||
+  grown.position.y >= sibling.position.y + 90;
+assert.ok(apart, "a grown box must not be laid on top of its sibling");
+
+// A district that empties out on a zoom out must not keep the footprint it had when it
+// was full.
+const emptied = layoutNested(
+  [
+    { ...node("root"), style: { width: 900, height: 700 } },
+    { ...node("was-full", "root", { width: 900, height: 700 }), style: { width: 900, height: 700 } },
+  ],
+  [],
+);
+const shrunk = emptied.find((n) => n.id === "was-full")!;
+assert.ok(
+  (shrunk.style?.height ?? 0) === undefined || !shrunk.style?.height,
+  "an emptied box drops the height it was drawn at",
+);
+assert.equal(shrunk.measured, undefined, "and the measurement taken from it");
+
 console.log("nest.check ok");

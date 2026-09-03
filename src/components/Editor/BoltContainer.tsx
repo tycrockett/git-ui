@@ -3,7 +3,8 @@ import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { useSetAtom } from "jotai";
 import { CaretDown, CaretRight } from "@phosphor-icons/react";
 import { Prose } from "./OntologyProse";
-import { MAX_CARD_PORTS, hiddenCount } from "../../services/ontology/text";
+import { MAX_CARD_PORTS, firstSentence, hiddenCount } from "../../services/ontology/text";
+import { tierRank, type Tier } from "../../services/ontology/tiers";
 import type { Container, Port } from "../../services/ontology/types";
 import { toggleExpandedAtom } from "../../stores/ontologyStore";
 
@@ -13,6 +14,7 @@ export type ContainerNodeData = {
   inside: number;
   dimmed: boolean;
   highlighted: boolean;
+  tier: Tier;
 };
 
 export type ContainerNode = Node<ContainerNodeData, "boltContainer">;
@@ -39,7 +41,9 @@ function PortRow({ port, align }: { port: Port; align: "left" | "right" }) {
 }
 
 export const BoltContainer = memo(({ data, selected }: NodeProps<ContainerNode>) => {
-  const { container, expanded, inside, dimmed, highlighted } = data;
+  const { container, expanded, inside, dimmed, highlighted, tier } = data;
+  // From far back a district is a territory label, not a card title.
+  const far = tierRank(tier) <= tierRank("district");
   const toggle = useSetAtom(toggleExpandedAtom);
   const inPorts = container.ports.filter((p) => p.direction === "in");
   const outPorts = container.ports.filter((p) => p.direction === "out");
@@ -55,12 +59,8 @@ export const BoltContainer = memo(({ data, selected }: NodeProps<ContainerNode>)
       data-highlighted={highlighted ? "" : undefined}
       style={{
         width: expanded ? "100%" : 240,
-        opacity: dimmed ? 0.35 : 1,
+        opacity: dimmed ? 0.2 : 1,
         color: "var(--theme-fg)",
-      }}
-      onDoubleClick={(e) => {
-        e.stopPropagation();
-        toggle(container.id);
       }}
     >
       <Handle id="in" type="target" position={Position.Top} />
@@ -81,14 +81,22 @@ export const BoltContainer = memo(({ data, selected }: NodeProps<ContainerNode>)
         >
           <Caret size={11} weight="bold" />
         </button>
-        <div className="text-[11px] font-semibold leading-tight truncate flex-1">{container.name}</div>
-        <span className="bolt-chip">{container.state}</span>
-        {!expanded && inside > 0 && <span className="bolt-chip">{inside}</span>}
+        <div
+          className="font-semibold leading-tight truncate flex-1"
+          style={{ fontSize: far ? 13 : 11, letterSpacing: far ? "0.01em" : undefined }}
+        >
+          {container.name}
+        </div>
+        {!far && <span className="bolt-chip">{container.state}</span>}
+        {inside > 0 && <span className="bolt-chip">{inside} inside</span>}
       </div>
 
-      {!expanded && container.purpose && (
-        <div className="px-2 pt-1 text-[10px] leading-[14px]" style={{ color: "var(--theme-fg-muted)" }}>
-          <Prose text={container.purpose} />
+      {container.purpose && (
+        <div
+          className={`px-2 pt-1 text-[10px] leading-[14px] ${expanded ? "truncate" : ""}`}
+          style={{ color: "var(--theme-fg-muted)" }}
+        >
+          {far || expanded ? firstSentence(container.purpose) : <Prose text={container.purpose} />}
         </div>
       )}
 

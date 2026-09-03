@@ -1,14 +1,16 @@
+import { atOrAbove, tierRank, type Tier } from "./tiers";
 import type { LifecycleState, OntologyRecord, PortDirection, RelationshipType } from "./types";
 
-// What the canvas draws at the level the user has opened. Hierarchy is drawn as
-// nesting, never as edges, so the only edges here are real interactions -- which is
-// also why dagre can rank on them without the tree fighting the flow.
+// What the canvas draws at the level the user has opened, and at the distance they are
+// standing. Hierarchy is drawn as nesting, never as edges, so the only edges here are
+// real interactions -- which is also why dagre can rank on them without the tree
+// fighting the flow.
 
 export type ViewNode = {
   id: string;
   kind: "container" | "component";
-  // Set when the node sits inside an expanded container: React Flow's own subflow
-  // parent, so the child is positioned relative to the box that holds it.
+  // Set when the node sits inside an expanded container or an opened component: React
+  // Flow's own subflow parent, so the child is positioned relative to what holds it.
   parentId?: string;
   expanded?: boolean;
   unassigned?: boolean;
@@ -30,26 +32,56 @@ export type View = { nodes: ViewNode[]; edges: ViewEdge[] };
 
 type Endpoint = { node: string; handle?: string };
 
-export function buildView(record: OntologyRecord, expandedIn: Iterable<string>): View {
+// What a relationship says about architecture rather than about implementation. Below
+// the building tier only these are drawn: the rest is how the work actually happens,
+// which is not the question you are asking from across the world.
+const ARCHITECTURAL = new Set<RelationshipType>([
+  "depends_on",
+  "integrates_with",
+  "routes_to",
+  "sends",
+  "receives",
+  "produces",
+  "consumes",
+  "triggers",
+  "schedules",
+  "stores",
+]);
+
+export const drawsRelationship = (type: RelationshipType, tier: Tier): boolean =>
+  tierRank(tier) >= tierRank("building") || ARCHITECTURAL.has(type);
+
+export function buildView(
+  record: OntologyRecord,
+  expandedIn: Iterable<string>,
+  tier: Tier = "implementation",
+): View {
   const { containers, components } = record;
   const expanded = new Set(expandedIn);
 
   const owner = new Map<string, string>();
   for (const c of Object.values(containers)) for (const m of c.componentIds) owner.set(m, c.id);
 
-  // A nested component is not drawn -- it belongs to the sidebar under its parent --
-  // so anything pointing at one is drawn against the outermost component instead.
-  const outermost = (id: string): string => {
+  const parentOf = (id: string): string | null => {
+    const parent = components[id]?.parentId;
+    return parent && components[parent] ? parent : null;
+  };
+
+  const rootOf = (id: string): string => {
     let at = id;
     const seen = new Set<string>();
     while (!seen.has(at)) {
       seen.add(at);
-      const parent = components[at]?.parentId;
-      if (!parent || !components[parent]) return at;
+      const parent = parentOf(at);
+      if (!parent) return at;
       at = parent;
     }
     return at;
   };
+
+  // Membership is recorded on the outermost component, and everything under it inherits
+  // the container that holds its root.
+  const holderOf = (id: string): string | undefined => owner.get(id) ?? owner.get(rootOf(id));
 
   const visibleCache = new Map<string, boolean>();
   const containerVisible = (id: string): boolean => {
@@ -77,6 +109,30 @@ export function buildView(record: OntologyRecord, expandedIn: Iterable<string>):
 
   const opened = (id: string) => containerVisible(id) && expanded.has(id);
 
+  // Tier is the floor. A component below it folds into whatever holds it rather than
+  // shrinking, and opening one landmark by hand lifts the floor for its contents alone
+  // -- which is what makes entering a service work without zooming the whole world in.
+  const drawnCache = new Map<string, boolean>();
+  const componentDrawn = (id: string): boolean => {
+    const hit = drawnCache.get(id);
+    if (hit !== undefined) return hit;
+    const component = components[id];
+    if (!component) return false;
+    drawnCache.set(id, false);
+    const parent = parentOf(id);
+    // Opening something implies seeing it, so an opened landmark holds its own place
+    // even when the tier would have folded it away.
+    const shown =
+      atOrAbove(component.type, tier) ||
+      expanded.has(id) ||
+      (parent ? expanded.has(parent) : false);
+    const holder = holderOf(id);
+    const reachable = parent ? componentDrawn(parent) : !holder || opened(holder);
+    const value = shown && reachable;
+    drawnCache.set(id, value);
+    return value;
+  };
+
   const nodes: ViewNode[] = [];
   for (const container of Object.values(containers)) {
     if (!containerVisible(container.id)) continue;
@@ -86,14 +142,24 @@ export function buildView(record: OntologyRecord, expandedIn: Iterable<string>):
     nodes.push(node);
   }
   for (const component of Object.values(components)) {
-    if (component.parentId && components[component.parentId]) continue;
-    const holder = owner.get(component.id);
+    if (!componentDrawn(component.id)) continue;
+    const parent = parentOf(component.id);
+    if (parent) {
+      nodes.push({ id: component.id, kind: "component", parentId: parent });
+      continue;
+    }
+    const holder = holderOf(component.id);
     if (!holder) {
       nodes.push({ id: component.id, kind: "component", unassigned: true });
       continue;
     }
-    if (opened(holder)) nodes.push({ id: component.id, kind: "component", parentId: holder });
+    nodes.push({ id: component.id, kind: "component", parentId: holder });
   }
+
+  // A landmark with something drawn inside it is a frame, not a card, and the layout has
+  // to size it from its contents.
+  const holding = new Set(nodes.map((n) => n.parentId).filter((id): id is string => !!id));
+  for (const node of nodes) if (node.kind === "component" && holding.has(node.id)) node.expanded = true;
 
   const resolve = (id: string, direction: PortDirection): Endpoint | null => {
     if (containers[id]) {
@@ -101,16 +167,23 @@ export function buildView(record: OntologyRecord, expandedIn: Iterable<string>):
       return visible ? { node: visible } : null;
     }
     if (!components[id]) return null;
-    const top = outermost(id);
-    const holder = owner.get(top);
-    if (!holder) return { node: top };
-    if (opened(holder)) return { node: top };
+    // The nearest ancestor actually on the canvas is what a folded thing speaks through.
+    let at: string | null = id;
+    const seen = new Set<string>();
+    while (at && !seen.has(at)) {
+      seen.add(at);
+      if (componentDrawn(at)) return { node: at };
+      at = parentOf(at);
+    }
+    const root = rootOf(id);
+    const holder = holderOf(root);
+    if (!holder) return null;
     const visible = nearestVisible(holder);
     if (!visible) return null;
     // A collapsed responsibility speaks through its boundary: the crossing edge lands
     // on the port that names this internal, and on the box itself when none does.
     const port = containers[visible].ports.find(
-      (p) => p.direction === direction && (p.componentIds.includes(top) || p.componentIds.includes(id)),
+      (p) => p.direction === direction && (p.componentIds.includes(root) || p.componentIds.includes(id)),
     );
     return port ? { node: visible, handle: port.id } : { node: visible };
   };
@@ -119,6 +192,7 @@ export function buildView(record: OntologyRecord, expandedIn: Iterable<string>):
   const merged = new Map<string, ViewEdge>();
 
   for (const rel of Object.values(record.relationships)) {
+    if (!drawsRelationship(rel.type, tier)) continue;
     const from = resolve(rel.source, "out");
     const to = resolve(rel.target, "in");
     if (!from || !to) continue;
