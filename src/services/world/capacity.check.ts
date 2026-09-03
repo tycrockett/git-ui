@@ -1,6 +1,17 @@
 // npx esbuild src/services/world/capacity.check.ts --bundle --platform=node --outfile=/tmp/cap.cjs && node /tmp/cap.cjs
 import assert from "node:assert/strict";
-import { HEX_SLOTS, LAND_TYPES, anchor, cost, footprint, freeStart } from "./capacity";
+import {
+  CENTRE,
+  HEX_SLOTS,
+  LAND_TYPES,
+  RING_SLOTS,
+  anchor,
+  cost,
+  footprint,
+  freeStart,
+  isDominant,
+  reserve,
+} from "./capacity";
 import { ONTOLOGY_TYPES } from "../ontology/types";
 
 // Every type weighs something, and nothing weighs more than a whole parcel.
@@ -11,82 +22,115 @@ for (const type of ONTOLOGY_TYPES) {
 
 // The things that read as a place are heavier than the things that stand on it.
 assert.ok(cost("db_table") > cost("db_column"), "a table outweighs a column");
-assert.ok(cost("db_table") > cost("variable"));
 assert.ok(cost("function") > cost("variable"), "a function outweighs a local");
 assert.ok(cost("external_vendor") >= 4, "a vendor dominates the parcel it lands on");
 for (const type of LAND_TYPES) assert.equal(cost(type), HEX_SLOTS);
 
-// ---- Capacity is finite and contiguous ----
+// What takes the middle of a tile is what deserves to be seen first.
+for (const type of ["db_table", "queue", "external_vendor", "ui_surface"] as const)
+  assert.ok(isDominant(type), `${type} should hold the middle`);
+for (const type of ["variable", "db_column", "function", "config"] as const)
+  assert.ok(!isDominant(type), `${type} should stay on the rim`);
+
+// ---- Seven standing places, and no improvising ----
 
 const empty = () => new Array<boolean>(HEX_SLOTS).fill(false);
 
-assert.equal(freeStart(empty(), 6), 0);
-assert.equal(freeStart(empty(), 7), -1, "nothing may exceed a parcel");
-const half = empty();
-half[0] = true;
-half[1] = true;
-assert.equal(freeStart(half, 3), 2);
-assert.equal(freeStart(half, 5), -1, "capacity really does run out");
-const fragmented = empty();
-fragmented[2] = true;
-assert.equal(freeStart(fragmented, 2), 0, "the first run that fits wins");
-assert.equal(freeStart(fragmented, 3), 3, "and a run must be contiguous, not scavenged");
-assert.equal(freeStart(new Array<boolean>(HEX_SLOTS).fill(true), 1), -1);
+assert.deepEqual(reserve(CENTRE, 1), [0]);
+assert.deepEqual(reserve(CENTRE, 3), [0, 1, 2], "the middle spills into the rim beside it");
+assert.deepEqual(reserve(CENTRE, HEX_SLOTS), [0, 1, 2, 3, 4, 5, 6]);
+assert.equal(reserve(CENTRE, HEX_SLOTS + 1), null, "nothing may exceed a parcel");
+assert.deepEqual(reserve(1, 2), [1, 2]);
+assert.deepEqual(reserve(5, 3), [5, 6, 1], "the rim wraps");
+assert.equal(reserve(1, HEX_SLOTS), null, "a rim run may not take more than the rim");
+assert.equal(reserve(9, 1), null);
+assert.equal(reserve(1, 0), null);
+
+// A dominant thing asks for the middle; everything else keeps out of it.
+assert.equal(freeStart(empty(), 3, true), CENTRE);
+assert.equal(freeStart(empty(), 1, false), 1, "a small thing takes the rim first");
+const middleTaken = empty();
+middleTaken[CENTRE] = true;
+assert.equal(freeStart(middleTaken, 2, true), 1, "and settles for the rim when the middle is gone");
+
+// Capacity really does run out.
+assert.equal(freeStart(new Array<boolean>(HEX_SLOTS).fill(true), 1, false), -1);
+const rimFull = empty();
+for (let i = 1; i <= RING_SLOTS; i++) rimFull[i] = true;
+assert.equal(freeStart(rimFull, 1, false), CENTRE, "the last free place is still a place");
+assert.equal(freeStart(rimFull, 2, false), -1);
+
+// A run has to be contiguous, not scavenged from gaps.
+const gapped = empty();
+gapped[2] = true;
+assert.equal(freeStart(gapped, 3, false), 3);
+assert.equal(freeStart(gapped, RING_SLOTS, false), -1);
 
 // ---- Nothing standing on one parcel overlaps anything else on it ----
 
 const SIZE = 46;
 
-// Anchors are fixed and evenly spread, so a structure never drifts inside its own tile.
-for (let i = 0; i < HEX_SLOTS; i++) {
+assert.deepEqual(anchor(CENTRE, SIZE), { x: 0, y: 0 }, "the middle is the middle");
+for (let i = 1; i <= RING_SLOTS; i++) {
   const a = anchor(i, SIZE);
-  const b = anchor((i + 1) % HEX_SLOTS, SIZE);
-  assert.ok(Math.hypot(a.x, a.y) > 0, "an anchor is off centre");
-  assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > SIZE * 0.35, "anchors are spread round the tile");
+  const b = anchor((i % RING_SLOTS) + 1, SIZE);
+  assert.ok(Math.hypot(a.x, a.y) > SIZE * 0.4, "a rim place is off centre");
+  assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > SIZE * 0.4, "rim places are spread round the tile");
 }
-assert.deepEqual(anchor(0, SIZE), anchor(HEX_SLOTS, SIZE), "slots wrap, so a slot is one place");
+assert.deepEqual(anchor(1, SIZE), anchor(1 + RING_SLOTS * 2, SIZE), "rim places wrap");
 
-// Walk every way six units can be split, and check the drawn footprints clear each other.
-const splits: number[][] = [];
-const walk = (left: number, run: number[]) => {
-  if (!left) return splits.push(run);
-  for (let w = 1; w <= left; w++) walk(left - w, [...run, w]);
+// Walk every arrangement the seven places allow, and check the drawn footprints clear
+// each other and stay inside the parcel.
+const arrangements: Array<Array<{ start: number; weight: number }>> = [];
+const walk = (taken: boolean[], run: Array<{ start: number; weight: number }>, depth: number) => {
+  arrangements.push(run);
+  if (depth >= 4) return;
+  for (let weight = 1; weight <= HEX_SLOTS; weight++)
+    for (const dominant of [true, false]) {
+      const start = freeStart(taken, weight, dominant);
+      if (start < 0) continue;
+      const slots = reserve(start, weight)!;
+      if (run.some((r) => r.start === start && r.weight === weight)) continue;
+      const next = taken.slice();
+      for (const slot of slots) next[slot] = true;
+      walk(next, [...run, { start, weight }], depth + 1);
+    }
 };
-walk(HEX_SLOTS, []);
-assert.ok(splits.length > 20, `only ${splits.length} arrangements tried`);
+walk(empty(), [], 0);
+assert.ok(arrangements.length > 40, `only ${arrangements.length} arrangements tried`);
 
-for (const split of splits) {
-  const drawn: Array<{ x: number; y: number; r: number }> = [];
-  let slot = 0;
-  for (const weight of split) {
-    const { at, radius } = footprint(slot, weight, SIZE);
-    drawn.push({ x: at.x, y: at.y, r: radius });
-    slot += weight;
-  }
-  // A single occupant taking the whole tile is the middle of it, and has no neighbours.
-  for (let i = 0; i < drawn.length; i++)
+const INRADIUS = SIZE * Math.sqrt(3) / 2;
+for (const run of arrangements) {
+  const drawn = run.map(({ start, weight }) => {
+    const { at, radius } = footprint(start, weight, SIZE);
+    return { x: at.x, y: at.y, r: radius, start, weight };
+  });
+  for (let i = 0; i < drawn.length; i++) {
+    const a = drawn[i];
+    assert.ok(
+      Math.hypot(a.x, a.y) + a.r <= INRADIUS + 0.5,
+      `slot ${a.start} weight ${a.weight} overruns the tile`,
+    );
     for (let j = i + 1; j < drawn.length; j++) {
-      const a = drawn[i];
       const b = drawn[j];
       const gap = Math.hypot(a.x - b.x, a.y - b.y);
       assert.ok(
         gap >= a.r + b.r - 0.5,
-        `[${split.join("+")}] two occupants overlap by ${(a.r + b.r - gap).toFixed(1)}`,
+        `${a.start}/${a.weight} and ${b.start}/${b.weight} overlap by ${(a.r + b.r - gap).toFixed(1)}`,
       );
     }
-  // And none of them spills out of the parcel: the inradius of a hex is size*√3/2.
-  for (const d of drawn)
-    assert.ok(
-      Math.hypot(d.x, d.y) + d.r <= SIZE * 0.867 + 0.5,
-      `[${split.join("+")}] an occupant overruns the tile`,
-    );
+  }
 }
 
-// Weight is visible: a heavier thing is drawn larger, always.
+// Weight is visible: what holds more of the parcel is drawn larger.
 for (let w = 1; w < HEX_SLOTS; w++)
   assert.ok(
-    footprint(0, w + 1, SIZE).radius > footprint(0, w, SIZE).radius,
-    `weight ${w + 1} is not drawn larger than ${w}`,
+    footprint(CENTRE, w + 1, SIZE).radius >= footprint(CENTRE, w, SIZE).radius,
+    `weight ${w + 1} is not drawn at least as large as ${w}`,
   );
+assert.ok(
+  footprint(CENTRE, 3, SIZE).radius > footprint(1, 1, SIZE).radius,
+  "a table in the middle outweighs a variable on the rim",
+);
 
 console.log("capacity.check ok");

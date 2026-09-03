@@ -2,6 +2,12 @@
    are infrastructure laid over both. Every colour is mixed off the theme so all eleven
    of them hold, including the light ones. */
 
+.world-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
 .world-map {
   width: 100%;
   height: 100%;
@@ -18,9 +24,14 @@
 
 /* ---- Land ---- */
 
+/* Interior divisions are barely there; the boundary is what says where land ends. */
 .world-tile {
-  stroke: color-mix(in srgb, var(--theme-fg) 7%, transparent);
-  stroke-width: 0.75;
+  stroke: color-mix(in srgb, var(--theme-fg) 5%, transparent);
+  stroke-width: 0.6;
+}
+
+.world-tile[data-home] {
+  stroke: color-mix(in srgb, var(--theme-accent) 22%, transparent);
 }
 
 .world-tile[data-external] {
@@ -28,8 +39,13 @@
 }
 
 .world-border {
-  stroke-width: 2.5;
+  stroke-width: 1.2;
   stroke-linecap: round;
+}
+
+/* Where owned land meets nothing: the edge of the civilisation. */
+.world-border[data-outer] {
+  stroke-width: 3;
 }
 
 .world-border[data-external] {
@@ -164,16 +180,21 @@
 
 /* ---- Text ---- */
 
+/* A place name, not a node title: spread out, quiet, and never over a structure. */
 .world-territory-label {
-  fill: var(--theme-fg-muted);
+  fill: color-mix(in srgb, var(--theme-fg) 42%, transparent);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
   text-anchor: middle;
   pointer-events: none;
   paint-order: stroke;
-  stroke: color-mix(in srgb, var(--theme-bg) 82%, transparent);
+  stroke: color-mix(in srgb, var(--theme-bg) 70%, transparent);
   stroke-width: 4;
+}
+
+.world-territory-label[data-home] {
+  fill: color-mix(in srgb, var(--theme-accent) 70%, var(--theme-fg));
 }
 
 .world-territory-label[data-kind="external"] {
@@ -181,18 +202,30 @@
   font-style: italic;
 }
 
-.world-structure-label {
+.world-structure-name {
   fill: var(--theme-fg);
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  text-anchor: middle;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: color-mix(in srgb, var(--theme-bg) 82%, transparent);
+  stroke-width: 3.5;
+}
+
+/* Smaller, quieter, and the first thing to go when there is no room for it. */
+.world-structure-technical {
+  fill: var(--theme-fg-faint);
+  font-family: "JetBrains Mono", monospace;
   text-anchor: middle;
   pointer-events: none;
   paint-order: stroke;
   stroke: color-mix(in srgb, var(--theme-bg) 78%, transparent);
-  stroke-width: 3.5;
+  stroke-width: 3;
 }
 
-.world-structure-label[data-dim] {
-  opacity: 0.14;
+.world-structure[data-selected] .world-structure-name {
+  fill: var(--theme-accent);
 }
 
 .world-route-label {
@@ -202,4 +235,40 @@
   paint-order: stroke;
   stroke: color-mix(in srgb, var(--theme-bg) 85%, transparent);
   stroke-width: 3;
+}
+
+/* ---- Hover ---- */
+/* The exact identity, without the map label growing and shoving its neighbours. */
+
+.world-tip {
+  position: absolute;
+  z-index: 5;
+  max-width: 320px;
+  pointer-events: none;
+  border-radius: 6px;
+  border: 1px solid var(--theme-border);
+  background: color-mix(in srgb, var(--theme-bg-surface) 96%, transparent);
+  box-shadow: 0 6px 18px -8px rgb(0 0 0 / 0.55);
+  padding: 5px 8px;
+}
+
+.world-tip-name {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--theme-fg);
+}
+
+.world-tip-exact {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--theme-fg-muted);
+  word-break: break-all;
+}
+
+.world-tip-meta {
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--theme-fg-faint);
 }

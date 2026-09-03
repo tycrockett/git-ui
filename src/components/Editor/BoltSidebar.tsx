@@ -5,6 +5,7 @@ import { Prose } from "./OntologyProse";
 import { TYPE_ICONS } from "./boltIcons";
 import { TYPE_FAMILY } from "../../services/ontology/visuals";
 import { HEX_SLOTS, cost } from "../../services/world/capacity";
+import { naming } from "../../services/world/naming";
 import { TYPE_LABELS, type Component, type Container } from "../../services/ontology/types";
 import {
   askAboutAtom,
@@ -257,6 +258,7 @@ function ComponentDetails({ component }: { component: Component }) {
   const setCamera = useSetAtom(cameraTargetAtom);
   const at = world.placements[component.id];
   const territory = places.get(standsIn.get(component.id) ?? "");
+  const names = naming(component);
   const nested = Object.values(components).filter((c) => c.parentId === component.id);
   const openRef = useSetAtom(openCodeRefAtom);
   const wired = Object.values(relationships).filter(
@@ -266,6 +268,27 @@ function ComponentDetails({ component }: { component: Component }) {
 
   return (
     <>
+      {/* The map shows the readable name; this is where the exact identity lives. */}
+      <Section title="Identity">
+        <div className="flex flex-col gap-[2px]">
+          <div className="text-[12px] font-semibold leading-[16px]" style={{ color: "var(--theme-fg)" }}>
+            {names.display}
+          </div>
+          {names.technical && (
+            <div className="font-mono text-[10px]" style={{ color: "var(--theme-fg-muted)" }}>
+              {names.technical}
+            </div>
+          )}
+          {names.canonical !== names.display && (
+            <div className="font-mono text-[10px] break-all" style={{ color: "var(--theme-fg-faint)" }}>
+              {names.canonical}
+            </div>
+          )}
+          <span className="bolt-chip mt-[2px] self-start" data-family={TYPE_FAMILY[component.type]}>
+            {TYPE_LABELS[component.type]}
+          </span>
+        </div>
+      </Section>
       {/* The map is spatial, so the panel says exactly where: which land, which parcel. */}
       {(territory || at) && (
         <Section title="Where">

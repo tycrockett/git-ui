@@ -1,15 +1,24 @@
 import type { Point } from "./hex";
 import type { OntologyType } from "../ontology/types";
 
-// Land is finite. A hex holds six units of occupancy and a component consumes as many
-// of them as it weighs, so a table takes real room and a variable does not. This is
-// what makes a big system physically big instead of scored.
+// Land is finite, and so is the room inside one parcel. A hex has seven standing places
+// -- a dominant middle and six around it -- and a component takes as many as it weighs.
+// That is what makes a table feel substantial and a local variable feel like a detail.
 
 // Territories own land; everything else occupies it. A container is always a territory,
 // and these component types are the ones that read as a place rather than a thing.
 export const LAND_TYPES = new Set<OntologyType>(["domain", "capability", "service"]);
 
-export const HEX_SLOTS = 6;
+export const HEX_SLOTS = 7;
+export const RING_SLOTS = 6;
+export const CENTRE = 0;
+
+// A parcel can hold more than the eye can read at once. Past this, the allocator looks
+// for another parcel before it fills this one to its numeric limit.
+export const VISUAL_LIMIT = 4;
+
+// Weight three or more takes the middle of the tile. Below that it belongs on the rim.
+export const DOMINANT_WEIGHT = 3;
 
 export const COST: Record<OntologyType, number> = {
   variable: 1,
@@ -40,44 +49,73 @@ export const COST: Record<OntologyType, number> = {
 
   // Land, never placed as an object. Here so a new ontology type cannot be added
   // without deciding what it weighs.
-  domain: 6,
-  capability: 6,
-  service: 6,
+  domain: HEX_SLOTS,
+  capability: HEX_SLOTS,
+  service: HEX_SLOTS,
 };
 
 export const cost = (type: OntologyType): number => Math.min(HEX_SLOTS, COST[type] ?? 1);
+export const isDominant = (type: OntologyType): boolean => cost(type) >= DOMINANT_WEIGHT;
 
-// The first unit index where `size` units are free in a row, or -1. Contiguous, so a
-// structure's footprint is one shape rather than crumbs scattered round the tile.
-export function freeStart(units: readonly boolean[], size: number): number {
-  for (let start = 0; start + size <= HEX_SLOTS; start++) {
-    let ok = true;
-    for (let i = 0; i < size; i++) if (units[start + i]) { ok = false; break; }
-    if (ok) return start;
+// Which standing places a component starting here would take. Starting at the centre
+// spills into the rim beside it; starting on the rim runs round it. Null when it does
+// not fit at all.
+export function reserve(start: number, weight: number): number[] | null {
+  if (weight < 1 || weight > HEX_SLOTS) return null;
+  if (start === CENTRE) return Array.from({ length: weight }, (_, i) => i);
+  if (start < 1 || start > RING_SLOTS || weight > RING_SLOTS) return null;
+  return Array.from({ length: weight }, (_, i) => ((start - 1 + i) % RING_SLOTS) + 1);
+}
+
+// Where a component of this weight would stand, or -1 when the parcel has no room for
+// it. A dominant thing asks for the middle first; everything else stays out of it.
+export function freeStart(taken: readonly boolean[], weight: number, dominant: boolean): number {
+  const order = dominant
+    ? [CENTRE, 1, 2, 3, 4, 5, 6]
+    : [1, 2, 3, 4, 5, 6, CENTRE];
+  for (const start of order) {
+    const slots = reserve(start, weight);
+    if (!slots) continue;
+    if (slots.every((slot) => !taken[slot])) return start;
   }
   return -1;
 }
 
-const ANCHOR_RADIUS = 0.42;
+const RING_RADIUS = 0.6;
 
-// The six standing places inside a hex, clockwise from the top. Fixed, so a structure
-// never drifts within its own tile.
+// The six standing places round the rim, clockwise from the top. Fixed, so a structure
+// never drifts inside its own tile.
 export function anchor(slot: number, size: number): Point {
-  const angle = (Math.PI / 180) * (-90 + 60 * (slot % HEX_SLOTS));
-  return { x: Math.cos(angle) * size * ANCHOR_RADIUS, y: Math.sin(angle) * size * ANCHOR_RADIUS };
+  if (slot % HEX_SLOTS === CENTRE) return { x: 0, y: 0 };
+  const index = (((slot - 1) % RING_SLOTS) + RING_SLOTS) % RING_SLOTS;
+  const angle = (Math.PI / 180) * (-90 + 60 * index);
+  return { x: Math.cos(angle) * size * RING_RADIUS, y: Math.sin(angle) * size * RING_RADIUS };
 }
 
-// Where a structure of a given weight actually stands, relative to its hex centre. The
-// units it holds are sectors of the tile: it sits at the middle of its own arc, and the
-// more of the tile it holds the closer to the middle it stands, until something holding
-// all six is the middle. Sublinear in weight, because two circles cannot both be drawn
-// proportional to five units and one unit and still fit in the same parcel.
-export function footprint(slot: number, weight: number, size: number): { at: Point; radius: number } {
+// Where a structure actually stands, and how large it is drawn. A rim object spanning
+// several places sits at the middle of the arc it covers; a middle object holding the
+// whole parcel fills it. Sublinear in weight, because a heavy thing and a light one
+// cannot both be drawn proportional and still fit in the same tile.
+export function footprint(start: number, weight: number, size: number): { at: Point; radius: number } {
   const w = Math.min(Math.max(weight, 1), HEX_SLOTS);
-  const angle = (Math.PI / 180) * (-90 + 60 * ((slot % HEX_SLOTS) + (w - 1) / 2));
-  const out = size * ANCHOR_RADIUS * (1 - (w - 1) / (HEX_SLOTS - 1));
+  if (start === CENTRE)
+    return {
+      at: { x: 0, y: 0 },
+      // Capped, because the middle has to stay clear of whatever is left on the rim --
+      // holding four places does not entitle it to the room the other three need.
+      radius: size * (w >= HEX_SLOTS ? 0.62 : Math.min(0.34, 0.16 + 0.05 * w)),
+    };
+
+  const index = (((start - 1) % RING_SLOTS) + RING_SLOTS) % RING_SLOTS;
+  const span = Math.min(w, RING_SLOTS);
+  // Centred on the arc it covers, but still on the rim: pulling a wide run inward is
+  // what used to walk it into whatever holds the middle.
+  const angle = (Math.PI / 180) * (-90 + 60 * (index + (span - 1) / 2));
+  const out = size * RING_RADIUS;
   return {
     at: { x: Math.cos(angle) * out, y: Math.sin(angle) * out },
-    radius: size * (0.15 + 0.035 * w),
+    // Capped so a wide rim run still ends inside the tile: the rim sits RING_RADIUS out
+    // and the parcel's own inradius is size*√3/2.
+    radius: size * Math.min(0.26, 0.155 + 0.035 * span),
   };
 }

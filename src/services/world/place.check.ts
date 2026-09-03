@@ -1,6 +1,6 @@
 // npx esbuild src/services/world/place.check.ts --bundle --platform=node --outfile=/tmp/place.cjs && node /tmp/place.cjs
 import assert from "node:assert/strict";
-import { HEX_SLOTS, cost } from "./capacity";
+import { HEX_SLOTS, VISUAL_LIMIT, cost, reserve } from "./capacity";
 import { distance, key, neighbors, parseKey, type Hex } from "./hex";
 import { hexesByTerritory, ownerOf, placeWorld, territories } from "./place";
 import { EXTERNAL_TERRITORY, type World } from "./types";
@@ -90,14 +90,24 @@ function audit(record: OntologyRecord, world: World, note: string) {
     const hexKey = key(at);
     assert.equal(world.owners[hexKey], owner.get(id), `${note}: ${id} stands on another territory's land`);
     const weight = cost(record.components[id].type);
-    assert.ok(at.slot >= 0 && at.slot + weight <= HEX_SLOTS, `${note}: ${id} overruns its tile`);
+    const slots = reserve(at.slot, weight);
+    assert.ok(slots, `${note}: ${id} overruns its tile`);
     let u = used.get(hexKey);
     if (!u) { u = new Array<boolean>(HEX_SLOTS).fill(false); used.set(hexKey, u); }
-    for (let i = 0; i < weight; i++) {
-      assert.ok(!u[at.slot + i], `${note}: ${id} stands on top of something else`);
-      u[at.slot + i] = true;
+    for (const slot of slots!) {
+      assert.ok(!u[slot], `${note}: ${id} stands on top of something else`);
+      u[slot] = true;
     }
   }
+
+  // No parcel is packed past what the eye can take in at once.
+  const perHex = new Map<string, number>();
+  for (const at of Object.values(world.placements)) {
+    const hexKey = key(at);
+    perHex.set(hexKey, (perHex.get(hexKey) ?? 0) + 1);
+  }
+  for (const [hexKey, count] of perHex)
+    assert.ok(count <= VISUAL_LIMIT, `${note}: ${hexKey} holds ${count} structures`);
   for (const id of owner.keys())
     assert.ok(world.placements[id], `${note}: ${id} was never given a parcel`);
 
@@ -244,6 +254,39 @@ assert.deepEqual(
   respected.placements.replacement,
   { q: 40, r: -12, slot: 0 },
   "the allocator must not overrule a placement the user made",
+);
+
+// ---- What deserves the middle of a tile gets it ----
+
+const dominance = build(
+  [
+    ["Svc", "service"],
+    ["orders", "db_table", "Svc"],
+    ["a", "variable", "Svc"],
+    ["b", "variable", "Svc"],
+  ],
+  ["Svc"],
+);
+const held = placeWorld(dominance, null);
+audit(dominance, held, "dominance");
+assert.equal(held.placements.orders.slot, 0, "a table holds the middle of its parcel");
+assert.ok(held.placements.a.slot > 0, "a variable stays on the rim");
+assert.ok(held.placements.b.slot > 0);
+assert.notEqual(held.placements.a.slot, held.placements.b.slot);
+
+// ---- A parcel is left readable rather than filled to its numeric limit ----
+
+const busy = build(
+  [["Svc", "service"], ...Array.from({ length: 9 }, (_, i) => [`v${i}`, "variable", "Svc"] as [string, OntologyType, string])],
+  ["Svc"],
+);
+const spread = placeWorld(busy, null);
+audit(busy, spread, "crowding");
+// Nine one-unit things would fit in two parcels by capacity alone; readability spreads
+// them over more than that.
+assert.ok(
+  Object.keys(spread.owners).length >= 3,
+  `nine structures were crammed into ${Object.keys(spread.owners).length} parcels`,
 );
 
 console.log("place.check ok");

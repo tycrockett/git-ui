@@ -129,18 +129,44 @@ const perpendicular = (a: Point, b: Point): Point => {
 // The run itself: from one structure, over the centre of every tile between, to the
 // other. Parallel runs in the same corridor step sideways so a busy corridor reads as
 // several lanes rather than one thick smear.
+// Which parcels have something standing on them. A road crosses open land down the
+// middle and skirts the edge of land that is built on.
+export function occupiedHexes(world: World): Set<string> {
+  const out = new Set<string>();
+  for (const at of Object.values(world.placements)) out.add(key({ q: at.q, r: at.r }));
+  return out;
+}
+
+const between = (a: Hex, b: Hex, size: number): Point => {
+  const pa = toPixel(a, size);
+  const pb = toPixel(b, size);
+  return { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
+};
+
 export function routePoints(
   route: Route,
   world: World,
   record: OntologyRecord,
   size: number,
+  occupied?: Set<string>,
 ): Point[] {
   const start = structurePoint(world, record, route.source, size);
   const end = structurePoint(world, record, route.target, size);
   if (!start || !end) return [];
   if (route.hexes.length <= 1) return [start, end];
 
-  const spine = route.hexes.slice(1, -1).map((hex) => toPixel(hex, size));
+  const built = occupied ?? occupiedHexes(world);
+  const spine: Point[] = [];
+  for (let i = 1; i < route.hexes.length - 1; i++) {
+    const hex = route.hexes[i];
+    // Built-up land is entered and left at the shared edges, so the road runs round the
+    // structures and their labels instead of straight over them.
+    if (built.has(key(hex))) {
+      spine.push(between(route.hexes[i - 1], hex, size), between(hex, route.hexes[i + 1], size));
+      continue;
+    }
+    spine.push(toPixel(hex, size));
+  }
   const raw = [start, ...spine, end];
   if (!route.lane) return raw;
 
@@ -176,8 +202,13 @@ export function routeShape(points: Point[], radius: number): string {
 
 // Which sides of a parcel face different land. The border is exactly this: no shape is
 // drawn around anything.
-export function borderEdges(world: World): Array<{ hex: Hex; side: number; territory: string }> {
-  const out: Array<{ hex: Hex; side: number; territory: string }> = [];
+export type BorderEdge = { hex: Hex; side: number; territory: string; outer: boolean };
+
+// Which sides of a parcel face different land. The border is exactly this: no shape is
+// drawn around anything. A side two territories share is emitted once, from the lower
+// key, so two strokes never sit on top of each other.
+export function borderEdges(world: World): BorderEdge[] {
+  const out: BorderEdge[] = [];
   for (const [hexKey, territory] of Object.entries(world.owners)) {
     const [q, r] = hexKey.split(",").map(Number);
     const hex = { q, r };
@@ -189,8 +220,13 @@ export function borderEdges(world: World): Array<{ hex: Hex; side: number; terri
       { q: q - 1, r: r + 1 },
       { q, r: r + 1 },
     ];
-    for (let side = 0; side < 6; side++)
-      if (world.owners[key(sides[side])] !== territory) out.push({ hex, side, territory });
+    for (let side = 0; side < 6; side++) {
+      const beyond = key(sides[side]);
+      const neighbour = world.owners[beyond];
+      if (neighbour === territory) continue;
+      if (neighbour && beyond < hexKey) continue;
+      out.push({ hex, side, territory, outer: !neighbour });
+    }
   }
   return out;
 }
