@@ -27,6 +27,7 @@ import {
   type WriteResult,
 } from "../stores/ontologyStore";
 import { trimSlash } from "../services/ontology/normalize";
+import { buildRoles, type Role } from "../services/ontology/role";
 import {
   TYPE_LABELS,
   type Component,
@@ -214,9 +215,10 @@ function handleRemoveRelationships(args: any): McpToolResult {
   );
 }
 
-const containerOut = (c: Container) => ({
+const containerOut = (c: Container, role: Role | "mixed" | undefined) => ({
   id: c.id,
   name: c.name,
+  role: role ?? "mixed",
   purpose: c.purpose ?? null,
   description: c.description ?? null,
   reasoning: c.reasoning ?? null,
@@ -234,10 +236,13 @@ const containerOut = (c: Container) => ({
   sessionId: c.sessionId,
 });
 
-const componentOut = (c: Component) => ({
+const componentOut = (c: Component, role: Role | undefined) => ({
   id: c.id,
   type: c.type,
   typeLabel: TYPE_LABELS[c.type],
+  // Where Bolt has decided this lives on the map. Derived; set metadata.role to
+  // overrule it.
+  role: role ?? null,
   name: c.name,
   description: c.description ?? null,
   state: c.state,
@@ -312,6 +317,7 @@ function handleGetOntology(args: any): McpToolResult {
       (!types.size || types.has(c.type)),
   );
 
+  const roles = buildRoles(record);
   const kept = new Set([...containers.map((c) => c.id), ...components.map((c) => c.id)]);
   const withRelationships = args?.includeRelationships !== false;
   const relationships = withRelationships
@@ -326,8 +332,8 @@ function handleGetOntology(args: any): McpToolResult {
       onScreen,
       expanded: record.expanded,
       selected: record.selected,
-      containers: containers.map(containerOut),
-      components: components.map(componentOut),
+      containers: containers.map((c) => containerOut(c, roles.region.get(c.id))),
+      components: components.map((c) => componentOut(c, roles.component.get(c.id))),
       relationships: relationships.map(relationshipOut),
     }),
   );
@@ -342,15 +348,16 @@ function handleGetSelection(args: any): McpToolResult {
   if (!record)
     return textResult(JSON.stringify({ directory, onScreen, selected: [], expanded: [], total: 0 }));
 
+  const roles = buildRoles(record);
   const selected: Array<Record<string, unknown>> = [];
   for (const id of record.selected) {
     const container = record.containers[id];
     if (container) {
-      selected.push({ kind: "container", ...containerOut(container) });
+      selected.push({ kind: "container", ...containerOut(container, roles.region.get(id)) });
       continue;
     }
     const component = record.components[id];
-    if (component) selected.push({ kind: "component", ...componentOut(component) });
+    if (component) selected.push({ kind: "component", ...componentOut(component, roles.component.get(id)) });
   }
 
   return textResult(

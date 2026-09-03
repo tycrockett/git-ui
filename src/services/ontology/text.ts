@@ -48,3 +48,71 @@ export function proseLines(text: string): ProseLine[] {
     .filter(Boolean)
     .map((line) => ({ bullet: BULLET.test(line), text: line.replace(BULLET, "") }));
 }
+
+// ---- Node identity ----
+// A card reads human meaning first, exact implementation identity second. Nothing in
+// the schema says which of the two a `name` is, so it is worked out here rather than
+// asking the model for a field it would have to remember to fill in.
+
+const HTTP_ROUTE = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\/\S*)$/;
+
+export function looksLikeCode(name: string): boolean {
+  const trimmed = name.trim();
+  if (!trimmed) return false;
+  // A route is the one identifier allowed to contain a space.
+  if (/\s/.test(trimmed)) return HTTP_ROUTE.test(trimmed);
+  return /[./]/.test(trimmed) || trimmed.includes("::") || /_/.test(trimmed) || /[a-z][A-Z]/.test(trimmed);
+}
+
+const titleCase = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+// The readable half of an identifier: the last thing it names, spelled out.
+export function humanise(identifier: string): string {
+  let rest = identifier.trim();
+
+  const route = rest.match(HTTP_ROUTE);
+  if (route) {
+    // The whole path is noise; the tail is what the endpoint is about.
+    const segments = route[2].split("/").filter(Boolean);
+    rest = segments.slice(-2).join(" ");
+  } else if (rest.startsWith("/")) {
+    rest = rest.split("/").filter(Boolean).slice(-2).join(" ");
+  } else if (rest.includes(".")) {
+    // insurance.canopy_pull_event is a table in a schema; the schema is not the name.
+    rest = rest.split(".").filter(Boolean).pop() ?? rest;
+  }
+
+  const words = rest
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[\s_\-/]+/)
+    .filter(Boolean);
+  return words.length ? words.map(titleCase).join(" ") : identifier;
+}
+
+export type NodeText = { title: string; identity: string | null; purpose: string | null };
+
+export function nodeText(component: {
+  name: string;
+  description?: string;
+  metadata?: Record<string, string>;
+  codeReferences?: Array<{ path: string; line?: number; symbol?: string }>;
+}): NodeText {
+  const name = component.name.trim();
+  const nameIsCode = looksLikeCode(name);
+  const refs = component.codeReferences ?? [];
+  const first = refs[0];
+
+  const identity =
+    component.metadata?.identifier ||
+    // The model chose this name; if it is already an identifier it is the truest one.
+    (nameIsCode ? name : null) ||
+    refs.find((r) => r.symbol)?.symbol ||
+    (first ? `${first.path.split("/").pop()}${first.line ? `:${first.line}` : ""}` : null);
+
+  return {
+    title: nameIsCode ? humanise(name) : name,
+    // Never say the same thing twice on two lines.
+    identity: identity && identity !== (nameIsCode ? humanise(name) : name) ? identity : null,
+    purpose: component.description?.trim() || null,
+  };
+}

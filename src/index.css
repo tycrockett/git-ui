@@ -26,6 +26,20 @@
   --theme-warning: #d19a66;
   --theme-error: #ef4444;
   --theme-info: #3b82f6;
+
+  /* One hue per architectural role. Static: a role must look the same in every
+     theme, or the map has to be relearned on every switch. Lightness and chroma
+     come from the theme instead -- see --role-l / --role-c in themeStore. */
+  --role-hue-outside: 62;
+  --role-hue-edge: 155;
+  --role-hue-surface: 300;
+  --role-hue-compute: 265;
+  --role-hue-policy: 330;
+  --role-hue-data: 225;
+  --role-hue-automation: 105;
+  --role-hue-concept: 15;
+  --role-l: 0.8;
+  --role-c: 0.12;
 }
 
 /* Keyframes stay top-level: `spin` is used from hand-built DOM Tailwind never scans. */

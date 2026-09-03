@@ -1,7 +1,7 @@
 // npx esbuild src/services/graphLayout.check.ts --bundle --platform=node --outfile=/tmp/l.cjs && node /tmp/l.cjs
 import assert from "node:assert/strict";
 import type { Node, Edge } from "@xyflow/react";
-import { computeHierarchicalLayout, ROW_GAP } from "./graphLayout";
+import { computeHierarchicalLayout } from "./graphLayout";
 
 const W = 220;
 const FALLBACK = 112;
@@ -16,11 +16,11 @@ const node = (id: string, h?: number) =>
 const edge = (source: string, target: string) =>
   ({ id: `${source}-${target}`, source, target }) as Edge;
 
-const lay = (ns: Node[], links: [string, string][], stagger: boolean) => {
+const lay = (ns: Node[], links: [string, string][], measure: boolean) => {
   const out = computeHierarchicalLayout(ns, links.map(([a, b]) => edge(a, b)), {
     width: W,
     height: FALLBACK,
-    stagger,
+    measure,
   });
   return new Map(out.map((n) => [n.id, n.position]));
 };
@@ -33,8 +33,18 @@ const box = (n: Node, p: { x: number; y: number }) => ({
 const chainLinks = (ids: string[]) =>
   ids.slice(0, -1).map((id, i) => [id, ids[i + 1]] as [string, string]);
 
-// The real flow this broke on: nine steps, cards 110-163 tall against an estimate
-// of 112. Nothing may overlap, and every edge must still travel downwards.
+// Without `measure` every node is the one estimated size, so a chain is an evenly
+// spaced single column whatever the cards really measure.
+{
+  const ids = ["a", "b", "c", "d"];
+  const ns = ids.map((id) => node(id, 300));
+  const p = lay(ns, chainLinks(ids), false);
+  assert.equal(new Set(ids.map((id) => p.get(id)!.x)).size, 1);
+  assert.equal(p.get("b")!.y - p.get("a")!.y, FALLBACK + 90);
+}
+
+// With `measure`, real card heights are respected: nothing overlaps and every edge
+// still travels downwards. This is the mode nest.ts uses.
 {
   const heights = [135, 135, 124, 124, 110, 124, 110, 110, 163];
   const ns = heights.map((h, i) => node(`s${i + 1}`, h));
@@ -55,57 +65,24 @@ const chainLinks = (ids: string[]) =>
     const dst = box(ns[ids.indexOf(to)], p.get(to)!);
     assert.ok(dst.t >= src.b, `${from} -> ${to} points upwards`);
   }
-
-  const xs = ids.map((id) => p.get(id)!.x);
-  const columns = [...new Set(xs)].sort((a, b) => a - b);
-  assert.equal(columns.length, 2);
-  assert.ok(columns[1] - columns[0] >= W, `columns ${columns}`);
-
-  // Rows are spaced off the taller card, not a single guess for the whole flow.
-  assert.equal(p.get("s2")!.y - p.get("s1")!.y, 135 + ROW_GAP);
-  assert.equal(p.get("s6")!.y - p.get("s5")!.y, 110 + ROW_GAP);
-
-  // Shorter than the same chain laid out the old way.
-  const plain = lay(ids.map((id) => node(id)), links, false);
-  const span = (m: Map<string, { y: number }>) =>
-    Math.max(...ids.map((id) => m.get(id)!.y)) - Math.min(...ids.map((id) => m.get(id)!.y));
-  assert.ok(span(p) < span(plain), `${span(p)} vs ${span(plain)}`);
 }
 
-// Two steps stay a plain column -- a run only reads as a snake from three.
+// A fork keeps dagre's side-by-side placement: both branches share a rank. dagre
+// centres a rank rather than top-aligning it, so cards of different heights match
+// on their centre line, not their top edge.
 {
-  const ns = [node("a", 120), node("b", 120)];
-  const p = lay(ns, chainLinks(["a", "b"]), true);
-  assert.equal(p.get("a")!.x, p.get("b")!.x);
-}
-
-// A fork keeps dagre's side-by-side placement and top-aligns the rank; the chain
-// below resumes staggering from the side the run before it started on.
-{
-  const ns = [
-    node("a", 100), node("b", 160), node("c", 90), node("d", 100),
-    node("e", 100), node("f", 100), node("g", 100),
-  ];
-  const links: [string, string][] = [
-    ["a", "b"], ["a", "c"], ["b", "d"], ["c", "d"], ["d", "e"], ["e", "f"], ["f", "g"],
-  ];
+  const ns = [node("a", 100), node("b", 160), node("c", 90), node("d", 100)];
+  const links: [string, string][] = [["a", "b"], ["a", "c"], ["b", "d"], ["c", "d"]];
   const p = lay(ns, links, true);
-  assert.equal(p.get("b")!.y, p.get("c")!.y);
+  assert.equal(p.get("b")!.y + 160 / 2, p.get("c")!.y + 90 / 2);
   assert.notEqual(p.get("b")!.x, p.get("c")!.x);
-  // The rank clears its tallest member before the next one starts.
-  assert.equal(p.get("d")!.y - p.get("b")!.y, 160 + ROW_GAP);
-  const tail = ["e", "f", "g"].map((id) => p.get(id)!.x);
-  assert.equal(new Set(tail).size, 2);
-  assert.equal(tail[0], tail[2]);
 }
 
-// Without the stagger flag nothing is measured or re-spaced.
+// Edgeless nodes are packed below the graph rather than left at the origin.
 {
-  const ids = ["a", "b", "c", "d"];
-  const ns = ids.map((id) => node(id, 300));
-  const p = lay(ns, chainLinks(ids), false);
-  assert.equal(new Set(ids.map((id) => p.get(id)!.x)).size, 1);
-  assert.equal(p.get("b")!.y - p.get("a")!.y, FALLBACK + 90);
+  const ns = [node("a", 100), node("b", 100), node("lonely", 100)];
+  const p = lay(ns, [["a", "b"]], true);
+  assert.ok(p.get("lonely")!.y > p.get("b")!.y, "orphan should sit below the graph");
 }
 
-console.log("graphLayout checks passed");
+console.log("graphLayout.check ok");

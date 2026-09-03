@@ -72,9 +72,9 @@ assert.deepEqual(
   Object.keys(componentFields).sort(),
   ["codeReferences", "description", "id", "metadata", "name", "parentId", "state", "type"],
 );
-// All 25 ontology types and all 6 lifecycle states reach the caller as an enum, or it
+// All 26 ontology types and all 6 lifecycle states reach the caller as an enum, or it
 // guesses -- and a guessed type is a wrong icon.
-assert.equal(componentFields.type.enum.length, 25);
+assert.equal(componentFields.type.enum.length, 26);
 assert.deepEqual(componentFields.state.enum, [
   "discovered",
   "proposed",
@@ -85,6 +85,7 @@ assert.deepEqual(componentFields.state.enum, [
 ]);
 assert.ok(componentFields.type.enum.includes("scheduled_job"));
 assert.ok(componentFields.type.enum.includes("external_vendor"));
+assert.ok(componentFields.type.enum.includes("human_role"));
 assert.deepEqual(componentFields.codeReferences.items.required, ["path"]);
 
 const relationships = tool("setRelationships");
@@ -127,11 +128,17 @@ assert.match(classifying, /prefer making it a child of a larger component rather
 assert.match(classifying, /STATE IS THE LIFECYCLE, NOT A SCORE/);
 assert.match(classifying, /CODE IS EVIDENCE, NOT STRUCTURE/);
 assert.match(classifying, /never replaced by a second set of nodes/);
+// Type now decides silhouette, colour, zoom tier and neighbourhood. A caller that
+// does not know that treats it as a label and puts things in the wrong district.
+assert.match(classifying, /TYPE IS FOUR DECISIONS, NOT A LABEL/);
+assert.match(classifying, /metadata\.role/);
+assert.match(componentFields.metadata.description, /outside\|edge\|surface\|compute\|policy\|data\|automation\|concept/);
 
 assert.match(relationships.description, /contains IS HIERARCHY/);
 assert.match(relationships.description, /Hierarchy is stored once/);
 assert.match(relationships.description, /not which function calls which function/);
 assert.match(relationships.description, /Do not attempt to record every possible relationship/);
+assert.match(relationships.description, /RELATIONSHIPS PLACE THINGS/);
 assert.match(tool("showInBolt").description, /This is the answer to a question about a node — not a redraw/);
 assert.match(tool("getOntology").description, /Read before you write/);
 

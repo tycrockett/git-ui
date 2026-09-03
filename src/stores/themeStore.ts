@@ -30,6 +30,12 @@ function withAlpha(hex: string, alpha: number): string {
   return `${hex.replace("#", "").substring(0, 6)}${a}`;
 }
 
+// Rec. 601 is enough to answer "is this a dark theme"; nothing here needs better.
+function isDark(hex: string): boolean {
+  const [r, g, b] = hexToRgb(hex);
+  return (r * 299 + g * 587 + b * 114) / 1000 < 128;
+}
+
 function ensureHash(c: string): string {
   return c.startsWith("#") ? c : `#${c}`;
 }
@@ -87,6 +93,10 @@ function applyThemeCssVars(themeKey: string) {
     "--theme-warning": ensureHash(colors["editorWarning.foreground"] || tokenMap["number"] || "#d19a66"),
     "--theme-error": ensureHash(colors["editorError.foreground"] || deleted),
     "--theme-info": ensureHash(colors["editorInfo.foreground"] || modified),
+    // Role colour is oklch(--role-l --role-c <fixed hue>). Flipping these two is the
+    // whole of light-theme support for the canvas.
+    "--role-l": isDark(bg) ? "0.8" : "0.46",
+    "--role-c": isDark(bg) ? "0.12" : "0.15",
   };
 
   const root = document.documentElement;

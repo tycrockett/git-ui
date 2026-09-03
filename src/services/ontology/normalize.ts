@@ -180,7 +180,8 @@ export function sweep(record: OntologyRecord): OntologyRecord {
     containers,
     components,
     relationships,
-    expanded: record.expanded.filter((id) => containerIds.has(id)),
+    // Components are expandable too, for the detail nested under them.
+    expanded: record.expanded.filter((id) => containerIds.has(id) || !!components[id]),
     positions: positions && Object.keys(positions).length ? positions : null,
     viewport: record.viewport,
     selected: record.selected.filter(alive),

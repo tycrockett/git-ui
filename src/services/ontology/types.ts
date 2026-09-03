@@ -27,6 +27,7 @@ export const ONTOLOGY_TYPES = [
   "external_api",
   "config",
   "infrastructure",
+  "human_role",
 ] as const;
 
 export type OntologyType = (typeof ONTOLOGY_TYPES)[number];
@@ -91,6 +92,7 @@ export const TYPE_LABELS: Record<OntologyType, string> = {
   external_api: "External API",
   config: "Configuration",
   infrastructure: "Infrastructure",
+  human_role: "Human Role",
 };
 
 const TYPES = new Set<string>(ONTOLOGY_TYPES);

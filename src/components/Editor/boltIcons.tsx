@@ -12,7 +12,9 @@ import {
   FlowArrow,
   Function as FunctionIcon,
   Gear,
+  Globe,
   Handshake,
+  ArrowsLeftRight,
   HardDrives,
   Hash,
   Lightning,
@@ -24,6 +26,7 @@ import {
   Stack,
   Table,
   ToggleRight,
+  UserCircle,
   type Icon,
 } from "@phosphor-icons/react";
 import type { OntologyType } from "../../services/ontology/types";
@@ -56,4 +59,18 @@ export const TYPE_ICONS: Record<OntologyType, Icon> = {
   external_api: CloudArrowUp,
   config: ToggleRight,
   infrastructure: HardDrives,
+  human_role: UserCircle,
+};
+
+// A container has no type, so its icon comes from the role its members give it.
+export const ROLE_ICONS: Record<string, Icon> = {
+  outside: Globe,
+  edge: ArrowsLeftRight,
+  surface: Browser,
+  compute: Stack,
+  policy: Scales,
+  data: Database,
+  automation: Clock,
+  concept: Cube,
+  mixed: Buildings,
 };

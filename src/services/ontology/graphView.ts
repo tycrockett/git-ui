@@ -37,13 +37,21 @@ export function buildView(record: OntologyRecord, expandedIn: Iterable<string>):
   const owner = new Map<string, string>();
   for (const c of Object.values(containers)) for (const m of c.componentIds) owner.set(m, c.id);
 
-  // A nested component is not drawn -- it belongs to the sidebar under its parent --
-  // so anything pointing at one is drawn against the outermost component instead.
-  const outermost = (id: string): string => {
+  // A nested component is drawn only once its parent is open, the same rule
+  // containers already follow. Anything pointing at one that is still shut is drawn
+  // against the nearest ancestor that is on the canvas.
+  const componentDrawn = (id: string): boolean => {
+    const parent = components[id]?.parentId;
+    if (!parent || !components[parent]) return true;
+    return componentDrawn(parent) && expanded.has(parent);
+  };
+
+  const nearestDrawn = (id: string): string => {
     let at = id;
     const seen = new Set<string>();
     while (!seen.has(at)) {
       seen.add(at);
+      if (componentDrawn(at)) return at;
       const parent = components[at]?.parentId;
       if (!parent || !components[parent]) return at;
       at = parent;
@@ -86,13 +94,24 @@ export function buildView(record: OntologyRecord, expandedIn: Iterable<string>):
     nodes.push(node);
   }
   for (const component of Object.values(components)) {
-    if (component.parentId && components[component.parentId]) continue;
-    const holder = owner.get(component.id);
-    if (!holder) {
-      nodes.push({ id: component.id, kind: "component", unassigned: true });
+    if (!componentDrawn(component.id)) continue;
+    // A nested component belongs to the component that holds it, not to the container.
+    if (component.parentId && components[component.parentId]) {
+      nodes.push({ id: component.id, kind: "component", parentId: component.parentId });
       continue;
     }
-    if (opened(holder)) nodes.push({ id: component.id, kind: "component", parentId: holder });
+    const holder = owner.get(component.id);
+    if (!holder) {
+      nodes.push({ id: component.id, kind: "component", unassigned: true, expanded: expanded.has(component.id) });
+      continue;
+    }
+    if (opened(holder))
+      nodes.push({
+        id: component.id,
+        kind: "component",
+        parentId: holder,
+        expanded: expanded.has(component.id),
+      });
   }
 
   const resolve = (id: string, direction: PortDirection): Endpoint | null => {
@@ -101,7 +120,9 @@ export function buildView(record: OntologyRecord, expandedIn: Iterable<string>):
       return visible ? { node: visible } : null;
     }
     if (!components[id]) return null;
-    const top = outermost(id);
+    const top = nearestDrawn(id);
+    // Drawn in its own right: the edge lands on it, not on whatever holds it.
+    if (top === id && components[id]?.parentId && components[components[id]!.parentId!]) return { node: id };
     const holder = owner.get(top);
     if (!holder) return { node: top };
     if (opened(holder)) return { node: top };
@@ -159,4 +180,25 @@ export function hiddenInside(record: OntologyRecord, containerId: string): numbe
   if (!container) return 0;
   const children = Object.values(record.containers).filter((c) => c.parentId === containerId).length;
   return container.componentIds.length + children;
+}
+
+// What lights up when something is hovered or selected: the thing itself, whatever it
+// interacts with directly, and the edges between them. One hop, because two is the
+// whole graph again.
+export function neighborhood(
+  edges: ViewEdge[],
+  seeds: Iterable<string>,
+): { nodes: Set<string>; edges: Set<string> } {
+  const seeded = new Set(seeds);
+  const nodes = new Set(seeded);
+  const lit = new Set<string>();
+  if (!seeded.size) return { nodes, edges: lit };
+
+  for (const edge of edges) {
+    if (!seeded.has(edge.source) && !seeded.has(edge.target)) continue;
+    lit.add(edge.id);
+    nodes.add(edge.source);
+    nodes.add(edge.target);
+  }
+  return { nodes, edges: lit };
 }

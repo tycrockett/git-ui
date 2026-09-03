@@ -10,6 +10,7 @@ import {
   childContainersAtom,
   componentsAtom,
   expandedAtom,
+  rolesAtom,
   hostTerminalAtom,
   highlightNoteAtom,
   openCodeRefAtom,
@@ -168,9 +169,13 @@ function Tree() {
 
 function ContainerDetails({ container }: { container: Container }) {
   const components = useAtomValue(componentsAtom);
+  const roles = useAtomValue(rolesAtom);
   const members = container.componentIds.map((id) => components[id]).filter(Boolean);
   return (
     <>
+      <Section title="Role">
+        <span className="bolt-chip">{roles.region.get(container.id) ?? "mixed"}</span>
+      </Section>
       {container.purpose && (
         <Section title="Purpose">
           <div className="text-[11px] leading-[15px]" style={{ color: "var(--theme-fg)" }}>
@@ -237,9 +242,14 @@ function ComponentDetails({ component }: { component: Component }) {
     (r) => r.source === component.id || r.target === component.id,
   );
   const metadata = Object.entries(component.metadata);
+  const roles = useAtomValue(rolesAtom);
 
   return (
     <>
+      <Section title="Role">
+        <span className="bolt-chip">{roles.component.get(component.id) ?? "—"}</span>
+        {component.metadata?.role && <span className="bolt-chip ml-1">set by hand</span>}
+      </Section>
       {component.description && (
         <Section title="Description">
           <div className="text-[11px] leading-[15px]" style={{ color: "var(--theme-fg)" }}>

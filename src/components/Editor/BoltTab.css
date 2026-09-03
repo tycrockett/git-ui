@@ -60,13 +60,141 @@
   padding: 0;
 }
 
+/* An open region is territory, not a box. Its rectangle stops being a hit target so
+   the blob and the header are what respond -- clicking the empty ground between two
+   districts falls through to the pane and deselects, which is the point of an
+   organic boundary. React Flow renders every node as a flat sibling, so this cannot
+   disable the members drawn inside the region. */
+.bolt-canvas .react-flow__node-boltContainer.is-open {
+  pointer-events: none;
+}
+.bolt-canvas .react-flow__node-boltContainer.is-open .bolt-hull,
+.bolt-canvas .react-flow__node-boltContainer.is-open .bolt-region-head,
+.bolt-canvas .react-flow__node-boltContainer.is-open .bolt-port {
+  pointer-events: auto;
+}
+
+.bolt-hull-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  z-index: -1;
+}
+
+.bolt-hull {
+  fill: var(--tint);
+  stroke: var(--rim);
+  stroke-width: 1.5;
+  cursor: grab;
+}
+
+/* ---- Role colour ---- */
+/* Hue is fixed per architectural role so the map does not have to be relearned on a
+   theme switch; lightness and chroma come from the theme, which is what keeps it
+   legible on a light ground as well as a dark one. Colour lands on four things only:
+   the icon, its disc, the object's edge, and a region's wash. Never on body text. */
+
+.bolt-obj {
+  --hue: var(--role-hue-compute);
+  --ink: oklch(var(--role-l) var(--role-c) var(--hue));
+  --tint: oklch(from var(--ink) l c h / 0.13);
+  --rim: oklch(from var(--ink) l c h / 0.4);
+  --glow: oklch(from var(--ink) l c h / 0.22);
+}
+
+.bolt-obj[data-role="outside"] { --hue: var(--role-hue-outside); }
+.bolt-obj[data-role="edge"] { --hue: var(--role-hue-edge); }
+.bolt-obj[data-role="surface"] { --hue: var(--role-hue-surface); }
+.bolt-obj[data-role="compute"] { --hue: var(--role-hue-compute); }
+.bolt-obj[data-role="policy"] { --hue: var(--role-hue-policy); }
+.bolt-obj[data-role="data"] { --hue: var(--role-hue-data); }
+.bolt-obj[data-role="automation"] { --hue: var(--role-hue-automation); }
+.bolt-obj[data-role="concept"] { --hue: var(--role-hue-concept); }
+/* A region with no dominant role gets the neutral ground rather than a lie. */
+.bolt-obj[data-role="mixed"] {
+  --ink: var(--theme-fg-muted);
+  --tint: color-mix(in srgb, var(--theme-fg-muted) 10%, transparent);
+  --rim: color-mix(in srgb, var(--theme-fg-muted) 30%, transparent);
+  --glow: color-mix(in srgb, var(--theme-fg-muted) 18%, transparent);
+}
+
+/* ---- The object stack: identity, then meaning, then detail ---- */
+
+.bolt-disc {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bolt-title {
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--theme-fg);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.bolt-identity {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  line-height: 13px;
+  color: var(--theme-fg-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  /* The tail of an identifier is the part that identifies it. */
+  direction: rtl;
+  text-align: left;
+}
+
+.bolt-purpose {
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--theme-fg-muted);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Lifecycle used to cost a whole chip beside the type chip. It is a dot now: the
+   card's border already carries the same information at a glance. */
+.bolt-dot {
+  width: 5px;
+  height: 5px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: var(--theme-fg-faint);
+}
+.bolt-dot[data-state="discovered"] { background: none; }
+.bolt-dot[data-state="proposed"] {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--theme-fg-muted);
+}
+.bolt-dot[data-state="hardened"] { background: color-mix(in srgb, var(--theme-accent) 55%, transparent); }
+.bolt-dot[data-state="implementing"] { background: color-mix(in srgb, var(--theme-accent) 80%, transparent); }
+.bolt-dot[data-state="implemented"] { background: var(--theme-accent); }
+.bolt-dot[data-state="uncertain"] { background: var(--theme-warning); }
+
 /* ---- Cards ---- */
 /* Every colour is mixed off --theme-accent / --theme-bg-*, so the treatment lands on
-   all 11 themes including the light ones rather than assuming a dark ground. */
+   all 12 themes including a light one rather than assuming a dark ground. */
 
 .bolt-card {
   position: relative;
   width: 220px;
+  height: 120px;
+  overflow: hidden;
   border-radius: 6px;
   border: 1px solid var(--theme-border);
   background: color-mix(in srgb, var(--theme-bg-surface) 88%, transparent);
@@ -84,6 +212,145 @@
   border-radius: 8px;
   border: 1px solid var(--theme-border);
   background: color-mix(in srgb, var(--theme-bg-surface) 35%, transparent);
+}
+
+/* ---- Regions ---- */
+
+.bolt-region-name {
+  font-size: 15px;
+  line-height: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--theme-fg);
+}
+
+.bolt-disc-lg {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+}
+
+/* The caret is chrome. A resting region shows its name and nothing else. */
+.bolt-caret {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.bolt-box:hover .bolt-caret,
+.bolt-box[data-selected] .bolt-caret {
+  opacity: 1;
+}
+
+/* What a collapsed region holds, before you open it: one pip per member. */
+.bolt-pips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.bolt-pip {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--rim);
+}
+
+/* An open region is ground, not a card: the hull carries the edge. */
+.bolt-box[data-expanded] {
+  border-color: transparent;
+  background: transparent;
+}
+
+/* ---- Silhouette ---- */
+/* The outline is what is recognised before any text is read, so every mark is made
+   with border-radius, a spine or a shadow stack -- never clip-path, which would cut
+   the border off the very edge that carries the shape. */
+
+/* Behaviour: a slab with a spine down the side that does the work. */
+.bolt-card[data-shape="compute"] {
+  border-radius: 8px;
+  border-left: 3px solid var(--ink);
+}
+
+/* Storage: a drum, seen slightly from above. */
+.bolt-card[data-shape="store"],
+.bolt-card[data-shape="grid"] {
+  border-radius: 50% 50% 8px 8px / 20px 20px 8px 8px;
+  padding-top: 12px;
+}
+
+/* A table is a drum with rows in it. */
+.bolt-card[data-shape="grid"] {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 13px,
+    color-mix(in srgb, var(--theme-border-subtle) 70%, transparent) 13px 14px
+  );
+}
+
+/* Not ours: a dome, hatched, and outlined twice as heavily as anything inside. */
+.bolt-card[data-shape="external"] {
+  border-radius: 40% 40% 12px 12px / 55% 55% 12px 12px;
+  border: 2px solid var(--rim);
+  padding-top: 14px;
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--tint) 0 2px,
+    transparent 2px 9px
+  );
+}
+
+/* A way in or out: a lozenge that points. */
+.bolt-card[data-shape="gateway"],
+.bolt-card[data-shape="queue"] {
+  border-radius: 8px 22px 22px 8px / 8px 50% 50% 8px;
+  padding-right: 14px;
+}
+
+/* A queue is a gateway with more behind it. */
+.bolt-card[data-shape="queue"] {
+  box-shadow:
+    5px 5px 0 -1px var(--rim),
+    10px 10px 0 -2px var(--rim);
+}
+
+/* A decision: a shield, the only thing on the map that narrows downwards. */
+.bolt-card[data-shape="policy"] {
+  border-radius: 8px 8px 42% 42% / 8px 8px 34% 34%;
+  padding-bottom: 14px;
+}
+
+/* Runs itself: the dotted top edge is the thing nobody pressed. */
+.bolt-card[data-shape="automation"] {
+  border-radius: 8px;
+  border-top: 2px dotted var(--rim);
+}
+
+/* A person, not a program. */
+.bolt-card[data-shape="avatar"] {
+  border-radius: 999px;
+  padding-left: 14px;
+  padding-right: 14px;
+}
+
+/* Implementation detail is a pill, and never carries prose. */
+.bolt-card[data-shape="token"] {
+  width: 132px;
+  border-radius: 999px;
+  padding: 4px 10px;
+  height: 34px;
+}
+.bolt-card[data-shape="token"] .bolt-disc {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+.bolt-card[data-shape="token"] .bolt-title {
+  font-size: 11px;
+  line-height: 14px;
+  -webkit-line-clamp: 1;
+}
+.bolt-card[data-shape="token"] .bolt-identity,
+.bolt-card[data-shape="token"] .bolt-purpose {
+  display: none;
 }
 
 /* Lifecycle is the only thing state changes: a proposed thing is soft and dashed, an
@@ -154,15 +421,6 @@
   white-space: nowrap;
 }
 
-.bolt-port-label {
-  position: absolute;
-  font-size: 9px;
-  line-height: 12px;
-  color: var(--theme-fg-faint);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
 .bolt-edge-label {
   position: absolute;
   pointer-events: none;
@@ -173,4 +431,137 @@
   color: var(--theme-fg-muted);
   background: color-mix(in srgb, var(--theme-bg) 85%, transparent);
   white-space: nowrap;
+}
+
+/* ---- Semantic zoom ---- */
+/* The tier lives on the canvas host and every rule below is a descendant selector,
+   so a zoom gesture never re-renders React. The one law: a tier rule may only touch
+   properties that leave the node's border-box alone. Cards are a fixed 220x120 and
+   the deep panel is out of flow, so nothing here can move the map. */
+
+.bolt-host {
+  container-type: normal;
+}
+
+/* T1, the world. Regions only; everything inside them keeps its place but stops
+   competing for attention, so zooming in reveals objects exactly where they were. */
+.bolt-host[data-tier="1"] .bolt-card {
+  opacity: 0;
+  pointer-events: none;
+}
+.bolt-host[data-tier="1"] .bolt-region-head {
+  transform: scale(1.9);
+  transform-origin: top left;
+}
+.bolt-host[data-tier="1"] .bolt-caret,
+.bolt-host[data-tier="1"] .bolt-dot,
+.bolt-host[data-tier="1"] .bolt-region-head .bolt-purpose {
+  display: none;
+}
+
+/* T2, the region. The nouns of the system: services, stores, vendors, queues.
+   Anything finer collapses back into the pip row it came from. */
+.bolt-host[data-tier="2"] .bolt-card[data-lod="3"],
+.bolt-host[data-tier="2"] .bolt-card[data-lod="4"],
+.bolt-host[data-tier="3"] .bolt-card[data-lod="4"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Prose and exact identity are for reading distance, not for the map. */
+.bolt-host[data-tier="1"] .bolt-identity,
+.bolt-host[data-tier="2"] .bolt-identity,
+.bolt-host[data-tier="1"] .bolt-card .bolt-purpose,
+.bolt-host[data-tier="2"] .bolt-card .bolt-purpose,
+.bolt-host[data-tier="1"] .bolt-refs,
+.bolt-host[data-tier="2"] .bolt-refs {
+  display: none;
+}
+
+.bolt-refs {
+  border-top: 1px solid var(--theme-border-subtle);
+}
+
+/* T4 only. Out of flow, so the card it hangs from never changes size. */
+.bolt-deep {
+  position: absolute;
+  top: 100%;
+  left: 8px;
+  right: 8px;
+  display: none;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: 0 0 6px 6px;
+  background: color-mix(in srgb, var(--theme-bg-widget) 94%, transparent);
+  border: 1px solid var(--theme-border-subtle);
+  border-top: none;
+}
+.bolt-host[data-tier="4"] .bolt-deep {
+  display: flex;
+}
+.bolt-host[data-tier="4"] .bolt-card .bolt-purpose {
+  -webkit-line-clamp: 3;
+}
+
+/* ---- Edges ---- */
+/* Spatial first, graph second. A connector is grey and quiet until it is asked about;
+   placement and containment are what carry the structure the rest of the time. */
+
+.bolt-canvas .react-flow__edge-path {
+  stroke: color-mix(in srgb, var(--theme-border) 70%, transparent);
+  stroke-width: 1.25;
+  transition:
+    stroke 140ms ease,
+    opacity 140ms ease;
+}
+.bolt-canvas .react-flow__edge {
+  opacity: 0.45;
+}
+.bolt-canvas .react-flow__arrowhead polyline {
+  stroke: color-mix(in srgb, var(--theme-border) 70%, transparent);
+}
+
+/* How the code interacts is not worth drawing until you are close enough to read it. */
+.bolt-host[data-tier="1"] .react-flow__edge.w-detail,
+.bolt-host[data-tier="2"] .react-flow__edge.w-detail {
+  display: none;
+}
+/* At world level only the traffic between regions is left. */
+.bolt-host[data-tier="1"] .react-flow__edge.w-structural {
+  opacity: 0.3;
+}
+
+/* ---- Focus: light the neighbourhood, fade the rest ---- */
+
+.bolt-host[data-focus] .react-flow__node.is-dim {
+  opacity: 0.22;
+}
+.bolt-host[data-focus] .react-flow__node {
+  transition: opacity 140ms ease;
+}
+.bolt-canvas .react-flow__edge.is-lit {
+  opacity: 1;
+}
+.bolt-canvas .react-flow__edge.is-lit .react-flow__edge-path {
+  stroke: var(--theme-info);
+  stroke-width: 2;
+}
+.bolt-canvas .react-flow__edge.is-dim {
+  opacity: 0.06;
+}
+
+.bolt-edge-label {
+  display: none;
+}
+.bolt-edge-label[data-lit],
+.bolt-host[data-tier="4"] .bolt-edge-label {
+  display: block;
+}
+
+/* ---- Hover ---- */
+
+.bolt-card:hover {
+  translate: 0 -1px;
+  box-shadow: 0 3px 14px -4px var(--glow);
 }

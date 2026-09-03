@@ -3,10 +3,12 @@ import {
   Background,
   BackgroundVariant,
   Controls,
+  MarkerType,
   ReactFlow,
   ReactFlowProvider,
   useEdgesState,
   useNodesInitialized,
+  useOnViewportChange,
   useNodesState,
   useReactFlow,
   type Edge,
@@ -21,7 +23,8 @@ import { BoltContainer, type ContainerNodeData } from "./BoltContainer";
 import { BoltNode, type ComponentNodeData } from "./BoltNode";
 import { BoltEdgeView } from "./BoltEdge";
 import { BoltSidebar } from "./BoltSidebar";
-import { CARD_HEIGHT, CARD_WIDTH, layoutNested } from "../../services/ontology/nest";
+import { layoutWorld } from "../../services/ontology/nest";
+import { edgeWeight, tierOf, type Tier } from "../../services/ontology/marks";
 import { LIFECYCLE_STATES, type XY } from "../../services/ontology/types";
 import {
   activeSessionAtom,
@@ -30,9 +33,12 @@ import {
   collapseAllAtom,
   componentChange,
   clearPositionsAtom,
+  detailAtom,
   expandAllAtom,
   filteredIdsAtom,
+  focusIdAtom,
   highlightedIdsAtom,
+  neighborhoodAtom,
   isEmptyAtom,
   liveSessionsAtom,
   nodePositionsAtom,
@@ -40,6 +46,7 @@ import {
   ontologyDirectoryAtom,
   ontologyErrorAtom,
   refreshChangedFilesAtom,
+  rolesAtom,
   searchQueryAtom,
   selectNodeAtom,
   selectNodesAtom,
@@ -84,6 +91,11 @@ function BoltTabInner() {
   const highlighted = useAtomValue(highlightedIdsAtom);
   const filtered = useAtomValue(filteredIdsAtom);
   const changedFiles = useAtomValue(changedFilesAtom);
+  const roles = useAtomValue(rolesAtom);
+  const roleOf = useCallback(
+    (id: string) => roles.component.get(id) ?? roles.region.get(id) ?? "mixed",
+    [roles],
+  );
   const activeSession = useAtomValue(activeSessionAtom);
   const [query, setQuery] = useAtom(searchQueryAtom);
   const [stateFilter, setStateFilter] = useAtom(stateFilterAtom);
@@ -98,17 +110,24 @@ function BoltTabInner() {
   const expandAll = useSetAtom(expandAllAtom);
   const collapseAll = useSetAtom(collapseAllAtom);
   const clearPositions = useSetAtom(clearPositionsAtom);
+  const setDetail = useSetAtom(detailAtom);
+  const setFocus = useSetAtom(focusIdAtom);
+  const hood = useAtomValue(neighborhoodAtom);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges] = useEdgesState<Edge>([]);
-  const { fitView, getNodes, setCenter } = useReactFlow();
-  const searchRef = useRef<HTMLInputElement>(null);
+  const { fitView, getNodes } = useReactFlow();
   const [sidebarVisible, setSidebarVisible] = useState(true);
+  // The territory outlines, keyed by container. Kept out of node.data because the
+  // same-shape fast path below carries position and size forward but not data.
+  const [hulls, setHulls] = useState<Record<string, string>>({});
 
   const laidRef = useRef("");
   const measuredRef = useRef("");
   const positionsRef = useRef(new Map<string, XY>());
   const programmaticRef = useRef(false);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const tierRef = useRef<Tier>(3);
 
   // Claude's own process listing is the only way to know which session is in this
   // repo, and it is the source of write attribution. Polled here rather than in the
@@ -137,28 +156,63 @@ function BoltTabInner() {
 
   const rfEdges = useMemo<Edge[]>(
     () =>
-      view.edges.map((edge) => ({
-        id: edge.id,
-        source: edge.source,
-        target: edge.target,
-        // A container endpoint with no port to speak through still needs a named
-        // handle, or React Flow picks whichever it measured first.
-        sourceHandle: edge.sourceHandle ?? (record?.containers[edge.source] ? "out" : undefined),
-        targetHandle: edge.targetHandle ?? (record?.containers[edge.target] ? "in" : undefined),
-        type: "boltEdge",
-        data: {
-          label: edge.types.join(", ") + (edge.count > 1 ? ` ×${edge.count}` : ""),
-          state: edge.state,
-        },
-      })),
+      view.edges
+        // contains is nesting and implements is identity. Neither is an arrow.
+        .filter((edge) => edgeWeight(edge.types) !== "none")
+        .map((edge) => ({
+          id: edge.id,
+          source: edge.source,
+          target: edge.target,
+          // A container endpoint with no port to speak through still needs a named
+          // handle, or React Flow picks whichever it measured first.
+          sourceHandle: edge.sourceHandle ?? (record?.containers[edge.source] ? "out" : undefined),
+          targetHandle: edge.targetHandle ?? (record?.containers[edge.target] ? "in" : undefined),
+          type: "boltEdge",
+          // How responsibilities interact is worth seeing from further out than how
+          // the code does. The class is what the tier CSS gates on.
+          className: `w-${edgeWeight(edge.types)}`,
+          markerEnd: { type: MarkerType.Arrow, width: 12, height: 12 },
+          data: {
+            label: edge.types.join(", ") + (edge.count > 1 ? ` ×${edge.count}` : ""),
+            state: edge.state,
+            lit: false,
+          },
+        })),
     [view.edges, record],
+  );
+
+  // Focus is painted, not rebuilt: spreading the node keeps its `data` by reference,
+  // so BoltNode's memo short-circuits and only the wrapper divs re-render on hover.
+  const styledNodes = useMemo(
+    () =>
+      hood
+        ? nodes.map((node) => ({
+            ...node,
+            className: [node.className, hood.nodes.has(node.id) ? "is-lit" : "is-dim"]
+              .filter(Boolean)
+              .join(" "),
+          }))
+        : nodes,
+    [nodes, hood],
+  );
+
+  const styledEdges = useMemo(
+    () =>
+      hood
+        ? edges.map((edge) => {
+            const lit = hood.edges.has(edge.id);
+            return {
+              ...edge,
+              className: [edge.className, lit ? "is-lit" : "is-dim"].filter(Boolean).join(" "),
+              data: { ...(edge.data as object), lit },
+            } as Edge;
+          })
+        : edges,
+    [edges, hood],
   );
 
   const built = useMemo<Node[]>(() => {
     if (!record) return [];
-    const owner = new Map<string, string>();
-    for (const container of Object.values(record.containers))
-      for (const member of container.componentIds) owner.set(member, container.id);
 
     return view.nodes.map((node) => {
       const dimmed = !!filtered && !filtered.has(node.id);
@@ -179,8 +233,16 @@ function BoltTabInner() {
           inside,
           dimmed,
           highlighted: highlighted.has(node.id),
+          role: roles.region.get(node.id) ?? "mixed",
+          hull: hulls[node.id] ?? null,
         };
-        return { ...base, type: "boltContainer", data, zIndex: node.expanded ? 0 : 1 };
+        return {
+          ...base,
+          type: "boltContainer",
+          data,
+          className: node.expanded ? "is-open" : undefined,
+          zIndex: node.expanded ? 0 : 1,
+        };
       }
       const component = record.components[node.id]!;
       const data: ComponentNodeData = {
@@ -188,21 +250,21 @@ function BoltTabInner() {
         change: componentChange(component.codeReferences, changedFiles),
         dimmed,
         highlighted: highlighted.has(node.id),
-        containerName: record.containers[owner.get(node.id) ?? ""]?.name ?? null,
+        role: roles.component.get(node.id) ?? "compute",
       };
       return { ...base, type: "boltNode", data, zIndex: 2 };
     });
-  }, [record, view.nodes, selectedIds, highlighted, filtered, changedFiles]);
+  }, [record, view.nodes, selectedIds, highlighted, filtered, changedFiles, roles, hulls]);
 
   // The shape is the thing worth re-laying out for: which nodes exist, what is open
   // and what is wired. Renaming a node or moving it through its lifecycle is not.
   const shapeKey = useMemo(
     () =>
       JSON.stringify([
-        view.nodes.map((n) => [n.id, n.parentId ?? "", n.expanded ? 1 : 0]),
+        view.nodes.map((n) => [n.id, n.parentId ?? "", n.expanded ? 1 : 0, roleOf(n.id)]),
         view.edges.map((e) => [e.source, e.sourceHandle ?? "", e.target, e.targetHandle ?? ""]),
       ]),
-    [view],
+    [view, roleOf],
   );
 
   useEffect(() => {
@@ -232,7 +294,8 @@ function BoltTabInner() {
       });
       return;
     }
-    const laid = layoutNested(built, rfEdges).map((node) =>
+    const world = layoutWorld(built, view.edges, roleOf);
+    const laid = world.nodes.map((node) =>
       !node.parentId && savedPositions?.[node.id]
         ? { ...node, position: savedPositions[node.id] }
         : node,
@@ -240,8 +303,9 @@ function BoltTabInner() {
     positionsRef.current = new Map(laid.map((n) => [n.id, n.position]));
     laidRef.current = shapeKey;
     measuredRef.current = "";
+    setHulls(world.hulls);
     setNodes(laid);
-  }, [built, rfEdges, shapeKey, savedPositions, setNodes]);
+  }, [built, view.edges, roleOf, shapeKey, savedPositions, setNodes]);
 
   // Pass two, on the sizes the cards actually rendered at. Estimating a card from its
   // content undercounts a wrapped description by 50px and more, and inside a box that
@@ -250,12 +314,14 @@ function BoltTabInner() {
   useEffect(() => {
     if (!initialized || measuredRef.current === shapeKey || !nodes.length) return;
     measuredRef.current = shapeKey;
-    const laid = layoutNested(getNodes(), rfEdges).map((node) =>
+    const world = layoutWorld(getNodes(), view.edges, roleOf);
+    const laid = world.nodes.map((node) =>
       !node.parentId && savedPositions?.[node.id]
         ? { ...node, position: savedPositions[node.id] }
         : node,
     );
     positionsRef.current = new Map(laid.map((n) => [n.id, n.position]));
+    setHulls(world.hulls);
     setNodes(laid);
     if (!savedViewport) {
       programmaticRef.current = true;
@@ -264,7 +330,22 @@ function BoltTabInner() {
         setTimeout(() => (programmaticRef.current = false), 400);
       });
     }
-  }, [initialized, shapeKey, nodes.length, getNodes, rfEdges, savedPositions, savedViewport, setNodes, fitView]);
+  }, [initialized, shapeKey, nodes.length, getNodes, view.edges, roleOf, savedPositions, savedViewport, setNodes, fitView]);
+
+  // Zoom is semantic, not just geometric. useOnViewportChange writes a callback into
+  // xyflow's store rather than subscribing to the transform, so this runs per frame
+  // during a gesture without re-rendering anything -- and only a tier crossing, three
+  // of them across the whole range, touches the DOM at all.
+  useOnViewportChange({
+    onChange: ({ zoom }) => {
+      const next = tierOf(zoom, tierRef.current);
+      if (next === tierRef.current) return;
+      tierRef.current = next;
+      hostRef.current?.setAttribute("data-tier", String(next));
+      // The only tier that changes what exists rather than what is painted.
+      setDetail(next === 4);
+    },
+  });
 
   // Claude pointing at something is only useful if the camera follows it.
   useEffect(() => {
@@ -272,12 +353,11 @@ function BoltTabInner() {
     const target = getNodes().find((n) => highlighted.has(n.id));
     if (!target) return;
     programmaticRef.current = true;
-    setCenter(target.position.x + CARD_WIDTH / 2, target.position.y + CARD_HEIGHT / 2, {
-      zoom: 1,
-      duration: 250,
-    });
+    // fitView resolves absolute position and measured size; target.position is
+    // parent-relative for a child and a card-sized guess is wrong for a container.
+    void fitView({ nodes: [{ id: target.id }], padding: 0.35, duration: 250, maxZoom: 1 });
     setTimeout(() => (programmaticRef.current = false), 400);
-  }, [highlighted, getNodes, setCenter]);
+  }, [highlighted, getNodes, fitView]);
 
   useEffect(() => {
     const names = [...selectedIds]
@@ -323,7 +403,6 @@ function BoltTabInner() {
           <div className="flex items-center gap-1 flex-1 min-w-0">
             <MagnifyingGlass size={12} style={{ color: "var(--theme-fg-faint)" }} />
             <input
-              ref={searchRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Find a responsibility, a type, a file"
@@ -398,7 +477,12 @@ function BoltTabInner() {
           </div>
         )}
 
-        <div className="relative flex-1 min-h-0">
+        <div
+          ref={hostRef}
+          className="bolt-host relative flex-1 min-h-0"
+          data-tier="3"
+          data-focus={hood ? "" : undefined}
+        >
           {isEmpty ? (
             <div className="absolute inset-0 flex items-center justify-center px-8">
               <div className="max-w-md text-center text-[12px] leading-[18px]" style={{ color: "var(--theme-fg-muted)" }}>
@@ -413,13 +497,15 @@ function BoltTabInner() {
           ) : (
             <ReactFlow
               className="bolt-canvas"
-              nodes={nodes}
-              edges={edges}
+              nodes={styledNodes}
+              edges={styledEdges}
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
               onNodesChange={handleNodesChange}
               onNodeClick={(event, node) => selectNode({ id: node.id, additive: event.metaKey || event.ctrlKey })}
               onPaneClick={() => clearSelection()}
+              onNodeMouseEnter={(_event, node) => setFocus(node.id)}
+              onNodeMouseLeave={() => setFocus(null)}
               onSelectionChange={({ nodes: picked }) => {
                 if (picked.length > 1) selectNodes(picked.map((n) => n.id));
               }}
