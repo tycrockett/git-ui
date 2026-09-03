@@ -5,7 +5,7 @@ import { distance, key, toPixel, type Hex } from "./hex";
 import { ownerOf, placeWorld } from "./place";
 import { formSites } from "./site";
 import { WORLD_VERSION } from "./types";
-import { ROUTE_KIND, borderEdges, occupiedHexes, routeAll, routePoints, routeShape, structurePoint } from "./route";
+import { ROUTE_KIND, borderEdges, gatePoint, occupiedHexes, portGates, routeAll, routePoints, routeShape, structurePoint } from "./route";
 import {
   RELATIONSHIP_TYPES,
   emptyRecord,
@@ -232,5 +232,93 @@ assert.equal(wide.target, "orders.status");
 const inside = scaledRoutes.find((r) => r.scale === "local")!;
 assert.equal(inside.fromId, inside.source, "a local tie joins the two objects themselves");
 assert.equal(inside.toId, inside.target);
+
+// ---- Crossings go through the doors their container declared ----
+
+const bounded: OntologyRecord = emptyRecord();
+for (const c of [
+  component("Intake", "service"),
+  component("receive", "function", "Intake"),
+  component("Submission", "service"),
+  component("submit", "function", "Submission"),
+  component("retry", "function", "Intake"),
+])
+  bounded.components[c.id] = c;
+bounded.containers.intake = container("intake", ["Intake"]);
+bounded.containers.outbound = container("outbound", ["Submission"]);
+bounded.containers.intake.ports = [
+  { id: "intake:out:quote", direction: "out", name: "Quote Request", state: "discovered", componentIds: ["receive"] },
+];
+bounded.containers.outbound.ports = [
+  { id: "outbound:in:quote", direction: "in", name: "Quote Request", state: "discovered", componentIds: ["submit"] },
+];
+for (const r of [rel("receive", "sends", "submit"), rel("receive", "calls", "retry")])
+  bounded.relationships[r.id] = r;
+
+const boundedSites = formSites(bounded, ownerOf(bounded), null);
+const boundedWorld = placeWorld(bounded, null, boundedSites);
+const doors = portGates(bounded, boundedWorld);
+const boundedRoutes = routeAll(bounded, boundedWorld, boundedSites, doors);
+
+assert.equal(doors.size, 2, "both declared ports stand on the ground");
+for (const gate of doors.values()) {
+  assert.equal(
+    boundedWorld.owners[key(gate.hex)],
+    gate.territory,
+    `${gate.portId} does not stand on the land it claims`,
+  );
+  assert.ok(gate.side >= 0 && gate.side < 6);
+}
+// These containers are groupings: their land is really the services' inside them, so the
+// boundary is drawn round what stands there rather than nowhere at all.
+assert.equal(doors.get("intake:out:quote")!.containerId, "intake");
+assert.equal(doors.get("intake:out:quote")!.territory, "Intake", "a grouping's gate stands on its child's border");
+// A door does not move unless the land or the ports do.
+assert.deepEqual(portGates(bounded, boundedWorld), doors, "gates must not drift between builds");
+
+const crossing = boundedRoutes.find((r) => r.source === "receive" && r.target === "submit")!;
+assert.deepEqual(
+  crossing.gates,
+  ["intake:out:quote", "outbound:in:quote"],
+  "a crossing leaves by the way out and arrives by the way in",
+);
+// The run really is laid through them, not merely labelled with them.
+for (const portId of crossing.gates)
+  assert.ok(
+    crossing.hexes.some((hex) => key(hex) === key(doors.get(portId)!.hex)),
+    `${portId} is named but not passed through`,
+  );
+// And the polyline touches the door itself, on the border, not just its parcel.
+const through = routePoints(crossing, boundedWorld, bounded, SIZE, undefined, doors);
+for (const portId of crossing.gates) {
+  const at = gatePoint(doors.get(portId)!, SIZE);
+  assert.ok(
+    through.some((p) => Math.hypot(p.x - at.x, p.y - at.y) < 0.001),
+    `${portId} was not touched by the road through it`,
+  );
+}
+
+// Inside one territory there is no line to cross, so no gate is claimed.
+const homebound = boundedRoutes.find((r) => r.source === "receive" && r.target === "retry");
+assert.deepEqual(homebound?.gates ?? [], [], "a run that crosses nothing goes through no door");
+
+// A crossing no port names still gets over the border, unremarked.
+const undeclared: OntologyRecord = {
+  ...bounded,
+  containers: {
+    ...bounded.containers,
+    intake: { ...bounded.containers.intake, ports: [] },
+    outbound: { ...bounded.containers.outbound, ports: [] },
+  },
+};
+const undoored = routeAll(
+  undeclared,
+  boundedWorld,
+  formSites(undeclared, ownerOf(undeclared), null),
+  portGates(undeclared, boundedWorld),
+);
+const plain = undoored.find((r) => r.source === "receive" && r.target === "submit")!;
+assert.deepEqual(plain.gates, [], "no port, no gate");
+assert.equal(plain.scale, "regional", "but it is still a run across the border");
 
 console.log("route.check ok");

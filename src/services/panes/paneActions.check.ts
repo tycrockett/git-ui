@@ -61,7 +61,7 @@ for (const frac of MAXIMIZE_STEPS) {
   assert.ok(Math.abs(Object.values(sized).reduce((a, b) => a + b, 0) - 1) < 1e-9, "widths must sum to 1");
   assert.ok(Object.values(sized).every((v) => v > 0));
 }
-assert.ok(MAXIMIZE_STEPS[0] < MAXIMIZE_STEPS[1], "cycle shrinks before it grows");
+assert.ok(MAXIMIZE_STEPS[0] > MAXIMIZE_STEPS[1], "cycle grows before it shrinks");
 assert.deepEqual(
   maximizedWidths(build([1], 0), MAXIMIZE_STEPS[0]),
   equalWidths(build([1], 0)),

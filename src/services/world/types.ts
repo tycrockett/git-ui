@@ -8,7 +8,9 @@ export type Placement = { q: number; r: number; slot: number };
 // again -- once -- because the arrangement itself now says something different. Five is
 // where a parcel stopped being a bucket of slots and became a site: one anchor in the
 // middle, satellites on the rim, so an old slot number no longer means what it said.
-export const WORLD_VERSION = 5;
+// Six is where position started saying which layer a thing belongs to, and outside
+// systems left our borders: an old parcel is in the wrong band and on the wrong side.
+export const WORLD_VERSION = 6;
 
 export type World = {
   version: number;

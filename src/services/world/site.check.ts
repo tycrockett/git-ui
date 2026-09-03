@@ -257,13 +257,20 @@ const vendor = build(
   ],
 );
 const reached = form(vendor);
-assert.deepEqual(reached.sites.map((s) => s.anchorId), ["Canopy"], "the vendor is the one place here");
-assert.equal(reached.of.get("PullPayload")!.anchorId, "Canopy");
+// The vendor stands outside our land, so it is not a candidate to gather our code
+// around: the client anchors the site inside, and the payload it produces orbits it.
+assert.deepEqual(
+  reached.sites.map((s) => s.anchorId).sort(),
+  ["Canopy", "getPull"],
+  "the vendor and the client that reaches it are two places, on two sides of the edge",
+);
+assert.equal(reached.of.get("PullPayload")!.anchorId, "getPull");
 assert.equal(
   reached.of.get("PullPayload")!.reason.targetId,
   "getPull",
-  "and it says it was drawn in by the client, not by the vendor",
+  "and it says it was drawn in by the client that produces it",
 );
+assert.deepEqual(reached.sites.find((s) => s.anchorId === "Canopy")!.satellites, [], "our code is not the vendor's");
 
 // A rule two things merely depend on is not swallowed by whichever of them was placed
 // first: depends_on is the weakest tier and does not survive a hop.
@@ -293,48 +300,51 @@ assert.equal(ruled.of.get("validator")!.anchorId, "gates", "and the validator wh
 
 // ---- Precedence: what the user placed, then what was nominated, then what was derived ----
 
+// A graph-shaped answer is not always the semantic one: the busiest node wins on edges
+// alone, and the analysis may know the site is really about something quieter.
 const contested = build(
   [
     ["Svc", "service"],
-    ["CanopyConnect", "external_vendor", "Svc"],
     ["getPull", "function", "Svc"],
     ["createPull", "function", "Svc"],
+    ["PullPayload", "model", "Svc"],
     ["auth", "config", "Svc"],
   ],
   ["Svc"],
   [
-    ["getPull", "integrates_with", "CanopyConnect"],
-    ["createPull", "integrates_with", "CanopyConnect"],
-    ["auth", "depends_on", "CanopyConnect"],
+    ["getPull", "produces", "PullPayload"],
+    ["getPull", "calls", "createPull"],
+    ["getPull", "reads", "auth"],
   ],
 );
 
 const derived = form(contested);
 assert.equal(
-  derived.of.get("CanopyConnect")!.source,
+  derived.of.get("getPull")!.source,
   "derived",
-  "the vendor wins on the evidence alone",
+  "the busiest node wins on the evidence alone",
 );
-assert.equal(derived.of.get("getPull")!.anchorId, "CanopyConnect");
-assert.equal(derived.of.get("auth")!.anchorId, "CanopyConnect");
+assert.equal(derived.of.get("getPull")!.role, "anchor");
+assert.equal(derived.of.get("PullPayload")!.anchorId, "getPull");
+assert.equal(derived.of.get("auth")!.anchorId, "getPull");
 
 // A nomination moves the centre and says so, in the words it was given.
 const nominated: OntologyRecord = {
   ...contested,
   components: {
     ...contested.components,
-    getPull: component("getPull", "function", "Svc", {
+    PullPayload: component("PullPayload", "model", "Svc", {
       spatialRole: "anchor",
-      anchorReason: "Everything here exists to fetch pulls.",
+      anchorReason: "Everything here exists to build a pull payload.",
     }),
   },
 };
 const byAi = form(nominated);
-assert.equal(byAi.of.get("getPull")!.source, "ai");
-assert.equal(byAi.of.get("getPull")!.role, "anchor");
+assert.equal(byAi.of.get("PullPayload")!.source, "ai");
+assert.equal(byAi.of.get("PullPayload")!.role, "anchor");
 assert.equal(
-  byAi.of.get("getPull")!.reason.summary,
-  "Everything here exists to fetch pulls.",
+  byAi.of.get("PullPayload")!.reason.summary,
+  "Everything here exists to build a pull payload.",
   "the reason shown is the one the analysis gave",
 );
 
@@ -347,7 +357,7 @@ const placed: World = {
 const byHand = form(nominated, placed);
 assert.equal(byHand.of.get("createPull")!.source, "manual");
 assert.equal(byHand.of.get("createPull")!.role, "anchor");
-assert.equal(byHand.of.get("getPull")!.source, "ai", "a nomination still stands beside it");
+assert.equal(byHand.of.get("PullPayload")!.source, "ai", "a nomination still stands beside it");
 
 // ---- A nomination naming something the map cannot draw is refused, not half-obeyed ----
 

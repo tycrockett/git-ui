@@ -8,10 +8,12 @@ import { corners, fromPixel, key, parseKey, toPixel, type Hex } from "../../serv
 import { clip, naming, type Naming } from "../../services/world/naming";
 import {
   borderEdges,
+  gatePoint,
   occupiedHexes,
   routePoints,
   routeShape,
   structurePoint,
+  type Gate,
   type Route,
 } from "../../services/world/route";
 import { structureShape } from "../../services/world/structure";
@@ -24,6 +26,7 @@ import {
   clearSelectionAtom,
   hiddenIdsAtom,
   ontologyAtom,
+  gatesAtom,
   routesAtom,
   selectNodeAtom,
   siteOfAtom,
@@ -122,6 +125,7 @@ export function WorldMap() {
   const territoryOf = useAtomValue(territoryOfAtom);
   const siteOf = useAtomValue(siteOfAtom);
   const routes = useAtomValue(routesAtom);
+  const gates = useAtomValue(gatesAtom);
   const selected = useAtomValue(selectedIdsAtom);
   const hidden = useAtomValue(hiddenIdsAtom);
   const traceSteps = useAtomValue(traceStepsAtom);
@@ -697,6 +701,48 @@ export function WorldMap() {
             })}
           </g>
 
+          <g className="world-gates">
+            {[...gates.values()].map((gate) => {
+              const at = gatePoint(gate, HEX);
+              if (!onScreen(at.x, at.y)) return null;
+              const pts = corners(gate.hex, HEX);
+              const a = pts[gate.side];
+              const b = pts[(gate.side + 1) % 6];
+              const along = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+              const nx = -((b.y - a.y) / along);
+              const ny = (b.x - a.x) / along;
+              const reach = HEX * 0.16;
+              return (
+                <g
+                  key={gate.portId}
+                  className="world-gate"
+                  data-direction={gate.direction}
+                  data-state={gate.state}
+                  data-lit={
+                    lit && gate.componentIds.some((id) => lit.has(id)) ? "" : undefined
+                  }
+                >
+                  <line
+                    x1={at.x - nx * reach}
+                    y1={at.y - ny * reach}
+                    x2={at.x + nx * reach}
+                    y2={at.y + ny * reach}
+                  />
+                  {tilePx >= PLACE_TILE_PX && (
+                    <text
+                      x={at.x + nx * reach * 1.9}
+                      y={at.y + ny * reach * 1.9}
+                      className="world-gate-name"
+                      style={{ fontSize: 10 / camera.zoom }}
+                    >
+                      {gate.name}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </g>
+
           <g className="world-links">
             {routes.map((route) => {
               if (route.scale !== "local") return null;
@@ -730,6 +776,7 @@ export function WorldMap() {
                 world={world}
                 record={record}
                 built={built}
+                gates={gates}
                 lit={!lit ? null : lit.has(route.source) && lit.has(route.target)}
                 zoom={camera.zoom}
                 spine={!!journey?.spine.has(route.relationshipId)}
@@ -888,6 +935,7 @@ const RouteLine = memo(function RouteLine({
   world,
   record,
   built,
+  gates,
   lit,
   zoom,
   spine,
@@ -898,6 +946,7 @@ const RouteLine = memo(function RouteLine({
   world: World;
   record: OntologyRecord;
   built: Set<string>;
+  gates: Map<string, Gate>;
   lit: boolean | null;
   zoom: number;
   spine: boolean;
@@ -905,8 +954,8 @@ const RouteLine = memo(function RouteLine({
   hidden: boolean;
 }) {
   const points = useMemo(
-    () => routePoints(route, world, record, HEX, built),
-    [route, world, record, built],
+    () => routePoints(route, world, record, HEX, built, gates),
+    [route, world, record, built, gates],
   );
   if (hidden || points.length < 2) return null;
   const d = routeShape(points, HEX * 0.4);
@@ -920,6 +969,7 @@ const RouteLine = memo(function RouteLine({
       data-lit={lit === true ? "" : undefined}
       data-dim={lit === false ? "" : undefined}
       data-crossing={route.crossesBorder ? "" : undefined}
+      data-gated={route.gates.length ? "" : undefined}
       data-spine={spine ? "" : undefined}
       data-aside={journeyMode && !spine ? "" : undefined}
     >

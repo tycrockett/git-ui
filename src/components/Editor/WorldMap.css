@@ -248,6 +248,41 @@
   opacity: 1;
 }
 
+/* ---- Gates ---- */
+/* A container's declared way in or out, standing on its border. Crossings run through
+   these, so the boundary is one visible thing rather than a bundle of wires over a line.
+   Work arrives from the north and leaves to the south, so the two read differently. */
+
+.world-gate line {
+  stroke: color-mix(in srgb, var(--theme-fg) 52%, transparent);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.world-gate[data-direction="in"] line {
+  stroke: color-mix(in srgb, var(--bolt-family-ingress) 78%, transparent);
+}
+
+.world-gate[data-direction="out"] line {
+  stroke: color-mix(in srgb, var(--bolt-family-external) 78%, transparent);
+}
+
+.world-gate[data-lit] line {
+  stroke-width: 3.4;
+}
+
+.world-gate[data-state="proposed"] line {
+  stroke-dasharray: 3 3;
+}
+
+.world-gate-name {
+  fill: color-mix(in srgb, var(--theme-fg) 62%, transparent);
+  text-anchor: middle;
+  dominant-baseline: middle;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
 /* ---- Ties ---- */
 /* An anchor and its satellites need no road. They are standing in the same place, and
    the place is the claim: a tie says which of them the satellite is explaining, and
@@ -293,6 +328,13 @@
 .world-route[data-scale="regional"] path {
   stroke-width: 2.2;
   opacity: 0.2;
+}
+
+/* A crossing its container declared a door for. It goes through the gate, so it is drawn
+   as the one road it is rather than as another line over the border. */
+.world-route[data-gated] path {
+  stroke-width: 2.6;
+  opacity: 0.26;
 }
 
 .world-route[data-kind="execution"] { --route: var(--bolt-family-compute); }

@@ -13,10 +13,11 @@ import { settingsAtom } from "./directoryStore";
 import { getChangedFiles, type FileChange } from "../services/git/gitStatusOperations";
 import { bracketedPaste, buildAskPrompt, forkCommand } from "../services/ontology/prompt";
 import { TYPE_FAMILY, type Family } from "../services/ontology/visuals";
+import { layersOf } from "../services/world/gravity";
 import { journeyOf } from "../services/world/journey";
 import { hexesByTerritory, ownerOf, placeWorld, territories } from "../services/world/place";
 import { formSites, type Sites } from "../services/world/site";
-import { routeAll } from "../services/world/route";
+import { portGates, routeAll, type Gate } from "../services/world/route";
 import { emptyWorld, type World } from "../services/world/types";
 import {
   applyComponents,
@@ -140,6 +141,7 @@ export function readOntology(directory: unknown) {
     record,
     containsRows: record ? containsRows(record) : [],
     sites: record ? formSites(record, ownerOf(record), record.world) : null,
+    layers: record ? layersOf(record) : null,
   };
 }
 
@@ -210,9 +212,16 @@ export const territoryOfAtom = atom((get) => {
 
 export const territoryHexesAtom = atom((get) => hexesByTerritory(get(worldAtom)));
 
+// Where each container's declared ways in and out stand on the ground. Crossings are
+// laid through these, so the gates have to be known before the roads are.
+export const gatesAtom = atom((get) => {
+  const record = get(ontologyAtom);
+  return record ? portGates(record, get(worldAtom)) : new Map<string, Gate>();
+});
+
 export const routesAtom = atom((get) => {
   const record = get(ontologyAtom);
-  return record ? routeAll(record, get(worldAtom), get(sitesAtom)) : [];
+  return record ? routeAll(record, get(worldAtom), get(sitesAtom), get(gatesAtom)) : [];
 });
 
 // Moving an object by hand makes it authoritative; the allocator never overrules it.

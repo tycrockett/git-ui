@@ -30,6 +30,7 @@ import {
 import { trimSlash } from "../services/ontology/normalize";
 import { buildRoles, type Role } from "../services/ontology/role";
 import type { Sites } from "../services/world/site";
+import type { Layer } from "../services/ontology/types";
 import {
   TYPE_LABELS,
   type Component,
@@ -241,7 +242,12 @@ const containerOut = (c: Container, role: Role | "mixed" | undefined) => ({
 // Site membership travels with the component, because "why is this object in this site?"
 // is a question about the model and not about the renderer. Provenance included: derived
 // is the engine's own answer, ai is a nomination that was honoured, manual is the user's.
-const componentOut = (c: Component, sites: Sites | null, role: Role | undefined) => {
+const componentOut = (
+  c: Component,
+  sites: Sites | null,
+  layers: Map<string, Layer> | null,
+  role: Role | undefined,
+) => {
   const site = sites?.of.get(c.id);
   return {
     id: c.id,
@@ -257,6 +263,10 @@ const componentOut = (c: Component, sites: Sites | null, role: Role | undefined)
     codeReferences: c.codeReferences,
     metadata: c.metadata,
     spatialRole: c.spatialRole ?? null,
+    // How far from the middle of the world this stands, and whether that was your call
+    // or the engine's reading of the evidence.
+    layer: layers?.get(c.id) ?? null,
+    layerSource: c.layer ? "authored" : "derived",
     site: site
       ? {
           id: site.siteId,
@@ -309,7 +319,7 @@ function handleGetOntology(args: any): McpToolResult {
   const directory = cwdOf(args);
   if (!directory) return errorResult(needCwd);
 
-  const { record, containsRows: hierarchy, sites } = readOntology(directory);
+  const { record, containsRows: hierarchy, sites, layers } = readOntology(directory);
   const onScreen = store.get(ontologyDirectoryAtom) === directory;
   if (!record)
     return textResult(
@@ -353,7 +363,7 @@ function handleGetOntology(args: any): McpToolResult {
       expanded: record.expanded,
       selected: record.selected,
       containers: containers.map((c) => containerOut(c, roles.region.get(c.id))),
-      components: components.map((c) => componentOut(c, sites, roles.component.get(c.id))),
+      components: components.map((c) => componentOut(c, sites, layers, roles.component.get(c.id))),
       relationships: relationships.map(relationshipOut),
       // Sites are the middle level of the model: a region says which area, a site says
       // what this place is about. Read them back rather than guessing at the picture.
@@ -375,7 +385,7 @@ function handleGetSelection(args: any): McpToolResult {
   const directory = cwdOf(args);
   if (!directory) return errorResult(needCwd);
 
-  const { record, sites } = readOntology(directory);
+  const { record, sites, layers } = readOntology(directory);
   const onScreen = store.get(ontologyDirectoryAtom) === directory;
   if (!record)
     return textResult(JSON.stringify({ directory, onScreen, selected: [], expanded: [], total: 0 }));
@@ -390,7 +400,10 @@ function handleGetSelection(args: any): McpToolResult {
     }
     const component = record.components[id];
     if (component)
-      selected.push({ kind: "component", ...componentOut(component, sites, roles.component.get(id)) });
+      selected.push({
+        kind: "component",
+        ...componentOut(component, sites, layers, roles.component.get(id)),
+      });
   }
 
   return textResult(

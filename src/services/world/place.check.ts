@@ -84,7 +84,14 @@ assert.ok(!terr.has("canopy_pull"), "a table is a thing, not a place");
 const owns = ownerOf(base);
 assert.equal(owns.get("updateOrCreatePull"), "CanopyService");
 assert.equal(owns.get("canopy_pull.status"), "CanopyService", "a column inherits the land its table stands on");
-assert.equal(owns.get("EZLynx"), "canopy", "a member of a container stands on that container's land");
+// Naming a vendor as part of a responsibility says we integrate with it, not that we
+// own it. Land inside our border would say the second thing.
+assert.equal(owns.get("EZLynx"), EXTERNAL_TERRITORY, "somebody else's system stands outside ours");
+assert.equal(
+  owns.get("updateOrCreatePull"),
+  "CanopyService",
+  "and our own code stays on the land of the responsibility that holds it",
+);
 assert.ok(!owns.has("CanopyService"), "land does not stand on itself");
 
 // ---- Invariants every world must hold ----
@@ -415,19 +422,29 @@ assert.ok(
   homeRow("intake") <= homeRow("store") && homeRow("store") <= homeRow("outbound"),
   "and what it is kept in lies between the two",
 );
+// Outside stands at a frontier, and which one depends on which way the work runs. This
+// story only ever reaches out -- submit integrates_with ezlynx -- so the frontier is past
+// the end of the journey, not before its beginning.
 assert.ok(
-  homeRow(EXTERNAL_TERRITORY) <= homeRow("intake"),
-  "what is outside the system stands at the frontier",
+  homeRow(EXTERNAL_TERRITORY) > homeRow("intake"),
+  "a system we reach out to stands beyond where the work arrives",
 );
 
 // And the world stays a country, not a column: the lean never costs compactness.
 const rows = Object.values(told.homes).map((at) => parseKey(at).r);
 assert.ok(Math.max(...rows) - Math.min(...rows) <= 6, `the world spans ${Math.max(...rows) - Math.min(...rows)} rows`);
-for (const [t, at] of Object.entries(told.homes))
-  assert.ok(
-    distance(parseKey(at), { q: 0, r: 0 }) <= 4,
-    `${t} was founded ${distance(parseKey(at), { q: 0, r: 0 })} parcels from the middle of the world`,
-  );
+// Our own country stays compact around the middle. What is outside it settles a band
+// further out, which is the point: the distance says whose responsibility it is.
+for (const [t, at] of Object.entries(told.homes)) {
+  const out = distance(parseKey(at), { q: 0, r: 0 });
+  const limit = t === EXTERNAL_TERRITORY ? 7 : 4;
+  assert.ok(out <= limit, `${t} was founded ${out} parcels from the middle of the world`);
+}
+assert.ok(
+  distance(parseKey(told.homes[EXTERNAL_TERRITORY]), { q: 0, r: 0 }) >
+    distance(parseKey(told.homes.store), { q: 0, r: 0 }),
+  "and what is outside settles further out than what we keep",
+);
 assert.ok(homeCol("shared") !== undefined);
 
 // The orientation is founded once and then kept: rebuilding moves nothing.
