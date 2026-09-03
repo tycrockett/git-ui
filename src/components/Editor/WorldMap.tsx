@@ -4,7 +4,7 @@ import { TYPE_ICONS } from "./boltIcons";
 import { TYPE_FAMILY, TYPE_SHAPE } from "../../services/ontology/visuals";
 import { TYPE_LABELS } from "../../services/ontology/types";
 import { CENTRE, HEX_SLOTS, LAND_TYPES, cost, footprint } from "../../services/world/capacity";
-import { corners, fromPixel, key, parseKey, toPixel, type Hex } from "../../services/world/hex";
+import { corners, fromPixel, key, parseKey, toPixel, type Hex, type Point } from "../../services/world/hex";
 import { clip, naming, type Naming } from "../../services/world/naming";
 import {
   borderEdges,
@@ -13,11 +13,10 @@ import {
   routePoints,
   routeShape,
   structurePoint,
-  type Gate,
   type Route,
 } from "../../services/world/route";
 import { structureShape } from "../../services/world/structure";
-import { EXTERNAL_TERRITORY, type World } from "../../services/world/types";
+import { EXTERNAL_TERRITORY } from "../../services/world/types";
 import type { JourneyRole } from "../../services/world/journey";
 import {
   cameraTargetAtom,
@@ -39,7 +38,7 @@ import {
   viewportAtom,
   worldAtom,
 } from "../../stores/ontologyStore";
-import type { Component, OntologyRecord, OntologyType } from "../../services/ontology/types";
+import type { Component, OntologyType } from "../../services/ontology/types";
 
 // The world. Land is hexes, territory is the hexes a responsibility owns, structures
 // stand in fixed slots on them and relationships are roads laid over the tiles. Nothing
@@ -236,6 +235,19 @@ export function WorldMap() {
   // is how a name's drawn width is known before it is drawn.
   const PLACE_CHAR = 0.78;
   const built = useMemo(() => occupiedHexes(world), [world]);
+
+  // Every road, laid once. The labels need to know where the roads are so they do not sit
+  // on them, and a lit run has to be drawn after the ones it crosses.
+  const roads = useMemo(
+    () =>
+      record
+        ? routes
+            .filter((route) => route.scale !== "local")
+            .map((route) => ({ route, points: routePoints(route, world, record, HEX, built, gates) }))
+            .filter((road) => road.points.length >= 2)
+        : [],
+    [routes, world, record, built, gates],
+  );
 
   // A place name belongs over open ground, not on top of the structures. Score every
   // parcel the territory owns by how built up it and its neighbours are, then take the
@@ -563,6 +575,25 @@ export function WorldMap() {
   // already claimed is not drawn at all. Nothing on the map moves to make room for text.
   const drawn = useMemo(() => {
     const claimed: Box[] = [];
+    // A name laid over a road hides the road and is itself harder to read. Roads cannot
+    // move for text, so the text moves for them -- and only a resting name does: one the
+    // user asked for is always drawn.
+    const onARoad = (box: Box) => {
+      const [x, y, w, h] = box;
+      const left = x - w / 2;
+      const right = x + w / 2;
+      const top = y - h / 2;
+      const bottom = y + h / 2;
+      for (const { points } of roads)
+        for (let i = 1; i < points.length; i++) {
+          const a = points[i - 1];
+          const b = points[i];
+          if (Math.max(a.x, b.x) < left || Math.min(a.x, b.x) > right) continue;
+          if (Math.max(a.y, b.y) < top || Math.min(a.y, b.y) > bottom) continue;
+          if (segmentCrosses(a, b, left, top, right, bottom)) return true;
+        }
+      return false;
+    };
     const clear = (box: Box) => {
       const [x, y, w, h] = box;
       for (const [cx, cy, cw, ch] of claimed)
@@ -610,6 +641,7 @@ export function WorldMap() {
         )
       )
         return;
+      if (!held && onARoad(box)) return;
       if (!held && !clear(box)) return;
       if (held) claimed.push(box);
       seen.add(s.id);
@@ -630,7 +662,7 @@ export function WorldMap() {
     if (tilePx >= LANDMARK_TILE_PX)
       for (const s of structures) if (landmarks.has(s.id)) add(s, "landmark");
     return out;
-  }, [structures, byId, labels, landmarks, selected, hover, heldSites, hidden, camera, view]);
+  }, [structures, byId, labels, landmarks, roads, selected, hover, heldSites, hidden, camera, view]);
 
   const hovered = hover ? byId.get(hover.id) : null;
 
@@ -768,22 +800,23 @@ export function WorldMap() {
             })}
           </g>
 
+          {/* A run the user is following is laid last, so it passes over everything it
+              crosses rather than being broken by it. */}
           <g className="world-routes">
-            {routes.map((route) => (
-              route.scale === "local" ? null : <RouteLine
-                key={route.id}
-                route={route}
-                world={world}
-                record={record}
-                built={built}
-                gates={gates}
-                lit={!lit ? null : lit.has(route.source) && lit.has(route.target)}
-                zoom={camera.zoom}
-                spine={!!journey?.spine.has(route.relationshipId)}
-                journeyMode={journeyMode}
-                hidden={hidden.has(route.source) || hidden.has(route.target)}
-              />
-            ))}
+            {[...roads]
+              .sort((a, b) => Number(isLit(lit, a.route)) - Number(isLit(lit, b.route)))
+              .map(({ route, points }) => (
+                <RouteLine
+                  key={route.id}
+                  route={route}
+                  points={points}
+                  lit={!lit ? null : isLit(lit, route)}
+                  zoom={camera.zoom}
+                  spine={!!journey?.spine.has(route.relationshipId)}
+                  journeyMode={journeyMode}
+                  hidden={hidden.has(route.source) || hidden.has(route.target)}
+                />
+              ))}
           </g>
 
           {/* Place names are the map's own layer: under the structures, over open ground. */}
@@ -930,12 +963,46 @@ export function WorldMap() {
   );
 }
 
+// Does this run of road pass through the box a name wants? Either an end sits inside it,
+// or the run cuts one of its sides.
+function segmentCrosses(
+  a: Point,
+  b: Point,
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+): boolean {
+  const inside = (p: Point) => p.x >= left && p.x <= right && p.y >= top && p.y <= bottom;
+  if (inside(a) || inside(b)) return true;
+  const side = (
+    p1: Point,
+    p2: Point,
+    p3: Point,
+    p4: Point,
+  ): boolean => {
+    const d = (m: Point, n: Point, o: Point) => (n.x - m.x) * (o.y - m.y) - (n.y - m.y) * (o.x - m.x);
+    const d1 = d(p3, p4, p1);
+    const d2 = d(p3, p4, p2);
+    const d3 = d(p1, p2, p3);
+    const d4 = d(p1, p2, p4);
+    return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
+  };
+  const corners: Array<[Point, Point]> = [
+    [{ x: left, y: top }, { x: right, y: top }],
+    [{ x: right, y: top }, { x: right, y: bottom }],
+    [{ x: right, y: bottom }, { x: left, y: bottom }],
+    [{ x: left, y: bottom }, { x: left, y: top }],
+  ];
+  return corners.some(([c, d]) => side(a, b, c, d));
+}
+
+const isLit = (lit: Set<string> | null, route: Route) =>
+  !!lit && lit.has(route.source) && lit.has(route.target);
+
 const RouteLine = memo(function RouteLine({
   route,
-  world,
-  record,
-  built,
-  gates,
+  points,
   lit,
   zoom,
   spine,
@@ -943,20 +1010,13 @@ const RouteLine = memo(function RouteLine({
   hidden,
 }: {
   route: Route;
-  world: World;
-  record: OntologyRecord;
-  built: Set<string>;
-  gates: Map<string, Gate>;
+  points: Point[];
   lit: boolean | null;
   zoom: number;
   spine: boolean;
   journeyMode: boolean;
   hidden: boolean;
 }) {
-  const points = useMemo(
-    () => routePoints(route, world, record, HEX, built, gates),
-    [route, world, record, built, gates],
-  );
   if (hidden || points.length < 2) return null;
   const d = routeShape(points, HEX * 0.4);
   const mid = points[Math.floor(points.length / 2)];
@@ -973,6 +1033,10 @@ const RouteLine = memo(function RouteLine({
       data-spine={spine ? "" : undefined}
       data-aside={journeyMode && !spine ? "" : undefined}
     >
+      {/* Only the run being followed is cased. At rest the roads are faint enough that
+          two crossing is not a legibility problem, and a casing under every one of them
+          would carve a channel through the ground it is laid on. */}
+      {lit === true && <path d={d} className="world-route-casing" />}
       <path d={d} />
       {/* Quiet by default: the kind of a relationship is read when it is asked about. */}
       {lit === true && (

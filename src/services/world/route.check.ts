@@ -4,7 +4,7 @@ import { ANCHOR_RADIUS, MIN_GAP } from "./capacity";
 import { distance, key, toPixel, type Hex } from "./hex";
 import { ownerOf, placeWorld } from "./place";
 import { formSites } from "./site";
-import { WORLD_VERSION } from "./types";
+import { WORLD_VERSION, type World } from "./types";
 import { ROUTE_KIND, borderEdges, gatePoint, occupiedHexes, portGates, routeAll, routePoints, routeShape, structurePoint } from "./route";
 import {
   RELATIONSHIP_TYPES,
@@ -320,5 +320,124 @@ const undoored = routeAll(
 const plain = undoored.find((r) => r.source === "receive" && r.target === "submit")!;
 assert.deepEqual(plain.gates, [], "no port, no gate");
 assert.equal(plain.scale, "regional", "but it is still a run across the border");
+
+// ---- A road goes the readable way, not the short one ----
+
+// One territory, a thing at each end, and three structures standing in the middle of the
+// straight run between them. Passing behind one is allowed; ploughing through a
+// settlement is what the detour is for.
+function laidOut(occupants: Array<[string, number, number, number]>, owners: Record<string, string>) {
+  const record: OntologyRecord = emptyRecord();
+  const members: string[] = [];
+  for (const [id] of occupants) {
+    record.components[id] = component(id, "function");
+    members.push(id);
+  }
+  record.containers.T = container("T", members);
+  const world: World = {
+    version: WORLD_VERSION,
+    placements: Object.fromEntries(occupants.map(([id, q, r, slot]) => [id, { q, r, slot }])),
+    owners,
+    homes: { T: "0,0" },
+    pinned: [],
+    sites: {},
+  };
+  return { record, world };
+}
+
+const straight = "0,0 1,0 2,0 3,0 4,0".split(" ");
+const crowd = laidOut(
+  [
+    ["west", 0, 0, 0],
+    ["east", 4, 0, 0],
+    ["mid1", 2, 0, 0],
+    ["mid2", 2, 0, 1],
+    ["mid3", 2, 0, 2],
+  ],
+  Object.fromEntries(straight.map((k) => [k, "T"])),
+);
+crowd.record.relationships[rel("west", "calls", "east").id] = rel("west", "calls", "east");
+const crowdSites = formSites(crowd.record, ownerOf(crowd.record), crowd.world);
+const detoured = routeAll(crowd.record, crowd.world, crowdSites, new Map())[0];
+
+assert.ok(detoured, "the run exists");
+assert.ok(
+  !detoured.hexes.some((hex) => key(hex) === "2,0"),
+  `the road ploughed through the settlement at 2,0: ${detoured.hexes.map(key).join(" ")}`,
+);
+assert.ok(
+  detoured.hexes.length > 5,
+  "and it is longer than the straight run, which is the whole point",
+);
+// Still a chain of touching parcels: a detour is a road, not a jump.
+for (let i = 1; i < detoured.hexes.length; i++)
+  assert.equal(distance(detoured.hexes[i - 1], detoured.hexes[i]), 1, "the detour must stay a chain");
+
+// With the middle clear it takes the straight run, so the detour above was the obstacle
+// talking and not a bias in the search.
+const clear = laidOut(
+  [["west", 0, 0, 0], ["east", 4, 0, 0]],
+  Object.fromEntries(straight.map((k) => [k, "T"])),
+);
+clear.record.relationships[rel("west", "calls", "east").id] = rel("west", "calls", "east");
+const direct = routeAll(clear.record, clear.world, formSites(clear.record, ownerOf(clear.record), clear.world), new Map())[0];
+assert.deepEqual(direct.hexes.map(key), straight, "empty ground is crossed straight");
+
+// Land belonging to a region the run has no business in is avoided too.
+const trespass = laidOut(
+  [["west", 0, 0, 0], ["east", 4, 0, 0]],
+  { "0,0": "T", "1,0": "T", "2,0": "Elsewhere", "3,0": "T", "4,0": "T" },
+);
+trespass.record.relationships[rel("west", "calls", "east").id] = rel("west", "calls", "east");
+const around = routeAll(trespass.record, trespass.world, formSites(trespass.record, ownerOf(trespass.record), trespass.world), new Map())[0];
+assert.ok(
+  !around.hexes.some((hex) => key(hex) === "2,0"),
+  "a road does not cut through a region it has nothing to do with",
+);
+
+// Same world, same roads. The search accumulates traffic as it lays them, so this is the
+// assertion that the order it lays them in is fixed.
+assert.deepEqual(
+  routeAll(crowd.record, crowd.world, crowdSites, new Map()),
+  routeAll(crowd.record, crowd.world, crowdSites, new Map()),
+  "roads must be laid the same way every time",
+);
+
+// ---- A gate stands on the side that faces what it connects ----
+
+const facing: OntologyRecord = emptyRecord();
+facing.components.client = component("client", "function");
+facing.components.Vendor = component("Vendor", "external_vendor");
+facing.containers.app = container("app", ["client"]);
+facing.containers.app.ports = [
+  { id: "app:out:call", direction: "out", name: "Call Vendor", state: "discovered", componentIds: ["client"] },
+];
+facing.containers.outside = container("outside", ["Vendor"]);
+facing.relationships[rel("client", "integrates_with", "Vendor").id] = rel("client", "integrates_with", "Vendor");
+
+const blob = ["0,0", "1,0", "0,1", "1,-1"];
+const eastWorld: World = {
+  version: WORLD_VERSION,
+  placements: { client: { q: 0, r: 0, slot: 0 }, Vendor: { q: 6, r: 0, slot: 0 } },
+  owners: { ...Object.fromEntries(blob.map((k) => [k, "app"])), "6,0": "outside" },
+  homes: { app: "0,0", outside: "6,0" },
+  pinned: [],
+  sites: {},
+};
+const eastGate = portGates(facing, eastWorld, 1).get("app:out:call")!;
+assert.ok(eastGate, "the port stands somewhere");
+const eastAt = gatePoint(eastGate, 1);
+assert.ok(eastAt.x > 0, `a vendor to the east should put its gate on the eastern edge, got x=${eastAt.x.toFixed(2)}`);
+
+// Move the vendor and the gate moves with it: a port belongs to a boundary, not to a
+// fixed corner of it.
+const westWorld: World = {
+  ...eastWorld,
+  placements: { ...eastWorld.placements, Vendor: { q: -6, r: 0, slot: 0 } },
+  owners: { ...Object.fromEntries(blob.map((k) => [k, "app"])), "-6,0": "outside" },
+  homes: { app: "0,0", outside: "-6,0" },
+};
+const westAt = gatePoint(portGates(facing, westWorld, 1).get("app:out:call")!, 1);
+assert.ok(westAt.x < eastAt.x, "the gate follows what it faces");
 
 console.log("route.check ok");

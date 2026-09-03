@@ -323,6 +323,17 @@
   opacity: 0.13;
 }
 
+/* The cartographer's trick, kept for the run the user is following: it is laid on a
+   stroke of the map's own ground, so everything it crosses is visibly broken beneath it
+   and the road can be traced end to end without losing it at a junction that is not one.
+   Lit runs are drawn last, so this only ever breaks the roads under this one. */
+.world-route-casing {
+  stroke: var(--theme-bg) !important;
+  stroke-width: 6 !important;
+  opacity: 0.92 !important;
+  stroke-dasharray: none !important;
+}
+
 /* Three scales, and the difference is reach. A run between two places in one region is
    ordinary infrastructure; a run leaving the region is the road worth following. */
 .world-route[data-scale="regional"] path {
