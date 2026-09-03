@@ -1,28 +1,34 @@
 import { useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { ArrowBendUpRight, CaretDown, CaretRight, PaperPlaneRight } from "@phosphor-icons/react";
+import { ArrowBendUpRight, CaretDown, CaretRight, MapPin, PaperPlaneRight } from "@phosphor-icons/react";
 import { Prose } from "./OntologyProse";
 import { TYPE_ICONS } from "./boltIcons";
-import { TYPE_FAMILY } from "../../services/ontology/tiers";
+import { TYPE_FAMILY } from "../../services/ontology/visuals";
+import { HEX_SLOTS, cost } from "../../services/world/capacity";
 import { TYPE_LABELS, type Component, type Container } from "../../services/ontology/types";
 import {
   askAboutAtom,
   askModeAtom,
+  cameraTargetAtom,
   childContainersAtom,
   componentsAtom,
   expandedAtom,
-  hostTerminalAtom,
   highlightNoteAtom,
-  openCodeRefAtom,
+  hostTerminalAtom,
   ontologyAtom,
+  openCodeRefAtom,
   relationshipsAtom,
   revealAtom,
   rootContainersAtom,
   selectNodeAtom,
   selectedIdsAtom,
   selectedObjectsAtom,
+  territoriesAtom,
+  territoryOfAtom,
   toggleExpandedAtom,
+  traceAtom,
   unassignedComponentsAtom,
+  worldAtom,
 } from "../../stores/ontologyStore";
 
 const label = "text-[9px] uppercase tracking-wider";
@@ -244,6 +250,13 @@ function ContainerDetails({ container }: { container: Container }) {
 function ComponentDetails({ component }: { component: Component }) {
   const relationships = useAtomValue(relationshipsAtom);
   const components = useAtomValue(componentsAtom);
+  const world = useAtomValue(worldAtom);
+  const places = useAtomValue(territoriesAtom);
+  const standsIn = useAtomValue(territoryOfAtom);
+  const setTrace = useSetAtom(traceAtom);
+  const setCamera = useSetAtom(cameraTargetAtom);
+  const at = world.placements[component.id];
+  const territory = places.get(standsIn.get(component.id) ?? "");
   const nested = Object.values(components).filter((c) => c.parentId === component.id);
   const openRef = useSetAtom(openCodeRefAtom);
   const wired = Object.values(relationships).filter(
@@ -253,6 +266,48 @@ function ComponentDetails({ component }: { component: Component }) {
 
   return (
     <>
+      {/* The map is spatial, so the panel says exactly where: which land, which parcel. */}
+      {(territory || at) && (
+        <Section title="Where">
+          <div className="flex flex-col gap-[3px] text-[11px]">
+            {territory && (
+              <button
+                data-hint-group="bolt-card"
+                className="flex items-center gap-1 text-left cursor-pointer hover:underline"
+                style={{ color: "var(--theme-fg)" }}
+                onClick={() => setCamera({ id: component.id, at: Date.now() })}
+                title="Go there"
+              >
+                <MapPin size={11} style={{ color: "var(--theme-fg-faint)" }} />
+                {territory.name}
+              </button>
+            )}
+            {at && (
+              <span className="font-mono text-[10px]" style={{ color: "var(--theme-fg-faint)" }}>
+                hex {at.q},{at.r} · slot {at.slot} · {cost(component.type)} of {HEX_SLOTS} units
+              </span>
+            )}
+            <div className="flex gap-1 mt-1">
+              <button
+                data-hint-group="bolt-card"
+                className="bolt-chip cursor-pointer"
+                onClick={() => setTrace({ rootId: component.id, depth: 1 })}
+                title="Follow what this reaches, one hop at a time"
+              >
+                trace
+              </button>
+              <button
+                data-hint-group="bolt-card"
+                className="bolt-chip cursor-pointer"
+                onClick={() => setCamera({ id: component.id, at: Date.now() })}
+                title="Put the camera on it"
+              >
+                go there
+              </button>
+            </div>
+          </div>
+        </Section>
+      )}
       {component.description && (
         <Section title="Description">
           <div className="text-[11px] leading-[15px]" style={{ color: "var(--theme-fg)" }}>
@@ -279,18 +334,45 @@ function ComponentDetails({ component }: { component: Component }) {
           </div>
         </Section>
       )}
-      {wired.length > 0 && (
-        <Section title="Interactions">
+      {wired.filter((r) => r.source === component.id).length > 0 && (
+        <Section title="Reaches">
           <div className="flex flex-col gap-[2px]">
-            {wired.map((r) => (
-              <div key={r.id} className="flex items-center gap-1 text-[11px]">
-                <span className="bolt-chip">{r.type}</span>
-                <span className="truncate" style={{ color: "var(--theme-fg-muted)" }}>
-                  {r.source === component.id ? "→ " : "← "}
-                  {(components[r.source === component.id ? r.target : r.source] ?? { name: r.source === component.id ? r.target : r.source }).name}
-                </span>
-              </div>
-            ))}
+            {wired
+              .filter((r) => r.source === component.id)
+              .map((r) => (
+                <button
+                  key={r.id}
+                  data-hint-group="bolt-card"
+                  className="flex items-center gap-1 text-[11px] text-left cursor-pointer"
+                  onClick={() => setCamera({ id: r.target, at: Date.now() })}
+                >
+                  <span className="bolt-chip">{r.type}</span>
+                  <span className="truncate" style={{ color: "var(--theme-fg-muted)" }}>
+                    → {(components[r.target] ?? { name: r.target }).name}
+                  </span>
+                </button>
+              ))}
+          </div>
+        </Section>
+      )}
+      {wired.filter((r) => r.target === component.id).length > 0 && (
+        <Section title="Reached by">
+          <div className="flex flex-col gap-[2px]">
+            {wired
+              .filter((r) => r.target === component.id)
+              .map((r) => (
+                <button
+                  key={r.id}
+                  data-hint-group="bolt-card"
+                  className="flex items-center gap-1 text-[11px] text-left cursor-pointer"
+                  onClick={() => setCamera({ id: r.source, at: Date.now() })}
+                >
+                  <span className="bolt-chip">{r.type}</span>
+                  <span className="truncate" style={{ color: "var(--theme-fg-muted)" }}>
+                    ← {(components[r.source] ?? { name: r.source }).name}
+                  </span>
+                </button>
+              ))}
           </div>
         </Section>
       )}

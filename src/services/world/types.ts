@@ -1,0 +1,29 @@
+// Where a thing stands, and who owns the ground it stands on. This is renderer state,
+// not ontology truth -- it is persisted beside the record so the world a user learned
+// is the world they come back to.
+
+export type Placement = { q: number; r: number; slot: number };
+
+export type World = {
+  // Component id -> its permanent parcel and the unit it starts on inside that parcel.
+  placements: Record<string, Placement>;
+  // Hex key -> the territory holding it. A territory's shape is just the hexes it owns.
+  owners: Record<string, string>;
+  // Territory id -> the hex it was founded on, so it keeps its ground across rebuilds.
+  homes: Record<string, string>;
+  // Placements the user made by hand. Never overridden by the allocator.
+  pinned: string[];
+};
+
+export const emptyWorld = (): World => ({ placements: {}, owners: {}, homes: {}, pinned: [] });
+
+// Where anything with no container of its own lives: outside the application's border.
+export const EXTERNAL_TERRITORY = "~external";
+
+export type Territory = {
+  id: string;
+  name: string;
+  // The territory this one sits inside, drawn as the fainter outer border.
+  parentId: string | null;
+  kind: "container" | "component" | "external";
+};

@@ -13,6 +13,7 @@ import {
   applyComponentsAtom,
   applyContainersAtom,
   applyRelationshipsAtom,
+  cameraTargetAtom,
   changeExpandedAtom,
   highlightAtom,
   liveSessionsAtom,
@@ -410,6 +411,9 @@ function handleShowInBolt(args: any): McpToolResult {
   const did: string[] = [];
   if (select.length) {
     store.set(selectNodesAtom, select);
+    // Pointing at something in a persistent world means travelling to it: the camera
+    // moves, the structure does not.
+    store.set(cameraTargetAtom, { id: select[0], at: Date.now() });
     did.push(`selected ${select.length}`);
   }
   if (expand.size || collapse.length) {
@@ -422,6 +426,7 @@ function handleShowInBolt(args: any): McpToolResult {
   if (Array.isArray(args?.highlight) || note) {
     const on = highlight.length > 0 || !!note;
     store.set(highlightAtom, on ? { directory, ids: highlight, note } : null);
+    if (on && highlight.length) store.set(cameraTargetAtom, { id: highlight[0], at: Date.now() });
     did.push(on ? `highlighted ${highlight.length}` : "cleared the highlight");
   }
   if (filter !== null) {

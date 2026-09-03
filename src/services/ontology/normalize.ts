@@ -16,6 +16,7 @@ import {
   portId,
   relationshipId,
 } from "./types";
+import { EXTERNAL_TERRITORY, type World } from "../world/types";
 
 // Everything here arrives from a tool call, so nothing is trusted. One cleaner per
 // shape, a batch that validates before it writes, and every mutation ending in
@@ -176,6 +177,23 @@ export function sweep(record: OntologyRecord): OntologyRecord {
     ? Object.fromEntries(Object.entries(record.positions).filter(([id]) => alive(id)))
     : null;
 
+  // Land a dead territory held is released, but a parcel is never taken back from a
+  // territory that still exists: empty ground is what keeps the map recognisable.
+  const world = record.world
+    ? {
+        placements: Object.fromEntries(
+          Object.entries(record.world.placements).filter(([id]) => componentIds.has(id)),
+        ),
+        owners: Object.fromEntries(
+          Object.entries(record.world.owners).filter(([, t]) => alive(t) || t === EXTERNAL_TERRITORY),
+        ),
+        homes: Object.fromEntries(
+          Object.entries(record.world.homes).filter(([t]) => alive(t) || t === EXTERNAL_TERRITORY),
+        ),
+        pinned: record.world.pinned.filter((id) => componentIds.has(id)),
+      }
+    : null;
+
   return {
     containers,
     components,
@@ -184,6 +202,7 @@ export function sweep(record: OntologyRecord): OntologyRecord {
     positions: positions && Object.keys(positions).length ? positions : null,
     viewport: record.viewport,
     selected: record.selected.filter(alive),
+    world,
   };
 }
 
@@ -797,6 +816,7 @@ export function reviveRecord(raw: unknown): OntologyRecord {
   const zoom = num(src.viewport?.zoom);
 
   return sweep({
+    world: reviveWorld(src.world),
     containers,
     components,
     relationships,
@@ -812,6 +832,31 @@ export function reviveRecord(raw: unknown): OntologyRecord {
 // The hierarchy the store keeps on parentId and componentIds, handed back as the
 // `contains` rows the caller wrote, so a caller that diffs its writes against a
 // read sees no phantom difference.
+// A world read back off disk. A parcel with a bad coordinate is dropped rather than
+// trusted: the allocator will hand that component a real one on the next build.
+function reviveWorld(src: any): World | null {
+  if (!src || typeof src !== "object") return null;
+  const placements: Record<string, { q: number; r: number; slot: number }> = {};
+  for (const [id, at] of Object.entries((src.placements ?? {}) as Record<string, any>)) {
+    const q = num(at?.q);
+    const r = num(at?.r);
+    const slot = num(at?.slot);
+    if (q === null || r === null || slot === null) continue;
+    placements[id] = { q: Math.round(q), r: Math.round(r), slot: Math.round(slot) };
+  }
+  const owners: Record<string, string> = {};
+  for (const [hex, t] of Object.entries((src.owners ?? {}) as Record<string, any>)) {
+    const owner = text(t);
+    if (owner) owners[hex] = owner;
+  }
+  const homes: Record<string, string> = {};
+  for (const [t, hex] of Object.entries((src.homes ?? {}) as Record<string, any>)) {
+    const at = text(hex);
+    if (at) homes[t] = at;
+  }
+  return { placements, owners, homes, pinned: strings(src.pinned) };
+}
+
 export function containsRows(record: OntologyRecord): Relationship[] {
   const out: Relationship[] = [];
   const row = (source: string, target: string): Relationship => ({
