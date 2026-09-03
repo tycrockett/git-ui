@@ -12,6 +12,7 @@ import {
   RELATIONSHIP_TYPES,
   isLifecycleState,
   isOntologyType,
+  isSpatialRole,
   isRelationshipType,
   portId,
   relationshipId,
@@ -192,6 +193,13 @@ export function sweep(record: OntologyRecord): OntologyRecord {
           Object.entries(record.world.homes).filter(([t]) => alive(t) || t === EXTERNAL_TERRITORY),
         ),
         pinned: record.world.pinned.filter((id) => componentIds.has(id)),
+        // A site is named after its anchor, so a site whose anchor is gone is a name for
+        // nothing. The parcel stays owned; what it was about does not.
+        sites: Object.fromEntries(
+          Object.entries(record.world.sites ?? {}).filter(([, siteId]) =>
+            componentIds.has(siteId.replace(/^site:/, "")),
+          ),
+        ),
       }
     : null;
 
@@ -403,6 +411,8 @@ export type RawComponent = {
   parentId?: unknown;
   codeReferences?: unknown;
   metadata?: unknown;
+  spatialRole?: unknown;
+  anchorReason?: unknown;
 };
 
 export function applyComponents(
@@ -483,6 +493,17 @@ export function applyComponents(
     if ("parentId" in entry) next.parentId = text(entry.parentId) ?? null;
     if ("codeReferences" in entry) next.codeReferences = codeRefs(entry.codeReferences, dir);
     if ("metadata" in entry) next.metadata = metadata(entry.metadata);
+    // The narrow override. A role the layout does not recognise is dropped rather than
+    // guessed at: a wrong anchor is worse than a derived one.
+    if ("spatialRole" in entry) {
+      if (isSpatialRole(entry.spatialRole)) next.spatialRole = entry.spatialRole;
+      else delete next.spatialRole;
+    }
+    if ("anchorReason" in entry) {
+      const value = text(entry.anchorReason);
+      if (value) next.anchorReason = value;
+      else delete next.anchorReason;
+    }
 
     components[id] = next;
   }
@@ -783,6 +804,9 @@ export function reviveRecord(raw: unknown): OntologyRecord {
     };
     const description = text(value?.description);
     if (description) component.description = description;
+    if (isSpatialRole(value?.spatialRole)) component.spatialRole = value.spatialRole;
+    const anchorReason = text(value?.anchorReason);
+    if (anchorReason) component.anchorReason = anchorReason;
     components[id] = component;
   }
 
@@ -855,12 +879,18 @@ function reviveWorld(src: any): World | null {
     const at = text(hex);
     if (at) homes[t] = at;
   }
+  const sites: Record<string, string> = {};
+  for (const [hex, siteId] of Object.entries((src.sites ?? {}) as Record<string, any>)) {
+    const site = text(siteId);
+    if (site) sites[hex] = site;
+  }
   return {
     version: num(src.version) ?? 0,
     placements,
     owners,
     homes,
     pinned: strings(src.pinned),
+    sites,
   };
 }
 

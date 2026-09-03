@@ -15,6 +15,7 @@ import { bracketedPaste, buildAskPrompt, forkCommand } from "../services/ontolog
 import { TYPE_FAMILY, type Family } from "../services/ontology/visuals";
 import { journeyOf } from "../services/world/journey";
 import { hexesByTerritory, ownerOf, placeWorld, territories } from "../services/world/place";
+import { formSites, type Sites } from "../services/world/site";
 import { routeAll } from "../services/world/route";
 import { emptyWorld, type World } from "../services/world/types";
 import {
@@ -127,13 +128,19 @@ export const removeRelationshipsAtom = atom(
     runWrite(p.directory, (rec) => removeRelationshipsFrom(rec, p.relationships)),
 );
 
-// What a read hands back: the stored graph plus the contains rows the hierarchy
-// stands for, so a caller that diffs its writes against a read sees no difference.
+// What a read hands back: the stored graph, the contains rows the hierarchy stands for
+// so a caller that diffs its writes against a read sees no difference, and the sites the
+// graph forms -- which repo the question is about, not which one is on screen.
 export function readOntology(directory: unknown) {
   const dir = trimSlash(directory);
   const store = getDefaultStore();
   const record = store.get(ontologyByDirectoryAtom)[dir] ?? null;
-  return { directory: dir, record, containsRows: record ? containsRows(record) : [] };
+  return {
+    directory: dir,
+    record,
+    containsRows: record ? containsRows(record) : [],
+    sites: record ? formSites(record, ownerOf(record), record.world) : null,
+  };
 }
 
 // ---- Derived views ----
@@ -152,9 +159,21 @@ export const isEmptyAtom = atom((get) => {
 // Placement is incremental: it is handed the world the repo already has and only finds
 // ground for what has none. Deterministic, so recomputing it never moves anything.
 
+// What each place is about, decided before anything is laid out. The placer, the
+// renderer, the inspector and the MCP all read this one value, so "why is this object
+// here?" has exactly one answer.
+export const sitesAtom = atom<Sites>((get) => {
+  const record = get(ontologyAtom);
+  return record
+    ? formSites(record, get(territoryOfAtom), record.world)
+    : { sites: [], of: new Map(), unplaced: new Map(), refused: new Map() };
+});
+
+export const siteOfAtom = atom((get) => get(sitesAtom).of);
+
 export const worldAtom = atom<World>((get) => {
   const record = get(ontologyAtom);
-  return record ? placeWorld(record, record.world) : emptyWorld();
+  return record ? placeWorld(record, record.world, get(sitesAtom)) : emptyWorld();
 });
 
 const sameWorld = (a: World | null, b: World): boolean => {
@@ -168,6 +187,8 @@ const sameWorld = (a: World | null, b: World): boolean => {
     if (!was || was.q !== now.q || was.r !== now.r || was.slot !== now.slot) return false;
   }
   for (const [hex, owner] of Object.entries(b.owners)) if (a.owners[hex] !== owner) return false;
+  if (Object.keys(a.sites ?? {}).length !== Object.keys(b.sites).length) return false;
+  for (const [hex, site] of Object.entries(b.sites)) if (a.sites?.[hex] !== site) return false;
   return true;
 };
 
@@ -191,7 +212,7 @@ export const territoryHexesAtom = atom((get) => hexesByTerritory(get(worldAtom))
 
 export const routesAtom = atom((get) => {
   const record = get(ontologyAtom);
-  return record ? routeAll(record, get(worldAtom)) : [];
+  return record ? routeAll(record, get(worldAtom), get(sitesAtom)) : [];
 });
 
 // Moving an object by hand makes it authoritative; the allocator never overrules it.
@@ -205,6 +226,7 @@ export const pinPlacementAtom = atom(
         ...world,
         placements: { ...world.placements, [payload.id]: { q: payload.q, r: payload.r, slot: payload.slot } },
         owners: { ...world.owners },
+        sites: { ...world.sites },
         pinned: [...new Set([...world.pinned, payload.id])],
       },
     }));
@@ -617,7 +639,7 @@ export const askAboutAtom = atom(
     const directory = get(ontologyDirectoryAtom);
     if (!record || !active || !host || !directory || !payload.question.trim()) return false;
 
-    const prompt = buildAskPrompt(record, payload.ids, payload.question);
+    const prompt = buildAskPrompt(record, payload.ids, payload.question, get(sitesAtom));
 
     // Same session: type it into the terminal already running it. No new tab, no
     // snapshot -- the answer lands in the conversation holding the model.

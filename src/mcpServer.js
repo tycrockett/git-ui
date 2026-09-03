@@ -646,6 +646,17 @@ class McpServer {
                       description:
                         "Anything else worth keeping that is not prose — a cron expression, a queue name, a table's row count. Never drawn on the card.",
                     },
+                    spatialRole: {
+                      type: "string",
+                      description:
+                        "OMIT THIS ALMOST ALWAYS. Bolt derives every site's anchor itself, deterministically, and the derived answer is the one to prefer. Send this only to correct a semantically wrong centre — the client with the most edges winning over the vendor the whole site exists to integrate with. 'anchor' nominates this as the centre of its site; 'satellite' says it explains something else and must not be a centre; 'either' is the default and is the same as omitting it. This nominates MEANING ONLY: which satellites orbit an anchor, which hex a site takes, where anything stands and how it is drawn are Bolt's, not yours.",
+                      enum: ["anchor", "satellite", "either"],
+                    },
+                    anchorReason: {
+                      type: "string",
+                      description:
+                        "One sentence saying why this is the conceptual centre, in the project's own terms — 'the client, webhook, auth and pull operations all exist to integrate with Canopy Connect'. Shown to the user as the reason the site is arranged this way, so it is only worth sending alongside spatialRole 'anchor'.",
+                    },
                   },
                 },
               },
@@ -784,7 +795,7 @@ class McpServer {
         {
           name: "getOntology",
           description:
-            "Read this repo's model back: its containers with their ports and membership, its components with their types, states and code references, and its relationships. Read before you write when you did not build the current model yourself — it is how you find the ids to update rather than creating a second component for something already there. Hierarchy comes back both as parentId and componentIds and as the 'contains' rows they stand for.",
+            "Read this repo's model back: its containers with their ports and membership, its components with their types, states and code references, and its relationships. Read before you write when you did not build the current model yourself — it is how you find the ids to update rather than creating a second component for something already there. Hierarchy comes back both as parentId and componentIds and as the 'contains' rows they stand for.\n\nSITES come back too, and they are the middle level of the model: a container says which area of the system you are in, a site says what one particular place is about. Each site names its anchor and the satellites arranged around it, and every component carries the site it belongs to, whether it is the anchor or a satellite, the reason it is there, and whether that was derived, nominated by an analysis or placed by the user. That is what to answer 'why is this object in this site?' from. A component with notOnMap set is in the model and not on the map, and the field says why.",
           inputSchema: {
             type: "object",
             properties: {

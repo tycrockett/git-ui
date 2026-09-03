@@ -22,6 +22,7 @@ import {
   revealAtom,
   rootContainersAtom,
   selectNodeAtom,
+  sitesAtom,
   selectedIdsAtom,
   selectedObjectsAtom,
   territoriesAtom,
@@ -254,6 +255,8 @@ function ComponentDetails({ component }: { component: Component }) {
   const world = useAtomValue(worldAtom);
   const places = useAtomValue(territoriesAtom);
   const standsIn = useAtomValue(territoryOfAtom);
+  const sites = useAtomValue(sitesAtom);
+  const select = useSetAtom(selectNodeAtom);
   const setTrace = useSetAtom(traceAtom);
   const setCamera = useSetAtom(cameraTargetAtom);
   const at = world.placements[component.id];
@@ -265,6 +268,9 @@ function ComponentDetails({ component }: { component: Component }) {
     (r) => r.source === component.id || r.target === component.id,
   );
   const metadata = Object.entries(component.metadata);
+  const site = sites.of.get(component.id);
+  const anchor = site ? components[site.anchorId] : undefined;
+  const notDrawn = sites.unplaced.get(component.id);
 
   return (
     <>
@@ -289,6 +295,43 @@ function ComponentDetails({ component }: { component: Component }) {
           </span>
         </div>
       </Section>
+      {/* A region says which area of the system this is. A site says what this particular
+          place is about, and why this object is one of the things in it. */}
+      {(site || notDrawn) && (
+        <Section title="Site">
+          {site && anchor && (
+            <div className="flex flex-col gap-[3px] text-[11px]">
+              <button
+                data-hint-group="bolt-card"
+                className="flex items-center gap-1 text-left cursor-pointer hover:underline"
+                style={{ color: "var(--theme-fg)" }}
+                onClick={() => {
+                  select({ id: site.anchorId });
+                  setCamera({ id: site.anchorId, at: Date.now() });
+                }}
+              >
+                {naming(anchor).display}
+                <span className="bolt-chip" data-family={TYPE_FAMILY[anchor.type]}>
+                  {site.role === "anchor" ? "anchor" : "satellite"}
+                </span>
+              </button>
+              <div style={{ color: "var(--theme-fg-muted)" }}>{site.reason.summary}</div>
+              <div className="text-[10px]" style={{ color: "var(--theme-fg-faint)" }}>
+                {site.source === "manual"
+                  ? "Placed by you"
+                  : site.source === "ai"
+                    ? "Named by Claude"
+                    : "Derived automatically"}
+              </div>
+            </div>
+          )}
+          {notDrawn && (
+            <div className="text-[11px]" style={{ color: "var(--theme-fg-muted)" }}>
+              Not on the map. {notDrawn}.
+            </div>
+          )}
+        </Section>
+      )}
       {/* The map is spatial, so the panel says exactly where: which land, which parcel. */}
       {(territory || at) && (
         <Section title="Where">

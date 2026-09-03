@@ -5,8 +5,10 @@
 export type Placement = { q: number; r: number; slot: number };
 
 // What the geography was laid out to mean. When this changes the world is founded
-// again -- once -- because the arrangement itself now says something different.
-export const WORLD_VERSION = 4;
+// again -- once -- because the arrangement itself now says something different. Five is
+// where a parcel stopped being a bucket of slots and became a site: one anchor in the
+// middle, satellites on the rim, so an old slot number no longer means what it said.
+export const WORLD_VERSION = 5;
 
 export type World = {
   version: number;
@@ -18,6 +20,9 @@ export type World = {
   homes: Record<string, string>;
   // Placements the user made by hand. Never overridden by the allocator.
   pinned: string[];
+  // Hex key -> the site standing on it. A site is one hex plus any it grew into, so this
+  // is what tells a core parcel from its expansion and keeps them lit together.
+  sites: Record<string, string>;
 };
 
 export const emptyWorld = (): World => ({
@@ -26,6 +31,7 @@ export const emptyWorld = (): World => ({
   owners: {},
   homes: {},
   pinned: [],
+  sites: {},
 });
 
 // Where anything with no container of its own lives: outside the application's border.

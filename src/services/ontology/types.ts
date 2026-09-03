@@ -69,6 +69,13 @@ export const RELATIONSHIP_TYPES = [
 
 export type RelationshipType = (typeof RELATIONSHIP_TYPES)[number];
 
+// How a thing participates in the map's geography, which is not what the thing is. The
+// layout derives this; authoring it is the one narrow override an analysis may take when
+// the graph's own answer is semantically wrong.
+export const SPATIAL_ROLES = ["anchor", "satellite", "either"] as const;
+
+export type SpatialRole = (typeof SPATIAL_ROLES)[number];
+
 export const TYPE_LABELS: Record<OntologyType, string> = {
   domain: "Domain",
   capability: "Capability",
@@ -97,6 +104,7 @@ export const TYPE_LABELS: Record<OntologyType, string> = {
   infrastructure: "Infrastructure",
 };
 
+const ROLES = new Set<string>(SPATIAL_ROLES);
 const TYPES = new Set<string>(ONTOLOGY_TYPES);
 const STATES = new Set<string>(LIFECYCLE_STATES);
 const RELATIONS = new Set<string>(RELATIONSHIP_TYPES);
@@ -109,6 +117,9 @@ export const isLifecycleState = (v: unknown): v is LifecycleState =>
 
 export const isRelationshipType = (v: unknown): v is RelationshipType =>
   typeof v === "string" && RELATIONS.has(v);
+
+export const isSpatialRole = (v: unknown): v is SpatialRole =>
+  typeof v === "string" && ROLES.has(v);
 
 export type CodeReference = { path: string; line?: number; symbol?: string };
 
@@ -152,6 +163,10 @@ export type Component = {
   parentId: string | null;
   codeReferences: CodeReference[];
   metadata: Record<string, string>;
+  // The site override. Meaning only: naming the centre of a site is an analysis call,
+  // while which satellites orbit it and where any of it stands stay with the engine.
+  spatialRole?: SpatialRole;
+  anchorReason?: string;
   sessionId: string | null;
   updatedAt: number;
 };

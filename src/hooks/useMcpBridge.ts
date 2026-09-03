@@ -28,6 +28,7 @@ import {
   type WriteResult,
 } from "../stores/ontologyStore";
 import { trimSlash } from "../services/ontology/normalize";
+import type { Sites } from "../services/world/site";
 import {
   TYPE_LABELS,
   type Component,
@@ -235,18 +236,36 @@ const containerOut = (c: Container) => ({
   sessionId: c.sessionId,
 });
 
-const componentOut = (c: Component) => ({
-  id: c.id,
-  type: c.type,
-  typeLabel: TYPE_LABELS[c.type],
-  name: c.name,
-  description: c.description ?? null,
-  state: c.state,
-  parentId: c.parentId,
-  codeReferences: c.codeReferences,
-  metadata: c.metadata,
-  sessionId: c.sessionId,
-});
+// Site membership travels with the component, because "why is this object in this site?"
+// is a question about the model and not about the renderer. Provenance included: derived
+// is the engine's own answer, ai is a nomination that was honoured, manual is the user's.
+const componentOut = (c: Component, sites: Sites | null) => {
+  const site = sites?.of.get(c.id);
+  return {
+    id: c.id,
+    type: c.type,
+    typeLabel: TYPE_LABELS[c.type],
+    name: c.name,
+    description: c.description ?? null,
+    state: c.state,
+    parentId: c.parentId,
+    codeReferences: c.codeReferences,
+    metadata: c.metadata,
+    spatialRole: c.spatialRole ?? null,
+    site: site
+      ? {
+          id: site.siteId,
+          anchorId: site.anchorId,
+          role: site.role,
+          reason: site.reason,
+          source: site.source,
+        }
+      : null,
+    // On the map is not the same as in the model. This says which, and why.
+    notOnMap: sites?.unplaced.get(c.id) ?? null,
+    sessionId: c.sessionId,
+  };
+};
 
 const relationshipOut = (r: Relationship) => ({
   id: r.id,
@@ -285,7 +304,7 @@ function handleGetOntology(args: any): McpToolResult {
   const directory = cwdOf(args);
   if (!directory) return errorResult(needCwd);
 
-  const { record, containsRows: hierarchy } = readOntology(directory);
+  const { record, containsRows: hierarchy, sites } = readOntology(directory);
   const onScreen = store.get(ontologyDirectoryAtom) === directory;
   if (!record)
     return textResult(
@@ -328,8 +347,20 @@ function handleGetOntology(args: any): McpToolResult {
       expanded: record.expanded,
       selected: record.selected,
       containers: containers.map(containerOut),
-      components: components.map(componentOut),
+      components: components.map((c) => componentOut(c, sites)),
       relationships: relationships.map(relationshipOut),
+      // Sites are the middle level of the model: a region says which area, a site says
+      // what this place is about. Read them back rather than guessing at the picture.
+      sites: (sites?.sites ?? []).map((site) => ({
+        id: site.id,
+        territory: site.territory,
+        anchorId: site.anchorId,
+        anchorSource: site.anchorSource,
+        anchorReason: site.anchorReason,
+        satellites: site.satellites,
+      })),
+      // A nomination that named something the map cannot draw. Ignored, and said so.
+      refusedAnchors: Object.fromEntries(sites?.refused ?? []),
     }),
   );
 }
@@ -338,7 +369,7 @@ function handleGetSelection(args: any): McpToolResult {
   const directory = cwdOf(args);
   if (!directory) return errorResult(needCwd);
 
-  const { record } = readOntology(directory);
+  const { record, sites } = readOntology(directory);
   const onScreen = store.get(ontologyDirectoryAtom) === directory;
   if (!record)
     return textResult(JSON.stringify({ directory, onScreen, selected: [], expanded: [], total: 0 }));
@@ -351,7 +382,7 @@ function handleGetSelection(args: any): McpToolResult {
       continue;
     }
     const component = record.components[id];
-    if (component) selected.push({ kind: "component", ...componentOut(component) });
+    if (component) selected.push({ kind: "component", ...componentOut(component, sites) });
   }
 
   return textResult(

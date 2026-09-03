@@ -1,9 +1,10 @@
 import type { Point } from "./hex";
 import type { OntologyType } from "../ontology/types";
 
-// Land is finite, and so is the room inside one parcel. A hex has seven standing places
-// -- a dominant middle and six around it -- and a component takes as many as it weighs.
-// That is what makes a table feel substantial and a local variable feel like a detail.
+// Land is finite, and so is the room inside one parcel. A hex is a site: one anchor in
+// the middle saying what the place is about, and six standing places around it for the
+// objects that explain it. One object per place -- the middle is the subject, the rim is
+// the detail, and a hex with more to say grows a neighbour rather than crowding.
 
 // Territories own land; everything else occupies it. A container is always a territory,
 // and these component types are the ones that read as a place rather than a thing.
@@ -13,13 +14,9 @@ export const HEX_SLOTS = 7;
 export const RING_SLOTS = 6;
 export const CENTRE = 0;
 
-// A parcel can hold more than the eye can read at once. Past this, the allocator looks
-// for another parcel before it fills this one to its numeric limit.
-export const VISUAL_LIMIT = 4;
-
-// Weight three or more takes the middle of the tile. Below that it belongs on the rim.
-export const DOMINANT_WEIGHT = 3;
-
+// What a type weighs. No longer how much room it takes -- a site's shape comes from its
+// anchor, not from arithmetic -- but still how substantial it reads, which breaks ties
+// when two objects are equally well bonded and only one rim place is left.
 export const COST: Record<OntologyType, number> = {
   variable: 1,
   db_column: 1,
@@ -55,31 +52,8 @@ export const COST: Record<OntologyType, number> = {
 };
 
 export const cost = (type: OntologyType): number => Math.min(HEX_SLOTS, COST[type] ?? 1);
-export const isDominant = (type: OntologyType): boolean => cost(type) >= DOMINANT_WEIGHT;
 
-// Which standing places a component starting here would take. Starting at the centre
-// spills into the rim beside it; starting on the rim runs round it. Null when it does
-// not fit at all.
-export function reserve(start: number, weight: number): number[] | null {
-  if (weight < 1 || weight > HEX_SLOTS) return null;
-  if (start === CENTRE) return Array.from({ length: weight }, (_, i) => i);
-  if (start < 1 || start > RING_SLOTS || weight > RING_SLOTS) return null;
-  return Array.from({ length: weight }, (_, i) => ((start - 1 + i) % RING_SLOTS) + 1);
-}
-
-// Where a component of this weight would stand, or -1 when the parcel has no room for
-// it. A dominant thing asks for the middle first; everything else stays out of it.
-export function freeStart(taken: readonly boolean[], weight: number, dominant: boolean): number {
-  const order = dominant
-    ? [CENTRE, 1, 2, 3, 4, 5, 6]
-    : [1, 2, 3, 4, 5, 6, CENTRE];
-  for (const start of order) {
-    const slots = reserve(start, weight);
-    if (!slots) continue;
-    if (slots.every((slot) => !taken[slot])) return start;
-  }
-  return -1;
-}
+export const isRim = (slot: number): boolean => slot !== CENTRE;
 
 // The rim sits this far out, in tile radii. Far enough that two neighbouring occupants
 // read as two things standing apart rather than one cluster.
@@ -90,6 +64,19 @@ const RING_RADIUS = 0.61;
 export const SAFE_MARGIN = 0.05;
 export const MIN_GAP = 0.12;
 
+// The anchor is drawn at twice a satellite, which is the whole point: the eye should find
+// the subject of a hex before it finds anything standing around it. Both are fractions of
+// the tile, so growing the land grows the room between structures rather than the
+// structures themselves.
+//
+// These two numbers are what make a full site legible. Adjacent rim places are
+// RING_RADIUS apart (the chord across 60 degrees), so two satellites leave 0.31 between
+// them; the middle is RING_RADIUS from the rim, so anchor and satellite leave 0.16 --
+// both clear of MIN_GAP. A satellite's outer edge reaches 0.76 against the parcel's own
+// inradius of 0.866, clearing SAFE_MARGIN.
+export const ANCHOR_RADIUS = 0.3;
+export const SATELLITE_RADIUS = 0.15;
+
 // The six standing places round the rim, clockwise from the top. Fixed, so a structure
 // never drifts inside its own tile.
 export function anchor(slot: number, size: number): Point {
@@ -99,33 +86,11 @@ export function anchor(slot: number, size: number): Point {
   return { x: Math.cos(angle) * size * RING_RADIUS, y: Math.sin(angle) * size * RING_RADIUS };
 }
 
-// Where a structure actually stands, and how large it is drawn. A rim object spanning
-// several places sits at the middle of the arc it covers; a middle object holding the
-// whole parcel fills it. Sublinear in weight, because a heavy thing and a light one
-// cannot both be drawn proportional and still fit in the same tile.
-//
-// These are fractions of the tile, so growing the land grows the room between the
-// structures on it rather than the structures themselves.
-export function footprint(start: number, weight: number, size: number): { at: Point; radius: number } {
-  const w = Math.min(Math.max(weight, 1), HEX_SLOTS);
-  if (start === CENTRE)
-    return {
-      at: { x: 0, y: 0 },
-      // Capped, because the middle has to stay clear of whatever is left on the rim --
-      // holding four places does not entitle it to the room the other three need.
-      radius: size * (w >= HEX_SLOTS ? 0.56 : Math.min(0.26, 0.115 + 0.048 * w)),
-    };
-
-  const index = (((start - 1) % RING_SLOTS) + RING_SLOTS) % RING_SLOTS;
-  const span = Math.min(w, RING_SLOTS);
-  // Centred on the arc it covers, but still on the rim: pulling a wide run inward is
-  // what used to walk it into whatever holds the middle.
-  const angle = (Math.PI / 180) * (-90 + 60 * (index + (span - 1) / 2));
-  const out = size * RING_RADIUS;
+// Where a structure stands and how large it is drawn. The slot says which it is: the
+// middle of a site is its anchor, and every other place is a satellite.
+export function footprint(slot: number, size: number): { at: Point; radius: number } {
   return {
-    at: { x: Math.cos(angle) * out, y: Math.sin(angle) * out },
-    // Capped so a wide rim run still ends inside the tile: the rim sits RING_RADIUS out
-    // and the parcel's own inradius is size*√3/2.
-    radius: size * Math.min(0.2, 0.085 + 0.04 * span),
+    at: anchor(slot, size),
+    radius: size * (isRim(slot) ? SATELLITE_RADIUS : ANCHOR_RADIUS),
   };
 }
