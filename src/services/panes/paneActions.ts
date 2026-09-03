@@ -71,7 +71,7 @@ export function equalWidths(state: PaneState): Record<string, number> {
 }
 
 // ponytail: fixed cycle stops, not tunables — make them a setting if anyone asks.
-export const MAXIMIZE_STEPS = [0.3, 0.75];
+export const MAXIMIZE_STEPS = [0.75, 0.3];
 
 // null in starts the cycle, null out means restore the widths it replaced.
 export function nextMaximizeStep(step: number | null): number | null {

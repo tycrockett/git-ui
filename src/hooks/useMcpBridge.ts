@@ -29,6 +29,7 @@ import {
 } from "../stores/ontologyStore";
 import { trimSlash } from "../services/ontology/normalize";
 import type { Sites } from "../services/world/site";
+import type { Layer } from "../services/ontology/types";
 import {
   TYPE_LABELS,
   type Component,
@@ -239,7 +240,7 @@ const containerOut = (c: Container) => ({
 // Site membership travels with the component, because "why is this object in this site?"
 // is a question about the model and not about the renderer. Provenance included: derived
 // is the engine's own answer, ai is a nomination that was honoured, manual is the user's.
-const componentOut = (c: Component, sites: Sites | null) => {
+const componentOut = (c: Component, sites: Sites | null, layers: Map<string, Layer> | null) => {
   const site = sites?.of.get(c.id);
   return {
     id: c.id,
@@ -252,6 +253,10 @@ const componentOut = (c: Component, sites: Sites | null) => {
     codeReferences: c.codeReferences,
     metadata: c.metadata,
     spatialRole: c.spatialRole ?? null,
+    // How far from the middle of the world this stands, and whether that was your call
+    // or the engine's reading of the evidence.
+    layer: layers?.get(c.id) ?? null,
+    layerSource: c.layer ? "authored" : "derived",
     site: site
       ? {
           id: site.siteId,
@@ -304,7 +309,7 @@ function handleGetOntology(args: any): McpToolResult {
   const directory = cwdOf(args);
   if (!directory) return errorResult(needCwd);
 
-  const { record, containsRows: hierarchy, sites } = readOntology(directory);
+  const { record, containsRows: hierarchy, sites, layers } = readOntology(directory);
   const onScreen = store.get(ontologyDirectoryAtom) === directory;
   if (!record)
     return textResult(
@@ -347,7 +352,7 @@ function handleGetOntology(args: any): McpToolResult {
       expanded: record.expanded,
       selected: record.selected,
       containers: containers.map(containerOut),
-      components: components.map((c) => componentOut(c, sites)),
+      components: components.map((c) => componentOut(c, sites, layers)),
       relationships: relationships.map(relationshipOut),
       // Sites are the middle level of the model: a region says which area, a site says
       // what this place is about. Read them back rather than guessing at the picture.
@@ -369,7 +374,7 @@ function handleGetSelection(args: any): McpToolResult {
   const directory = cwdOf(args);
   if (!directory) return errorResult(needCwd);
 
-  const { record, sites } = readOntology(directory);
+  const { record, sites, layers } = readOntology(directory);
   const onScreen = store.get(ontologyDirectoryAtom) === directory;
   if (!record)
     return textResult(JSON.stringify({ directory, onScreen, selected: [], expanded: [], total: 0 }));
@@ -382,7 +387,7 @@ function handleGetSelection(args: any): McpToolResult {
       continue;
     }
     const component = record.components[id];
-    if (component) selected.push({ kind: "component", ...componentOut(component, sites) });
+    if (component) selected.push({ kind: "component", ...componentOut(component, sites, layers) });
   }
 
   return textResult(

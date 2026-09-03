@@ -1,8 +1,14 @@
 import { footprint } from "./capacity";
-import { distance, key, line, toPixel, type Hex, type Point } from "./hex";
+import { corners, distance, key, line, toPixel, type Hex, type Point } from "./hex";
+import { territories } from "./place";
 import type { Sites } from "./site";
 import type { World } from "./types";
-import type { LifecycleState, OntologyRecord, RelationshipType } from "../ontology/types";
+import type {
+  LifecycleState,
+  OntologyRecord,
+  PortDirection,
+  RelationshipType,
+} from "../ontology/types";
 
 // Relationships are infrastructure. The edge stays exactly what the ontology says --
 // updateOrCreatePull calls createQuote, not Canopy talks to Quoting -- and it is laid
@@ -63,6 +69,9 @@ export type Route = {
   // site that is the anchor, because it is the place that is talking.
   fromId: string;
   toId: string;
+  // The ports this run goes through, in the order it goes through them. A crossing that
+  // its container declared a way out for leaves by that gate rather than over the line.
+  gates: string[];
   // The tiles the run passes over, source tile first.
   hexes: Hex[];
   // Which of the parallel runs down a shared corridor this one is.
@@ -73,8 +82,29 @@ export type Route = {
 
 const LANE_GAP = 0.11;
 
-export function routeAll(record: OntologyRecord, world: World, sites: Sites): Route[] {
+export function routeAll(
+  record: OntologyRecord,
+  world: World,
+  sites: Sites,
+  gates?: Map<string, Gate>,
+): Route[] {
   const out: Route[] = [];
+  const doors = gates ?? portGates(record, world);
+  // Which port of which container speaks for a given component. The component itself
+  // when the port names it, otherwise the anchor of its site: a container declaring its
+  // way out in terms of a place is declaring it for everything standing there.
+  const doorFor = (id: string, territory: string, direction: PortDirection): Gate | null => {
+    const anchor = sites.of.get(id)?.anchorId;
+    let best: Gate | null = null;
+    for (const gate of doors.values()) {
+      if (gate.direction !== direction) continue;
+      if (gate.containerId !== territory && gate.territory !== territory) continue;
+      if (gate.componentIds.includes(id)) return gate;
+      if (anchor && gate.componentIds.includes(anchor) && (!best || gate.portId < best.portId))
+        best = gate;
+    }
+    return best;
+  };
   // Stable order, so the lane a run is given today is the lane it has tomorrow.
   const ordered = Object.values(record.relationships).sort((a, b) => (a.id < b.id ? -1 : 1));
   const lanes = new Map<string, number>();
@@ -102,7 +132,28 @@ export function routeAll(record: OntologyRecord, world: World, sites: Sites): Ro
     const a = world.placements[fromId] ?? from;
     const b = world.placements[toId] ?? to;
 
-    const hexes = line({ q: a.q, r: a.r }, { q: b.q, r: b.r });
+    const fromHex = { q: a.q, r: a.r };
+    const toHex = { q: b.q, r: b.r };
+    const fromTerritory = world.owners[key(fromHex)];
+    const toTerritory = world.owners[key(toHex)];
+
+    // Only a crossing goes through a door. Inside one territory there is no line to
+    // cross, and putting a gate on one would say there was.
+    const through: Gate[] = [];
+    if (fromTerritory && toTerritory && fromTerritory !== toTerritory) {
+      const leaving = doorFor(rel.source, fromTerritory, "out");
+      const arriving = doorFor(rel.target, toTerritory, "in");
+      if (leaving) through.push(leaving);
+      if (arriving) through.push(arriving);
+    }
+
+    // The run is laid through the gates it uses, so several crossings that share a door
+    // share a corridor and bundle into lanes instead of fanning across the border.
+    const waypoints = [fromHex, ...through.map((gate) => gate.hex), toHex];
+    const hexes: Hex[] = [];
+    for (let i = 1; i < waypoints.length; i++)
+      for (const hex of line(waypoints[i - 1], waypoints[i]))
+        if (!hexes.length || key(hexes[hexes.length - 1]) !== key(hex)) hexes.push(hex);
     // Runs over the same tiles share a corridor and are spread across lanes in it.
     const corridor = hexes.map(key).join(">");
     const lane = lanes.get(corridor) ?? 0;
@@ -126,6 +177,7 @@ export function routeAll(record: OntologyRecord, world: World, sites: Sites): Ro
       scale,
       fromId,
       toId,
+      gates: through.map((gate) => gate.portId),
       hexes,
       lane,
       crossesBorder,
@@ -189,6 +241,7 @@ export function routePoints(
   record: OntologyRecord,
   size: number,
   occupied?: Set<string>,
+  gates?: Map<string, Gate>,
 ): Point[] {
   const start = structurePoint(world, record, route.fromId, size);
   const end = structurePoint(world, record, route.toId, size);
@@ -196,9 +249,25 @@ export function routePoints(
   if (route.hexes.length <= 1) return [start, end];
 
   const built = occupied ?? occupiedHexes(world);
+  const doors = new Map<string, Point>();
+  for (const portId of route.gates) {
+    const gate = gates?.get(portId);
+    if (gate) doors.set(key(gate.hex), gatePoint(gate, size));
+  }
+
   const spine: Point[] = [];
-  for (let i = 1; i < route.hexes.length - 1; i++) {
+  for (let i = 0; i < route.hexes.length; i++) {
     const hex = route.hexes[i];
+    // A door is a point on the border. The run touches it, so the crossing is visibly
+    // through the gate rather than merely near it -- including when the gate stands on
+    // the very parcel the run starts or ends on, which is the common case for a
+    // territory only one parcel wide.
+    const door = doors.get(key(hex));
+    if (door) {
+      spine.push(door);
+      continue;
+    }
+    if (i === 0 || i === route.hexes.length - 1) continue;
     // Built-up land is entered and left at the shared edges, so the road runs round the
     // structures and their labels instead of straight over them.
     if (built.has(key(hex))) {
@@ -243,6 +312,122 @@ export function routeShape(points: Point[], radius: number): string {
 // Which sides of a parcel face different land. The border is exactly this: no shape is
 // drawn around anything.
 export type BorderEdge = { hex: Hex; side: number; territory: string; outer: boolean };
+
+// A container's declared way in or out, put on the ground: a stretch of its border that
+// stands for the port. Crossings run through these rather than each finding its own way
+// over the line, so a boundary is one visible thing instead of a bundle of wires.
+export type Gate = {
+  portId: string;
+  containerId: string;
+  // The land the gate actually stands on, which is the container itself when it holds
+  // land and one of its children when the container is a grouping.
+  territory: string;
+  name: string;
+  direction: PortDirection;
+  hex: Hex;
+  side: number;
+  state: LifecycleState;
+  componentIds: string[];
+};
+
+// Where each port stands. Work arrives from the north and leaves to the south, so a way
+// in is set on the northern border and a way out on the southern one -- and a territory
+// with more ports than border on the right side wraps round rather than stacking two on
+// one stretch. Depends only on the land and the ports, so a gate does not move unless
+// one of those does.
+export function portGates(record: OntologyRecord, world: World, size = 1): Map<string, Gate> {
+  const edges = new Map<string, BorderEdge[]>();
+  for (const edge of borderEdges(world)) {
+    const list = edges.get(edge.territory);
+    if (list) list.push(edge);
+    else edges.set(edge.territory, [edge]);
+  }
+
+  // A container's own border when it holds land, and its children's outer border when
+  // its land is really theirs. A grouping still has a boundary; it is just drawn round
+  // what stands inside it.
+  const terr = territories(record);
+  const family = (containerId: string): BorderEdge[] => {
+    const own = edges.get(containerId) ?? [];
+    if (own.length) return own;
+    const out: BorderEdge[] = [];
+    for (const [id, place] of terr) {
+      let at: string | null = place.parentId;
+      const seen = new Set<string>();
+      while (at && !seen.has(at)) {
+        if (at === containerId) {
+          out.push(...(edges.get(id) ?? []));
+          break;
+        }
+        seen.add(at);
+        at = terr.get(at)?.parentId ?? null;
+      }
+    }
+    return out;
+  };
+
+  const out = new Map<string, Gate>();
+  for (const container of Object.values(record.containers)) {
+    const border = family(container.id);
+    if (!border.length || !container.ports.length) continue;
+
+    let cx = 0;
+    let cy = 0;
+    for (const edge of border) {
+      const at = toPixel(edge.hex, size);
+      cx += at.x;
+      cy += at.y;
+    }
+    cx /= border.length;
+    cy /= border.length;
+
+    const facing = border
+      .map((edge) => {
+        const pts = corners(edge.hex, size);
+        const a = pts[edge.side];
+        const b = pts[(edge.side + 1) % 6];
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        return { edge, dy: mid.y - cy, angle: Math.atan2(mid.y - cy, mid.x - cx) };
+      })
+      .sort((a, b) => a.angle - b.angle || (key(a.edge.hex) < key(b.edge.hex) ? -1 : 1));
+
+    const north = facing.filter((f) => f.dy < 0);
+    const south = facing.filter((f) => f.dy >= 0);
+    const queue = { in: [...north, ...south], out: [...south, ...north] };
+    const taken = new Set<string>();
+
+    for (const port of [...container.ports].sort((a, b) =>
+      a.direction === b.direction ? (a.id < b.id ? -1 : 1) : a.direction === "in" ? -1 : 1,
+    )) {
+      const spot =
+        queue[port.direction].find((f) => !taken.has(`${key(f.edge.hex)}:${f.edge.side}`)) ??
+        queue[port.direction][0];
+      if (!spot) continue;
+      taken.add(`${key(spot.edge.hex)}:${spot.edge.side}`);
+      out.set(port.id, {
+        portId: port.id,
+        containerId: container.id,
+        territory: world.owners[key(spot.edge.hex)] ?? container.id,
+        name: port.name,
+        direction: port.direction,
+        hex: spot.edge.hex,
+        side: spot.edge.side,
+        state: port.state,
+        componentIds: port.componentIds,
+      });
+    }
+  }
+
+  return out;
+}
+
+// Exactly where a gate stands: the middle of the stretch of border it holds.
+export function gatePoint(gate: Gate, size: number): Point {
+  const pts = corners(gate.hex, size);
+  const a = pts[gate.side];
+  const b = pts[(gate.side + 1) % 6];
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
 
 // Which sides of a parcel face different land. The border is exactly this: no shape is
 // drawn around anything. A side two territories share is emitted once, from the lower

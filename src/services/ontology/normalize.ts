@@ -11,6 +11,7 @@ import {
   ONTOLOGY_TYPES,
   RELATIONSHIP_TYPES,
   isLifecycleState,
+  isLayer,
   isOntologyType,
   isSpatialRole,
   isRelationshipType,
@@ -413,6 +414,7 @@ export type RawComponent = {
   metadata?: unknown;
   spatialRole?: unknown;
   anchorReason?: unknown;
+  layer?: unknown;
 };
 
 export function applyComponents(
@@ -503,6 +505,10 @@ export function applyComponents(
       const value = text(entry.anchorReason);
       if (value) next.anchorReason = value;
       else delete next.anchorReason;
+    }
+    if ("layer" in entry) {
+      if (isLayer(entry.layer)) next.layer = entry.layer;
+      else delete next.layer;
     }
 
     components[id] = next;
@@ -807,6 +813,7 @@ export function reviveRecord(raw: unknown): OntologyRecord {
     if (isSpatialRole(value?.spatialRole)) component.spatialRole = value.spatialRole;
     const anchorReason = text(value?.anchorReason);
     if (anchorReason) component.anchorReason = anchorReason;
+    if (isLayer(value?.layer)) component.layer = value.layer;
     components[id] = component;
   }
 

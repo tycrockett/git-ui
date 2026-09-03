@@ -76,6 +76,14 @@ export const SPATIAL_ROLES = ["anchor", "satellite", "either"] as const;
 
 export type SpatialRole = (typeof SPATIAL_ROLES)[number];
 
+// How far from the middle of the world a thing belongs. The centre is the behaviour the
+// application exists for; the edge is where our responsibility ends. Derived from the
+// type and the evidence, and authorable when the analysis knows better -- an adapter is
+// a function by type and a boundary by role.
+export const LAYERS = ["core", "inner", "boundary", "external"] as const;
+
+export type Layer = (typeof LAYERS)[number];
+
 export const TYPE_LABELS: Record<OntologyType, string> = {
   domain: "Domain",
   capability: "Capability",
@@ -105,6 +113,7 @@ export const TYPE_LABELS: Record<OntologyType, string> = {
 };
 
 const ROLES = new Set<string>(SPATIAL_ROLES);
+const LAYER_NAMES = new Set<string>(LAYERS);
 const TYPES = new Set<string>(ONTOLOGY_TYPES);
 const STATES = new Set<string>(LIFECYCLE_STATES);
 const RELATIONS = new Set<string>(RELATIONSHIP_TYPES);
@@ -120,6 +129,9 @@ export const isRelationshipType = (v: unknown): v is RelationshipType =>
 
 export const isSpatialRole = (v: unknown): v is SpatialRole =>
   typeof v === "string" && ROLES.has(v);
+
+export const isLayer = (v: unknown): v is Layer =>
+  typeof v === "string" && LAYER_NAMES.has(v);
 
 export type CodeReference = { path: string; line?: number; symbol?: string };
 
@@ -167,6 +179,9 @@ export type Component = {
   // while which satellites orbit it and where any of it stands stay with the engine.
   spatialRole?: SpatialRole;
   anchorReason?: string;
+  // Internal, boundary or outside our control. Position follows from it; it never says
+  // where anything goes.
+  layer?: Layer;
   sessionId: string | null;
   updatedAt: number;
 };
