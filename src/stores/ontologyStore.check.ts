@@ -21,6 +21,7 @@ import {
   selectNodeAtom,
   selectedObjectsAtom,
   viewAtom,
+  zoomTierAtom,
   type WriteResult,
 } from "./ontologyStore";
 
@@ -114,6 +115,8 @@ assert.deepEqual(store.get(viewAtom).nodes.map((n) => n.id).sort(), ["quoting", 
 // line to draw between boxes.
 assert.deepEqual(store.get(viewAtom).edges, []);
 store.set(changeExpandedAtom, { expand: ["submission"] });
+// viewAtom gates on zoomTierAtom, which starts at district: leaves only exist this far in.
+store.set(zoomTierAtom, "implementation");
 const opened = store.get(viewAtom);
 assert.deepEqual(opened.nodes.map((n) => n.id).sort(), ["carrier_quotes", "quoting", "submission", "submitquote"]);
 assert.equal(opened.edges.length, 1);

@@ -3,6 +3,7 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ArrowBendUpRight, CaretDown, CaretRight, PaperPlaneRight } from "@phosphor-icons/react";
 import { Prose } from "./OntologyProse";
 import { TYPE_ICONS } from "./boltIcons";
+import { TYPE_FAMILY } from "../../services/ontology/tiers";
 import { TYPE_LABELS, type Component, type Container } from "../../services/ontology/types";
 import {
   askAboutAtom,
@@ -10,7 +11,6 @@ import {
   childContainersAtom,
   componentsAtom,
   expandedAtom,
-  rolesAtom,
   hostTerminalAtom,
   highlightNoteAtom,
   openCodeRefAtom,
@@ -109,7 +109,14 @@ function Tree() {
         name={component.name}
         chip={component.state === "discovered" ? undefined : component.state}
         selected={selected.has(component.id)}
-        icon={<Icon size={11} className="flex-shrink-0" />}
+        icon={
+          <Icon
+            size={11}
+            className="flex-shrink-0"
+            data-family={TYPE_FAMILY[component.type]}
+            style={{ color: "var(--bolt-ink)" }}
+          />
+        }
         onClick={() => {
           reveal(component.id);
           select({ id: component.id });
@@ -169,13 +176,9 @@ function Tree() {
 
 function ContainerDetails({ container }: { container: Container }) {
   const components = useAtomValue(componentsAtom);
-  const roles = useAtomValue(rolesAtom);
   const members = container.componentIds.map((id) => components[id]).filter(Boolean);
   return (
     <>
-      <Section title="Role">
-        <span className="bolt-chip">{roles.region.get(container.id) ?? "mixed"}</span>
-      </Section>
       {container.purpose && (
         <Section title="Purpose">
           <div className="text-[11px] leading-[15px]" style={{ color: "var(--theme-fg)" }}>
@@ -218,7 +221,12 @@ function ContainerDetails({ container }: { container: Container }) {
               const Icon = TYPE_ICONS[component.type];
               return (
                 <div key={component.id} className="flex items-center gap-1 text-[11px]">
-                  <Icon size={11} className="flex-shrink-0" />
+                  <Icon
+                    size={11}
+                    className="flex-shrink-0"
+                    data-family={TYPE_FAMILY[component.type]}
+                    style={{ color: "var(--bolt-ink)" }}
+                  />
                   <span className="truncate" style={{ color: "var(--theme-fg-muted)" }}>
                     {component.name}
                   </span>
@@ -242,14 +250,9 @@ function ComponentDetails({ component }: { component: Component }) {
     (r) => r.source === component.id || r.target === component.id,
   );
   const metadata = Object.entries(component.metadata);
-  const roles = useAtomValue(rolesAtom);
 
   return (
     <>
-      <Section title="Role">
-        <span className="bolt-chip">{roles.component.get(component.id) ?? "—"}</span>
-        {component.metadata?.role && <span className="bolt-chip ml-1">set by hand</span>}
-      </Section>
       {component.description && (
         <Section title="Description">
           <div className="text-[11px] leading-[15px]" style={{ color: "var(--theme-fg)" }}>

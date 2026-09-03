@@ -1,6 +1,6 @@
 // npx esbuild src/services/ontology/graphView.check.ts --bundle --platform=node --outfile=/tmp/gv.cjs && node /tmp/gv.cjs
 import assert from "node:assert/strict";
-import { buildView, hiddenInside, neighborhood, type ViewEdge } from "./graphView";
+import { buildView, drawsRelationship, hiddenInside, type ViewEdge } from "./graphView";
 import {
   emptyRecord,
   relationshipId,
@@ -132,13 +132,15 @@ assert.deepEqual(ids(level2), [
   "carrier_quotes",
   "feature_flag",
   "intake",
+  "quote_id",
   "quoting",
   "submission",
   "submitquote",
   "worker",
 ]);
 assert.equal(level2.nodes.find((n) => n.id === "worker")!.parentId, "submission");
-assert.equal(level2.nodes.find((n) => n.id === "quote_id"), undefined, "a nested component belongs to the sidebar, not the canvas");
+assert.equal(level2.nodes.find((n) => n.id === "quote_id")!.parentId, "carrier_quotes", "at the deepest tier a column sits inside its table");
+assert.equal(level2.nodes.find((n) => n.id === "carrier_quotes")!.expanded, true, "a landmark holding something drawn is a frame");
 assert.equal(level2.nodes.find((n) => n.id === "intake_fn"), undefined, "intake is still collapsed");
 
 // The crossing edge now has one collapsed end and one open one.
@@ -154,8 +156,8 @@ assert.equal(folded!.count, 2);
 assert.deepEqual(folded!.types.sort(), ["reads", "writes"]);
 assert.equal(folded!.relationshipIds.length, 2);
 
-// A nested component's relationship is drawn against the component that stands for it.
-assert.ok(edge(level2.edges, "carrier_quotes", "feature_flag"));
+// Drawn in its own right at this tier, so it speaks for itself.
+assert.ok(edge(level2.edges, "quote_id", "feature_flag"));
 
 // ---- expanding a container whose parent is shut changes nothing ----
 
@@ -196,94 +198,66 @@ const disagreeing: OntologyRecord = {
 };
 assert.equal(edge(buildView(disagreeing, ["quoting", "submission"]).edges, "submitquote", "carrier_quotes")!.state, "discovered");
 
-// ---- nested components: the deep tier ----
-// quote_id is a db_column under carrier_quotes. It is implementation detail until
-// its table is opened, and the same expansion rule containers use is what opens it.
+// ---- tier is the floor: below it, a thing folds into what holds it ----
 
-{
-  const shut = buildView(record, ["quoting", "submission"]);
-  assert.ok(shut.nodes.some((n) => n.id === "carrier_quotes"), "the table is drawn");
-  assert.ok(!shut.nodes.some((n) => n.id === "quote_id"), "its column is not, until the table is opened");
+const open = ["quoting", "submission", "intake"];
 
-  const open = buildView(record, ["quoting", "submission", "carrier_quotes"]);
-  const column = open.nodes.find((n) => n.id === "quote_id");
-  assert.ok(column, "opening the table draws its column");
-  assert.equal(column!.parentId, "carrier_quotes", "the column belongs to the table, not the container");
-  assert.ok(open.nodes.some((n) => n.id === "carrier_quotes"), "the table is still drawn around it");
+const world = buildView(record, open, "world");
+assert.deepEqual(ids(world), ["intake", "quoting", "submission"], "at world zoom only territory remains");
+// Districts still talk to each other -- that is the whole point of standing this far
+// back. What is gone is every line between the things inside them.
+assert.equal(world.edges.length, 1);
+assert.equal(world.edges[0].sourceHandle, "intake:out:quote-request");
+assert.equal(world.edges[0].targetHandle, "submission:in:quote-request");
 
-  // Opening the column itself, with nothing under it, changes nothing.
-  const deeper = buildView(record, ["quoting", "submission", "carrier_quotes", "quote_id"]);
-  assert.equal(deeper.nodes.length, open.nodes.length);
-}
+const district = buildView(record, open, "district");
+assert.deepEqual(ids(district), ["intake", "quoting", "submission"], "a worker and a table are building-tier");
 
-// An edge aimed at the column lands on the table while the table is shut, and on the
-// column itself once it is open.
-{
-  const pointed: OntologyRecord = {
-    ...record,
-    relationships: Object.fromEntries([rel("submitquote", "writes", "quote_id")].map((r) => [r.id, r])),
-  };
-  const shut = buildView(pointed, ["quoting", "submission"]);
-  assert.ok(edge(shut.edges, "submitquote", "carrier_quotes"), "lifted to the nearest drawn ancestor");
-  assert.ok(!edge(shut.edges, "submitquote", "quote_id"));
+const building = buildView(record, open, "building");
+assert.deepEqual(ids(building), [
+  "carrier_quotes",
+  "intake",
+  "quoting",
+  "submission",
+  "worker",
+]);
+assert.equal(building.nodes.find((n) => n.id === "quote_id"), undefined, "a column is implementation detail");
+assert.equal(building.nodes.find((n) => n.id === "submitquote"), undefined, "so is a function");
+assert.equal(building.nodes.find((n) => n.id === "feature_flag"), undefined, "an unassigned config folds away too");
 
-  const open = buildView(pointed, ["quoting", "submission", "carrier_quotes"]);
-  assert.ok(edge(open.edges, "submitquote", "quote_id"), "lands on the column once it is drawn");
-}
+// submitquote is folded into submission, so its write to the table leaves the box.
+const folded_write = edge(building.edges, "submission", "carrier_quotes");
+assert.ok(folded_write, "a hidden function's write is drawn from the container that stands for it");
+assert.deepEqual(folded_write!.types.sort(), ["reads", "writes"]);
 
-// With the whole responsibility collapsed, an edge aimed at something nested inside
-// it still enters through the port that names the internal it belongs to. Component
-// nesting must not cost the boundary its meaning.
-{
-  const pointed: OntologyRecord = {
-    ...record,
-    components: {
-      ...record.components,
-      worker_step: component("worker_step", "function", "worker"),
-    },
-    relationships: Object.fromEntries([rel("intake_fn", "sends", "worker_step")].map((r) => [r.id, r])),
-  };
-  const collapsed = buildView(pointed, ["quoting"]);
-  const crossing = edge(collapsed.edges, "intake", "submission");
-  assert.ok(crossing, "the edge is lifted to the two responsibilities");
-  assert.equal(
-    crossing!.targetHandle,
-    "submission:in:quote-request",
-    "the port names worker, and worker_step is inside worker",
-  );
+// A column's read is drawn against the table it belongs to once the column is folded.
+const bumped = buildView(
+  { ...record, relationships: Object.fromEntries([rel("quote_id", "sends", "worker")].map((r) => [r.id, r])) },
+  open,
+  "building",
+);
+assert.ok(edge(bumped.edges, "carrier_quotes", "worker"), "a folded column speaks through its table");
 
-  // An internal no port names still lands on the box itself.
-  const unnamed: OntologyRecord = {
-    ...record,
-    relationships: Object.fromEntries([rel("intake_fn", "writes", "quote_id")].map((r) => [r.id, r])),
-  };
-  assert.equal(edge(buildView(unnamed, ["quoting"]).edges, "intake", "submission")!.targetHandle, undefined);
-}
+// ---- opening one landmark by hand lifts the floor for its contents alone ----
 
-// ---- neighborhood: what lights up ----
-{
-  const view = buildView(record, ["quoting", "submission"]);
-  const hood = neighborhood(view.edges, ["submitquote"]);
-  assert.ok(hood.nodes.has("submitquote"), "the seed itself");
-  assert.ok(hood.nodes.has("worker"), "what calls it, one hop upstream");
-  assert.ok(hood.nodes.has("carrier_quotes"), "what it writes, one hop downstream");
-  assert.ok(!hood.nodes.has("intake_fn"), "two hops away stays dark");
+const entered = buildView(record, [...open, "carrier_quotes"], "district");
+assert.ok(ids(entered).includes("quote_id"), "entering a table reveals its columns at district zoom");
+assert.equal(entered.nodes.find((n) => n.id === "quote_id")!.parentId, "carrier_quotes");
+assert.equal(entered.nodes.find((n) => n.id === "submitquote"), undefined, "and only its own contents");
 
-  // The folded write/read pair is one edge and is reported once.
-  assert.equal([...hood.edges].filter((id) => id.includes("carrier_quotes")).length, 1);
+// ---- edges say architecture from far off and implementation up close ----
 
-  // Lighting works in both directions: feature_flag is read by the column, which is
-  // drawn against its table while the table is shut.
-  const flag = neighborhood(view.edges, ["feature_flag"]);
-  assert.ok(flag.nodes.has("carrier_quotes"), "an inbound edge lights its source too");
+assert.ok(drawsRelationship("depends_on", "world"));
+assert.ok(!drawsRelationship("calls", "world"));
+assert.ok(!drawsRelationship("calls", "district"));
+assert.ok(drawsRelationship("calls", "building"));
+assert.ok(drawsRelationship("reads", "implementation"));
 
-  // A seed with nothing wired to it lights only itself.
-  const lonely = neighborhood(view.edges, ["not-a-node"]);
-  assert.deepEqual([...lonely.nodes], ["not-a-node"]);
-  assert.equal(lonely.edges.size, 0);
-
-  // Nothing selected, nothing lit.
-  assert.equal(neighborhood(view.edges, []).nodes.size, 0);
-}
+const wired = buildView(record, open, "district");
+assert.equal(
+  wired.edges.filter((e) => e.types.includes("calls") || e.types.includes("reads")).length,
+  0,
+  "a call is not an architectural fact",
+);
 
 console.log("graphView.check ok");

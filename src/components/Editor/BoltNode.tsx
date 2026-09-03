@@ -1,12 +1,10 @@
 import { memo } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { useSetAtom } from "jotai";
-import { Prose } from "./OntologyProse";
 import { TYPE_ICONS } from "./boltIcons";
 import { TYPE_LABELS, type Component } from "../../services/ontology/types";
-import { TYPE_MARK, tierOfType } from "../../services/ontology/marks";
-import type { Role } from "../../services/ontology/role";
-import { MAX_CARD_REFS, hiddenCount, nodeText } from "../../services/ontology/text";
+import { TYPE_FAMILY, TYPE_SHAPE, tierRank, type Tier } from "../../services/ontology/tiers";
+import { MAX_CARD_REFS, firstSentence, hiddenCount } from "../../services/ontology/text";
 import { openCodeRefAtom } from "../../stores/ontologyStore";
 import type { FileChange } from "../../services/git/gitStatusOperations";
 
@@ -15,7 +13,12 @@ export type ComponentNodeData = {
   change: FileChange | null;
   dimmed: boolean;
   highlighted: boolean;
-  role: Role;
+  containerName: string | null;
+  tier: Tier;
+  // Something is drawn inside this one, so it is a place rather than an object.
+  open: boolean;
+  // prominence(), 0.22-1. Architectural weight, not a score.
+  size: number;
 };
 
 export type ComponentNode = Node<ComponentNodeData, "boltNode">;
@@ -23,85 +26,121 @@ export type ComponentNode = Node<ComponentNodeData, "boltNode">;
 const refLabel = (ref: { path: string; line?: number; symbol?: string }) =>
   ref.symbol ?? `${ref.path.split("/").pop()}${ref.line ? `:${ref.line}` : ""}`;
 
-function RefButton({
-  ref_,
-  onOpen,
+// The silhouette carries the type, so the size has to stay proportional to what the
+// thing is: a helper cannot be drawn as large as the service that owns it.
+const silhouettePx = (component: Component, size: number) =>
+  TYPE_SHAPE[component.type] === "dot" ? 13 : Math.round(20 + size * 48);
+
+function Silhouette({
+  component,
+  change,
+  px,
 }: {
-  ref_: { path: string; line?: number; symbol?: string };
-  onOpen: (arg: { ref: { path: string; line?: number; symbol?: string } }) => void;
+  component: Component;
+  change?: FileChange | null;
+  px: number;
 }) {
+  const Icon = TYPE_ICONS[component.type];
+  const glyph = Math.max(10, Math.round(px * 0.46));
   return (
-    <button
-      data-hint-group="bolt-card"
-      onClick={(e) => {
-        e.stopPropagation();
-        onOpen({ ref: ref_ });
-      }}
-      className="font-mono text-[9px] text-left truncate cursor-pointer hover:underline"
-      style={{ color: "var(--theme-fg-faint)" }}
-      title={`${ref_.path}${ref_.line ? `:${ref_.line}` : ""}`}
+    <div
+      className="bolt-silhouette"
+      data-shape={TYPE_SHAPE[component.type]}
+      data-family={TYPE_FAMILY[component.type]}
+      data-state={component.state}
+      data-change={change ?? undefined}
+      style={{ "--bolt-size": `${px}px` } as React.CSSProperties}
     >
-      {refLabel(ref_)}
-    </button>
+      {TYPE_SHAPE[component.type] !== "dot" && (
+        <Icon size={glyph} weight={glyph >= 17 ? "duotone" : "bold"} />
+      )}
+    </div>
   );
 }
 
+// What this thing is called in the code, once you are close enough for that to be the
+// question. `updateOrCreatePull` reads as a decision from across the map and as a
+// symbol from here.
+function exactIdentity(component: Component): string | null {
+  const symbol = component.codeReferences.find((ref) => ref.symbol)?.symbol;
+  if (!symbol) return null;
+  return component.type === "function" && !symbol.includes("(") ? `${symbol}()` : symbol;
+}
+
 export const BoltNode = memo(({ data, selected }: NodeProps<ComponentNode>) => {
-  const { component, change, dimmed, highlighted, role } = data;
+  const { component, change, dimmed, highlighted, tier, open, size } = data;
   const openRef = useSetAtom(openCodeRefAtom);
-  const Icon = TYPE_ICONS[component.type];
-  const { title, identity, purpose } = nodeText(component);
-  const refs = component.codeReferences.slice(0, MAX_CARD_REFS);
-  const more = hiddenCount(component.codeReferences, MAX_CARD_REFS);
-  // The card's own zoom tier: when to stop being a pip and start being an object.
-  const lod = tierOfType(component.type, !!component.parentId);
+  const deep = tierRank(tier) >= tierRank("implementation");
+
+  // An opened landmark is a frame the user is standing in: React Flow lays its
+  // contents out inside this box, so it must not draw anything over them.
+  if (open) {
+    const Icon = TYPE_ICONS[component.type];
+    return (
+      <div
+        className="bolt-open"
+        data-hint-group="bolt-node"
+        data-family={TYPE_FAMILY[component.type]}
+        data-state={component.state}
+        data-selected={selected ? "" : undefined}
+        data-highlighted={highlighted ? "" : undefined}
+        style={{ opacity: dimmed ? 0.22 : 1 }}
+      >
+        <Handle type="target" position={Position.Top} />
+        <div className="bolt-open-header">
+          <Icon size={15} weight="duotone" style={{ color: "var(--bolt-ink)", flexShrink: 0 }} />
+          <div className="text-[12px] font-semibold leading-tight truncate flex-1" style={{ color: "var(--theme-fg)" }}>
+            {component.name}
+          </div>
+          <span className="bolt-chip">{TYPE_LABELS[component.type]}</span>
+        </div>
+        <Handle type="source" position={Position.Bottom} />
+      </div>
+    );
+  }
+
+  const identity = deep ? exactIdentity(component) : null;
+  const sub = deep
+    ? null
+    : tierRank(tier) >= tierRank("building")
+      ? TYPE_LABELS[component.type]
+      : firstSentence(component.description) || TYPE_LABELS[component.type];
+  const refs = deep ? component.codeReferences.slice(0, MAX_CARD_REFS) : [];
+  const more = deep ? hiddenCount(component.codeReferences, MAX_CARD_REFS) : 0;
 
   return (
     <div
-      className="bolt-card bolt-obj px-2 py-2 text-left"
+      className="bolt-landmark"
       data-hint-group="bolt-node"
-      data-role={role}
-      data-shape={TYPE_MARK[component.type].shape}
-      data-lod={lod}
-      data-state={component.state}
-      data-change={change ?? undefined}
       data-selected={selected ? "" : undefined}
       data-highlighted={highlighted ? "" : undefined}
-      style={{ opacity: dimmed ? 0.3 : 1, color: "var(--theme-fg)" }}
+      style={{ opacity: dimmed ? 0.22 : 1 }}
     >
       <Handle type="target" position={Position.Top} />
-
-      <div className="flex items-start gap-2">
-        <div className="bolt-disc" title={TYPE_LABELS[component.type]}>
-          <Icon size={26} weight="duotone" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="bolt-title">{title}</div>
-          {identity && (
-            <div className="bolt-identity" title={identity}>
-              {identity}
-            </div>
-          )}
-        </div>
-        <span className="bolt-dot flex-shrink-0" data-state={component.state} title={component.state} />
-      </div>
-
-      {purpose && (
-        <div className="bolt-purpose mt-1.5">
-          <Prose text={purpose} />
+      <Silhouette component={component} change={change} px={silhouettePx(component, size)} />
+      <div className="bolt-landmark-name">{component.name}</div>
+      {sub && <div className="bolt-landmark-sub">{sub}</div>}
+      {identity && (
+        <div className="font-mono text-[9px] leading-[12px] text-center" style={{ color: "var(--theme-fg-muted)" }}>
+          {identity}
         </div>
       )}
-
       {refs.length > 0 && (
-        <div className="bolt-refs mt-1.5 pt-1 flex flex-col gap-[1px]">
-          <RefButton ref_={refs[0]} onOpen={openRef} />
-        </div>
-      )}
-
-      {(refs.length > 1 || more > 0) && (
-        <div className="bolt-deep">
-          {refs.slice(1).map((ref, i) => (
-            <RefButton key={`${ref.path}:${ref.line ?? ""}:${i}`} ref_={ref} onOpen={openRef} />
+        <div className="flex flex-col items-center gap-[1px]">
+          {refs.map((ref, i) => (
+            <button
+              key={`${ref.path}:${ref.line ?? ""}:${i}`}
+              data-hint-group="bolt-card"
+              onClick={(e) => {
+                e.stopPropagation();
+                openRef({ ref });
+              }}
+              className="font-mono text-[9px] max-w-[160px] truncate cursor-pointer hover:underline"
+              style={{ color: "var(--theme-fg-faint)" }}
+              title={`${ref.path}${ref.line ? `:${ref.line}` : ""}`}
+            >
+              {refLabel(ref)}
+            </button>
           ))}
           {more > 0 && (
             <span className="text-[9px]" style={{ color: "var(--theme-fg-faint)" }}>

@@ -12,8 +12,8 @@ import {
 import { settingsAtom } from "./directoryStore";
 import { getChangedFiles, type FileChange } from "../services/git/gitStatusOperations";
 import { bracketedPaste, buildAskPrompt, forkCommand } from "../services/ontology/prompt";
-import { buildView, neighborhood } from "../services/ontology/graphView";
-import { buildRoles } from "../services/ontology/role";
+import { buildView } from "../services/ontology/graphView";
+import { type Tier } from "../services/ontology/tiers";
 import {
   applyComponents,
   applyContainers,
@@ -145,22 +145,13 @@ export const isEmptyAtom = atom((get) => {
   return !record || (!Object.keys(record.containers).length && !Object.keys(record.components).length);
 });
 
-// What each thing is architecturally, derived from type plus the relationships it
-// actually has. Recomputed with the record, like viewAtom -- it is never stored.
-export const rolesAtom = atom((get) => buildRoles(get(ontologyAtom)));
-
-// Deep zoom opens the nested detail. Renderer-only and never persisted: driving
-// record.expanded from a wheel gesture would write bolt.json mid-scroll.
-export const detailAtom = atom(false);
+// How far back the user is standing. Written by the canvas off the live viewport;
+// four values, so it settles at a boundary rather than changing every frame.
+export const zoomTierAtom = atom<Tier>("district");
 
 export const viewAtom = atom((get) => {
   const record = get(ontologyAtom);
-  if (!record) return { nodes: [], edges: [] };
-  if (!get(detailAtom)) return buildView(record, record.expanded);
-  const nested = Object.values(record.components)
-    .filter((c) => c.parentId)
-    .map((c) => c.parentId!);
-  return buildView(record, [...record.expanded, ...nested]);
+  return record ? buildView(record, record.expanded, get(zoomTierAtom)) : { nodes: [], edges: [] };
 });
 
 export const rootContainersAtom = atom((get) =>
@@ -236,15 +227,33 @@ export const clearSelectionAtom = atom(null, (get) => {
   writeHere(get, (rec) => (rec.selected.length ? { ...rec, selected: [] } : rec));
 });
 
-// Hover. Deliberately a plain atom: routing this through writeHere would save
-// bolt.json on every mouseover, five hundred milliseconds at a time.
-export const focusIdAtom = atom<string | null>(null);
-
-export const neighborhoodAtom = atom((get) => {
-  const focus = get(focusIdAtom);
-  const seeds = focus ? [focus] : [...get(selectedIdsAtom)];
-  if (!seeds.length) return null;
-  return neighborhood(get(viewAtom).edges, seeds);
+// Picking a landmark is asking what it touches. null means nothing is picked and the
+// whole world stays at full strength.
+export const focusIdsAtom = atom<Set<string> | null>((get) => {
+  const selected = get(selectedIdsAtom);
+  if (!selected.size) return null;
+  const out = new Set(selected);
+  for (const edge of get(viewAtom).edges) {
+    if (selected.has(edge.source)) out.add(edge.target);
+    if (selected.has(edge.target)) out.add(edge.source);
+  }
+  const record = get(ontologyAtom);
+  if (!record) return out;
+  // Whatever holds a lit thing stays lit, or the selection sits in a hole where its
+  // district used to be.
+  for (const id of [...out]) {
+    let at: string | null = id;
+    const seen = new Set<string>();
+    while (at && !seen.has(at)) {
+      seen.add(at);
+      const next: string | null =
+        record.components[at]?.parentId ?? record.containers[at]?.parentId ?? findOwner(record, at);
+      if (!next) break;
+      out.add(next);
+      at = next;
+    }
+  }
+  return out;
 });
 
 // ---- Expansion: the level the user is reading at ----
@@ -278,16 +287,18 @@ export const revealAtom = atom(null, (get, _set, id: string) => {
   const record = get(ontologyAtom);
   if (!record) return;
   const chain: string[] = [];
-  const seen = new Set<string>();
-  // A nested component is reached through the components above it as well as the
-  // containers: revealing a db_column has to open its table.
-  let component: string | null = record.components[id]?.parentId ?? null;
-  while (component && !seen.has(component)) {
-    seen.add(component);
-    chain.push(component);
-    component = record.components[component]?.parentId ?? null;
+  // A component's own ancestors are landmarks you have to be inside before you can see
+  // it -- a column is only reachable through its table.
+  let component: string | null = record.components[id] ? id : null;
+  const walked = new Set<string>();
+  while (component && !walked.has(component)) {
+    walked.add(component);
+    const parent = record.components[component]?.parentId ?? null;
+    component = parent && record.components[parent] ? parent : null;
+    if (component) chain.push(component);
   }
-  let at: string | null = record.containers[id] ? id : findOwner(record, chain[chain.length - 1] ?? id);
+  let at: string | null = record.containers[id] ? id : findOwner(record, id);
+  const seen = new Set<string>();
   while (at && !seen.has(at)) {
     seen.add(at);
     chain.push(at);

@@ -1,7 +1,16 @@
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, type Edge, type EdgeProps } from "@xyflow/react";
 import type { LifecycleState } from "../../services/ontology/types";
 
-export type BoltEdgeData = { label: string; state: LifecycleState; lit: boolean };
+export type BoltEdgeData = {
+  label: string;
+  state: LifecycleState;
+  // Set when something is selected: this edge touches it, or it does not.
+  lit?: boolean;
+  faded?: boolean;
+  // Proximity and containment carry the relationship from far off; the words only
+  // earn their room up close, or on the thing you just picked.
+  showLabel?: boolean;
+};
 export type BoltEdgeType = Edge<BoltEdgeData, "boltEdge">;
 
 export function BoltEdgeView({
@@ -11,7 +20,6 @@ export function BoltEdgeView({
   targetY,
   sourcePosition,
   targetPosition,
-  markerEnd,
   data,
   selected,
 }: EdgeProps<BoltEdgeType>) {
@@ -27,27 +35,28 @@ export function BoltEdgeView({
   // A proposed interaction is drawn as the guess it is, the same way a proposed node
   // is: the edge and the thing it connects must not disagree about what is real yet.
   const proposed = data?.state === "proposed";
-  const lit = !!data?.lit || selected;
+  const lit = !!data?.lit || !!selected;
 
   return (
     <>
       <BaseEdge
         path={path}
-        markerEnd={markerEnd}
         style={{
           strokeDasharray: proposed ? "4 3" : undefined,
-          stroke: selected ? "var(--theme-accent)" : undefined,
-          opacity: proposed ? 0.7 : undefined,
+          stroke: lit ? "var(--theme-accent)" : undefined,
+          strokeWidth: lit ? 1.75 : undefined,
+          opacity: data?.faded ? 0.12 : lit ? 1 : proposed ? 0.5 : 0.62,
         }}
       />
-      {/* An edge only says what it is when you are asking about it, or standing close
-          enough to read it. The rest of the time it is a line. */}
-      {data?.label && (
+      {data?.label && (data.showLabel || lit) && (
         <EdgeLabelRenderer>
           <div
             className="bolt-edge-label"
-            data-lit={lit ? "" : undefined}
-            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+            style={{
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+              opacity: data.faded ? 0.2 : 1,
+              color: lit ? "var(--theme-accent)" : undefined,
+            }}
           >
             {data.label}
           </div>

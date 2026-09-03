@@ -17,6 +17,14 @@ export function hiddenCount(list: unknown[] | undefined, cap: number): number {
   return Math.max(0, (list?.length ?? 0) - cap);
 }
 
+// A landmark says one thing about itself. The rest of the description is what the
+// sidebar is for.
+export function firstSentence(text: string | undefined): string {
+  const line = (text ?? "").split("\n")[0]?.trim() ?? "";
+  const stop = line.search(/[.;](\s|$)/);
+  return stop === -1 ? line : line.slice(0, stop);
+}
+
 // Identifiers, filenames and anchors are what a reader hunts for inside a
 // sentence, so they are drawn as code rather than left to blend into the prose.
 // Order matters: a path is matched before the camelCase name sitting inside it.
@@ -48,11 +56,6 @@ export function proseLines(text: string): ProseLine[] {
     .filter(Boolean)
     .map((line) => ({ bullet: BULLET.test(line), text: line.replace(BULLET, "") }));
 }
-
-// ---- Node identity ----
-// A card reads human meaning first, exact implementation identity second. Nothing in
-// the schema says which of the two a `name` is, so it is worked out here rather than
-// asking the model for a field it would have to remember to fill in.
 
 const HTTP_ROUTE = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\/\S*)$/;
 
