@@ -1,5 +1,5 @@
 import { footprint } from "./capacity";
-import { corners, distance, key, line, neighbors, toPixel, type Hex, type Point } from "./hex";
+import { corners, distance, key, line, neighbors, parseKey, toPixel, type Hex, type Point } from "./hex";
 import { territories } from "./place";
 import type { Sites } from "./site";
 import type { World } from "./types";
@@ -220,8 +220,10 @@ export function routeAll(
 
   for (const rel of ordered) {
     if (rel.type === "contains") continue;
-    const from = world.placements[rel.source];
-    const to = world.placements[rel.target];
+    const from = standingHex(world, rel.source);
+    const to = standingHex(world, rel.target);
+    // Only when neither end is anywhere at all. A relationship the model knows about is
+    // never dropped because routing found it inconvenient.
     if (!from || !to) continue;
 
     const here = sites.of.get(rel.source)?.siteId;
@@ -238,11 +240,8 @@ export function routeAll(
 
     const fromId = routeEnd(sites, rel.source, scale);
     const toId = routeEnd(sites, rel.target, scale);
-    const a = world.placements[fromId] ?? from;
-    const b = world.placements[toId] ?? to;
-
-    const fromHex = { q: a.q, r: a.r };
-    const toHex = { q: b.q, r: b.r };
+    const fromHex = standingHex(world, fromId) ?? from;
+    const toHex = standingHex(world, toId) ?? to;
     const fromTerritory = world.owners[key(fromHex)];
     const toTerritory = world.owners[key(toHex)];
 
@@ -311,6 +310,18 @@ function routeEnd(sites: Sites, id: string, scale: RouteScale): string {
   return sites.of.get(id)?.anchorId ?? id;
 }
 
+// Where a run may begin or end. A component stands on a parcel; a territory -- a
+// container, or a service, domain or capability, which are ground rather than things
+// standing on it -- is answered for by the parcel it was founded on. Without this, every
+// relationship touching one of them was dropped for want of a placement, which is the
+// layout quietly deciding a relationship does not exist.
+export function standingHex(world: World, id: string): Hex | null {
+  const at = world.placements[id];
+  if (at) return { q: at.q, r: at.r };
+  const home = world.homes[id];
+  return home ? parseKey(home) : null;
+}
+
 // Where a structure actually stands, in world pixels.
 export function structurePoint(
   world: World,
@@ -319,7 +330,11 @@ export function structurePoint(
   size: number,
 ): Point | null {
   const at = world.placements[id];
-  if (!at) return null;
+  if (!at) {
+    // A territory answers for itself from the middle of the parcel it was founded on.
+    const home = standingHex(world, id);
+    return home ? toPixel(home, size) : null;
+  }
   const component = record.components[id];
   if (!component) return null;
   const centre = toPixel({ q: at.q, r: at.r }, size);
@@ -511,9 +526,9 @@ export function portGates(record: OntologyRecord, world: World, size = 1): Map<s
     let y = 0;
     let n = 0;
     for (const id of port.componentIds) {
-      const at = world.placements[id];
+      const at = standingHex(world, id);
       if (!at) continue;
-      const point = toPixel({ q: at.q, r: at.r }, size);
+      const point = toPixel(at, size);
       x += point.x;
       y += point.y;
       n++;
@@ -530,13 +545,13 @@ export function portGates(record: OntologyRecord, world: World, size = 1): Map<s
       const near = port.direction === "out" ? rel.source : rel.target;
       const far = port.direction === "out" ? rel.target : rel.source;
       if (!mine.has(near)) continue;
-      const nearAt = world.placements[near];
-      const farAt = world.placements[far];
+      const nearAt = standingHex(world, near);
+      const farAt = standingHex(world, far);
       if (!nearAt || !farAt) continue;
       // A crossing of this container's boundary, not of some inner one.
       const farOwner = world.owners[key(farAt)];
       if (!farOwner || inside(farOwner, containerId, terr)) continue;
-      const at = toPixel({ q: farAt.q, r: farAt.r }, size);
+      const at = toPixel(farAt, size);
       x += at.x;
       y += at.y;
       serves.push(far);

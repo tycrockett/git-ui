@@ -488,10 +488,18 @@ export function formSites(
         continue;
       }
 
-      // Nothing to orbit and not a place in its own right. It keeps its seat in the
-      // model and takes none of the map: a hex invented for a stray column would say
-      // something about the software that is not true.
-      if (role === "satellite" || !canAnchor(component)) {
+      // Wired to something, somewhere. A relationship the model knows about must never
+      // vanish because the layout could not find a home for one of its ends, so anything
+      // with an edge at all keeps a place on the map even when its type would not earn
+      // one -- the road matters more than the tidiness.
+      // Bonds to land do not count: the ground a thing stands on is not a road, and no
+      // relationship is lost by leaving a column tied only to its service off the map.
+      const wired = [...(bond.get(id)?.keys() ?? [])].some((other) => owner.has(other));
+
+      // Nothing to orbit, nothing wired, and not a place in its own right. It keeps its
+      // seat in the model and takes none of the map: a hex invented for a stray column
+      // says something about the software that is not true.
+      if (!wired && (role === "satellite" || !canAnchor(component))) {
         unplaced.set(
           id,
           `${label(record, id)} has no explainable bond to anything here, and a ${component.type} does not anchor a site on its own`,
