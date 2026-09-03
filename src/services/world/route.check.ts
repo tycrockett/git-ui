@@ -1,7 +1,9 @@
 // npx esbuild src/services/world/route.check.ts --bundle --platform=node --outfile=/tmp/route.cjs && node /tmp/route.cjs
 import assert from "node:assert/strict";
+import { ANCHOR_RADIUS, MIN_GAP } from "./capacity";
 import { distance, key, toPixel, type Hex } from "./hex";
-import { placeWorld } from "./place";
+import { ownerOf, placeWorld } from "./place";
+import { formSites } from "./site";
 import { WORLD_VERSION } from "./types";
 import { ROUTE_KIND, borderEdges, occupiedHexes, routeAll, routePoints, routeShape, structurePoint } from "./route";
 import {
@@ -53,8 +55,9 @@ for (const r of [
 ])
   record.relationships[r.id] = r;
 
-const world = placeWorld(record, null);
-const routes = routeAll(record, world);
+const sites = formSites(record, ownerOf(record), null);
+const world = placeWorld(record, null, sites);
+const routes = routeAll(record, world, sites);
 
 assert.equal(routes.length, 4, "every wired pair is its own run");
 
@@ -89,7 +92,7 @@ assert.equal(shared.length, 2, "reads and writes are separate infrastructure");
 assert.deepEqual(shared.map((r) => r.lane).sort(), [0, 1], "and they run in separate lanes");
 
 // Same world, same infrastructure. Lanes must not shuffle between builds.
-assert.deepEqual(routeAll(record, world), routes);
+assert.deepEqual(routeAll(record, world, sites), routes);
 
 // ---- Geometry ----
 
@@ -130,9 +133,12 @@ for (const route of routes) {
     if (!built.has(key(hex))) continue;
     const centre = toPixel(hex, SIZE);
     const nearest = Math.min(...points.map((p) => Math.hypot(p.x - centre.x, p.y - centre.y)));
+    // Clear of the anchor standing in the middle of that parcel, not merely clear of the
+    // middle: an anchor is drawn ANCHOR_RADIUS across and a road through it is a road
+    // through the subject of a site.
     assert.ok(
-      nearest > SIZE * 0.3,
-      `${route.id} runs straight over what is standing on ${key(hex)}`,
+      nearest > SIZE * (ANCHOR_RADIUS + MIN_GAP),
+      `${route.id} runs over what is standing on ${key(hex)}`,
     );
   }
 }
@@ -163,7 +169,7 @@ for (const edge of edges) {
   assert.equal(edge.outer, !world.owners[key(beyond)], "outer means the land beyond is unclaimed");
 }
 // A lone parcel is bordered on all six sides; a parcel deep inside its own land on none.
-const lonely = { version: WORLD_VERSION, placements: {}, owners: { "0,0": "solo" }, homes: { solo: "0,0" }, pinned: [] };
+const lonely = { version: WORLD_VERSION, placements: {}, owners: { "0,0": "solo" }, homes: { solo: "0,0" }, pinned: [], sites: {} };
 assert.equal(borderEdges(lonely).length, 6);
 const packed = { ...lonely, owners: { "0,0": "solo" } as Record<string, string> };
 for (const side of [
@@ -172,5 +178,59 @@ for (const side of [
 ])
   packed.owners[key(side)] = "solo";
 assert.equal(borderEdges(packed).filter((e) => key(e.hex) === "0,0").length, 0);
+
+// ---- Three scales, and the smallest one is not a road at all ----
+
+// An anchor, a satellite explaining it, a second site in the same region, and a vendor
+// beyond the border: one relationship at each reach.
+const scaled: OntologyRecord = emptyRecord();
+for (const c of [
+  component("Svc", "service"),
+  component("orders", "db_table", "Svc"),
+  component("orders.status", "db_column", "orders"),
+  component("submit", "function", "Svc"),
+  component("Stripe", "external_vendor"),
+])
+  scaled.components[c.id] = c;
+scaled.containers.shop = container("shop", ["Svc", "Stripe"]);
+for (const r of [
+  rel("orders", "stores", "orders.status"),
+  rel("submit", "writes", "orders.status"),
+  rel("submit", "integrates_with", "Stripe"),
+])
+  scaled.relationships[r.id] = r;
+
+const scaledSites = formSites(scaled, ownerOf(scaled), null);
+const scaledWorld = placeWorld(scaled, null, scaledSites);
+const scaledRoutes = routeAll(scaled, scaledWorld, scaledSites);
+const scaleOf = (source: string, target: string) =>
+  scaledRoutes.find((r) => r.source === source && r.target === target)!.scale;
+
+assert.equal(
+  scaleOf("orders", "orders.status"),
+  "local",
+  "an anchor and the column explaining it are one place, not two",
+);
+assert.equal(
+  scaleOf("submit", "orders.status"),
+  "site",
+  "two places in one region are joined by ordinary infrastructure",
+);
+assert.equal(
+  scaleOf("submit", "Stripe"),
+  "regional",
+  "and a run leaving the region is the road worth following",
+);
+
+// A run wider than one site leaves from the place, not from whichever satellite happens
+// to be wired: otherwise a region's traffic all funnels through one rim object.
+const wide = scaledRoutes.find((r) => r.source === "submit" && r.target === "orders.status")!;
+assert.equal(wide.toId, "orders", "a site-scale run arrives at the anchor");
+assert.equal(wide.source, "submit", "and the edge itself is still the exact ontology edge");
+assert.equal(wide.target, "orders.status");
+
+const inside = scaledRoutes.find((r) => r.scale === "local")!;
+assert.equal(inside.fromId, inside.source, "a local tie joins the two objects themselves");
+assert.equal(inside.toId, inside.target);
 
 console.log("route.check ok");

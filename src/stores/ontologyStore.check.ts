@@ -21,14 +21,9 @@ import {
   revealAtom,
   selectNodeAtom,
   selectedObjectsAtom,
-<<<<<<< HEAD
-  viewAtom,
-  zoomTierAtom,
-=======
   territoriesAtom,
   territoryHexesAtom,
   worldAtom,
->>>>>>> builder
   type WriteResult,
 } from "./ontologyStore";
 
@@ -111,25 +106,6 @@ store.set(settingsAtom, { ...store.get(settingsAtom), directory: DIR });
 assert.equal(store.get(ontologyDirectoryAtom), DIR);
 assert.equal(store.get(isEmptyAtom), false);
 
-<<<<<<< HEAD
-// Collapsed: the domain stands for everything under it.
-assert.deepEqual(
-  store.get(viewAtom).nodes.map((n) => n.id),
-  ["quoting"],
-);
-store.set(changeExpandedAtom, { expand: ["quoting"] });
-assert.deepEqual(store.get(viewAtom).nodes.map((n) => n.id).sort(), ["quoting", "submission"]);
-// Both ends of the relationship are inside the collapsed container, so there is no
-// line to draw between boxes.
-assert.deepEqual(store.get(viewAtom).edges, []);
-store.set(changeExpandedAtom, { expand: ["submission"] });
-// viewAtom gates on zoomTierAtom, which starts at district: leaves only exist this far in.
-store.set(zoomTierAtom, "implementation");
-const opened = store.get(viewAtom);
-assert.deepEqual(opened.nodes.map((n) => n.id).sort(), ["carrier_quotes", "quoting", "submission", "submitquote"]);
-assert.equal(opened.edges.length, 1);
-assert.equal(opened.edges[0].source, "submitquote");
-=======
 // Everything the model holds has been given ground to stand on, inside the territory
 // that owns it.
 const world = store.get(worldAtom);
@@ -140,16 +116,11 @@ for (const id of ["submitquote", "carrier_quotes"]) {
   assert.ok(at, `${id} was never given a parcel`);
   assert.ok(world.owners[`${at.q},${at.r}`], `${id} stands on unclaimed land`);
 }
-<<<<<<< HEAD
-assert.ok(store.get(territoryHexesAtom).get("quoting")!.length > 0);
->>>>>>> builder
-=======
 // The container that holds the work owns the land; the one that only holds containers
 // is a grouping, and takes no parcel it would leave empty.
 assert.ok(store.get(territoryHexesAtom).get("submission")!.length > 0);
 assert.ok(!store.get(territoryHexesAtom).get("quoting"), "a grouping claims no land of its own");
 assert.ok(!world.homes.quoting, "and is not marked as a place either");
->>>>>>> builder
 
 // The ground survives the session that handed it out.
 store.set(persistWorldAtom);

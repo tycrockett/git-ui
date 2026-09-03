@@ -1,10 +1,16 @@
 import { TYPE_LABELS, type OntologyRecord } from "./types";
+import type { Sites } from "../world/site";
 
 // The prompt a question carries. It has to survive a long session, so it names what
 // the user picked by id as well as by name, and keeps the question visibly apart
 // from the context -- otherwise the context reads as background and gets answered
 // vaguely, or not about the selection at all.
-export function buildAskPrompt(record: OntologyRecord, ids: string[], question: string): string {
+export function buildAskPrompt(
+  record: OntologyRecord,
+  ids: string[],
+  question: string,
+  sites?: Sites | null,
+): string {
   const q = question.trim();
   const picked = ids.filter((id) => record.containers[id] || record.components[id]);
   if (!picked.length) return q;
@@ -47,6 +53,17 @@ export function buildAskPrompt(record: OntologyRecord, ids: string[], question: 
     if (wired.length) lines.push(`Wired: ${wired.join("; ")}`);
     const meta = Object.entries(component.metadata).map(([k, v]) => `${k}=${v}`);
     if (meta.length) lines.push(`Metadata: ${meta.join(", ")}`);
+    // Which place this is standing in and what that place is about. Without it a question
+    // about a satellite reads as a question about a loose object.
+    const site = sites?.of.get(id);
+    if (site) {
+      const anchor = record.components[site.anchorId];
+      lines.push(
+        `Site: ${anchor ? anchor.name : site.anchorId} -- this is the ${site.role} (${site.reason.summary})`,
+      );
+    }
+    const notDrawn = sites?.unplaced.get(id);
+    if (notDrawn) lines.push(`Not on the map: ${notDrawn}`);
   }
 
   lines.push("", "Question:", q);

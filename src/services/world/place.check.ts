@@ -1,8 +1,9 @@
 // npx esbuild src/services/world/place.check.ts --bundle --platform=node --outfile=/tmp/place.cjs && node /tmp/place.cjs
 import assert from "node:assert/strict";
-import { HEX_SLOTS, VISUAL_LIMIT, cost, reserve } from "./capacity";
+import { CENTRE, HEX_SLOTS, RING_SLOTS } from "./capacity";
 import { distance, key, neighbors, parseKey, type Hex } from "./hex";
-import { hexesByTerritory, ownerOf, placeWorld, territories } from "./place";
+import { hexesBySite, hexesByTerritory, ownerOf, placeWorld, territories } from "./place";
+import { MAX_EXPANSION_HEXES, formSites } from "./site";
 import { EXTERNAL_TERRITORY, type World } from "./types";
 import {
   emptyRecord,
@@ -46,6 +47,12 @@ const rel = (source: string, type: RelationshipType, target: string) => ({
   sessionId: null,
 });
 
+const sitesOf = (record: OntologyRecord, prev: World | null) =>
+  formSites(record, ownerOf(record), prev);
+
+const lay = (record: OntologyRecord, prev: World | null) =>
+  placeWorld(record, prev, sitesOf(record, prev));
+
 function build(componentSpecs: Array<[string, OntologyType, string?]>, members: string[]): OntologyRecord {
   const record = emptyRecord();
   for (const [id, type, parent] of componentSpecs) record.components[id] = component(id, type, parent ?? null);
@@ -84,32 +91,76 @@ assert.ok(!owns.has("CanopyService"), "land does not stand on itself");
 
 function audit(record: OntologyRecord, world: World, note: string) {
   const owner = ownerOf(record);
+  const sites = sitesOf(record, world);
   const used = new Map<string, boolean[]>();
+
   for (const [id, at] of Object.entries(world.placements)) {
     assert.ok(owner.has(id), `${note}: ${id} is placed but stands on nothing`);
     const hexKey = key(at);
     assert.equal(world.owners[hexKey], owner.get(id), `${note}: ${id} stands on another territory's land`);
-    const weight = cost(record.components[id].type);
-    const slots = reserve(at.slot, weight);
-    assert.ok(slots, `${note}: ${id} overruns its tile`);
+    assert.ok(at.slot >= 0 && at.slot < HEX_SLOTS, `${note}: ${id} stands outside its tile`);
     let u = used.get(hexKey);
     if (!u) { u = new Array<boolean>(HEX_SLOTS).fill(false); used.set(hexKey, u); }
-    for (const slot of slots!) {
-      assert.ok(!u[slot], `${note}: ${id} stands on top of something else`);
-      u[slot] = true;
+    // One object per standing place. The middle is a site's subject and the rim is what
+    // explains it, so nothing shares a place and nothing spans two.
+    assert.ok(!u[at.slot], `${note}: ${id} stands on top of something else`);
+    u[at.slot] = true;
+  }
+
+  // A parcel belongs to one site, and a site's anchor stands in the middle of the parcel
+  // it was founded on. This is the whole claim of the model: point at a hex and the
+  // answer is one thing.
+  for (const site of sites.sites) {
+    const anchor = world.placements[site.anchorId];
+    if (!anchor) continue;
+    assert.equal(anchor.slot, CENTRE, `${note}: ${site.anchorId} does not hold the middle of its site`);
+    const core = key(anchor);
+    assert.equal(world.sites[core], site.id, `${note}: ${core} is not marked as ${site.id}`);
+
+    const parcels = (hexesBySite(world).get(site.id) ?? []).map(key);
+    assert.ok(
+      parcels.length <= 1 + MAX_EXPANSION_HEXES,
+      `${note}: ${site.id} spread over ${parcels.length} parcels`,
+    );
+    // An expansion parcel has no middle occupant: a site has one anchor, and a second
+    // centre would claim a subject the parcel has not got.
+    for (const at of Object.values(world.placements))
+      if (key(at) !== core && world.sites[key(at)] === site.id)
+        assert.notEqual(at.slot, CENTRE, `${note}: an expansion parcel of ${site.id} has a middle`);
+
+    // And it is a settlement, not a scatter: every parcel of a site touches another one.
+    for (const parcel of parcels)
+      assert.ok(
+        parcels.length === 1 ||
+          parcels.some((other) => other !== parcel && distance(parseKey(parcel), parseKey(other)) === 1),
+        `${note}: ${parcel} of ${site.id} stands apart from the rest of the site`,
+      );
+
+    for (const satellite of site.satellites) {
+      const at = world.placements[satellite];
+      if (!at) continue;
+      assert.equal(world.sites[key(at)], site.id, `${note}: ${satellite} stands outside its own site`);
+      assert.notEqual(at.slot, CENTRE, `${note}: satellite ${satellite} took a middle`);
     }
   }
 
-  // No parcel is packed past what the eye can take in at once.
-  const perHex = new Map<string, number>();
-  for (const at of Object.values(world.placements)) {
-    const hexKey = key(at);
-    perHex.set(hexKey, (perHex.get(hexKey) ?? 0) + 1);
+  // A parcel is one site's and no other's.
+  const claimant = new Map<string, string>();
+  for (const [hexKey, siteId] of Object.entries(world.sites)) {
+    assert.ok(!claimant.has(hexKey), `${note}: ${hexKey} is two sites at once`);
+    claimant.set(hexKey, siteId);
   }
-  for (const [hexKey, count] of perHex)
-    assert.ok(count <= VISUAL_LIMIT, `${note}: ${hexKey} holds ${count} structures`);
-  for (const id of owner.keys())
-    assert.ok(world.placements[id], `${note}: ${id} was never given a parcel`);
+
+  // Everything a site holds is on the map. Nothing else has to be: an object with
+  // nothing it can truthfully orbit keeps its seat in the model and takes no land.
+  for (const id of owner.keys()) {
+    if (world.placements[id]) continue;
+    assert.ok(
+      sites.unplaced.has(id),
+      `${note}: ${id} was never given a parcel and nothing says why`,
+    );
+    assert.ok(!sites.of.has(id), `${note}: ${id} belongs to a site and was left off the map`);
+  }
 
   // A territory is one contiguous run of land, not scattered islands.
   for (const [t, hexes] of hexesByTerritory(world)) {
@@ -129,14 +180,14 @@ function audit(record: OntologyRecord, world: World, note: string) {
   }
 }
 
-const first = placeWorld(base, null);
+const first = lay(base, null);
 audit(base, first, "first");
 
 // Same model, same world. No seed, no order dependence, no drift.
-assert.deepEqual(placeWorld(base, null), first, "the world must build the same way every time");
+assert.deepEqual(lay(base, null), first, "the world must build the same way every time");
 
 // Rebuilding on top of itself changes nothing at all.
-assert.deepEqual(placeWorld(base, first), first, "a rebuild is not a re-pack");
+assert.deepEqual(lay(base, first), first, "a rebuild is not a re-pack");
 
 // ---- Growth never disturbs what is already standing ----
 
@@ -144,7 +195,7 @@ const grown: OntologyRecord = { ...base, components: { ...base.components } };
 for (let i = 0; i < 24; i++)
   grown.components[`fn${i}`] = component(`fn${i}`, "function", "CanopyService");
 
-const after = placeWorld(grown, first);
+const after = lay(grown, first);
 audit(grown, after, "after growth");
 for (const [id, at] of Object.entries(first.placements))
   assert.deepEqual(after.placements[id], at, `${id} moved when new code arrived`);
@@ -168,7 +219,7 @@ for (const k of claimed) {
 const shrunk: OntologyRecord = { ...grown, components: { ...grown.components } };
 delete shrunk.components.fn0;
 delete shrunk.components.fn1;
-const smaller = placeWorld(shrunk, after);
+const smaller = lay(shrunk, after);
 audit(shrunk, smaller, "after removal");
 assert.deepEqual(
   Object.keys(smaller.owners).sort(),
@@ -181,7 +232,7 @@ for (const [id, at] of Object.entries(smaller.placements))
 // The freed capacity is reused rather than expanding again.
 const refilled: OntologyRecord = { ...shrunk, components: { ...shrunk.components } };
 refilled.components.replacement = component("replacement", "function", "CanopyService");
-const reused = placeWorld(refilled, smaller);
+const reused = lay(refilled, smaller);
 audit(refilled, reused, "after refill");
 assert.deepEqual(
   Object.keys(reused.owners).sort(),
@@ -202,29 +253,44 @@ const social = build(
   ],
   ["Svc"],
 );
-const settled = placeWorld(social, null);
+const settled = lay(social, null);
 audit(social, settled, "settlement");
 const tableAt = settled.placements.table;
 for (const col of ["c1", "c2", "c3"]) {
   const at = settled.placements[col];
-  assert.ok(
-    distance({ q: at.q, r: at.r }, { q: tableAt.q, r: tableAt.r }) <= 1,
-    `${col} settled away from its table`,
+  assert.equal(
+    key(at),
+    key(tableAt),
+    `${col} stands somewhere other than the site its table anchors`,
   );
+  assert.ok(at.slot > CENTRE, `${col} took the middle from its table`);
 }
+assert.equal(settled.placements.table.slot, CENTRE, "the table anchors the site");
+
+// A loose variable under a service bonds to nothing the map draws. It is not forced into
+// a stranger's rim and it is not given a parcel of its own -- a hex invented for it would
+// say something about the software that is not true.
+assert.ok(!settled.placements.far, "a variable with no explainable bond claims no land");
+assert.ok(
+  sitesOf(social, null).unplaced.has("far"),
+  "and the model says why it is not drawn",
+);
 
 // A relationship pulls too, not just parentage.
 const wired: OntologyRecord = {
   ...social,
   relationships: Object.fromEntries([rel("far", "reads", "table")].map((r) => [r.id, r])),
 };
-const pulled = placeWorld(wired, null);
-assert.ok(
-  distance(
-    { q: pulled.placements.far.q, r: pulled.placements.far.r },
-    { q: pulled.placements.table.q, r: pulled.placements.table.r },
-  ) <= 1,
-  "a reader settles beside what it reads",
+const pulled = lay(wired, null);
+assert.equal(
+  key(pulled.placements.far),
+  key(pulled.placements.table),
+  "a reader stands in the site of what it reads",
+);
+assert.equal(
+  sitesOf(wired, null).of.get("far")!.reason.relationship,
+  "reads",
+  "and the reason names the relationship it was drawn in by",
 );
 
 // ---- Territories do not overlap, and outsiders live outside ----
@@ -237,7 +303,7 @@ for (const [hexKey, t] of Object.entries(after.owners)) {
 
 const stray = emptyRecord();
 stray.components.Stripe = component("Stripe", "external_vendor");
-const outside = placeWorld(stray, null);
+const outside = lay(stray, null);
 assert.equal(ownerOf(stray).get("Stripe"), EXTERNAL_TERRITORY);
 assert.ok(outside.placements.Stripe, "an unowned vendor still gets a place in the world");
 
@@ -249,7 +315,7 @@ const moved: World = {
   owners: { ...reused.owners, "40,-12": "CanopyService" },
   pinned: ["replacement"],
 };
-const respected = placeWorld(refilled, moved);
+const respected = lay(refilled, moved);
 assert.deepEqual(
   respected.placements.replacement,
   { q: 40, r: -12, slot: 0 },
@@ -262,32 +328,48 @@ const dominance = build(
   [
     ["Svc", "service"],
     ["orders", "db_table", "Svc"],
-    ["a", "variable", "Svc"],
-    ["b", "variable", "Svc"],
+    ["a", "db_column", "orders"],
+    ["b", "db_column", "orders"],
   ],
   ["Svc"],
 );
-const held = placeWorld(dominance, null);
+const held = lay(dominance, null);
 audit(dominance, held, "dominance");
-assert.equal(held.placements.orders.slot, 0, "a table holds the middle of its parcel");
-assert.ok(held.placements.a.slot > 0, "a variable stays on the rim");
-assert.ok(held.placements.b.slot > 0);
+assert.equal(held.placements.orders.slot, CENTRE, "a table holds the middle of its parcel");
+assert.ok(held.placements.a.slot > CENTRE, "a column stays on the rim");
+assert.ok(held.placements.b.slot > CENTRE);
 assert.notEqual(held.placements.a.slot, held.placements.b.slot);
+assert.equal(
+  sitesOf(dominance, null).of.get("a")!.reason.kind,
+  "schema_child",
+  "and the reason it is there is the schema, not the picture",
+);
 
-// ---- A parcel is left readable rather than filled to its numeric limit ----
+// ---- A site with more to say grows the parcel next door ----
 
-const busy = build(
-  [["Svc", "service"], ...Array.from({ length: 9 }, (_, i) => [`v${i}`, "variable", "Svc"] as [string, OntologyType, string])],
+const wide = build(
+  [
+    ["Svc", "service"],
+    ["orders", "db_table", "Svc"],
+    ...Array.from({ length: 9 }, (_, i) => [`col${i}`, "db_column", "orders"] as [string, OntologyType, string]),
+  ],
   ["Svc"],
 );
-const spread = placeWorld(busy, null);
-audit(busy, spread, "crowding");
-// Nine one-unit things would fit in two parcels by capacity alone; readability spreads
-// them over more than that.
-assert.ok(
-  Object.keys(spread.owners).length >= 3,
-  `nine structures were crammed into ${Object.keys(spread.owners).length} parcels`,
-);
+const spread = lay(wide, null);
+audit(wide, spread, "expansion");
+
+const ordersSite = `site:orders`;
+const ordersHexes = hexesBySite(spread).get(ordersSite)!;
+assert.equal(ordersHexes.length, 2, `nine columns needed ${ordersHexes.length} parcels`);
+const coreHex = { q: spread.placements.orders.q, r: spread.placements.orders.r };
+const expansion = ordersHexes.find((hex) => key(hex) !== key(coreHex))!;
+assert.equal(distance(coreHex, expansion), 1, "an expansion parcel is next door, not across the region");
+assert.equal(spread.owners[key(expansion)], "Svc", "and it is the same country");
+
+const onCore = Object.entries(spread.placements).filter(([, at]) => key(at) === key(coreHex));
+assert.equal(onCore.length, 1 + RING_SLOTS, `the core parcel holds ${onCore.length} of the site`);
+for (const col of Array.from({ length: 9 }, (_, i) => `col${i}`))
+  assert.ok(spread.placements[col], `${col} was dropped rather than given room`);
 
 // ---- The world reads north to south ----
 
@@ -321,7 +403,7 @@ for (const [source, type, target] of [
   story.relationships[row.id] = row;
 }
 
-const told = placeWorld(story, null);
+const told = lay(story, null);
 const homeRow = (t: string) => parseKey(told.homes[t]).r;
 const homeCol = (t: string) => {
   const at = parseKey(told.homes[t]);
@@ -349,12 +431,12 @@ for (const [t, at] of Object.entries(told.homes))
 assert.ok(homeCol("shared") !== undefined);
 
 // The orientation is founded once and then kept: rebuilding moves nothing.
-assert.deepEqual(placeWorld(story, told), told, "a settled world is not re-oriented");
+assert.deepEqual(lay(story, told), told, "a settled world is not re-oriented");
 
 // A world laid out under an older meaning is founded again, and the hand-placed
 // parcels survive it.
 const older: World = { ...told, version: 0, pinned: ["pull"] };
-const again = placeWorld(story, older);
+const again = lay(story, older);
 assert.deepEqual(again.pinned, ["pull"], "what was placed by hand is kept");
 assert.equal(again.version, told.version);
 
@@ -383,7 +465,7 @@ for (let i = 0; i < 5; i++) {
     crowd.containers[`c${i}`].componentIds.push(id);
   }
 }
-const packed = placeWorld(crowd, null);
+const packed = lay(crowd, null);
 assert.deepEqual(touching(packed), [], "growth may not close the gap either");
 assert.ok(Object.keys(packed.owners).length >= 10, "five crowded places need real land");
 
@@ -393,7 +475,7 @@ const sparse = emptyRecord();
 sparse.components.CanopyClient = component("CanopyClient", "service");
 sparse.components.Quoting = component("Quoting", "service");
 sparse.components.run = component("run", "function", "Quoting");
-const thin = placeWorld(sparse, null);
+const thin = lay(sparse, null);
 
 assert.ok(thin.homes.CanopyClient, "an unmapped place still holds its spot");
 assert.ok(

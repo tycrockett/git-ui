@@ -1,5 +1,6 @@
-import { cost, footprint } from "./capacity";
+import { footprint } from "./capacity";
 import { distance, key, line, toPixel, type Hex, type Point } from "./hex";
+import type { Sites } from "./site";
 import type { World } from "./types";
 import type { LifecycleState, OntologyRecord, RelationshipType } from "../ontology/types";
 
@@ -43,6 +44,11 @@ export const ROUTE_KIND: Record<RelationshipType, RouteKind> = {
   contains: "interaction",
 };
 
+// How far a run reaches, which is not the same as what it carries. A relationship inside
+// one site is the site itself saying so and needs no road; between sites it is ordinary
+// infrastructure; across a border it is the road worth following.
+export type RouteScale = "local" | "site" | "regional";
+
 export type Route = {
   id: string;
   relationshipId: string;
@@ -51,6 +57,12 @@ export type Route = {
   type: RelationshipType;
   state: LifecycleState;
   kind: RouteKind;
+  scale: RouteScale;
+  // Which structures the run actually touches. The edge above stays exactly what the
+  // ontology says; these are what it is drawn between, and for anything wider than one
+  // site that is the anchor, because it is the place that is talking.
+  fromId: string;
+  toId: string;
   // The tiles the run passes over, source tile first.
   hexes: Hex[];
   // Which of the parallel runs down a shared corridor this one is.
@@ -61,7 +73,7 @@ export type Route = {
 
 const LANE_GAP = 0.11;
 
-export function routeAll(record: OntologyRecord, world: World): Route[] {
+export function routeAll(record: OntologyRecord, world: World, sites: Sites): Route[] {
   const out: Route[] = [];
   // Stable order, so the lane a run is given today is the lane it has tomorrow.
   const ordered = Object.values(record.relationships).sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -73,7 +85,24 @@ export function routeAll(record: OntologyRecord, world: World): Route[] {
     const to = world.placements[rel.target];
     if (!from || !to) continue;
 
-    const hexes = line({ q: from.q, r: from.r }, { q: to.q, r: to.r });
+    const here = sites.of.get(rel.source)?.siteId;
+    const there = sites.of.get(rel.target)?.siteId;
+    // Anchor to satellite, inside one place. The site already says they belong together,
+    // so a road would only draw what the ground has drawn -- and it is these, by far the
+    // most numerous, that used to make the map look like wiring.
+    const scale: RouteScale =
+      here && there && here === there
+        ? "local"
+        : world.owners[key({ q: from.q, r: from.r })] === world.owners[key({ q: to.q, r: to.r })]
+          ? "site"
+          : "regional";
+
+    const fromId = routeEnd(sites, rel.source, scale);
+    const toId = routeEnd(sites, rel.target, scale);
+    const a = world.placements[fromId] ?? from;
+    const b = world.placements[toId] ?? to;
+
+    const hexes = line({ q: a.q, r: a.r }, { q: b.q, r: b.r });
     // Runs over the same tiles share a corridor and are spread across lanes in it.
     const corridor = hexes.map(key).join(">");
     const lane = lanes.get(corridor) ?? 0;
@@ -94,6 +123,9 @@ export function routeAll(record: OntologyRecord, world: World): Route[] {
       type: rel.type,
       state: rel.state,
       kind: ROUTE_KIND[rel.type] ?? "execution",
+      scale,
+      fromId,
+      toId,
       hexes,
       lane,
       crossesBorder,
@@ -101,6 +133,14 @@ export function routeAll(record: OntologyRecord, world: World): Route[] {
   }
 
   return out;
+}
+
+// Which structure a run of this scale should actually touch. A local connector joins the
+// two objects themselves; anything wider leaves from the anchor, because the site is what
+// is talking.
+function routeEnd(sites: Sites, id: string, scale: RouteScale): string {
+  if (scale === "local") return id;
+  return sites.of.get(id)?.anchorId ?? id;
 }
 
 // Where a structure actually stands, in world pixels.
@@ -115,7 +155,7 @@ export function structurePoint(
   const component = record.components[id];
   if (!component) return null;
   const centre = toPixel({ q: at.q, r: at.r }, size);
-  const { at: offset } = footprint(at.slot, cost(component.type), size);
+  const { at: offset } = footprint(at.slot, size);
   return { x: centre.x + offset.x, y: centre.y + offset.y };
 }
 
@@ -150,8 +190,8 @@ export function routePoints(
   size: number,
   occupied?: Set<string>,
 ): Point[] {
-  const start = structurePoint(world, record, route.source, size);
-  const end = structurePoint(world, record, route.target, size);
+  const start = structurePoint(world, record, route.fromId, size);
+  const end = structurePoint(world, record, route.toId, size);
   if (!start || !end) return [];
   if (route.hexes.length <= 1) return [start, end];
 

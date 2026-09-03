@@ -3,7 +3,7 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { TYPE_ICONS } from "./boltIcons";
 import { TYPE_FAMILY, TYPE_SHAPE } from "../../services/ontology/visuals";
 import { TYPE_LABELS } from "../../services/ontology/types";
-import { LAND_TYPES, cost, footprint, isDominant } from "../../services/world/capacity";
+import { CENTRE, HEX_SLOTS, LAND_TYPES, cost, footprint } from "../../services/world/capacity";
 import { corners, fromPixel, key, parseKey, toPixel, type Hex } from "../../services/world/hex";
 import { clip, naming, type Naming } from "../../services/world/naming";
 import {
@@ -26,6 +26,7 @@ import {
   ontologyAtom,
   routesAtom,
   selectNodeAtom,
+  siteOfAtom,
   selectedIdsAtom,
   territoriesAtom,
   territoryHexesAtom,
@@ -95,7 +96,9 @@ type Standing = {
   radius: number;
   weight: number;
   slot: number;
-  dominant: boolean;
+  // The middle of a site is what the place is about; everything else explains it.
+  anchor: boolean;
+  siteId: string | null;
   role: JourneyRole;
   gate: boolean;
 };
@@ -117,6 +120,7 @@ export function WorldMap() {
   const terr = useAtomValue(territoriesAtom);
   const territoryHexes = useAtomValue(territoryHexesAtom);
   const territoryOf = useAtomValue(territoryOfAtom);
+  const siteOf = useAtomValue(siteOfAtom);
   const routes = useAtomValue(routesAtom);
   const selected = useAtomValue(selectedIdsAtom);
   const hidden = useAtomValue(hiddenIdsAtom);
@@ -158,8 +162,7 @@ export function WorldMap() {
         const component = record.components[id];
         if (!component || LAND_TYPES.has(component.type)) return null;
         const centre = toPixel({ q: at.q, r: at.r }, HEX);
-        const weight = cost(component.type);
-        const { at: offset, radius } = footprint(at.slot, weight, HEX);
+        const { at: offset, radius } = footprint(at.slot, HEX);
         return {
           id,
           component,
@@ -168,15 +171,16 @@ export function WorldMap() {
           x: centre.x + offset.x,
           y: centre.y + offset.y,
           radius,
-          weight,
+          weight: cost(component.type),
           slot: at.slot,
-          dominant: isDominant(component.type),
+          anchor: at.slot === CENTRE,
+          siteId: siteOf.get(id)?.siteId ?? null,
           role: journey?.roles.get(id) ?? "supporting",
           gate: !!journey?.gates.has(id),
         };
       })
       .filter((s): s is Standing => !!s);
-  }, [record, world, journey]);
+  }, [record, world, journey, siteOf]);
 
   const byId = useMemo(() => new Map(structures.map((s) => [s.id, s])), [structures]);
 
@@ -184,12 +188,20 @@ export function WorldMap() {
   // of the world looks busy before anything is read.
   const tiles = useMemo(() => {
     const fullness = new Map<string, number>();
-    for (const s of structures) fullness.set(s.hexKey, (fullness.get(s.hexKey) ?? 0) + s.weight);
+    for (const s of structures) fullness.set(s.hexKey, (fullness.get(s.hexKey) ?? 0) + 1);
+    const anchorAt = new Map<string, Standing>();
+    for (const s of structures) if (s.anchor) anchorAt.set(s.hexKey, s);
     return Object.entries(world.owners).map(([hexKey, territory]) => ({
       hexKey,
       hex: parseKey(hexKey),
       territory,
-      full: Math.min(1, (fullness.get(hexKey) ?? 0) / 7),
+      site: world.sites[hexKey] ?? null,
+      // A site's character is its anchor's: a table reads as data ground, a vendor as
+      // integration ground. Nothing has to classify the place separately.
+      anchorFamily: anchorAt.has(hexKey)
+        ? TYPE_FAMILY[anchorAt.get(hexKey)!.component.type]
+        : undefined,
+      full: Math.min(1, (fullness.get(hexKey) ?? 0) / HEX_SLOTS),
     }));
   }, [world, structures]);
 
@@ -508,38 +520,39 @@ export function WorldMap() {
   // How many characters fit beside a structure at this zoom. Labels are held at a
   // constant size on screen, so the budget grows as the world is approached -- and a
   // rim structure only gets its share of the tile, never the whole width of it.
-  const budgetFor = (dominant: boolean) =>
-    Math.max(6, Math.min(30, Math.round((tilePx * (dominant ? 0.9 : 0.62)) / CHAR_PX)));
+  const budgetFor = (anchor: boolean) =>
+    Math.max(6, Math.min(30, Math.round((tilePx * (anchor ? 0.9 : 0.62)) / CHAR_PX)));
 
-  // How busy a thing is, which is half of what makes it a landmark rather than a
-  // building. Degree is capped: past a handful of relationships it says nothing more.
-  const degree = useMemo(() => {
-    const out = new Map<string, number>();
-    if (record)
-      for (const rel of Object.values(record.relationships)) {
-        out.set(rel.source, (out.get(rel.source) ?? 0) + 1);
-        out.set(rel.target, (out.get(rel.target) ?? 0) + 1);
-      }
-    return out;
-  }, [record]);
-
-  // One named landmark per place, and only when it dominates its parcel. This is the
-  // whole resting-state vocabulary for components: everything else is read by shape.
+  // The anchor of every site, and every gate. There is no contest to settle any more:
+  // a parcel has one subject by construction, so the resting map says its name and lets
+  // the things around it be read by shape until they are asked about.
   const landmarks = useMemo(() => {
-    const score = (s: Standing) =>
-      s.weight * 4 + Math.min(degree.get(s.id) ?? 0, 6) + (s.gate ? 8 : 0);
-    const best = new Map<string, Standing>();
+    const out = new Set<string>();
     for (const s of structures) {
+      if (hidden.has(s.id)) continue;
       // A gate is named wherever it stands: where the work enters and leaves is the one
       // thing a first look at the map has to find.
-      if ((!s.dominant && !s.gate) || hidden.has(s.id)) continue;
-      const place = territoryOf.get(s.id) ?? "";
-      const held = best.get(place);
-      if (!held || score(s) > score(held) || (score(s) === score(held) && s.id < held.id))
-        best.set(place, s);
+      if (s.anchor || s.gate) out.add(s.id);
     }
-    return new Set([...best.values()].map((s) => s.id));
-  }, [structures, territoryOf, degree, hidden]);
+    return out;
+  }, [structures, hidden]);
+
+  // Picking anything in a site is picking the site: the parcel it anchors and every
+  // parcel it grew into answer together, which is what makes a site one place.
+  const heldSites = useMemo(() => {
+    const out = new Set<string>();
+    const under = hoverHex ? world.sites[hoverHex] : null;
+    if (under) out.add(under);
+    for (const id of selected) {
+      const site = siteOf.get(id)?.siteId;
+      if (site) out.add(site);
+    }
+    if (hover) {
+      const site = siteOf.get(hover.id)?.siteId;
+      if (site) out.add(site);
+    }
+    return out;
+  }, [hoverHex, selected, hover, siteOf, world]);
 
   // Which names are actually drawn, and where. Claimed in order of standing -- place
   // names, then what is held, then the landmarks -- and a name that would land on one
@@ -563,7 +576,7 @@ export function WorldMap() {
     const add = (s: Standing, tone: MapLabel["tone"]) => {
       if (seen.has(s.id) || hidden.has(s.id) || !onScreen(s.x, s.y)) return;
       const held = tone === "held";
-      const budget = budgetFor(s.dominant);
+      const budget = budgetFor(s.anchor);
       const text = held ? clip(s.names.display, HELD_LABEL_MAX) : s.names.display;
       // No room is no label. An ellipsis on the map costs a word and says nothing.
       if (!held && text.length > budget) return;
@@ -607,12 +620,13 @@ export function WorldMap() {
       const s = byId.get(hover.id);
       if (s) add(s, "held");
     }
-    // Entering a settlement names what stands in it, and only what stands in it.
-    if (hoverHex) for (const s of structures) if (s.hexKey === hoverHex) add(s, "held");
+    // Entering a site names what stands in it, and only what stands in it.
+    if (heldSites.size)
+      for (const s of structures) if (s.siteId && heldSites.has(s.siteId)) add(s, "held");
     if (tilePx >= LANDMARK_TILE_PX)
       for (const s of structures) if (landmarks.has(s.id)) add(s, "landmark");
     return out;
-  }, [structures, byId, labels, landmarks, selected, hover, hoverHex, hidden, camera, view]);
+  }, [structures, byId, labels, landmarks, selected, hover, heldSites, hidden, camera, view]);
 
   const hovered = hover ? byId.get(hover.id) : null;
 
@@ -648,6 +662,8 @@ export function WorldMap() {
                   data-external={external ? "" : undefined}
                   data-home={home ? "" : undefined}
                   data-under={tile.hexKey === hoverHex ? "" : undefined}
+                  data-site={tile.site && heldSites.has(tile.site) ? "" : undefined}
+                  data-anchor-family={tile.anchorFamily}
                   data-fog={tile.full === 0 ? "" : undefined}
                   style={{
                     fill: external
@@ -681,9 +697,34 @@ export function WorldMap() {
             })}
           </g>
 
+          <g className="world-links">
+            {routes.map((route) => {
+              if (route.scale !== "local") return null;
+              const from = byId.get(route.source);
+              const to = byId.get(route.target);
+              if (!from || !to) return null;
+              if (hidden.has(route.source) || hidden.has(route.target)) return null;
+              if (!onScreen(from.x, from.y)) return null;
+              return (
+                <line
+                  key={route.id}
+                  x1={from.x}
+                  y1={from.y}
+                  x2={to.x}
+                  y2={to.y}
+                  className="world-link"
+                  data-kind={route.kind}
+                  data-state={route.state}
+                  data-lit={!lit ? undefined : lit.has(route.source) && lit.has(route.target) ? "" : undefined}
+                  data-dim={lit && !(lit.has(route.source) && lit.has(route.target)) ? "" : undefined}
+                />
+              );
+            })}
+          </g>
+
           <g className="world-routes">
             {routes.map((route) => (
-              <RouteLine
+              route.scale === "local" ? null : <RouteLine
                 key={route.id}
                 route={route}
                 world={world}
@@ -874,6 +915,7 @@ const RouteLine = memo(function RouteLine({
     <g
       className="world-route"
       data-kind={route.kind}
+      data-scale={route.scale}
       data-state={route.state}
       data-lit={lit === true ? "" : undefined}
       data-dim={lit === false ? "" : undefined}
@@ -918,12 +960,12 @@ const Structure = memo(function Structure({
   onTrace: () => void;
   onHover: (at: { x: number; y: number } | null) => void;
 }) {
-  const { component, x, y, radius, dominant, role, gate } = standing;
+  const { component, x, y, radius, anchor, role, gate } = standing;
   const Icon = TYPE_ICONS[component.type];
   const outline = structureShape(TYPE_SHAPE[component.type], radius);
   // The mark is the label. It is drawn as large as the silhouette will hold, because
   // nothing else on a resting map says what this is.
-  const glyph = radius * (dominant ? 1 : 1.15);
+  const glyph = radius * (anchor ? 1 : 1.15);
   const showIcon = HEX_WIDTH * zoom >= ICON_TILE_PX && glyph * zoom >= 6;
 
   return (
@@ -934,7 +976,7 @@ const Structure = memo(function Structure({
       data-state={component.state}
       data-selected={selected ? "" : undefined}
       data-dim={dim ? "" : undefined}
-      data-dominant={dominant ? "" : undefined}
+      data-anchor={anchor ? "" : undefined}
       data-role={role}
       data-journey={journeyMode ? "" : undefined}
       data-step={step}

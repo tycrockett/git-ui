@@ -70,14 +70,20 @@ export function equalWidths(state: PaneState): Record<string, number> {
   return Object.fromEntries(state.groups.map((g) => [g.id, frac]));
 }
 
-// ponytail: fixed 75/25 split, not a tunable — make it a setting if anyone asks.
-export const MAXIMIZED_FRACTION = 0.75;
+// ponytail: fixed cycle stops, not tunables — make them a setting if anyone asks.
+export const MAXIMIZE_STEPS = [0.3, 0.75];
 
-export function maximizedWidths(state: PaneState): Record<string, number> {
+// null in starts the cycle, null out means restore the widths it replaced.
+export function nextMaximizeStep(step: number | null): number | null {
+  const next = step === null ? 0 : step + 1;
+  return next < MAXIMIZE_STEPS.length ? next : null;
+}
+
+export function maximizedWidths(state: PaneState, fraction: number): Record<string, number> {
   const n = state.groups.length;
   if (n < 2) return equalWidths(state);
-  const rest = (1 - MAXIMIZED_FRACTION) / (n - 1);
+  const rest = (1 - fraction) / (n - 1);
   return Object.fromEntries(
-    state.groups.map((g) => [g.id, g.id === state.activeGroupId ? MAXIMIZED_FRACTION : rest])
+    state.groups.map((g) => [g.id, g.id === state.activeGroupId ? fraction : rest])
   );
 }

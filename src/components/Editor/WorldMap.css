@@ -38,6 +38,29 @@
   stroke-dasharray: 3 3;
 }
 
+/* Every parcel of the site being read, core and expansion together, so a site that grew
+   next door still answers as one place. */
+.world-tile[data-site] {
+  stroke: color-mix(in srgb, var(--theme-accent) 34%, transparent);
+  stroke-width: 1.2;
+}
+
+/* A site takes its character from its anchor: data ground, integration ground, gateway
+   ground. Nothing classifies the place separately -- the anchor's own family does it. */
+.world-tile[data-anchor-family="data"] { --site-hue: var(--bolt-family-data); }
+.world-tile[data-anchor-family="compute"] { --site-hue: var(--bolt-family-compute); }
+.world-tile[data-anchor-family="external"] { --site-hue: var(--bolt-family-external); }
+.world-tile[data-anchor-family="ingress"] { --site-hue: var(--bolt-family-ingress); }
+.world-tile[data-anchor-family="automation"] { --site-hue: var(--bolt-family-automation); }
+.world-tile[data-anchor-family="policy"] { --site-hue: var(--bolt-family-policy); }
+.world-tile[data-anchor-family="messaging"] { --site-hue: var(--bolt-family-messaging); }
+.world-tile[data-anchor-family="ui"] { --site-hue: var(--bolt-family-ui); }
+.world-tile[data-anchor-family="concept"] { --site-hue: var(--bolt-family-concept); }
+
+.world-tile[data-anchor-family] {
+  stroke: color-mix(in srgb, var(--site-hue) 24%, transparent);
+}
+
 /* The parcel the pointer is standing in, which is the one naming its occupants. */
 .world-tile[data-under] {
   stroke: color-mix(in srgb, var(--theme-fg) 26%, transparent);
@@ -135,9 +158,9 @@
   stroke-width: 1.3;
 }
 
-/* A landmark is drawn heavier than the buildings around it: the eye finds the centre of
-   a settlement before it finds anything standing on the rim. */
-.world-structure[data-dominant] .world-structure-body {
+/* The anchor is drawn heavier than the things around it: the eye should find what a
+   parcel is about before it finds anything explaining it. */
+.world-structure[data-anchor] .world-structure-body {
   stroke-width: 2.2;
   fill: color-mix(in srgb, var(--hue) 32%, var(--theme-bg-surface));
 }
@@ -225,6 +248,28 @@
   opacity: 1;
 }
 
+/* ---- Ties ---- */
+/* An anchor and its satellites need no road. They are standing in the same place, and
+   the place is the claim: a tie says which of them the satellite is explaining, and
+   nothing more. Keeping these out of the road network is what stopped the map reading
+   like wiring. */
+
+.world-link {
+  stroke: color-mix(in srgb, var(--theme-fg) 22%, transparent);
+  stroke-width: 1;
+  stroke-linecap: round;
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.world-link[data-dim] {
+  opacity: 0.06;
+}
+
+.world-link[data-state="proposed"] {
+  stroke-dasharray: 3 3;
+}
+
 /* ---- Infrastructure ---- */
 /* Different relationships are different kinds of route. The metaphor never replaces the
    label: the type is still written on the line. */
@@ -241,6 +286,13 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   opacity: 0.13;
+}
+
+/* Three scales, and the difference is reach. A run between two places in one region is
+   ordinary infrastructure; a run leaving the region is the road worth following. */
+.world-route[data-scale="regional"] path {
+  stroke-width: 2.2;
+  opacity: 0.2;
 }
 
 .world-route[data-kind="execution"] { --route: var(--bolt-family-compute); }

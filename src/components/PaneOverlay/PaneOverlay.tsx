@@ -28,7 +28,7 @@ const ROWS: Row[][] = [
     { keys: "A", label: "Rotate columns", action: "rotate" },
     { keys: "S", label: "Equalize widths", action: "equalize" },
   ],
-  [{ keys: "Z", label: "Maximize / restore", action: "maximize" }],
+  [{ keys: "Z", label: "Cycle column width", action: "maximize" }],
 ];
 
 const BY_KEY: Record<string, PaneAction> = Object.fromEntries(

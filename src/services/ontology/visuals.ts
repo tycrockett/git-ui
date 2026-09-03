@@ -48,6 +48,7 @@ export const TYPE_FAMILY: Record<OntologyType, Family> = {
 
   external_vendor: "external",
   external_api: "external",
+  human_role: "external",
 
   api_endpoint: "ingress",
 
@@ -85,6 +86,7 @@ export const TYPE_SHAPE: Record<OntologyType, Shape> = {
 
   external_vendor: "hexagon",
   external_api: "hexagon",
+  human_role: "hexagon",
 
   api_endpoint: "arch",
   business_rule: "shield",

@@ -1,6 +1,7 @@
-import { HEX_SLOTS, LAND_TYPES, VISUAL_LIMIT, cost, freeStart, isDominant, reserve } from "./capacity";
+import { CENTRE, HEX_SLOTS, LAND_TYPES, RING_SLOTS } from "./capacity";
 import { distance, key, neighbors, parseKey, ring, type Hex } from "./hex";
 import { journeyOf } from "./journey";
+import { MAX_EXPANSION_HEXES, type Site, type Sites } from "./site";
 import {
   EXTERNAL_TERRITORY,
   WORLD_VERSION,
@@ -11,6 +12,11 @@ import {
 import type { OntologyRecord } from "../ontology/types";
 
 // Who owns which land, and where each thing stands on it.
+//
+// This module lays out sites, not loose objects: site.ts has already decided what each
+// place is about, and a hex holds exactly one of those places -- its anchor in the
+// middle, its satellites on the rim. A site with more to say grows into the hex next
+// door rather than crowding the one it has.
 //
 // The one rule everything here serves: a component that already has a parcel keeps it.
 // Placement is incremental, never a re-pack. A territory grows because it ran out of
@@ -146,7 +152,7 @@ function neighbourly(record: OntologyRecord, owner: Map<string, string>): Map<st
   return out;
 }
 
-export function placeWorld(record: OntologyRecord, previous: World | null): World {
+export function placeWorld(record: OntologyRecord, previous: World | null, sites: Sites): World {
   const terr = territories(record);
   const owner = ownerOf(record);
   const wants = attractions(record);
@@ -157,6 +163,10 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
     previous && previous.version === WORLD_VERSION
       ? previous
       : { ...emptyWorld(), pinned: previous?.pinned ?? [] };
+  const prevSites = prev.sites ?? {};
+
+  const siteById = new Map<string, Site>();
+  for (const site of sites.sites) siteById.set(site.id, site);
 
   if (owner.size && !terr.has(EXTERNAL_TERRITORY)) {
     for (const t of owner.values())
@@ -177,6 +187,7 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
     owners: {},
     homes: {},
     pinned: prev.pinned.filter((id) => owner.has(id)),
+    sites: {},
   };
 
   // A parcel a territory claimed stays claimed, even once what stood on it is gone.
@@ -191,9 +202,15 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
   }
   for (const [t, hexKey] of Object.entries(prev.homes))
     if (world.owners[hexKey] === t) world.homes[t] = hexKey;
+  // A site keeps the parcels it settled, so its shape is spatial memory too.
+  for (const [hexKey, siteId] of Object.entries(prevSites)) {
+    const site = siteById.get(siteId);
+    if (site && world.owners[hexKey] === site.territory) world.sites[hexKey] = siteId;
+  }
 
+  // One object per standing place now: the middle is a site's anchor and the rim is what
+  // explains it, so there is nothing left for a multi-slot run to mean.
   const units = new Map<string, boolean[]>();
-  const standing = new Map<string, number>();
   const unitsOf = (hexKey: string) => {
     let u = units.get(hexKey);
     if (!u) {
@@ -202,20 +219,6 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
     }
     return u;
   };
-  const fits = (hexKey: string, slot: number, weight: number) => {
-    const slots = reserve(slot, weight);
-    if (!slots) return false;
-    const u = unitsOf(hexKey);
-    return slots.every((s) => !u[s]);
-  };
-  const take = (hexKey: string, slot: number, weight: number) => {
-    const u = unitsOf(hexKey);
-    for (const s of reserve(slot, weight) ?? []) u[s] = true;
-    standing.set(hexKey, (standing.get(hexKey) ?? 0) + 1);
-  };
-  // A parcel can be numerically half empty and still be too busy to read. Past this,
-  // look for another parcel before cramming another structure onto this one.
-  const crowded = (hexKey: string) => (standing.get(hexKey) ?? 0) >= VISUAL_LIMIT;
   // Ground kept clear: the home of a territory that owns no land, so nothing settles on
   // the spot its marker stands on.
   const reserved = new Set<string>();
@@ -227,21 +230,27 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
   };
 
   // A hand-placed thing is authoritative: it is kept before anything else can take the
-  // ground out from under it.
+  // ground out from under it. Everything else keeps its parcel only while the parcel
+  // still belongs to its site -- re-forming a site is what moves an object.
   const pinnedFirst = [...new Set([...world.pinned, ...Object.keys(prev.placements)])];
   for (const id of pinnedFirst) {
     const at = prev.placements[id];
-    const t = owner.get(id);
-    if (!at || !t) continue;
+    const membership = sites.of.get(id);
+    if (!at || !membership) continue;
+    const site = siteById.get(membership.siteId);
+    if (!site) continue;
     const hexKey = key(at);
     const mine = world.pinned.includes(id);
-    // Re-clustering moves a component to different land, and its old parcel is not it.
-    if (!mine && world.owners[hexKey] !== t) continue;
-    const weight = cost(record.components[id].type);
-    if (!fits(hexKey, at.slot, weight)) continue;
-    if (mine && !world.owners[hexKey]) claim(at, t);
+    if (!mine) {
+      if (world.sites[hexKey] !== site.id) continue;
+      // An anchor stands in the middle and a satellite never does.
+      if (membership.role === "anchor" ? at.slot !== CENTRE : at.slot === CENTRE) continue;
+    }
+    if (unitsOf(hexKey)[at.slot]) continue;
+    if (mine && !world.owners[hexKey]) claim(at, site.territory);
+    if (mine && !world.sites[hexKey]) world.sites[hexKey] = site.id;
     world.placements[id] = at;
-    take(hexKey, at.slot, weight);
+    unitsOf(hexKey)[at.slot] = true;
   }
 
   // Somewhere for a new territory to stand: a parcel whose whole neighbourhood is
@@ -290,7 +299,7 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
   // concept, not a country: it keeps a spot on the map and is drawn as a marker, but it
   // does not claim land it has nothing to put on.
   const settled = new Set<string>();
-  for (const t of owner.values()) settled.add(t);
+  for (const site of sites.sites) settled.add(site.territory);
   // A place whose land is really its children's land is not a marker either -- it is a
   // grouping, and the children are what stand on the map.
   const umbrella = new Set<string>();
@@ -326,71 +335,115 @@ export function placeWorld(record: OntologyRecord, previous: World | null): Worl
     return { q: Math.round(q / n), r: Math.round(r / n) };
   };
 
-  const pending = [...owner.keys()]
-    .filter((id) => !world.placements[id])
-    .sort((a, b) => {
-      const ta = owner.get(a)!;
-      const tb = owner.get(b)!;
-      if (ta !== tb) return ta < tb ? -1 : 1;
-      // Heaviest first: a table that needs half a tile should not be locked out by the
-      // helpers that could have gone anywhere.
-      const byWeight = cost(record.components[b].type) - cost(record.components[a].type);
-      return byWeight || (a < b ? -1 : 1);
+  const nearest = (towards: Hex) => (a: Hex, b: Hex) =>
+    distance(a, towards) - distance(b, towards) || (key(a) < key(b) ? -1 : 1);
+
+  // Land no site has taken. A parcel belongs to one site: that is the whole point of the
+  // change, and it is what lets a hex be named after the thing it is about.
+  const vacant = (hex: Hex) => !world.sites[key(hex)];
+
+  // Land is taken from the border nearest what this thing belongs beside -- but never
+  // into contact with another territory. Regions are separated by neutral ground, so
+  // touching parcels always mean the same country.
+  const open = (side: Hex, t: string) =>
+    !world.owners[key(side)] &&
+    !reserved.has(key(side)) &&
+    !neighbors(side).some((n) => {
+      const owns = world.owners[key(n)];
+      return (owns && owns !== t) || reserved.has(key(n));
     });
 
-  for (const id of pending) {
-    const t = owner.get(id)!;
-    const weight = cost(record.components[id].type);
-    const towards = pull(id, t);
-
-    const owned = (held.get(t) ?? []).slice().sort((a, b) => {
-      const byNear = distance(a, towards) - distance(b, towards);
-      return byNear || (key(a) < key(b) ? -1 : 1);
-    });
-
-    const dominant = isDominant(record.components[id].type);
-    let target: { hex: Hex; slot: number } | null = null;
-    for (const hex of owned) {
-      if (crowded(key(hex))) continue;
-      const slot = freeStart(unitsOf(key(hex)), weight, dominant);
-      if (slot >= 0) {
-        target = { hex, slot };
-        break;
-      }
-    }
-
-    // Full. The border moves outward, from the edge nearest what this thing belongs
-    // beside -- which is how a territory ends up the shape its contents made it.
-    if (!target) {
-      // Land is taken from the border nearest what this thing belongs beside -- but never
-      // into contact with another territory. Regions are separated by neutral ground, so
-      // touching parcels always mean the same country.
-      const open = (side: Hex) =>
-        !world.owners[key(side)] &&
-        !reserved.has(key(side)) &&
-        !neighbors(side).some((n) => {
-          const held = world.owners[key(n)];
-          return (held && held !== t) || reserved.has(key(n));
-        });
-
-      let best: Hex | null = null;
-      let bestScore = Infinity;
-      for (const hex of held.get(t) ?? [])
-        for (const side of neighbors(hex)) {
-          if (!open(side)) continue;
-          const score = distance(side, towards);
-          if (score < bestScore || (score === bestScore && best && key(side) < key(best))) {
-            best = side;
-            bestScore = score;
-          }
+  // Grow the border of a territory, from the edge nearest what wants the room -- which is
+  // how a territory ends up the shape its contents made it.
+  const grow = (t: string, towards: Hex, from: Hex[]): Hex | null => {
+    let best: Hex | null = null;
+    let bestScore = Infinity;
+    for (const hex of from)
+      for (const side of neighbors(hex)) {
+        if (!open(side, t)) continue;
+        const score = distance(side, towards);
+        if (score < bestScore || (score === bestScore && best && key(side) < key(best))) {
+          best = side;
+          bestScore = score;
         }
-      const hex = best ?? found(rowOf.get(t) ?? supports(t) ?? null);
-      claim(hex, t);
-      target = { hex, slot: 0 };
+      }
+    return best;
+  };
+
+  const claimedBySite = new Map<string, Hex[]>();
+  for (const [hexKey, siteId] of Object.entries(world.sites)) {
+    const list = claimedBySite.get(siteId);
+    if (list) list.push(parseKey(hexKey));
+    else claimedBySite.set(siteId, [parseKey(hexKey)]);
+  }
+
+  // Sites arrive in order: territory, then the concept that region is most about. The
+  // subject of a place takes its ground before the things that merely explain it.
+  for (const site of sites.sites) {
+    const t = site.territory;
+    if (!terr.has(t)) continue;
+    const towards = pull(site.anchorId, t);
+
+    const standing = world.placements[site.anchorId];
+    let core: Hex | null = standing ? { q: standing.q, r: standing.r } : null;
+
+    if (!core) {
+      const mine = (claimedBySite.get(site.id) ?? []).slice().sort(nearest(towards));
+      core =
+        mine[0] ??
+        (held.get(t) ?? []).slice().filter(vacant).sort(nearest(towards))[0] ??
+        grow(t, towards, held.get(t) ?? []) ??
+        found(rowOf.get(t) ?? supports(t) ?? null);
+      if (!world.owners[key(core)]) claim(core, t);
+      world.placements[site.anchorId] = { q: core.q, r: core.r, slot: CENTRE };
+      unitsOf(key(core))[CENTRE] = true;
     }
 
-    world.placements[id] = { q: target.hex.q, r: target.hex.r, slot: target.slot };
-    take(key(target.hex), target.slot, weight);
+    world.sites[key(core)] = site.id;
+    // Core first: an expansion is measured from the parcel the anchor stands on, so a
+    // site stays one small settlement rather than a scatter with the same name.
+    const parcels = [core, ...(claimedBySite.get(site.id) ?? []).filter((hex) => key(hex) !== key(core))];
+    claimedBySite.set(site.id, parcels);
+
+    const rim = (hex: Hex): number => {
+      const u = unitsOf(key(hex));
+      for (let slot = 1; slot <= RING_SLOTS; slot++) if (!u[slot]) return slot;
+      return -1;
+    };
+
+    for (const id of site.satellites) {
+      if (world.placements[id]) continue;
+
+      let target: { hex: Hex; slot: number } | null = null;
+      for (const hex of parcels) {
+        const slot = rim(hex);
+        if (slot > 0) {
+          target = { hex, slot };
+          break;
+        }
+      }
+
+      // Full. A site with more to say grows the parcel next door and keeps its middle
+      // clear: one anchor per site, so a second centre would claim a subject it has not
+      // got. Beyond the cap the tail was already dropped by site.ts.
+      if (!target && parcels.length <= MAX_EXPANSION_HEXES) {
+        const beside =
+          (held.get(t) ?? [])
+            .filter((hex) => vacant(hex) && parcels.some((p) => distance(p, hex) === 1))
+            .sort(nearest(core))[0] ?? grow(t, core, parcels);
+        if (beside) {
+          if (!world.owners[key(beside)]) claim(beside, t);
+          world.sites[key(beside)] = site.id;
+          parcels.push(beside);
+          unitsOf(key(beside))[CENTRE] = true;
+          target = { hex: beside, slot: 1 };
+        }
+      }
+
+      if (!target) continue;
+      world.placements[id] = { q: target.hex.q, r: target.hex.r, slot: target.slot };
+      unitsOf(key(target.hex))[target.slot] = true;
+    }
   }
 
   return world;
@@ -403,6 +456,17 @@ export function hexesByTerritory(world: World): Map<string, Hex[]> {
     const list = out.get(t);
     if (list) list.push(parseKey(hexKey));
     else out.set(t, [parseKey(hexKey)]);
+  }
+  return out;
+}
+
+// Every parcel a site settled, core first. What lights together when one is picked.
+export function hexesBySite(world: World): Map<string, Hex[]> {
+  const out = new Map<string, Hex[]>();
+  for (const [hexKey, siteId] of Object.entries(world.sites)) {
+    const list = out.get(siteId);
+    if (list) list.push(parseKey(hexKey));
+    else out.set(siteId, [parseKey(hexKey)]);
   }
   return out;
 }
