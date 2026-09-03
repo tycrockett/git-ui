@@ -35,7 +35,7 @@ import {
   viewportAtom,
   worldAtom,
 } from "../../stores/ontologyStore";
-import type { Component, OntologyRecord } from "../../services/ontology/types";
+import type { Component, OntologyRecord, OntologyType } from "../../services/ontology/types";
 
 // The world. Land is hexes, territory is the hexes a responsibility owns, structures
 // stand in fixed slots on them and relationships are roads laid over the tiles. Nothing
@@ -192,6 +192,21 @@ export function WorldMap() {
       full: Math.min(1, (fullness.get(hexKey) ?? 0) / 7),
     }));
   }, [world, structures]);
+
+  // A place nobody has mapped anything into holds a spot on the map, not a parcel. It is
+  // drawn as a marker on open ground: a concept or a dependency the world knows about
+  // and has not been inside of.
+  const outposts = useMemo(() => {
+    const out: Array<{ id: string; name: string; x: number; y: number; type?: OntologyType }> = [];
+    for (const [id, place] of terr) {
+      if (territoryHexes.get(id)?.length) continue;
+      const home = world.homes[id];
+      if (!home) continue;
+      const at = toPixel(parseKey(home), HEX);
+      out.push({ id, name: place.name, x: at.x, y: at.y, type: record?.components[id]?.type });
+    }
+    return out;
+  }, [terr, territoryHexes, world, record]);
 
   const borders = useMemo(() => borderEdges(world), [world]);
   // What one parcel is worth on screen right now. Every "is there room for this" question
@@ -377,7 +392,10 @@ export function WorldMap() {
       structurePoint(world, record, target.id, HEX) ??
       (() => {
         const hexes = territoryHexes.get(target.id);
-        if (!hexes?.length) return null;
+        if (!hexes?.length) {
+          const home = world.homes[target.id];
+          return home ? toPixel(parseKey(home), HEX) : null;
+        }
         let x = 0;
         let y = 0;
         for (const hex of hexes) {
@@ -630,6 +648,7 @@ export function WorldMap() {
                   data-external={external ? "" : undefined}
                   data-home={home ? "" : undefined}
                   data-under={tile.hexKey === hoverHex ? "" : undefined}
+                  data-fog={tile.full === 0 ? "" : undefined}
                   style={{
                     fill: external
                       ? `hsl(0 0% 55% / ${0.05 + tile.full * 0.05})`
@@ -710,6 +729,51 @@ export function WorldMap() {
                   </text>
                 ),
               )}
+          </g>
+
+          <g className="world-outposts">
+            {outposts.map((outpost) => {
+              if (!onScreen(outpost.x, outpost.y)) return null;
+              const r = HEX * 0.17;
+              const Icon = outpost.type ? TYPE_ICONS[outpost.type] : null;
+              const glyph = r * 1.1;
+              return (
+                <g
+                  key={outpost.id}
+                  transform={`translate(${outpost.x} ${outpost.y})`}
+                  className="world-outpost"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selectNode({ id: outpost.id, additive: e.metaKey || e.ctrlKey });
+                  }}
+                  data-selected={selected.has(outpost.id) ? "" : undefined}
+                >
+                  <path
+                    d={`M0 ${-r}L${r} 0L0 ${r}L${-r} 0Z`}
+                    className="world-outpost-mark"
+                  />
+                  {Icon && tilePx >= ICON_TILE_PX && (
+                    <Icon
+                      size={glyph}
+                      x={-glyph / 2}
+                      y={-glyph / 2}
+                      weight="duotone"
+                      className="world-outpost-icon"
+                    />
+                  )}
+                  {tilePx >= LANDMARK_TILE_PX && (
+                    <text
+                      y={r + 12 / camera.zoom}
+                      className="world-outpost-name"
+                      style={{ fontSize: 11 / camera.zoom }}
+                    >
+                      {outpost.name}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
           </g>
 
           <g className="world-structures">

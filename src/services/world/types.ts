@@ -6,7 +6,7 @@ export type Placement = { q: number; r: number; slot: number };
 
 // What the geography was laid out to mean. When this changes the world is founded
 // again -- once -- because the arrangement itself now says something different.
-export const WORLD_VERSION = 3;
+export const WORLD_VERSION = 4;
 
 export type World = {
   version: number;
