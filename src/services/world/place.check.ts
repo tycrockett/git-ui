@@ -223,18 +223,36 @@ for (const k of claimed) {
 
 // ---- Removing code frees the slot and keeps the land ----
 
+// Spatial memory is about our own regions: they keep the ground they were arranged on.
+// The outside is not one of them -- it is defined as whatever lies past our border, so
+// it is re-founded whenever the border moves and is held to that rule separately below.
+const ours = (w: World) => Object.keys(w.owners).filter((k) => w.owners[k] !== EXTERNAL_TERRITORY);
+const theirs = (w: World) => Object.keys(w.owners).filter((k) => w.owners[k] === EXTERNAL_TERRITORY);
+const pastOurBorder = (w: World, why: string) => {
+  const mine = ours(w).map((k) => distance(parseKey(k), { q: 0, r: 0 }));
+  if (!mine.length || !theirs(w).length) return;
+  const reach = Math.max(...mine);
+  for (const k of theirs(w))
+    assert.ok(
+      distance(parseKey(k), { q: 0, r: 0 }) > reach - 2,
+      `${why}: ${k} is somebody else's land inside our own country`,
+    );
+};
+
 const shrunk: OntologyRecord = { ...grown, components: { ...grown.components } };
 delete shrunk.components.fn0;
 delete shrunk.components.fn1;
 const smaller = lay(shrunk, after);
 audit(shrunk, smaller, "after removal");
 assert.deepEqual(
-  Object.keys(smaller.owners).sort(),
-  Object.keys(after.owners).sort(),
+  ours(smaller).sort(),
+  ours(after).sort(),
   "emptying a parcel does not give the land back",
 );
+pastOurBorder(smaller, "after removal");
 for (const [id, at] of Object.entries(smaller.placements))
-  assert.deepEqual(after.placements[id], at, `${id} moved when other code was deleted`);
+  if (smaller.owners[key(at)] !== EXTERNAL_TERRITORY)
+    assert.deepEqual(after.placements[id], at, `${id} moved when other code was deleted`);
 
 // The freed capacity is reused rather than expanding again.
 const refilled: OntologyRecord = { ...shrunk, components: { ...shrunk.components } };
@@ -242,10 +260,11 @@ refilled.components.replacement = component("replacement", "function", "CanopySe
 const reused = lay(refilled, smaller);
 audit(refilled, reused, "after refill");
 assert.deepEqual(
-  Object.keys(reused.owners).sort(),
-  Object.keys(smaller.owners).sort(),
+  ours(reused).sort(),
+  ours(smaller).sort(),
   "a freed slot must be filled before the border moves",
 );
+pastOurBorder(reused, "after refill");
 
 // ---- Related things settle near each other ----
 

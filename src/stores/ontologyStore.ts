@@ -16,7 +16,7 @@ import { TYPE_FAMILY, type Family } from "../services/ontology/visuals";
 import { flowGaps, flowOf, type Flow } from "../services/world/flow";
 import { layersOf } from "../services/world/gravity";
 import { journeyOf } from "../services/world/journey";
-import { hexesByTerritory, ownerOf, placeWorld, territories } from "../services/world/place";
+import { hexesByTerritory, ownerOf, placeWorld, territories, withOutside } from "../services/world/place";
 import { formSites, type Sites } from "../services/world/site";
 import { portGates, routeAll, type Gate } from "../services/world/route";
 import {
@@ -241,7 +241,9 @@ export const persistWorldAtom = atom(null, (get) => {
 
 export const territoriesAtom = atom((get) => {
   const record = get(ontologyShapeAtom);
-  return record ? territories(record) : new Map<string, ReturnType<typeof territories> extends Map<string, infer T> ? T : never>();
+  return record
+    ? withOutside(territories(record), get(territoryOfAtom))
+    : new Map<string, ReturnType<typeof territories> extends Map<string, infer T> ? T : never>();
 });
 
 export const territoryOfAtom = atom((get) => {
