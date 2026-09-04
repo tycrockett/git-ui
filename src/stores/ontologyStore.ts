@@ -19,6 +19,13 @@ import { journeyOf } from "../services/world/journey";
 import { hexesByTerritory, ownerOf, placeWorld, territories } from "../services/world/place";
 import { formSites, type Sites } from "../services/world/site";
 import { portGates, routeAll, type Gate } from "../services/world/route";
+import {
+  asRecord,
+  bandsOf,
+  defaultRoads,
+  detailBands,
+  ties,
+} from "../services/world/scope";
 import { emptyWorld, type World } from "../services/world/types";
 import {
   applyComponents,
@@ -56,6 +63,27 @@ export const ontologyDirectoryAtom = atom((get) => trimSlash(get(settingsAtom).d
 export const ontologyAtom = atom<OntologyRecord | null>((get) => {
   const dir = get(ontologyDirectoryAtom);
   return dir ? get(ontologyByDirectoryAtom)[dir] ?? null : null;
+});
+
+// Picking something rewrites the record, so the map's whole derivation -- sites, ground,
+// doors, roads -- would be recomputed on every click. Selection changes none of the
+// values those are built from, and a record write keeps the maps it did not touch, so
+// identical maps mean the last answer still stands.
+let lastShape: OntologyRecord | null = null;
+
+export const ontologyShapeAtom = atom<OntologyRecord | null>((get) => {
+  const record = get(ontologyAtom);
+  if (!record) return null;
+  if (
+    lastShape &&
+    lastShape.containers === record.containers &&
+    lastShape.components === record.components &&
+    lastShape.relationships === record.relationships &&
+    lastShape.world === record.world
+  )
+    return lastShape;
+  lastShape = record;
+  return record;
 });
 
 export const ontologyErrorAtom = atom<string | null>(null);
@@ -167,7 +195,7 @@ export const isEmptyAtom = atom((get) => {
 // renderer, the inspector and the MCP all read this one value, so "why is this object
 // here?" has exactly one answer.
 export const sitesAtom = atom<Sites>((get) => {
-  const record = get(ontologyAtom);
+  const record = get(ontologyShapeAtom);
   return record
     ? formSites(record, get(territoryOfAtom), record.world)
     : { sites: [], of: new Map(), unplaced: new Map(), refused: new Map() };
@@ -185,7 +213,7 @@ export const flowAtom = atom((get) => {
 export const flowGapsAtom = atom((get) => flowGaps(get(flowAtom)));
 
 export const worldAtom = atom<World>((get) => {
-  const record = get(ontologyAtom);
+  const record = get(ontologyShapeAtom);
   return record ? placeWorld(record, record.world, get(sitesAtom)) : emptyWorld();
 });
 
@@ -212,12 +240,12 @@ export const persistWorldAtom = atom(null, (get) => {
 });
 
 export const territoriesAtom = atom((get) => {
-  const record = get(ontologyAtom);
+  const record = get(ontologyShapeAtom);
   return record ? territories(record) : new Map<string, ReturnType<typeof territories> extends Map<string, infer T> ? T : never>();
 });
 
 export const territoryOfAtom = atom((get) => {
-  const record = get(ontologyAtom);
+  const record = get(ontologyShapeAtom);
   return record ? ownerOf(record) : new Map<string, string>();
 });
 
@@ -226,13 +254,30 @@ export const territoryHexesAtom = atom((get) => hexesByTerritory(get(worldAtom))
 // Where each container's declared ways in and out stand on the ground. Crossings are
 // laid through these, so the gates have to be known before the roads are.
 export const gatesAtom = atom((get) => {
-  const record = get(ontologyAtom);
+  const record = get(ontologyShapeAtom);
   return record ? portGates(record, get(worldAtom)) : new Map<string, Gate>();
 });
 
+// Every relationship, classified and bundled. Existence, not visibility: nothing is
+// dropped here, and no road is laid yet.
+export const bandsAtom = atom((get) => {
+  const record = get(ontologyShapeAtom);
+  return record
+    ? bandsOf(record, get(territoryOfAtom), get(territoriesAtom), get(journeyAtom))
+    : [];
+});
+
+export const roadBandsAtom = atom((get) => defaultRoads(get(bandsAtom)));
+export const tieBandsAtom = atom((get) => ties(get(bandsAtom)));
+
+// Only what the resting map shows is routed. Deliberately independent of the selection:
+// routeAll runs a Dijkstra per leg with nothing memoised, so a selection-dependent
+// routesAtom would re-sweep the whole world on every click.
 export const routesAtom = atom((get) => {
-  const record = get(ontologyAtom);
-  return record ? routeAll(record, get(worldAtom), get(sitesAtom), get(gatesAtom)) : [];
+  const record = get(ontologyShapeAtom);
+  const roads = get(roadBandsAtom);
+  if (!record || !roads.length) return [];
+  return routeAll(asRecord(record, roads), get(worldAtom), get(sitesAtom), get(gatesAtom));
 });
 
 // Moving an object by hand makes it authoritative; the allocator never overrules it.
@@ -260,7 +305,7 @@ export type Trace = { rootId: string; depth: number };
 // Where the software begins, what happens next, and where it ends. Derived from the
 // relationships every time the model changes -- never authored, never stored.
 export const journeyAtom = atom((get) => {
-  const record = get(ontologyAtom);
+  const record = get(ontologyShapeAtom);
   return record ? journeyOf(record) : null;
 });
 
@@ -293,6 +338,24 @@ export const traceStepsAtom = atom((get) => {
     frontier = next;
   }
   return reach;
+});
+
+// The exact runs the current selection is owed, un-aggregated and off the resting map.
+// A handful of edges, so routing them on every selection change stays cheap.
+export const detailBandsAtom = atom((get) =>
+  detailBands(get(bandsAtom), get(roadBandsAtom), {
+    selected: get(selectedIdsAtom),
+    traceSteps: get(traceStepsAtom),
+  }),
+);
+
+export const detailRoutesAtom = atom((get) => {
+  const record = get(ontologyShapeAtom);
+  const detail = get(detailBandsAtom);
+  if (!record || !detail.length) return [];
+  // The doors stay the full record's doors, so nothing pops in and out as the selection
+  // moves, and a revealed run leaves by the same gate it would have anyway.
+  return routeAll(asRecord(record, detail), get(worldAtom), get(sitesAtom), get(gatesAtom));
 });
 
 // ---- What is drawn, which is never what exists ----

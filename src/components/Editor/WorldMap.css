@@ -293,7 +293,7 @@
   stroke: color-mix(in srgb, var(--theme-fg) 22%, transparent);
   stroke-width: 1;
   stroke-linecap: round;
-  opacity: 0.3;
+  opacity: 0.16;
   pointer-events: none;
 }
 
@@ -311,16 +311,18 @@
 
 .world-route {
   --route: var(--bolt-family-concept);
+  --tier-opacity: 0.2;
+  --tier-width: 1.8;
   pointer-events: none;
 }
 
 .world-route path {
   fill: none;
   stroke: var(--route);
-  stroke-width: 1.6;
+  stroke-width: var(--tier-width);
   stroke-linecap: round;
   stroke-linejoin: round;
-  opacity: 0.13;
+  opacity: var(--tier-opacity);
 }
 
 /* The cartographer's trick, kept for the run the user is following: it is laid on a
@@ -334,18 +336,22 @@
   stroke-dasharray: none !important;
 }
 
-/* Three scales, and the difference is reach. A run between two places in one region is
-   ordinary infrastructure; a run leaving the region is the road worth following. */
-.world-route[data-scale="regional"] path {
-  stroke-width: 2.2;
-  opacity: 0.2;
+/* Three weights, carried as properties so lighting and the journey overlay still set
+   opacity directly and win. The journey has to be what you see at a squint: a run that
+   survived the budget must never read as loudly as the flow it sits inside. */
+.world-route[data-tier="spine"] {
+  --tier-opacity: 0.62;
+  --tier-width: 3;
 }
 
-/* A crossing its container declared a door for. It goes through the gate, so it is drawn
-   as the one road it is rather than as another line over the border. */
-.world-route[data-gated] path {
-  stroke-width: 2.6;
-  opacity: 0.26;
+.world-route[data-tier="spine"][data-crossing] {
+  --tier-opacity: 0.78;
+  --tier-width: 3.4;
+}
+
+/* Somebody else's system, reached from the perimeter. Legible, never the loudest thing. */
+.world-route[data-tier="boundary"] {
+  --tier-opacity: 0.3;
 }
 
 .world-route[data-kind="execution"] { --route: var(--bolt-family-compute); }
@@ -360,23 +366,8 @@
 .world-route[data-kind="signal"] path { stroke-dasharray: 2 4; }
 .world-route[data-kind="automation"] path { stroke-dasharray: 11 3 2 3; }
 .world-route[data-kind="logistics"] path { stroke-dasharray: 4 4; }
-.world-route[data-kind="boundary"] path { stroke-dasharray: 9 5; stroke-width: 2; }
+.world-route[data-kind="boundary"] path { stroke-dasharray: 9 5; }
 .world-route[data-kind="interaction"] path { stroke-dasharray: 1.5 5; }
-
-/* The main road. Enough to follow at a glance, not enough to become a flowchart. */
-.world-route[data-spine] path {
-  opacity: 0.3;
-  stroke-width: 2.2;
-}
-
-.world-route[data-spine][data-crossing] path {
-  opacity: 0.42;
-}
-
-/* While the story is being read the road is the map, and everything else is terrain. */
-.world-route[data-spine]:not([data-dim]) path {
-  stroke-linecap: round;
-}
 
 .world-route[data-aside] path {
   opacity: 0.05;
@@ -384,9 +375,6 @@
 
 /* A planned interaction is drawn as the guess it is, like the thing it connects. */
 .world-route[data-state="proposed"] path { opacity: 0.08; }
-
-/* A road between two places is the one worth seeing from a distance. */
-.world-route[data-crossing] path { opacity: 0.24; }
 
 .world-route[data-lit] path {
   opacity: 1;
