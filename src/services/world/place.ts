@@ -181,6 +181,27 @@ function neighbourly(record: OntologyRecord, owner: Map<string, string>): Map<st
   return out;
 }
 
+// The outside is land like any other once something stands on it. Founded here rather
+// than in territories(), which is handed the model and never the ownership map -- and
+// anyone drawing the map has to add it the same way or the biggest field has no name.
+export function withOutside(
+  terr: Map<string, Territory>,
+  owner: Map<string, string>,
+): Map<string, Territory> {
+  if (!terr.has(EXTERNAL_TERRITORY))
+    for (const t of owner.values())
+      if (t === EXTERNAL_TERRITORY) {
+        terr.set(EXTERNAL_TERRITORY, {
+          id: EXTERNAL_TERRITORY,
+          name: "Outside",
+          parentId: null,
+          kind: "external",
+        });
+        break;
+      }
+  return terr;
+}
+
 export function placeWorld(record: OntologyRecord, previous: World | null, sites: Sites): World {
   const terr = territories(record);
   const owner = ownerOf(record);
@@ -199,18 +220,7 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
   const siteById = new Map<string, Site>();
   for (const site of sites.sites) siteById.set(site.id, site);
 
-  if (owner.size && !terr.has(EXTERNAL_TERRITORY)) {
-    for (const t of owner.values())
-      if (t === EXTERNAL_TERRITORY) {
-        terr.set(EXTERNAL_TERRITORY, {
-          id: EXTERNAL_TERRITORY,
-          name: "Outside",
-          parentId: null,
-          kind: "external",
-        });
-        break;
-      }
-  }
+  withOutside(terr, owner);
 
   const world: World = {
     version: WORLD_VERSION,
@@ -226,6 +236,11 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
   const held = new Map<string, Hex[]>();
   for (const [hexKey, t] of Object.entries(prev.owners)) {
     if (!terr.has(t)) continue;
+    // The outside is not a region among ours -- it is what lies past our border, so its
+    // ground is the one ground that is never inherited. Kept, it would hold whatever
+    // parcel it was first founded on while our own country grew around it, which is how
+    // somebody else's systems end up owning the middle of the map.
+    if (t === EXTERNAL_TERRITORY) continue;
     world.owners[hexKey] = t;
     const list = held.get(t);
     if (list) list.push(parseKey(hexKey));
@@ -339,6 +354,16 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
   const umbrella = new Set<string>();
   for (const place of terr.values()) if (place.parentId) umbrella.add(place.parentId);
 
+  // Past everything of ours, whatever ours has grown to. A fixed band cannot say this:
+  // our own land keeps its parcels between runs, so the frontier moves and the outside
+  // has to be founded relative to it or it lands in a pocket of our own country.
+  const frontier = () => {
+    let out = 0;
+    for (const [hexKey, t] of Object.entries(world.owners))
+      if (t !== EXTERNAL_TERRITORY) out = Math.max(out, distance(parseKey(hexKey), ORIGIN));
+    return out + 2;
+  };
+
   for (const t of [...stages, ...[...terr.keys()].filter((id) => !rowOf.has(id)).sort()]) {
     if (world.homes[t] || (!settled.has(t) && umbrella.has(t))) continue;
     // Outside systems stand at the frontier, and which frontier depends on which way
@@ -349,6 +374,7 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
       t === EXTERNAL_TERRITORY
         ? (supports(t) ?? leanRow(0, stages.length)) - 1
         : (rowOf.get(t) ?? supports(t));
+    if (t === EXTERNAL_TERRITORY) bands.set(t, frontier());
     const home = found(row ?? null, bands.get(t) ?? LAYER_BAND.inner);
     world.homes[t] = key(home);
     if (settled.has(t)) claim(home, t);

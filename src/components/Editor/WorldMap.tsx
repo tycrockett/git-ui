@@ -204,7 +204,14 @@ export function WorldMap() {
     for (const s of structures) fullness.set(s.hexKey, (fullness.get(s.hexKey) ?? 0) + 1);
     const anchorAt = new Map<string, Standing>();
     for (const s of structures) if (s.anchor) anchorAt.set(s.hexKey, s);
-    return Object.entries(world.owners).map(([hexKey, territory]) => ({
+    return Object.entries(world.owners)
+      // Empty ground in the outside is the one field on the map that means nothing: land
+      // founded for somebody else's systems and never stood on. It is not drawn.
+      .filter(
+        ([hexKey, territory]) =>
+          territory !== EXTERNAL_TERRITORY || (fullness.get(hexKey) ?? 0) > 0,
+      )
+      .map(([hexKey, territory]) => ({
       hexKey,
       hex: parseKey(hexKey),
       territory,
@@ -217,6 +224,26 @@ export function WorldMap() {
       full: Math.min(1, (fullness.get(hexKey) ?? 0) / HEX_SLOTS),
     }));
   }, [world, structures]);
+
+  const shownHex = useMemo(() => new Set(tiles.map((tile) => tile.hexKey)), [tiles]);
+
+  // A region is a field, not a caption. Every parcel it owns is filled as one shape, so
+  // which land belongs to which responsibility reads before a single name is.
+  const fields = useMemo(
+    () =>
+      [...territoryHexes]
+        .map(([id, hexes]) => {
+          const live = hexes.filter((hex) => shownHex.has(key(hex)));
+          if (!live.length) return null;
+          return {
+            id,
+            external: id === EXTERNAL_TERRITORY,
+            d: live.map((hex) => `M${polygonPoints(hex, HEX * 1.06).replace(/ /g, "L")}Z`).join(""),
+          };
+        })
+        .filter((f): f is { id: string; external: boolean; d: string } => !!f),
+    [territoryHexes, shownHex],
+  );
 
   // A place nobody has mapped anything into holds a spot on the map, not a parcel. It is
   // drawn as a marker on open ground: a concept or a dependency the world knows about
@@ -287,6 +314,10 @@ export function WorldMap() {
     for (const [id, hexes] of territoryHexes) {
       const place = terr.get(id);
       if (!place || !hexes.length) continue;
+      // Where this region sits in the run of work, carried in the name so the number is
+      // measured and placed with it rather than laid beside it afterwards.
+      const at = journey ? journey.stages.indexOf(id) : -1;
+      const shown = at >= 0 ? `${at + 1} · ${place.name}` : place.name;
       // A name belongs to its own land: it may span several parcels of it, and it is set
       // down to whatever size keeps it from reaching across the border.
       const points = hexes.map((hex) => toPixel(hex, HEX));
@@ -295,8 +326,8 @@ export function WorldMap() {
       // A name may reach past its own border -- a one-parcel place still deserves one --
       // but not by so much that it reads as a caption for the country next door.
       const size = Math.min(
-        placeSize(place.name),
-        (span * 2.2) / (place.name.length * PLACE_CHAR),
+        placeSize(shown),
+        (span * 2.2) / (shown.length * PLACE_CHAR),
       );
       // Too small to read is not a name. Far enough out the world is terrain and shape,
       // which is better than a caption wider than the country it belongs to.
@@ -354,7 +385,7 @@ export function WorldMap() {
 
       let put: { at: { x: number; y: number }; size: number } | null = null;
       outer: for (const scale of [1, 0.84, 0.66]) {
-        const halfW = (place.name.length * size * scale * PLACE_CHAR) / 2;
+        const halfW = (shown.length * size * scale * PLACE_CHAR) / 2;
         const halfH = size * scale * 0.9;
         for (const at of candidates)
           if (clearOf(at, halfW, halfH)) {
@@ -365,7 +396,7 @@ export function WorldMap() {
       if (!put) {
         // Nowhere is clear. Take the least covered ground rather than the first ground.
         const small = size * 0.66;
-        const halfW = (place.name.length * small * PLACE_CHAR) / 2;
+        const halfW = (shown.length * small * PLACE_CHAR) / 2;
         const at = candidates.reduce((best, next) =>
           overlaps(next, halfW, small * 0.9) < overlaps(best, halfW, small * 0.9) ? next : best,
         );
@@ -374,18 +405,17 @@ export function WorldMap() {
       taken.push([
         put.at.x,
         put.at.y,
-        place.name.length * put.size * PLACE_CHAR,
+        shown.length * put.size * PLACE_CHAR,
         put.size * 1.8,
       ]);
-      const stage = journey ? journey.stages.indexOf(id) : -1;
       out.push({
         id,
-        name: place.name,
+        name: shown,
         x: put.at.x,
         y: put.at.y,
         size: put.size,
         kind: place.kind,
-        stage: stage >= 0 ? stage + 1 : null,
+        stage: at >= 0 ? at + 1 : null,
       });
     }
     return out;
@@ -638,15 +668,40 @@ export function WorldMap() {
       const roomy = tilePx >= TECHNICAL_TILE_PX && (s.names.technical?.length ?? 0) <= budget * 0.8;
       const technical = held || roomy ? s.names.technical : null;
       const above = s.slot === 5 || s.slot === 6 || s.slot === 1;
-      const y = s.y + (above ? -s.radius - size * 0.5 : s.radius + size);
       const lines = technical ? 2 : 1;
       const width = Math.max(text.length, technical?.length ?? 0) * CHAR_PX * (held ? 0.95 : 1);
-      const box: Box = [
-        s.x,
-        y + (above ? -1 : 1) * size * 0.55 * (lines - 1),
-        width / camera.zoom,
-        size * (0.4 + lines),
+      const w = width / camera.zoom;
+      const h = size * (0.4 + lines);
+      const boxAt = (bx: number, by: number, up: boolean): Box => [
+        bx,
+        by + (up ? -1 : 1) * size * 0.55 * (lines - 1),
+        w,
+        h,
       ];
+      const fits = (box: Box) =>
+        !claimed.some(
+          ([cx, cy, cw, ch]) =>
+            Math.abs(box[0] - cx) < (box[2] + cw) / 2 && Math.abs(box[1] - cy) < (box[3] + ch) / 2,
+        );
+      // Where a name may sit, best first: its own side of the parcel, then the other, then
+      // a line further out, then shouldered sideways.
+      const deltas: Array<[number, number, boolean]> = [
+        [0, -s.radius - size * 0.5, true],
+        [0, s.radius + size, false],
+        [0, -s.radius - size * 0.5 - h, true],
+        [0, s.radius + size + h, false],
+        [w * 0.6, -s.radius - size * 0.5, true],
+        [-w * 0.6, s.radius + size, false],
+      ];
+      if (!above) deltas.sort((a, b) => Number(a[2]) - Number(b[2]));
+
+      // A name the user asked for is always drawn, so it moves instead of being dropped.
+      // Resting names still keep their one setting and give way to everything on the map.
+      const [dx, dy, up] =
+        (held && deltas.find(([ox, oy, oup]) => fits(boxAt(s.x + ox, s.y + oy, oup)))) ||
+        deltas[0];
+      const y = s.y + dy;
+      const box = boxAt(s.x + dx, y, up);
       // A resting name never sits on a structure that is not its own.
       if (
         !held &&
@@ -662,7 +717,7 @@ export function WorldMap() {
       if (!held && !clear(box)) return;
       if (held) claimed.push(box);
       seen.add(s.id);
-      out.push({ id: s.id, x: s.x, y, size, text, technical, tone, above });
+      out.push({ id: s.id, x: s.x + dx, y, size, text, technical, tone, above: up });
     };
 
     for (const id of selected) {
@@ -700,7 +755,39 @@ export function WorldMap() {
           setHoverHex(null);
         }}
       >
+        <defs>
+          {/* The way the work is going, taken from the road's own colour. */}
+          <marker
+            id="world-arrow"
+            viewBox="0 0 10 10"
+            refX="9"
+            refY="5"
+            markerWidth="4.5"
+            markerHeight="4.5"
+            orient="auto"
+          >
+            <path d="M0,1.5 L9,5 L0,8.5 Z" fill="context-stroke" />
+          </marker>
+        </defs>
         <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.zoom})`}>
+          {/* Under everything: whose land this is, as a field rather than a border. */}
+          <g className="world-fields">
+            {fields.map((field) => (
+              <path
+                key={field.id}
+                d={field.d}
+                className="world-field"
+                data-external={field.external ? "" : undefined}
+                data-home={homeTerritories.has(field.id) ? "" : undefined}
+                style={
+                  field.external
+                    ? undefined
+                    : { fill: `hsl(${territoryHue(field.id)} 52% 54% / 0.1)` }
+                }
+              />
+            ))}
+          </g>
+
           <g className="world-land">
             {tiles.map((tile) => {
               const p = toPixel(tile.hex, HEX);
@@ -834,6 +921,8 @@ export function WorldMap() {
                   spine={!!journey?.spine.has(route.relationshipId)}
                   tier={bandOf.get(route.relationshipId)?.tier ?? "flow"}
                   count={bandOf.get(route.relationshipId)?.count ?? 1}
+                  note={record.relationships[route.relationshipId]?.description ?? null}
+                  labelled={tilePx >= LANDMARK_TILE_PX}
                   journeyMode={journeyMode}
                   hidden={hidden.has(route.source) || hidden.has(route.target)}
                 />
@@ -856,21 +945,6 @@ export function WorldMap() {
                   {label.name}
                 </text>
               ))}
-            {journeyMode &&
-              tilePx >= PLACE_TILE_PX &&
-              labels.map((label) =>
-                label.stage === null ? null : (
-                  <text
-                    key={`${label.id}:stage`}
-                    x={label.x - (label.name.length * label.size * 0.95) / 2 - label.size * 0.7}
-                    y={label.y}
-                    className="world-stage-number"
-                    style={{ fontSize: label.size * 1.05 }}
-                  >
-                    {label.stage}
-                  </text>
-                ),
-              )}
           </g>
 
           <g className="world-outposts">
@@ -1031,6 +1105,8 @@ const RouteLine = memo(function RouteLine({
   spine,
   tier,
   count,
+  note,
+  labelled,
   journeyMode,
   hidden,
 }: {
@@ -1041,6 +1117,8 @@ const RouteLine = memo(function RouteLine({
   spine: boolean;
   tier: RouteTier;
   count: number;
+  note: string | null;
+  labelled: boolean;
   journeyMode: boolean;
   hidden: boolean;
 }) {
@@ -1064,17 +1142,31 @@ const RouteLine = memo(function RouteLine({
       {/* Only the run being followed is cased. At rest the roads are faint enough that
           two crossing is not a legibility problem, and a casing under every one of them
           would carve a channel through the ground it is laid on. */}
+      {tier === "spine" && lit !== true && <path d={d} className="world-route-underlay" />}
       {lit === true && <path d={d} className="world-route-casing" />}
-      <path d={d} />
-      {/* Quiet by default: the kind of a relationship is read when it is asked about. */}
-      {lit === true && (
+      <path d={d} markerEnd={tier === "spine" ? "url(#world-arrow)" : undefined} />
+      {/* Why the two are connected, in the model's own verb. The main road says it at
+          rest -- that is what makes the journey readable without asking -- and everything
+          else says it when it is asked about. */}
+      {(lit === true || (tier === "spine" && labelled && lit !== false)) && (
         <text
           x={mid.x}
           y={mid.y - 5 / zoom}
           className="world-route-label"
+          data-resting={lit !== true ? "" : undefined}
           style={{ fontSize: 10 / zoom }}
         >
           {count > 1 ? `${route.type} ×${count}` : route.type}
+        </text>
+      )}
+      {lit === true && note && (
+        <text
+          x={mid.x}
+          y={mid.y + 8 / zoom}
+          className="world-route-note"
+          style={{ fontSize: 8.5 / zoom }}
+        >
+          {note}
         </text>
       )}
     </g>

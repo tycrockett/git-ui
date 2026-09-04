@@ -305,6 +305,24 @@
   stroke-dasharray: 3 3;
 }
 
+/* ---- Fields ---- */
+/* A responsibility is a place, so its land is filled as one shape rather than captioned.
+   No rectangle and no hard edge: membership should read before the name does, and the
+   border layer above still says exactly where the line falls. */
+
+.world-field {
+  stroke: none;
+  pointer-events: none;
+}
+
+.world-field[data-external] {
+  fill: color-mix(in srgb, var(--theme-fg) 4%, transparent);
+}
+
+.world-field[data-home] {
+  fill: color-mix(in srgb, var(--theme-accent) 14%, transparent) !important;
+}
+
 /* ---- Infrastructure ---- */
 /* Different relationships are different kinds of route. The metaphor never replaces the
    label: the type is still written on the line. */
@@ -340,13 +358,23 @@
    opacity directly and win. The journey has to be what you see at a squint: a run that
    survived the budget must never read as loudly as the flow it sits inside. */
 .world-route[data-tier="spine"] {
-  --tier-opacity: 0.62;
-  --tier-width: 3;
+  --tier-opacity: 0.92;
+  --tier-width: 5;
 }
 
 .world-route[data-tier="spine"][data-crossing] {
-  --tier-opacity: 0.78;
-  --tier-width: 3.4;
+  --tier-opacity: 1;
+  --tier-width: 5.4;
+}
+
+/* The main road is cased at rest, not only when it is followed. Same cartographer's
+   trick as world-route-casing: everything it crosses is broken beneath it, which is what
+   lets the journey be traced end to end instead of lost at every junction. */
+.world-route-underlay {
+  stroke: var(--theme-bg);
+  stroke-width: calc(var(--tier-width) + 5);
+  opacity: 0.9;
+  stroke-dasharray: none !important;
 }
 
 /* Somebody else's system, reached from the perimeter. Legible, never the loudest thing. */
@@ -409,7 +437,8 @@
   font-style: italic;
 }
 
-/* Which stage of the journey this place is. Only drawn while the story is being read. */
+/* Kept for the journey overlay's own marks. The stage a place is at is now carried in
+   its name, so it is measured and set with the name instead of laid beside it. */
 .world-stage-number {
   fill: var(--theme-accent);
   font-weight: 700;
@@ -465,6 +494,23 @@
   paint-order: stroke;
   stroke: color-mix(in srgb, var(--theme-bg) 85%, transparent);
   stroke-width: 3;
+}
+
+/* The main road says what it carries without being asked. Quiet enough to be terrain
+   until it is looked at, loud enough that the journey explains itself. */
+.world-route-label[data-resting] {
+  fill: color-mix(in srgb, var(--theme-fg) 34%, transparent);
+  letter-spacing: 0.06em;
+}
+
+/* Why the two are connected, in the model's own words. Only for the run being read. */
+.world-route-note {
+  fill: color-mix(in srgb, var(--theme-fg) 52%, transparent);
+  text-anchor: middle;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: color-mix(in srgb, var(--theme-bg) 88%, transparent);
+  stroke-width: 3.5;
 }
 
 /* ---- Hover ---- */
