@@ -7,6 +7,7 @@ import { CENTRE, HEX_SLOTS, LAND_TYPES, cost, footprint } from "../../services/w
 import { corners, fromPixel, key, parseKey, toPixel, type Hex, type Point } from "../../services/world/hex";
 import { clip, naming, type Naming } from "../../services/world/naming";
 import {
+  ROUTE_KIND,
   borderEdges,
   gatePoint,
   occupiedHexes,
@@ -15,6 +16,7 @@ import {
   structurePoint,
   type Route,
 } from "../../services/world/route";
+import { bandTier } from "../../services/world/scope";
 import { structureShape } from "../../services/world/structure";
 import { EXTERNAL_TERRITORY } from "../../services/world/types";
 import type { JourneyRole } from "../../services/world/journey";
@@ -26,7 +28,11 @@ import {
   hiddenIdsAtom,
   ontologyAtom,
   gatesAtom,
+  detailBandsAtom,
+  detailRoutesAtom,
+  roadBandsAtom,
   routesAtom,
+  tieBandsAtom,
   selectNodeAtom,
   siteOfAtom,
   selectedIdsAtom,
@@ -124,6 +130,10 @@ export function WorldMap() {
   const territoryOf = useAtomValue(territoryOfAtom);
   const siteOf = useAtomValue(siteOfAtom);
   const routes = useAtomValue(routesAtom);
+  const detailRoutes = useAtomValue(detailRoutesAtom);
+  const roadBands = useAtomValue(roadBandsAtom);
+  const detail = useAtomValue(detailBandsAtom);
+  const tieBands = useAtomValue(tieBandsAtom);
   const gates = useAtomValue(gatesAtom);
   const selected = useAtomValue(selectedIdsAtom);
   const hidden = useAtomValue(hiddenIdsAtom);
@@ -241,13 +251,20 @@ export function WorldMap() {
   const roads = useMemo(
     () =>
       record
-        ? routes
-            .filter((route) => route.scale !== "local")
+        ? [...routes, ...detailRoutes]
             .map((route) => ({ route, points: routePoints(route, world, record, HEX, built, gates) }))
             .filter((road) => road.points.length >= 2)
         : [],
-    [routes, world, record, built, gates],
+    [routes, detailRoutes, world, record, built, gates],
   );
+
+  // What each drawn run stands for: its tier, and how many relationships it speaks for.
+  const bandOf = useMemo(() => {
+    const out = new Map<string, { tier: RouteTier; count: number }>();
+    for (const band of [...roadBands, ...detail])
+      out.set(band.rel.id, { tier: bandTier(band), count: band.members.length });
+    return out;
+  }, [roadBands, detail]);
 
   // A place name belongs over open ground, not on top of the structures. Score every
   // parcel the territory owns by how built up it and its neighbours are, then take the
@@ -775,26 +792,28 @@ export function WorldMap() {
             })}
           </g>
 
+          {/* A run inside one territory is the territory saying so. It stays a tie between
+              the two structures and never becomes a road across the world. */}
           <g className="world-links">
-            {routes.map((route) => {
-              if (route.scale !== "local") return null;
-              const from = byId.get(route.source);
-              const to = byId.get(route.target);
+            {tieBands.map(({ rel }) => {
+              const from = byId.get(rel.source);
+              const to = byId.get(rel.target);
               if (!from || !to) return null;
-              if (hidden.has(route.source) || hidden.has(route.target)) return null;
+              if (hidden.has(rel.source) || hidden.has(rel.target)) return null;
               if (!onScreen(from.x, from.y)) return null;
+              const on = !!lit && lit.has(rel.source) && lit.has(rel.target);
               return (
                 <line
-                  key={route.id}
+                  key={rel.id}
                   x1={from.x}
                   y1={from.y}
                   x2={to.x}
                   y2={to.y}
                   className="world-link"
-                  data-kind={route.kind}
-                  data-state={route.state}
-                  data-lit={!lit ? undefined : lit.has(route.source) && lit.has(route.target) ? "" : undefined}
-                  data-dim={lit && !(lit.has(route.source) && lit.has(route.target)) ? "" : undefined}
+                  data-kind={ROUTE_KIND[rel.type]}
+                  data-state={rel.state}
+                  data-lit={on ? "" : undefined}
+                  data-dim={lit && !on ? "" : undefined}
                 />
               );
             })}
@@ -813,6 +832,8 @@ export function WorldMap() {
                   lit={!lit ? null : isLit(lit, route)}
                   zoom={camera.zoom}
                   spine={!!journey?.spine.has(route.relationshipId)}
+                  tier={bandOf.get(route.relationshipId)?.tier ?? "flow"}
+                  count={bandOf.get(route.relationshipId)?.count ?? 1}
                   journeyMode={journeyMode}
                   hidden={hidden.has(route.source) || hidden.has(route.target)}
                 />
@@ -1000,12 +1021,16 @@ function segmentCrosses(
 const isLit = (lit: Set<string> | null, route: Route) =>
   !!lit && lit.has(route.source) && lit.has(route.target);
 
+type RouteTier = ReturnType<typeof bandTier>;
+
 const RouteLine = memo(function RouteLine({
   route,
   points,
   lit,
   zoom,
   spine,
+  tier,
+  count,
   journeyMode,
   hidden,
 }: {
@@ -1014,6 +1039,8 @@ const RouteLine = memo(function RouteLine({
   lit: boolean | null;
   zoom: number;
   spine: boolean;
+  tier: RouteTier;
+  count: number;
   journeyMode: boolean;
   hidden: boolean;
 }) {
@@ -1031,6 +1058,7 @@ const RouteLine = memo(function RouteLine({
       data-crossing={route.crossesBorder ? "" : undefined}
       data-gated={route.gates.length ? "" : undefined}
       data-spine={spine ? "" : undefined}
+      data-tier={tier}
       data-aside={journeyMode && !spine ? "" : undefined}
     >
       {/* Only the run being followed is cased. At rest the roads are faint enough that
@@ -1046,7 +1074,7 @@ const RouteLine = memo(function RouteLine({
           className="world-route-label"
           style={{ fontSize: 10 / zoom }}
         >
-          {route.type}
+          {count > 1 ? `${route.type} ×${count}` : route.type}
         </text>
       )}
     </g>
