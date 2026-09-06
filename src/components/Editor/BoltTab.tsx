@@ -17,6 +17,7 @@ import {
   ontologyDirectoryAtom,
   ontologyErrorAtom,
   persistWorldAtom,
+  reachAtom,
   refreshChangedFilesAtom,
   searchIndexAtom,
   searchQueryAtom,
@@ -82,6 +83,7 @@ function BoltTabInner() {
   const selectNode = useSetAtom(selectNodeAtom);
   const setCameraTarget = useSetAtom(cameraTargetAtom);
   const [journeyMode, setJourneyMode] = useAtom(journeyModeAtom);
+  const [reach, setReach] = useAtom(reachAtom);
   const searchRef = useRef<HTMLInputElement>(null);
   const [sidebarVisible, setSidebarVisible] = useState(true);
 
@@ -114,6 +116,12 @@ function BoltTabInner() {
   useEffect(() => {
     if (Object.keys(world.placements).length) persistWorld();
   }, [world, persistWorld]);
+
+  // A new pick is a new question, asked at one hop. Depth is something the user reaches
+  // for; it never carries over from the last thing they looked at.
+  useEffect(() => {
+    setReach({ up: 1, down: 1 });
+  }, [selectedIds, setReach]);
 
   useEffect(() => {
     const names = [...selectedIds]
@@ -246,7 +254,60 @@ function BoltTabInner() {
           </button>
         </div>
 
-        {trace && (
+        {!trace && selectedIds.size > 0 && (
+          <div
+            className="flex items-center gap-2 px-2 py-1 flex-shrink-0 text-[11px]"
+            style={{
+              borderBottom: "1px solid var(--theme-border)",
+              background: "color-mix(in srgb, var(--theme-accent) 7%, transparent)",
+              color: "var(--theme-fg-muted)",
+            }}
+          >
+            <span style={{ color: "var(--theme-accent)" }}>Flow</span>
+            <span>
+              {reach.up} up · {reach.down} down
+            </span>
+            <button
+              data-hint-group="bolt"
+              className="bolt-chip cursor-pointer"
+              title="One more hop of what feeds this"
+              onClick={() => setReach((at) => ({ ...at, up: Math.min(5, at.up + 1) }))}
+            >
+              + upstream
+            </button>
+            <button
+              data-hint-group="bolt"
+              className="bolt-chip cursor-pointer"
+              title="One more hop of what this feeds"
+              onClick={() => setReach((at) => ({ ...at, down: Math.min(5, at.down + 1) }))}
+            >
+              + downstream
+            </button>
+            {(reach.up > 1 || reach.down > 1) && (
+              <button
+                data-hint-group="bolt"
+                className="bolt-chip cursor-pointer"
+                title="Back to the immediate flow"
+                onClick={() => setReach({ up: 1, down: 1 })}
+              >
+                one hop
+              </button>
+            )}
+            <button
+              data-hint-group="bolt"
+              className="bolt-chip cursor-pointer ml-auto"
+              title="Where this ultimately comes from and where it ultimately goes"
+              onClick={() => {
+                const root = [...selectedIds][0];
+                if (root) setTrace({ rootId: root, depth: 2 });
+              }}
+            >
+              trace flow
+            </button>
+          </div>
+        )}
+
+      {trace && (
           <div
             className="flex items-center gap-2 px-2 py-1 flex-shrink-0 text-[11px]"
             style={{

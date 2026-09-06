@@ -230,6 +230,24 @@
   opacity: 0.55;
 }
 
+/* The anchor of whatever flow is on screen. Everything else was revealed to explain this,
+   so it is drawn to be found first and never lost. */
+.world-structure-anchor {
+  fill: color-mix(in srgb, var(--theme-accent) 12%, transparent);
+  stroke: var(--theme-accent);
+  stroke-width: 2.5;
+}
+
+.world-structure[data-anchor-of] .world-structure-body {
+  stroke: var(--theme-accent);
+  stroke-width: 3;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--theme-accent) 55%, transparent));
+}
+
+.world-structure[data-anchor-of] {
+  opacity: 1 !important;
+}
+
 .world-structure[data-role="entry"] .world-structure-body {
   stroke: color-mix(in srgb, var(--theme-accent) 55%, var(--hue));
   stroke-width: 2.6;
@@ -329,116 +347,119 @@
   opacity: 0.32;
 }
 
-/* ---- Infrastructure ---- */
-/* Different relationships are different kinds of route. The metaphor never replaces the
-   label: the type is still written on the line. */
-
-/* A run is a hairline and a pointer is not. This is what the pointer actually lands on,
-   and it is the only part of a route that takes events at all. */
-.world-route-hit {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 22;
-  stroke-linecap: round;
-  pointer-events: stroke;
-  cursor: pointer;
-}
+/* ---- Flow ---- */
+/* A run is only ever on the map because something was picked, so every one of them is an
+   answer. What matters, in order: is this attached to what I picked, which way does it
+   travel, and is it the thing itself or the context around it. Relationship type is the
+   last of those, and it is said in a verb, not in a colour. */
 
 .world-route {
-  --route: var(--bolt-family-concept);
-  --tier-opacity: 0.2;
-  --tier-width: 1.8;
   pointer-events: none;
-}
-
-/* A run only ever appears because it was asked for, so there is no such thing as a quiet
-   one any more: whatever is drawn is the answer, and is drawn to be read. */
-.world-route[data-lit] {
-  --tier-opacity: 1;
 }
 
 .world-route path {
   fill: none;
-  stroke: var(--route);
-  stroke-width: var(--tier-width);
+  stroke: var(--theme-accent);
   stroke-linecap: round;
   stroke-linejoin: round;
-  opacity: var(--tier-opacity);
-}
-
-/* The cartographer's trick, kept for the run the user is following: it is laid on a
-   stroke of the map's own ground, so everything it crosses is visibly broken beneath it
-   and the road can be traced end to end without losing it at a junction that is not one.
-   Lit runs are drawn last, so this only ever breaks the roads under this one. */
-.world-route-casing {
-  stroke: var(--theme-bg) !important;
-  stroke-width: 6 !important;
-  opacity: 0.92 !important;
-  stroke-dasharray: none !important;
-}
-
-/* Three weights, carried as properties so lighting and the journey overlay still set
-   opacity directly and win. The journey has to be what you see at a squint: a run that
-   survived the budget must never read as loudly as the flow it sits inside. */
-.world-route[data-tier="spine"] {
-  --tier-opacity: 0.92;
-  --tier-width: 5;
-}
-
-.world-route[data-tier="spine"][data-crossing] {
-  --tier-opacity: 1;
-  --tier-width: 5.4;
-}
-
-/* The main road is cased at rest, not only when it is followed. Same cartographer's
-   trick as world-route-casing: everything it crosses is broken beneath it, which is what
-   lets the journey be traced end to end instead of lost at every junction. */
-.world-route-underlay {
-  stroke: var(--theme-bg);
-  stroke-width: calc(var(--tier-width) + 5);
-  opacity: 0.9;
-  stroke-dasharray: none !important;
-}
-
-/* Somebody else's system, reached from the perimeter. Legible, never the loudest thing. */
-.world-route[data-tier="boundary"] {
-  --tier-opacity: 0.3;
-}
-
-.world-route[data-kind="execution"] { --route: var(--bolt-family-compute); }
-.world-route[data-kind="data"] { --route: var(--bolt-family-data); }
-.world-route[data-kind="signal"] { --route: var(--bolt-family-messaging); }
-.world-route[data-kind="automation"] { --route: var(--bolt-family-automation); }
-.world-route[data-kind="logistics"] { --route: var(--bolt-family-policy); }
-.world-route[data-kind="boundary"] { --route: var(--bolt-family-external); }
-.world-route[data-kind="interaction"] { --route: var(--bolt-family-ui); }
-
-.world-route[data-kind="data"] path { stroke-dasharray: 7 3; }
-.world-route[data-kind="signal"] path { stroke-dasharray: 2 4; }
-.world-route[data-kind="automation"] path { stroke-dasharray: 11 3 2 3; }
-.world-route[data-kind="logistics"] path { stroke-dasharray: 4 4; }
-.world-route[data-kind="boundary"] path { stroke-dasharray: 9 5; }
-.world-route[data-kind="interaction"] path { stroke-dasharray: 1.5 5; }
-
-.world-route[data-aside] path {
-  opacity: 0.05;
-}
-
-/* A planned interaction is drawn as the guess it is, like the thing it connects. */
-.world-route[data-state="proposed"] path { opacity: 0.08; }
-
-.world-route[data-lit] path {
-  opacity: 1;
   stroke-width: 2.6;
 }
 
-.world-route[data-dim] path {
-  opacity: 0.06;
+/* Cut through whatever the run crosses, so a line that passes behind a structure reads as
+   passing behind it rather than stopping there. */
+.world-route-casing {
+  stroke: var(--theme-bg) !important;
+  stroke-width: 7 !important;
+  opacity: 0.92;
 }
 
-/* ---- Text ---- */
+/* Which way the work is going, said again along the whole length. Slow and small: enough
+   to read direction from any segment, not enough to be a light show. */
+.world-route-drift {
+  stroke: var(--theme-bg-surface) !important;
+  stroke-width: 2.6 !important;
+  stroke-dasharray: 1.5 13;
+  stroke-linecap: round;
+  opacity: 0.9;
+  animation: world-drift 1.4s linear infinite;
+}
 
-/* A place name, not a node title: spread out, quiet, and never over a structure. */
+@keyframes world-drift {
+  to {
+    stroke-dashoffset: -14.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .world-route-drift {
+    animation: none;
+    opacity: 0.55;
+  }
+}
+
+/* Where a run actually attaches. A line crossing behind a structure has none of these, so
+   "connected here" and "passing over here" never look the same. */
+.world-route-end {
+  fill: var(--theme-accent);
+  stroke: var(--theme-bg);
+  stroke-width: 1.5;
+}
+
+/* Context: shown only to explain what happens just before or after a direct neighbour.
+   It is allowed to be there and it is not allowed to compete. */
+.world-route[data-reach="context"] path {
+  stroke-width: 1.4;
+  opacity: 0.3;
+  stroke-dasharray: 6 5;
+}
+
+.world-route[data-reach="context"] .world-route-casing {
+  stroke-width: 4.5 !important;
+  opacity: 0.6;
+}
+
+.world-route[data-reach="context"] .world-route-end {
+  opacity: 0.35;
+  r: 2;
+}
+
+.world-route[data-reach="context"] .world-route-label {
+  display: none;
+}
+
+/* Work arriving is read differently from work leaving -- but the arrowhead and the drift
+   carry the direction, so this is only a second, quieter signal. */
+.world-route[data-way="in"] path {
+  stroke: color-mix(in srgb, var(--theme-accent) 62%, var(--bolt-family-ingress));
+}
+
+.world-route[data-way="in"] .world-route-end {
+  fill: color-mix(in srgb, var(--theme-accent) 62%, var(--bolt-family-ingress));
+}
+
+.world-route[data-state="proposed"] path {
+  stroke-dasharray: 7 5;
+}
+
+/* Hovering one run isolates it: the rest of the answer steps back so the question can
+   narrow from "what flows through this" to "what exactly is this". */
+.world-route[data-aside] {
+  opacity: 0.16;
+}
+
+.world-route[data-aside] .world-route-drift {
+  animation: none;
+}
+
+/* A run is a hairline and a pointer is not. This is what the pointer actually lands on,
+   and it is the only part of a route that takes events at all. */
+.world-route .world-route-hit {
+  stroke: transparent !important;
+  stroke-width: 22 !important;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
 .world-territory-label {
   fill: color-mix(in srgb, var(--theme-fg) 44%, transparent);
   font-weight: 600;
@@ -552,38 +573,17 @@
   stroke-width: 3;
 }
 
+/* The model's own verb, and nothing else. Why it matters is on the run's tip. */
 .world-route-label {
-  fill: var(--theme-fg-faint);
+  fill: color-mix(in srgb, var(--theme-fg) 66%, transparent);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   text-anchor: middle;
   pointer-events: none;
   paint-order: stroke;
   stroke: color-mix(in srgb, var(--theme-bg) 85%, transparent);
   stroke-width: 3;
-}
-
-/* What happens on a run is its name, not its verb: an event reads as the moment it is. */
-.world-route-label[data-via] {
-  fill: color-mix(in srgb, var(--theme-fg) 62%, transparent);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-weight: 600;
-}
-
-/* The main road says what it carries without being asked. Quiet enough to be terrain
-   until it is looked at, loud enough that the journey explains itself. */
-.world-route-label[data-resting] {
-  fill: color-mix(in srgb, var(--theme-fg) 34%, transparent);
-  letter-spacing: 0.06em;
-}
-
-/* Why the two are connected, in the model's own words. Only for the run being read. */
-.world-route-note {
-  fill: color-mix(in srgb, var(--theme-fg) 52%, transparent);
-  text-anchor: middle;
-  pointer-events: none;
-  paint-order: stroke;
-  stroke: color-mix(in srgb, var(--theme-bg) 88%, transparent);
-  stroke-width: 3.5;
 }
 
 /* ---- Hover ---- */

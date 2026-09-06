@@ -7,6 +7,12 @@ import { EXTERNAL_TERRITORY, type Territory } from "./types";
 // this is the only thing that decides whether a road gets laid for it at all.
 export type Scope = "internal" | "flow" | "boundary";
 
+// Which way a revealed run travels relative to the thing that was asked about, and
+// whether that thing is actually on the run or the run is only there to explain a
+// neighbour. Set by the selection view; a resting band has neither.
+export type Way = "in" | "out";
+export type Reach = "direct" | "context";
+
 export type Band = {
   // The member actually routed and drawn. Always a real row, never a synthesised edge.
   rel: Relationship;
@@ -17,11 +23,9 @@ export type Band = {
   spine: boolean;
   // What happens on this run, when the run is really a transition between two places.
   via: string | null;
+  way?: Way;
+  reach?: Reach;
 };
-
-// A container reads at a glance up to about this many global runs, in and out together.
-// Past it the rest are still in the model, just not in the resting view.
-export const EDGE_BUDGET = 4;
 
 export const bandTier = (band: Band): "spine" | "flow" | "boundary" =>
   band.scope === "boundary" ? "boundary" : band.spine ? "spine" : "flow";
@@ -96,70 +100,99 @@ export function bandsOf(
   return out;
 }
 
-// The resting map is the journey and nothing else. Every other run exists in the model
-// and is drawn when it is asked for -- which is what stops the map being a mesh, and what
-// lets a run inside one region be part of the main road instead of a hairline.
-export function defaultRoads(bands: Band[]): Band[] {
-  const global = bands.filter((b) => b.spine);
+// What a selection is owed: this node's immediate directed flow, and nothing else. One
+// hop by default -- the predecessors that feed it and the successors it feeds -- because
+// the whole transitive graph is what makes the map unreadable. Further hops are asked for
+// deliberately and arrive marked as context, so they never compete with the direct runs.
 
-  const degree = new Map<string, number>();
-  for (const band of global)
-    for (const id of [band.from, band.to]) degree.set(id, (degree.get(id) ?? 0) + 1);
-  // Dropping a territory's only run draws it as an orphan, which is a worse lie than
-  // leaving a busier pair for inspection. Preference only: the budget still decides.
-  const sole = (band: Band) => degree.get(band.from) === 1 || degree.get(band.to) === 1;
+export type Depth = { up: number; down: number };
+export type Pick = {
+  anchors: Set<string>;
+  traceSteps: Map<string, number> | null;
+  depth: Depth;
+};
 
-  // Between two regions first -- that is the journey as an architecture reads it -- then
-  // whatever would otherwise be orphaned, then the busiest bundle.
-  const ranked = [...global].sort(
-    (a, b) =>
-      Number(a.scope === "internal") - Number(b.scope === "internal") ||
-      Number(sole(b)) - Number(sole(a)) ||
-      b.members.length - a.members.length ||
-      byId(a.rel, b.rel),
-  );
+// More runs than this around one node stops being an explanation and starts being a mesh.
+// Direct runs are laid first, so what is dropped is always the furthest context.
+export const FLOW_BUDGET = 48;
+
+type Member = { rel: Relationship; band: Band };
+
+export function flowBands(bands: Band[], pick: Pick): Band[] {
+  const { anchors, traceSteps, depth } = pick;
+
+  const all: Member[] = [];
+  for (const band of bands) for (const rel of band.members) all.push({ rel, band });
 
   const out: Band[] = [];
-  const used = new Map<string, number>();
-  // The outskirts are allowed to be busy: everything not ours stands in the one place,
-  // and a fan of vendor lines around the edge is what the perimeter is supposed to be.
-  const spent = (id: string) =>
-    id !== EXTERNAL_TERRITORY && (used.get(id) ?? 0) >= EDGE_BUDGET;
-
-  for (const band of ranked) {
-    // Both ends have to have room. A nine-way star is exactly the mesh the budget is
-    // here to stop, so the crowded end decides and the rest wait for inspection.
-    if (spent(band.from) || spent(band.to)) continue;
-    out.push(band);
-    // A run inside one region has both ends in it and is still one run, so it is charged
-    // once. Counting it twice was letting a region show half the runs its neighbours do.
-    for (const id of new Set([band.from, band.to])) used.set(id, (used.get(id) ?? 0) + 1);
-  }
-  return out;
-}
-
-export type Pick = { selected: Set<string>; traceSteps: Map<string, number> | null };
-
-// What the current selection is owed beyond the resting view: the exact members of every
-// bundle it touches, un-aggregated, minus the ones already on the map.
-export function detailBands(bands: Band[], roads: Band[], pick: Pick): Band[] {
-  const { selected, traceSteps } = pick;
-  if (!selected.size && !traceSteps) return [];
-  const shown = new Set(roads.map((b) => b.rel.id));
-
-  const touched = (band: Band): boolean => {
-    if (traceSteps)
-      return band.members.some((m) => traceSteps.has(m.source) && traceSteps.has(m.target));
-    if (selected.has(band.from) || selected.has(band.to)) return true;
-    return band.members.some((m) => selected.has(m.source) || selected.has(m.target));
+  const seen = new Set<string>();
+  // A member is drawn between its own two ends, so it carries its own verb rather than
+  // the folded run's name: "calls", not the event the bundle was named after.
+  const push = (m: Member, way: Way, reach: Reach) => {
+    if (seen.has(m.rel.id) || out.length >= FLOW_BUDGET) return;
+    seen.add(m.rel.id);
+    out.push({ ...m.band, rel: m.rel, members: [m.rel], via: null, way, reach });
   };
 
-  const out: Band[] = [];
-  for (const band of bands) {
-    if (!touched(band)) continue;
-    for (const rel of band.members)
-      if (!shown.has(rel.id)) out.push({ ...band, rel, members: [rel] });
+  if (traceSteps) {
+    for (const m of all) {
+      const from = traceSteps.get(m.rel.source);
+      const to = traceSteps.get(m.rel.target);
+      if (from === undefined || to === undefined) continue;
+      push(m, to >= from ? "out" : "in", "direct");
+    }
+    return out;
   }
+  if (!anchors.size) return [];
+
+  const bySource = new Map<string, Member[]>();
+  const byTarget = new Map<string, Member[]>();
+  for (const m of all) {
+    (bySource.get(m.rel.source) ?? bySource.set(m.rel.source, []).get(m.rel.source)!).push(m);
+    (byTarget.get(m.rel.target) ?? byTarget.set(m.rel.target, []).get(m.rel.target)!).push(m);
+  }
+
+  // One sweep outward per hop, downstream and upstream kept apart so the first hop of
+  // each is laid before any second hop can claim a run as context.
+  const sweep = (way: Way, hops: number): Set<string>[] => {
+    const index = way === "out" ? bySource : byTarget;
+    const onward = (rel: Relationship) => (way === "out" ? rel.target : rel.source);
+    const rings: Set<string>[] = [];
+    let frontier = new Set(anchors);
+    for (let step = 0; step < hops; step++) {
+      const next = new Set<string>();
+      for (const id of frontier)
+        for (const m of index.get(id) ?? []) {
+          if (onward(m.rel) === id) continue;
+          next.add(onward(m.rel));
+        }
+      rings.push(next);
+      frontier = next;
+    }
+    return rings;
+  };
+
+  const lay = (way: Way, from: Set<string>[], reach: Reach, step: number) => {
+    const index = way === "out" ? bySource : byTarget;
+    const onward = (rel: Relationship) => (way === "out" ? rel.target : rel.source);
+    for (const id of from[step] ?? [])
+      for (const m of index.get(id) ?? []) {
+        if (onward(m.rel) === id) continue;
+        push(m, way, reach);
+      }
+  };
+
+  const start = [new Set(anchors)];
+  lay("out", start, "direct", 0);
+  lay("in", start, "direct", 0);
+
+  const downstream = sweep("out", Math.max(0, depth.down - 1));
+  const upstream = sweep("in", Math.max(0, depth.up - 1));
+  for (let step = 0; step < Math.max(downstream.length, upstream.length); step++) {
+    lay("out", downstream, "context", step);
+    lay("in", upstream, "context", step);
+  }
+
   return out;
 }
 
