@@ -24,7 +24,6 @@ import {
   bandsOf,
   defaultRoads,
   detailBands,
-  ties,
 } from "../services/world/scope";
 import { emptyWorld, type World } from "../services/world/types";
 import {
@@ -270,7 +269,6 @@ export const bandsAtom = atom((get) => {
 });
 
 export const roadBandsAtom = atom((get) => defaultRoads(get(bandsAtom)));
-export const tieBandsAtom = atom((get) => ties(get(bandsAtom)));
 
 // Only what the resting map shows is routed. Deliberately independent of the selection:
 // routeAll runs a Dijkstra per leg with nothing memoised, so a selection-dependent

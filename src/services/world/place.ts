@@ -1,14 +1,8 @@
 import { CENTRE, HEX_SLOTS, LAND_TYPES, RING_SLOTS } from "./capacity";
-import { distance, key, neighbors, parseKey, ring, type Hex } from "./hex";
-import {
-  LAYER_BAND,
-  PERSISTENCE,
-  TRANSPORT,
-  isOutside,
-  layersOf,
-  territoryBands,
-} from "./gravity";
+import { distance, key, neighbors, parseKey, spiral, type Hex } from "./hex";
+import { PERSISTENCE, TRANSPORT, isOutside } from "./gravity";
 import { journeyOf } from "./journey";
+import { layoutRegions } from "./region";
 import { MAX_EXPANSION_HEXES, type Site, type Sites } from "./site";
 import {
   EXTERNAL_TERRITORY,
@@ -34,31 +28,10 @@ const ORIGIN: Hex = { q: 0, r: 0 };
 
 // How many rows of land the whole journey leans across, however many stages it has. A
 // handful: the lifecycle tilts the world, it does not stretch it into a column.
-const JOURNEY_SPREAD = 5;
-
-// What founding a territory weighs. Architectural gravity counts for most: where a thing
-// sits relative to the middle of the world is the first thing the map says, and it has to
-// survive being weighed against keeping the country compact and against the row the work
-// runs along. COMPACT is what is left of the old pull to the origin -- enough that the
-// world stays a country rather than a diagram, not enough to flatten the bands.
-const PULL = 1.6;
-const COMPACT = 0.5;
-const NORTHING = 1;
-
 // How much a persistence site prefers to settle under the behaviour it serves rather
 // than beside it. A tie-break inside a territory, never a band of its own: data stays
 // with the responsibility that owns it.
 const DEPTH = 0.8;
-
-// How much a territory's growth stays in its own band rather than reaching straight for
-// whatever it wants to be beside. Without it Outside grows inward towards the adapters
-// it belongs next to and ends up interleaved with our own land, which is the one thing
-// the border has to say clearly.
-const SPREAD = 0.7;
-
-// The row a stage leans towards: the first stages north of the middle, the last south.
-const leanRow = (index: number, count: number): number =>
-  Math.round(((index + 0.5) / Math.max(count, 1) - 0.5) * JOURNEY_SPREAD);
 
 const innermostLandAncestor = (record: OntologyRecord, id: string): string | null => {
   let at: string | null = record.components[id]?.parentId ?? null;
@@ -161,26 +134,6 @@ function attractions(record: OntologyRecord): Map<string, string[]> {
   return out;
 }
 
-// Which places actually talk to which, so a supporting territory can be set down beside
-// the stage it supports rather than wherever there was room.
-function neighbourly(record: OntologyRecord, owner: Map<string, string>): Map<string, Map<string, number>> {
-  const out = new Map<string, Map<string, number>>();
-  const add = (a: string, b: string) => {
-    if (a === b) return;
-    const row = out.get(a) ?? new Map<string, number>();
-    row.set(b, (row.get(b) ?? 0) + 1);
-    out.set(a, row);
-  };
-  for (const rel of Object.values(record.relationships)) {
-    const a = owner.get(rel.source);
-    const b = owner.get(rel.target);
-    if (!a || !b) continue;
-    add(a, b);
-    add(b, a);
-  }
-  return out;
-}
-
 // The outside is land like any other once something stands on it. Founded here rather
 // than in territories(), which is handed the model and never the ownership map -- and
 // anyone drawing the map has to add it the same way or the biggest field has no name.
@@ -202,13 +155,13 @@ export function withOutside(
   return terr;
 }
 
+// Placement is region-first: bounds are laid out from what each region holds and where it
+// sits in the work, frozen, and only then filled. Nothing about a node moves a region.
 export function placeWorld(record: OntologyRecord, previous: World | null, sites: Sites): World {
   const terr = territories(record);
   const owner = ownerOf(record);
   const wants = attractions(record);
   const journey = journeyOf(record);
-  const layer = layersOf(record);
-  const bands = territoryBands(record, owner, layer);
   // A world laid out to mean something else is not spatial memory worth keeping. The
   // arrangement is founded again once, and is permanent from then on.
   const prev =
@@ -233,22 +186,49 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
 
   // A parcel a territory claimed stays claimed, even once what stood on it is gone.
   // Empty ground is fine; compacting the world is what destroys spatial memory.
+  // What actually stands somewhere. A territory nobody has mapped anything into is a
+  // concept, not a country: it keeps a spot on the map and is drawn as a marker, but it
+  // does not claim land it has nothing to put on.
+  const settled = new Set<string>();
+  for (const site of sites.sites) settled.add(site.territory);
+  // A place whose land is really its children's land is not a marker either -- it is a
+  // grouping, and the children are what stand on the map.
+  const umbrella = new Set<string>();
+  for (const place of terr.values()) if (place.parentId) umbrella.add(place.parentId);
+
+  // Regions first. Their bounds come from what they have to hold and where they sit in
+  // the work, never from the objects that will stand in them, and nothing below moves
+  // one: the rest of this function only decides where things go inside bounds that are
+  // already settled.
+  const regions = layoutRegions(terr, sites, journey);
   const held = new Map<string, Hex[]>();
-  for (const [hexKey, t] of Object.entries(prev.owners)) {
-    if (!terr.has(t)) continue;
-    // The outside is not a region among ours -- it is what lies past our border, so its
-    // ground is the one ground that is never inherited. Kept, it would hold whatever
-    // parcel it was first founded on while our own country grew around it, which is how
-    // somebody else's systems end up owning the middle of the map.
-    if (t === EXTERNAL_TERRITORY) continue;
-    world.owners[hexKey] = t;
-    const list = held.get(t);
-    if (list) list.push(parseKey(hexKey));
-    else held.set(t, [parseKey(hexKey)]);
+  for (const region of regions.values()) {
+    const cells: Hex[] = [];
+    for (const cell of region.cells) {
+      world.owners[key(cell)] = region.id;
+      cells.push(cell);
+    }
+    held.set(region.id, cells);
+    world.homes[region.id] = key(region.centre);
   }
-  for (const [t, hexKey] of Object.entries(prev.homes))
-    if (world.owners[hexKey] === t) world.homes[t] = hexKey;
-  // A site keeps the parcels it settled, so its shape is spatial memory too.
+  // A territory holding nothing keeps a spot to be drawn as a marker on, which is the one
+  // case where a place has a home and no land. It stands on clear ground past everything
+  // that was laid out, so a marker never sits on somebody's region.
+  const markers = new Set<string>();
+  const clearSpot = (): Hex => {
+    for (const hex of spiral(ORIGIN, 200)) {
+      const k = key(hex);
+      if (world.owners[k] || markers.has(k)) continue;
+      if (neighbors(hex).some((n) => world.owners[key(n)] || markers.has(key(n)))) continue;
+      markers.add(k);
+      return hex;
+    }
+    return ORIGIN;
+  };
+  for (const t of [...terr.keys()].sort())
+    if (!regions.has(t) && !umbrella.has(t)) world.homes[t] ??= key(clearSpot());
+
+  // A site keeps the parcels it settled, but only while they are still its region's.
   for (const [hexKey, siteId] of Object.entries(prevSites)) {
     const site = siteById.get(siteId);
     if (site && world.owners[hexKey] === site.territory) world.sites[hexKey] = siteId;
@@ -265,9 +245,6 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
     }
     return u;
   };
-  // Ground kept clear: the home of a territory that owns no land, so nothing settles on
-  // the spot its marker stands on.
-  const reserved = new Set<string>();
   const claim = (hex: Hex, t: string) => {
     world.owners[key(hex)] = t;
     const list = held.get(t);
@@ -299,87 +276,6 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
     unitsOf(hexKey)[at.slot] = true;
   }
 
-  // Somewhere for a new territory to stand: a parcel whose whole neighbourhood is
-  // unclaimed, so it is founded with room to grow. Of those, the one that keeps the
-  // world compact -- and, all else close to equal, the one on the row the journey wants.
-  const found = (row: number | null, band: number): Hex => {
-    let best: Hex | null = null;
-    let bestScore = Infinity;
-    for (let radius = 0; radius < 60; radius++) {
-      for (const hex of ring(ORIGIN, radius)) {
-        if (world.owners[key(hex)] || reserved.has(key(hex))) continue;
-        if (neighbors(hex).some((n) => world.owners[key(n)] || reserved.has(key(n)))) continue;
-        const score =
-          Math.abs(radius - band) * PULL +
-          radius * COMPACT +
-          (row === null ? 0 : Math.abs(hex.r - row) * NORTHING);
-        if (score < bestScore || (score === bestScore && best && key(hex) < key(best))) {
-          best = hex;
-          bestScore = score;
-        }
-      }
-      // Past the band both terms only grow, so nothing further out can win.
-      if (best && radius > band && radius * COMPACT + (radius - band) * PULL >= bestScore) break;
-    }
-    return best ?? ORIGIN;
-  };
-
-  // North is where the work arrives, south is where it ends up. This is a lean on the
-  // packing, not a lane: the ground is taken in journey order and each territory settles
-  // wherever keeps the country whole.
-  const stages = journey.stages.filter((id) => terr.has(id));
-  const rowOf = new Map<string, number>();
-  stages.forEach((id, index) => rowOf.set(id, leanRow(index, stages.length)));
-
-  // A place that only supports a stage leans on the same row as the stage it supports.
-  const near = neighbourly(record, owner);
-  const supports = (t: string): number | null => {
-    let best: string | null = null;
-    let most = 0;
-    for (const [other, count] of near.get(t) ?? [])
-      if (rowOf.has(other) && (count > most || (count === most && best && other < best))) {
-        best = other;
-        most = count;
-      }
-    return best === null ? null : rowOf.get(best)!;
-  };
-
-  // What actually stands somewhere. A territory nobody has mapped anything into is a
-  // concept, not a country: it keeps a spot on the map and is drawn as a marker, but it
-  // does not claim land it has nothing to put on.
-  const settled = new Set<string>();
-  for (const site of sites.sites) settled.add(site.territory);
-  // A place whose land is really its children's land is not a marker either -- it is a
-  // grouping, and the children are what stand on the map.
-  const umbrella = new Set<string>();
-  for (const place of terr.values()) if (place.parentId) umbrella.add(place.parentId);
-
-  // Past everything of ours, whatever ours has grown to. A fixed band cannot say this:
-  // our own land keeps its parcels between runs, so the frontier moves and the outside
-  // has to be founded relative to it or it lands in a pocket of our own country.
-  const frontier = () => {
-    let out = 0;
-    for (const [hexKey, t] of Object.entries(world.owners))
-      if (t !== EXTERNAL_TERRITORY) out = Math.max(out, distance(parseKey(hexKey), ORIGIN));
-    return out + 2;
-  };
-
-  for (const t of [...stages, ...[...terr.keys()].filter((id) => !rowOf.has(id)).sort()]) {
-    if (world.homes[t] || (!settled.has(t) && umbrella.has(t))) continue;
-    // Outside systems stand at the frontier, and which frontier depends on which way
-    // the work runs: a vendor that calls us is before the beginning, one we submit to is
-    // past the end. Their own interactions say which, and only when they say nothing does
-    // it fall back to the intake end.
-    const row =
-      t === EXTERNAL_TERRITORY
-        ? (supports(t) ?? leanRow(0, stages.length)) - 1
-        : (rowOf.get(t) ?? supports(t));
-    if (t === EXTERNAL_TERRITORY) bands.set(t, frontier());
-    const home = found(row ?? null, bands.get(t) ?? LAYER_BAND.inner);
-    world.homes[t] = key(home);
-    if (settled.has(t)) claim(home, t);
-    else reserved.add(key(home));
-  }
 
   // Whatever is already standing that this one wants to be near, averaged. Falls back to
   // the territory's founding parcel.
@@ -422,36 +318,6 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
   // change, and it is what lets a hex be named after the thing it is about.
   const vacant = (hex: Hex) => !world.sites[key(hex)];
 
-  // Land is taken from the border nearest what this thing belongs beside -- but never
-  // into contact with another territory. Regions are separated by neutral ground, so
-  // touching parcels always mean the same country.
-  const open = (side: Hex, t: string) =>
-    !world.owners[key(side)] &&
-    !reserved.has(key(side)) &&
-    !neighbors(side).some((n) => {
-      const owns = world.owners[key(n)];
-      return (owns && owns !== t) || reserved.has(key(n));
-    });
-
-  // Grow the border of a territory, from the edge nearest what wants the room -- which is
-  // how a territory ends up the shape its contents made it.
-  const grow = (t: string, towards: Hex, from: Hex[]): Hex | null => {
-    const band = bands.get(t) ?? LAYER_BAND.inner;
-    let best: Hex | null = null;
-    let bestScore = Infinity;
-    for (const hex of from)
-      for (const side of neighbors(hex)) {
-        if (!open(side, t)) continue;
-        const score =
-          distance(side, towards) + Math.abs(distance(side, ORIGIN) - band) * SPREAD;
-        if (score < bestScore || (score === bestScore && best && key(side) < key(best))) {
-          best = side;
-          bestScore = score;
-        }
-      }
-    return best;
-  };
-
   const claimedBySite = new Map<string, Hex[]>();
   for (const [hexKey, siteId] of Object.entries(world.sites)) {
     const list = claimedBySite.get(siteId);
@@ -473,11 +339,14 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
       const deep = PERSISTENCE.has(record.components[site.anchorId]?.type ?? "function");
       const order = deep ? nearestBelow(towards) : nearest(towards);
       const mine = (claimedBySite.get(site.id) ?? []).slice().sort(order);
+      // Only ever the region's own parcels. A site cannot take ground outside the bounds
+      // its region was given, which is what keeps regions from growing into each other.
+      const mineFirst = (held.get(t) ?? []).slice();
       core =
         mine[0] ??
-        (held.get(t) ?? []).slice().filter(vacant).sort(order)[0] ??
-        grow(t, towards, held.get(t) ?? []) ??
-        found(rowOf.get(t) ?? supports(t) ?? null, bands.get(t) ?? LAYER_BAND.inner);
+        mineFirst.filter(vacant).sort(order)[0] ??
+        mineFirst.sort(order)[0] ??
+        parseKey(world.homes[t] ?? key(ORIGIN));
       if (!world.owners[key(core)]) claim(core, t);
       world.placements[site.anchorId] = { q: core.q, r: core.r, slot: CENTRE };
       unitsOf(key(core))[CENTRE] = true;
@@ -511,10 +380,9 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
       // clear: one anchor per site, so a second centre would claim a subject it has not
       // got. Beyond the cap the tail was already dropped by site.ts.
       if (!target && parcels.length <= MAX_EXPANSION_HEXES) {
-        const beside =
-          (held.get(t) ?? [])
-            .filter((hex) => vacant(hex) && parcels.some((p) => distance(p, hex) === 1))
-            .sort(nearest(core))[0] ?? grow(t, core, parcels);
+        const beside = (held.get(t) ?? [])
+          .filter((hex) => vacant(hex) && parcels.some((p) => distance(p, hex) === 1))
+          .sort(nearest(core))[0];
         if (beside) {
           if (!world.owners[key(beside)]) claim(beside, t);
           world.sites[key(beside)] = site.id;
