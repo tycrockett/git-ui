@@ -23,6 +23,7 @@ import {
   type Route,
 } from "../../services/world/route";
 import { bandTier } from "../../services/world/scope";
+import { TYPE_ROLE } from "../../services/world/grammar";
 import { structureShape } from "../../services/world/structure";
 import { EXTERNAL_TERRITORY } from "../../services/world/types";
 import type { JourneyRole } from "../../services/world/journey";
@@ -38,6 +39,7 @@ import {
   detailRoutesAtom,
   roadBandsAtom,
   routesAtom,
+  hoveredIdAtom,
   selectNodeAtom,
   spineAtom,
   siteOfAtom,
@@ -155,6 +157,7 @@ export function WorldMap() {
   const selectNode = useSetAtom(selectNodeAtom);
   const clearSelection = useSetAtom(clearSelectionAtom);
   const setTrace = useSetAtom(traceAtom);
+  const setHoveredId = useSetAtom(hoveredIdAtom);
 
   const svgRef = useRef<SVGSVGElement>(null);
   // Zero until the frame is measured: framing the world against a guessed viewport is
@@ -162,6 +165,9 @@ export function WorldMap() {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [camera, setCamera] = useState<Camera>(() => savedCamera ?? { x: 0, y: 0, zoom: 0.7 });
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
+  // Pointing at a run asks what it is. Runs are only on the map once something has been
+  // pointed at, so this is the second question, asked of an answer.
+  const [hoverRoute, setHoverRoute] = useState<{ id: string; x: number; y: number } | null>(null);
   // The parcel under the pointer. Entering one is what lets a settlement say the names
   // of the things standing on it, without the rest of the world saying anything.
   const [hoverHex, setHoverHex] = useState<string | null>(null);
@@ -286,11 +292,11 @@ export function WorldMap() {
     tilePx < REGION_TILE_PX ? "system" : tilePx < CODE_TILE_PX ? "region" : "code";
   // A place name is set smaller the longer it is, so it stays within its own ground
   // instead of spanning the territory next door.
-  // Zoomed out, a region's name is the map's loudest thing: at that scale the territory
-  // is the landmark and its contents are texture.
+  // A region marker orients; it is not content. The stage number carries the weight and
+  // the name is set quietly under it, sized to be legible and no larger.
   const placeSize = (name: string) =>
-    Math.min(HEX * (level === "system" ? 0.72 : 0.5), (level === "system" ? 34 : 26) / camera.zoom) *
-    Math.max(0.62, Math.min(1, 16 / Math.max(name.length, 1)));
+    Math.min(HEX * 0.24, 15 / camera.zoom) *
+    Math.max(0.72, Math.min(1, 18 / Math.max(name.length, 1)));
   // Uppercase and widely tracked, a character is about this much of the type size, which
   // is how a name's drawn width is known before it is drawn.
   const PLACE_CHAR = 0.78;
@@ -348,10 +354,11 @@ export function WorldMap() {
     for (const [id, hexes] of territoryHexes) {
       const place = terr.get(id);
       if (!place || !hexes.length) continue;
-      // Where this region sits in the run of work, carried in the name so the number is
-      // measured and placed with it rather than laid beside it afterwards.
+      // Where this region sits in the run of work. The number is the mark a reader scans;
+      // the name is the small print under it, so the two are measured together and set
+      // apart. "4 / ELIGIBILITY ENGINE", never "4 · ELIGIBILITY ENGINE" spanning a country.
       const at = stageRank.get(id) ?? -1;
-      const shown = at > 0 ? `${at} · ${place.name}` : place.name;
+      const shown = place.name;
       const points = hexes.map((hex) => toPixel(hex, HEX));
       const span =
         Math.max(...points.map((p) => p.x)) - Math.min(...points.map((p) => p.x)) + HEX * 1.7;
@@ -366,6 +373,9 @@ export function WorldMap() {
       const rows = wrap(shown, perLine, 3);
       if (!rows.length) continue;
       const widest = Math.max(...rows.map((r) => r.length));
+      // The stage number is the mark; the name is the small print beneath it. Measured
+      // together so the pair is placed as one marker and never lands on a structure.
+      const mark = at > 0 ? size * 2.4 : 0;
 
       const ranked = hexes
         .map((hex) => {
@@ -430,7 +440,7 @@ export function WorldMap() {
       let put: { at: { x: number; y: number }; size: number } | null = null;
       outer: for (const scale of [1, 0.86]) {
         const halfW = (widest * size * scale * PLACE_CHAR) / 2;
-        const halfH = size * scale * 0.72 * rows.length;
+        const halfH = size * scale * 0.72 * rows.length + mark * 0.6;
         for (const at of candidates)
           if (clearOf(at, halfW, halfH)) {
             put = { at, size: size * scale };
@@ -442,7 +452,7 @@ export function WorldMap() {
         // until it is unreadable: a name too small to read is worse than one that overlaps.
         const small = size;
         const halfW = (widest * small * PLACE_CHAR) / 2;
-        const halfH = small * 0.72 * rows.length;
+        const halfH = small * 0.72 * rows.length + mark * 0.6;
         const at = candidates.reduce((best, next) =>
           overlaps(next, halfW, halfH) < overlaps(best, halfW, halfH) ? next : best,
         );
@@ -451,8 +461,8 @@ export function WorldMap() {
       taken.push([
         put.at.x,
         put.at.y,
-        widest * put.size * PLACE_CHAR,
-        put.size * 1.44 * rows.length,
+        Math.max(widest * put.size * PLACE_CHAR, mark),
+        put.size * 1.44 * rows.length + mark * 1.2,
       ]);
       out.push({
         id,
@@ -540,6 +550,15 @@ export function WorldMap() {
     return () => clearTimeout(timer);
   }, [camera, saveCamera]);
 
+  // Pointing is a question, and the answer costs a route each. Held briefly so travelling
+  // across the world does not ask it once a frame.
+  useEffect(() => {
+    const timer = setTimeout(() => setHoveredId(hover?.id ?? null), 90);
+    return () => clearTimeout(timer);
+  }, [hover, setHoveredId]);
+
+  useEffect(() => () => setHoveredId(null), [setHoveredId]);
+
   const onWheel = useCallback((event: React.WheelEvent<SVGSVGElement>) => {
     event.preventDefault();
     const rect = event.currentTarget.getBoundingClientRect();
@@ -595,11 +614,17 @@ export function WorldMap() {
   // the same world, read at a different contrast.
   const lit = useMemo(() => {
     if (traceSteps) return new Set(traceSteps.keys());
-    if (!selected.size || !record) return null;
-    const out = new Set(selected);
+    // Pointing at something is asking about it, and the answer is the same one a pick
+    // gets: this, what it works with, and nothing else.
+    const asked = new Set(selected);
+    if (hover) asked.add(hover.id);
+    if (!asked.size || !record) return null;
+    const out = new Set(asked);
+    // A region is asked about as a place: everything standing on it answers with it.
+    for (const [id, place] of territoryOf) if (asked.has(place)) out.add(id);
     for (const rel of Object.values(record.relationships)) {
-      if (selected.has(rel.source)) out.add(rel.target);
-      if (selected.has(rel.target)) out.add(rel.source);
+      if (out.has(rel.source)) out.add(rel.target);
+      if (out.has(rel.target)) out.add(rel.source);
     }
     // Whatever the selection is owed is lit with it. Picking a region reveals the runs
     // inside it, and their ends are components no region id ever matches -- without this
@@ -609,25 +634,30 @@ export function WorldMap() {
       out.add(band.rel.target);
     }
     return out;
-  }, [traceSteps, selected, record, detail]);
+  }, [traceSteps, selected, hover, record, detail, territoryOf]);
 
-  // Connectors at a system reading say nothing the geography does not already say, so at
-  // that scale nothing is drawn until something is picked. They get more specific from
-  // there: the architecture's roads next, then the exact relationship on inspection.
+  // The resting map has no roads on it at all. Geography says where the work goes; a line
+  // is an answer to a question, and the question is asked by pointing at something. Zoom
+  // never asks it -- zoom is about how much land is on screen, not how much is explained.
   const shownRoads = useMemo(
-    () => (level === "system" ? roads.filter(({ route }) => isLit(lit, route)) : roads),
-    [roads, lit, level],
+    () => roads.filter(({ route }) => isLit(lit, route)),
+    [roads, lit],
   );
 
   // The land under whatever is picked is lit with it, so a selection reads as a place.
   const homeTerritories = useMemo(() => {
     const out = new Set<string>();
     for (const id of selected) {
+      if (terr.has(id)) out.add(id);
       const t = territoryOf.get(id);
       if (t) out.add(t);
     }
     return out;
-  }, [selected, territoryOf]);
+  }, [selected, territoryOf, terr]);
+
+  // Focus. A picked region is the map for as long as it is picked; every other territory
+  // steps back rather than disappearing, so the geography still reads around it.
+  const focused = selected.size > 0 && homeTerritories.size > 0;
 
   const view = useMemo(
     () => ({
@@ -642,19 +672,22 @@ export function WorldMap() {
   const onScreen = (x: number, y: number) =>
     x >= view.minX && x <= view.maxX && y >= view.minY && y <= view.maxY;
 
-  // The anchor of every site, and every gate. There is no contest to settle any more:
-  // a parcel has one subject by construction, so the resting map says its name and lets
-  // the things around it be read by shape until they are asked about.
+  // The only names the map says on its own: where the story starts and where it ends.
+  // Every other structure is read by its shape, its colour and the land it stands on, and
+  // says its name when it is pointed at. A map that prints its own contents is a list.
   const landmarks = useMemo(() => {
     const out = new Set<string>();
+    const trunk = spine?.trunk.filter((id) => territoryHexes.get(id)?.length) ?? [];
+    const head = trunk[0];
+    const tail = trunk[trunk.length - 1];
+    if (!head) return out;
     for (const s of structures) {
-      if (hidden.has(s.id)) continue;
-      // A gate is named wherever it stands: where the work enters and leaves is the one
-      // thing a first look at the map has to find.
-      if (s.anchor || s.gate) out.add(s.id);
+      if (hidden.has(s.id) || !s.gate) continue;
+      const place = territoryOf.get(s.id);
+      if (s.role === "entry" ? place === head : place === tail) out.add(s.id);
     }
     return out;
-  }, [structures, hidden]);
+  }, [structures, hidden, spine, territoryHexes, territoryOf]);
 
   // Picking anything in a site is picking the site: the parcel it anchors and every
   // parcel it grew into answer together, which is what makes a site one place.
@@ -711,17 +744,15 @@ export function WorldMap() {
           label.x,
           label.y,
           Math.max(...label.lines.map((line) => line.length)) * label.size * PLACE_CHAR,
-          label.size * 1.44 * label.lines.length,
+          label.size * (1.44 * label.lines.length + (label.stage !== null ? 2.88 : 0)),
         ]);
 
-    // What a road says about itself is on the map too, and it is written before any name
-    // is, so a name never lands on top of it.
-    if (level !== "system")
-      for (const { route, points } of shownRoads) {
-        if (bandOf.get(route.relationshipId)?.tier !== "spine") continue;
-        const mid = points[Math.floor(points.length / 2)];
-        clear([mid.x, mid.y - 6, route.type.length * CHAR_PX, 14]);
-      }
+    // A revealed run says what it is, and it says it before any name is set, so a name
+    // never lands on top of the answer the user just asked for.
+    for (const { route, points } of shownRoads) {
+      const mid = points[Math.floor(points.length / 2)];
+      clear([mid.x, mid.y - 6, route.type.length * CHAR_PX, 14]);
+    }
 
     const out: MapLabel[] = [];
     const seen = new Set<string>();
@@ -747,9 +778,9 @@ export function WorldMap() {
       const text = held ? clip(s.names.display, HELD_LABEL_MAX) : s.names.display;
       const rows = wrap(text, perLine, held ? 3 : 2);
       if (!rows.length) return;
-      // The exact name is one more row, and only where the parcel has room to spare.
-      const roomy = level === "code" && (s.names.technical?.length ?? 0) <= perLine;
-      const technical = held || roomy ? s.names.technical : null;
+      // The exact name is one more row, and only for what the user actually asked about.
+      // Zoom is not a question, so no amount of it puts an identifier on the map.
+      const technical = held ? s.names.technical : null;
       const lines = rows.length + (technical ? 1 : 0);
       const width =
         Math.max(...rows.map((r) => r.length), technical?.length ?? 0) * charW * (held ? 0.95 : 1);
@@ -811,15 +842,36 @@ export function WorldMap() {
     // Entering a site names what stands in it, and only what stands in it.
     if (heldSites.size)
       for (const s of structures) if (s.siteId && heldSites.has(s.siteId)) add(s, "held");
-    // Entry and terminal landmarks are named before anything else on the map and at every
-    // scale: the first two questions a reader has are where this starts and where it ends.
-    for (const s of structures) if (s.gate) add(s, "gate");
-    if (level !== "system")
-      for (const s of structures) if (landmarks.has(s.id)) add(s, "landmark");
+    // Where the story starts and where it ends, at every scale. Nothing else on the map
+    // says its name unasked.
+    for (const s of structures) if (landmarks.has(s.id)) add(s, "gate");
     return out;
   }, [structures, byId, labels, landmarks, shownRoads, bandOf, level, selected, hover, heldSites, hidden, camera, view]);
 
   const hovered = hover ? byId.get(hover.id) : null;
+
+  // What the thing under the pointer works with, in the model's own verbs. Capped: a tip
+  // is an answer, not the inspector -- that is what clicking opens.
+  const wiring = useMemo(() => {
+    if (!hovered || !record) return [];
+    const name = (id: string) =>
+      record.components[id]?.name ?? record.containers[id]?.name ?? id;
+    const out: Array<{ key: string; verb: string; other: string; way: "out" | "in" }> = [];
+    for (const rel of Object.values(record.relationships)) {
+      if (out.length >= 5) break;
+      if (rel.source === hovered.id) out.push({ key: rel.id, verb: rel.type, other: name(rel.target), way: "out" });
+      else if (rel.target === hovered.id) out.push({ key: rel.id, verb: rel.type, other: name(rel.source), way: "in" });
+    }
+    return out;
+  }, [hovered, record]);
+
+  const wire = useMemo(() => {
+    const rel = hoverRoute ? record?.relationships[hoverRoute.id] : null;
+    if (!rel || !record) return null;
+    const name = (id: string) =>
+      record.components[id]?.name ?? record.containers[id]?.name ?? id;
+    return { type: rel.type, from: name(rel.source), to: name(rel.target), note: rel.description ?? null };
+  }, [hoverRoute, record]);
 
   if (!record) return null;
 
@@ -836,6 +888,7 @@ export function WorldMap() {
         onPointerLeave={() => {
           setHover(null);
           setHoverHex(null);
+          setHoverRoute(null);
         }}
       >
         <defs>
@@ -863,6 +916,7 @@ export function WorldMap() {
                 data-role={field.role}
                 data-external={field.external ? "" : undefined}
                 data-home={homeTerritories.has(field.id) ? "" : undefined}
+                data-away={focused && !homeTerritories.has(field.id) ? "" : undefined}
                 style={
                   field.external
                     ? undefined
@@ -885,6 +939,15 @@ export function WorldMap() {
                   className="world-tile"
                   data-external={external ? "" : undefined}
                   data-home={home ? "" : undefined}
+                  data-away={focused && !home ? "" : undefined}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    // Picking ground is picking the place. The outside is not a place we
+                    // own, so there is nothing to focus on and nothing to inspect.
+                    if (external) return;
+                    selectNode({ id: tile.territory, additive: e.metaKey || e.ctrlKey });
+                  }}
                   data-under={tile.hexKey === hoverHex ? "" : undefined}
                   data-site={tile.site && heldSites.has(tile.site) ? "" : undefined}
                   data-anchor-family={tile.anchorFamily}
@@ -948,7 +1011,7 @@ export function WorldMap() {
                     x2={at.x + nx * reach}
                     y2={at.y + ny * reach}
                   />
-                  {tilePx >= PLACE_TILE_PX && (
+                  {!!lit && gate.componentIds.some((id) => lit.has(id)) && (
                     <text
                       x={at.x + nx * reach * 1.9}
                       y={at.y + ny * reach * 1.9}
@@ -979,10 +1042,12 @@ export function WorldMap() {
                   count={bandOf.get(route.relationshipId)?.count ?? 1}
                   via={bandOf.get(route.relationshipId)?.via ?? null}
                   note={record.relationships[route.relationshipId]?.description ?? null}
-                  labelled={level !== "system"}
                   level={level}
                   journeyMode={journeyMode}
                   hidden={hidden.has(route.source) || hidden.has(route.target)}
+                  onHover={(at) =>
+                    setHoverRoute(at ? { id: route.relationshipId, ...at } : null)
+                  }
                 />
               ))}
           </g>
@@ -992,11 +1057,23 @@ export function WorldMap() {
             {tilePx >= PLACE_TILE_PX &&
               labels.map((label) => (
                 <g key={label.id}>
+                  {label.stage !== null && (
+                    <text
+                      x={label.x}
+                      y={label.y - label.size * (0.56 * label.lines.length + 0.5)}
+                      className="world-territory-stage"
+                      data-role={label.role}
+                      data-home={homeTerritories.has(label.id) ? "" : undefined}
+                      style={{ fontSize: label.size * 2.4 }}
+                    >
+                      {label.stage}
+                    </text>
+                  )}
                   {label.lines.map((line, row) => (
                     <text
                       key={row}
                       x={label.x}
-                      y={label.y + (row - (label.lines.length - 1) / 2) * label.size * 1.12}
+                      y={label.y + (row - (label.lines.length - 1) / 2) * label.size * 1.12 + (label.stage !== null ? label.size * 0.9 : 0)}
                       className="world-territory-label"
                       data-kind={label.kind}
                       data-role={label.role}
@@ -1041,7 +1118,7 @@ export function WorldMap() {
                       className="world-outpost-icon"
                     />
                   )}
-                  {level !== "system" && (
+                  {(selected.has(outpost.id) || hoverHex === key(fromPixel({ x: outpost.x, y: outpost.y }, HEX))) && (
                     <text
                       y={r + 12 / camera.zoom}
                       className="world-outpost-name"
@@ -1109,8 +1186,9 @@ export function WorldMap() {
         </g>
       </svg>
 
-      {/* Hover says the exact identity without the map label growing to hold it. */}
-      {hovered && hover && (
+      {/* Hover says what this is. The map itself never has to, which is what keeps it
+          quiet -- and a tip can afford to say more than a caption because it leaves. */}
+      {hovered && hover && !hoverRoute && (
         <div className="world-tip" style={{ left: hover.x + 14, top: hover.y + 14 }}>
           <div className="world-tip-name">{hovered.names.display}</div>
           <div className="world-tip-exact">{hovered.names.canonical}</div>
@@ -1121,6 +1199,27 @@ export function WorldMap() {
               {hovered.component.codeReferences[0].line ? `:${hovered.component.codeReferences[0].line}` : ""}
             </div>
           )}
+          {wiring.length > 0 && (
+            <div className="world-tip-wiring">
+              {wiring.map((line) => (
+                <div key={line.key} className="world-tip-wire" data-way={line.way}>
+                  <span className="world-tip-verb">{line.verb}</span>
+                  <span className="world-tip-other">{line.other}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* And what a run is. Only ever asked of a run the user already revealed. */}
+      {hoverRoute && wire && (
+        <div className="world-tip" style={{ left: hoverRoute.x + 14, top: hoverRoute.y + 14 }}>
+          <div className="world-tip-name">{wire.type}</div>
+          <div className="world-tip-exact">
+            {wire.from} → {wire.to}
+          </div>
+          {wire.note && <div className="world-tip-meta">{wire.note}</div>}
         </div>
       )}
     </div>
@@ -1175,10 +1274,10 @@ const RouteLine = memo(function RouteLine({
   count,
   via,
   note,
-  labelled,
   level,
   journeyMode,
   hidden,
+  onHover,
 }: {
   route: Route;
   points: Point[];
@@ -1188,10 +1287,10 @@ const RouteLine = memo(function RouteLine({
   count: number;
   via: string | null;
   note: string | null;
-  labelled: boolean;
   level: Detail;
   journeyMode: boolean;
   hidden: boolean;
+  onHover: (at: { x: number; y: number } | null) => void;
 }) {
   if (hidden || points.length < 2) return null;
   const d = routeShape(points, HEX * 0.4);
@@ -1216,16 +1315,23 @@ const RouteLine = memo(function RouteLine({
       {tier === "spine" && lit !== true && <path d={d} className="world-route-underlay" />}
       {lit === true && <path d={d} className="world-route-casing" />}
       <path d={d} markerEnd={tier === "spine" ? "url(#world-arrow)" : undefined} />
+      {/* A run is thin, and the pointer is not. This is the part the user can actually hit. */}
+      <path
+        d={d}
+        className="world-route-hit"
+        onPointerEnter={(e) => onHover({ x: e.clientX, y: e.clientY })}
+        onPointerMove={(e) => onHover({ x: e.clientX, y: e.clientY })}
+        onPointerLeave={() => onHover(null)}
+      />
       {/* Why the two are connected, in the model's own verb. The main road says it at
           rest -- that is what makes the journey readable without asking -- and everything
           else says it when it is asked about. */}
-      {(lit === true || (tier === "spine" && labelled && lit !== false)) && (
+      {lit === true && (
         <text
           x={mid.x}
           y={mid.y - 6}
           className="world-route-label"
           data-via={via ? "" : undefined}
-          data-resting={lit !== true ? "" : undefined}
           style={{ fontSize: 10 }}
         >
           {`${via ?? route.type}${count > 1 && (lit === true || level === "code") ? ` ×${count}` : ""}`}
@@ -1279,6 +1385,7 @@ const Structure = memo(function Structure({
       transform={`translate(${x} ${y})`}
       className="world-structure"
       data-family={TYPE_FAMILY[component.type]}
+      data-grammar={TYPE_ROLE[component.type]}
       data-state={component.state}
       data-selected={selected ? "" : undefined}
       data-dim={dim ? "" : undefined}
