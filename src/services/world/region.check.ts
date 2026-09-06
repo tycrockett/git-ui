@@ -1,9 +1,9 @@
 // npx esbuild src/services/world/region.check.ts --bundle --platform=node --outfile=/tmp/region.cjs && node /tmp/region.cjs
 import assert from "node:assert/strict";
-import { key } from "./hex";
+import { distance, key } from "./hex";
 import { journeyOf } from "./journey";
 import { ownerOf, territories } from "./place";
-import { layoutRegions, measure, separation } from "./region";
+import { affinity, layoutRegions, measure, separation } from "./region";
 import { formSites } from "./site";
 import { EXTERNAL_TERRITORY } from "./types";
 import {
@@ -15,6 +15,8 @@ import {
   type OntologyType,
   type RelationshipType,
 } from "../ontology/types";
+
+const CORRIDOR_MAX = 2;
 
 const component = (id: string, type: OntologyType, parentId: string | null = null): Component => ({
   id, type, name: id, state: "discovered", parentId,
@@ -52,7 +54,7 @@ for (const r of rels) record.relationships[r.id] = r;
 
 const owner = ownerOf(record);
 const sites = formSites(record, owner, null);
-const regions = layoutRegions(territories(record), sites, journeyOf(record));
+const regions = layoutRegions(territories(record), sites, journeyOf(record), affinity(record, owner));
 
 // ---- A region is big enough for what it holds ----
 
@@ -82,27 +84,59 @@ for (const region of all)
     taken.set(key(cell), region.id);
   }
 
-// ---- B: the process reads in order ----
+// ---- B: one landmass, not a scatter of islands ----
+
+const home = all.filter((r) => r.id !== EXTERNAL_TERRITORY);
+for (const region of home) {
+  const touches = home.some(
+    (other) => other.id !== region.id && separation(region, other) <= CORRIDOR_MAX,
+  );
+  assert.ok(touches, `${region.id} is an internal island: nothing borders it`);
+}
+
+// Every region is reachable from every other over those borders: one continent.
+const seen = new Set([home[0].id]);
+const queue = [home[0]];
+while (queue.length) {
+  const at = queue.shift()!;
+  for (const other of home)
+    if (!seen.has(other.id) && separation(at, other) <= CORRIDOR_MAX) {
+      seen.add(other.id);
+      queue.push(other);
+    }
+}
+assert.equal(seen.size, home.length, "our own regions must form one connected landmass");
+
+// ---- C: what works together ends up together ----
 
 const journey = journeyOf(record);
 const stages = journey.stages.filter((id) => regions.has(id));
 assert.ok(stages.length >= 4, `expected a journey to lay out, got ${stages.length}`);
-const rows = stages.map((id) => regions.get(id)!.centre.r);
-for (let i = 1; i < rows.length; i++)
-  assert.ok(rows[i] >= rows[i - 1], "the journey never runs back up the map");
+const linked = affinity(record, owner);
+for (const id of stages) {
+  const mine = regions.get(id)!;
+  const partners = [...(linked.get(id) ?? [])].filter(([other]) => regions.has(other));
+  if (partners.length < 2) continue;
+  const strongest = partners.sort((a, b) => b[1] - a[1])[0][0];
+  const spread = home.map((r) => distance(mine.centre, r.centre)).filter((d) => d > 0);
+  const average = spread.reduce((n, d) => n + d, 0) / spread.length;
+  assert.ok(
+    distance(mine.centre, regions.get(strongest)!.centre) <= average,
+    `${id} settled further than average from ${strongest}, the region it works with most`,
+  );
+}
 
-// ---- E: the outside is outside ----
+// ---- E: the outside is an island, and ours are not ----
 
-const home = all.filter((r) => r.id !== EXTERNAL_TERRITORY);
 const outside = regions.get(EXTERNAL_TERRITORY);
 if (outside) {
-  const last = Math.max(...home.map((r) => r.centre.r));
-  assert.ok(outside.centre.r > last, "the outside sits past everything of ours, not among it");
+  const nearest = Math.min(...home.map((r) => separation(outside, r)));
+  assert.ok(nearest > CORRIDOR_MAX, `the outside is only ${nearest} off the coast`);
 }
 
 // ---- Regions are decided by the model, not by what happened last time ----
 
-const again = layoutRegions(territories(record), formSites(record, owner, null), journeyOf(record));
+const again = layoutRegions(territories(record), formSites(record, owner, null), journeyOf(record), affinity(record, owner));
 for (const [id, region] of regions)
   assert.deepEqual(again.get(id)!.centre, region.centre, `${id} moved between two identical runs`);
 

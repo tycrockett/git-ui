@@ -377,10 +377,13 @@ export function WorldMap() {
         points.filter(pick).reduce((n, p) => n + p.x, 0) /
         Math.max(points.filter(pick).length, 1);
       const middle = (top + bottom) / 2;
+      // A region name labels an area, so it is set on ground the region owns -- the
+      // emptiest parcel first. Reaching outside its own border is the last resort now
+      // that neighbourhoods touch: there, the space above belongs to somebody else.
       const candidates = [
+        ...ranked.map((r) => toPixel(r.hex, HEX)),
         { x: row((p) => p.y <= top + 1), y: top - HEX * 0.95 },
         { x: row((p) => p.y >= bottom - 1), y: bottom + HEX * 1.05 },
-        ...ranked.map((r) => toPixel(r.hex, HEX)),
         { x: left - HEX * 0.9, y: middle },
         { x: right + HEX * 0.9, y: middle },
       ];

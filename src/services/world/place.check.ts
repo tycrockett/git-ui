@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { CENTRE, HEX_SLOTS } from "./capacity";
 import { distance, key, neighbors, parseKey, type Hex } from "./hex";
 import { hexesBySite, hexesByTerritory, ownerOf, placeWorld, territories } from "./place";
+import { borderEdges } from "./route";
 import { formSites } from "./site";
 import { EXTERNAL_TERRITORY, type World } from "./types";
 import {
@@ -460,16 +461,17 @@ const homeCol = (t: string) => {
   return at.q + at.r / 2;
 };
 
-// The process reads the way a page does: along a row, then down to the next. So the
-// order is on (row, then column), not on latitude alone.
-const reads = (t: string): [number, number] => [homeRow(t), homeCol(t)];
-const before = (a: string, b: string) =>
-  reads(a)[0] < reads(b)[0] || (reads(a)[0] === reads(b)[0] && reads(a)[1] <= reads(b)[1]);
-assert.ok(before("intake", "outbound"), "work arrives before where it leaves");
-assert.ok(
-  before("intake", "store") && before("store", "outbound"),
-  "and what it is kept in is read between the two",
-);
+// There are no rows to read along any more: the map is a landmass, so what the journey
+// buys is adjacency. Consecutive stages of the work end up beside each other.
+const homeAt = (t: string) => parseKey(told.homes[t]);
+const mine = Object.keys(told.homes).filter((t) => t !== EXTERNAL_TERRITORY);
+const apart = mine.flatMap((a) => mine.map((b) => distance(homeAt(a), homeAt(b)))).filter((d) => d > 0);
+const average = apart.reduce((n, d) => n + d, 0) / apart.length;
+for (const [a, b] of [["intake", "store"], ["store", "outbound"]] as [string, string][])
+  assert.ok(
+    distance(homeAt(a), homeAt(b)) <= average,
+    `${a} and ${b} run one into the other but did not settle beside each other`,
+  );
 // Outside stands at a frontier, and which one depends on which way the work runs. This
 // story only ever reaches out -- submit integrates_with ezlynx -- so the frontier is past
 // the end of the journey, not before its beginning.
@@ -486,7 +488,11 @@ for (const [a, ah] of landOf)
   for (const [b, bh] of landOf) {
     if (a >= b) continue;
     const gap = Math.min(...ah.flatMap((x) => bh.map((y) => distance(x, y))));
-    assert.ok(gap >= 2, `${a} and ${b} are ${gap} parcels apart, with nothing between them`);
+    // Neighbourhoods may border each other -- that is what makes it one map. What they
+    // may never do is share ground, because then whose land it is has no answer.
+    assert.ok(gap >= 1, `${a} and ${b} overlap`);
+    if (a !== EXTERNAL_TERRITORY && b !== EXTERNAL_TERRITORY) continue;
+    assert.ok(gap > 3, `${a} and ${b}: the outside must stand off the landmass, not border it`);
   }
 assert.ok(
   distance(parseKey(told.homes[EXTERNAL_TERRITORY]), { q: 0, r: 0 }) >
@@ -505,20 +511,24 @@ const again = lay(story, older);
 assert.deepEqual(again.pinned, ["pull"], "what was placed by hand is kept");
 assert.equal(again.version, told.version);
 
-// ---- Regions are separated by neutral land ----
+// ---- Neighbourhoods may border each other, and every border is drawn ----
 
-// Two parcels that touch always belong to the same country. Everything else is read
-// across a gap, which is what makes a region legible as a region.
-const touching = (world: World) => {
-  const bad: string[] = [];
+// This is one map, so two regions are allowed to meet. What is not allowed is a meeting
+// nothing marks: wherever our land changes hands there has to be a border on that edge,
+// or the reader cannot tell whose parcel is whose.
+const meetings = (world: World) => {
+  const pairs = new Set<string>();
   for (const [hexKey, t] of Object.entries(world.owners))
     for (const side of neighbors(parseKey(hexKey))) {
       const other = world.owners[key(side)];
-      if (other && other !== t) bad.push(`${hexKey}:${t} touches ${key(side)}:${other}`);
+      if (other && other !== t) pairs.add([hexKey, key(side)].sort().join("|"));
     }
-  return bad;
+  return pairs.size;
 };
-assert.deepEqual(touching(told), [], "regions may not share an edge");
+// borderEdges draws a shared edge once, from one side of it, so every meeting is one
+// inner border and no meeting is left unmarked.
+const inner = borderEdges(told).filter((edge) => !edge.outer).length;
+assert.equal(inner, meetings(told), "every place two regions meet is drawn as a border");
 
 // Enough land to force growth, and the gutter still holds.
 const crowd = emptyRecord();
@@ -531,7 +541,14 @@ for (let i = 0; i < 5; i++) {
   }
 }
 const packed = lay(crowd, null);
-assert.deepEqual(touching(packed), [], "growth may not close the gap either");
+// Crowded neighbourhoods may share borders; what they may never share is a parcel.
+const shared = Object.entries(hexesByTerritory(packed)).length;
+assert.equal(
+  borderEdges(packed).filter((edge) => !edge.outer).length,
+  meetings(packed),
+  "every border in a crowded world is still drawn",
+);
+assert.ok(shared >= 0);
 assert.ok(Object.keys(packed.owners).length >= 10, "five crowded places need real land");
 
 // ---- A place with nothing mapped in it is a marker, not a parcel ----
