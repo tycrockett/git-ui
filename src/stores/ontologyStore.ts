@@ -351,9 +351,14 @@ export const traceStepsAtom = atom((get) => {
 
 // The exact runs the current selection is owed, un-aggregated and off the resting map.
 // A handful of edges, so routing them on every selection change stays cheap.
+// What the pointer is resting on. Hover asks "what is this"; the map answers by lighting
+// the thing and what it works with. Written on a short delay so travelling across the
+// world does not route a road per frame.
+export const hoveredIdAtom = atom<string | null>(null);
+
 export const detailBandsAtom = atom((get) =>
   detailBands(get(bandsAtom), get(roadBandsAtom), {
-    selected: get(selectedIdsAtom),
+    selected: get(askedIdsAtom),
     traceSteps: get(traceStepsAtom),
   }),
 );
@@ -411,6 +416,14 @@ export const unassignedComponentsAtom = atom((get) => {
 // ---- Selection ----
 
 export const selectedIdsAtom = atom((get) => new Set(get(ontologyAtom)?.selected ?? []));
+
+// What the user has asked about, however they asked: picked, or simply pointed at.
+export const askedIdsAtom = atom((get) => {
+  const asked = new Set(get(selectedIdsAtom));
+  const hovered = get(hoveredIdAtom);
+  if (hovered) asked.add(hovered);
+  return asked;
+});
 
 export type Picked =
   | { kind: "container"; container: Container }
