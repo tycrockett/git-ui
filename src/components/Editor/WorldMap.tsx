@@ -294,9 +294,9 @@ export function WorldMap() {
 
   // What each drawn run stands for: its tier, and how many relationships it speaks for.
   const bandOf = useMemo(() => {
-    const out = new Map<string, { tier: RouteTier; count: number }>();
+    const out = new Map<string, { tier: RouteTier; count: number; via: string | null }>();
     for (const band of [...roadBands, ...detail])
-      out.set(band.rel.id, { tier: bandTier(band), count: band.members.length });
+      out.set(band.rel.id, { tier: bandTier(band), count: band.members.length, via: band.via });
     return out;
   }, [roadBands, detail]);
 
@@ -922,6 +922,7 @@ export function WorldMap() {
                   spine={!!journey?.spine.has(route.relationshipId)}
                   tier={bandOf.get(route.relationshipId)?.tier ?? "flow"}
                   count={bandOf.get(route.relationshipId)?.count ?? 1}
+                  via={bandOf.get(route.relationshipId)?.via ?? null}
                   note={record.relationships[route.relationshipId]?.description ?? null}
                   labelled={tilePx >= LANDMARK_TILE_PX}
                   journeyMode={journeyMode}
@@ -1108,6 +1109,7 @@ const RouteLine = memo(function RouteLine({
   spine,
   tier,
   count,
+  via,
   note,
   labelled,
   journeyMode,
@@ -1119,6 +1121,7 @@ const RouteLine = memo(function RouteLine({
   spine: boolean;
   tier: RouteTier;
   count: number;
+  via: string | null;
   note: string | null;
   labelled: boolean;
   journeyMode: boolean;
@@ -1155,10 +1158,11 @@ const RouteLine = memo(function RouteLine({
           x={mid.x}
           y={mid.y - 6}
           className="world-route-label"
+          data-via={via ? "" : undefined}
           data-resting={lit !== true ? "" : undefined}
           style={{ fontSize: 10 }}
         >
-          {count > 1 ? `${route.type} ×${count}` : route.type}
+          {via ?? (count > 1 ? `${route.type} ×${count}` : route.type)}
         </text>
       )}
       {lit === true && note && (

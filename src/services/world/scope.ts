@@ -1,4 +1,5 @@
 import type { OntologyRecord, Relationship } from "../ontology/types";
+import { crossings, type Crossing } from "./grammar";
 import type { Journey } from "./journey";
 import { EXTERNAL_TERRITORY, type Territory } from "./types";
 
@@ -14,6 +15,8 @@ export type Band = {
   to: string;
   members: Relationship[];
   spine: boolean;
+  // What happens on this run, when the run is really a transition between two places.
+  via: string | null;
 };
 
 // A container reads at a glance up to about this many global runs, in and out together.
@@ -46,20 +49,22 @@ export function bandsOf(
     territoryOf.get(id) ?? (terr.has(id) ? id : null);
 
   const out: Band[] = [];
-  const grouped = new Map<string, Relationship[]>();
+  const grouped = new Map<string, Crossing[]>();
+  const onSpine = (members: Relationship[]) => members.some((m) => spine.has(m.id));
 
-  for (const rel of Object.values(record.relationships).sort(byId)) {
-    const from = placeOf(rel.source);
-    const to = placeOf(rel.target);
+  for (const row of crossings(record)) {
+    const from = placeOf(row.rel.source);
+    const to = placeOf(row.rel.target);
     if (!from || !to) continue;
+    const band = { rel: row.rel, from, to, members: row.members, spine: onSpine(row.members), via: row.via };
     if (from === EXTERNAL_TERRITORY || to === EXTERNAL_TERRITORY) {
-      out.push({ rel, scope: "boundary", from, to, members: [rel], spine: spine.has(rel.id) });
+      out.push({ ...band, scope: "boundary" });
     } else if (from === to) {
-      out.push({ rel, scope: "internal", from, to, members: [rel], spine: spine.has(rel.id) });
+      out.push({ ...band, scope: "internal" });
     } else {
       const at = grouped.get(`${from}>${to}`);
-      if (at) at.push(rel);
-      else grouped.set(`${from}>${to}`, [rel]);
+      if (at) at.push(row);
+      else grouped.set(`${from}>${to}`, [row]);
     }
   }
 
@@ -73,16 +78,18 @@ export function bandsOf(
   const stage = journey?.territoryOrder ?? new Map<string, number>();
   const onward = (from: string, to: string) => (stage.get(to) ?? 0) > (stage.get(from) ?? 0);
 
-  for (const [pair, members] of [...grouped].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+  for (const [pair, rows] of [...grouped].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const [from, to] = pair.split(">");
-    const rep = [...members].sort((a, b) => rank(a) - rank(b) || byId(a, b))[0];
+    const rep = [...rows].sort((a, b) => rank(a.rel) - rank(b.rel) || byId(a.rel, b.rel))[0];
+    const members = rows.flatMap((r) => r.members);
     out.push({
-      rel: rep,
+      rel: rep.rel,
       scope: "flow",
       from,
       to,
       members,
-      spine: onward(from, to) && members.some((m) => spine.has(m.id)),
+      spine: onward(from, to) && onSpine(members),
+      via: rep.via,
     });
   }
 

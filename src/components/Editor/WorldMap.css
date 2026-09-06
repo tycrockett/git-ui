@@ -480,6 +480,14 @@
   stroke-width: 3;
 }
 
+/* What happens on a run is its name, not its verb: an event reads as the moment it is. */
+.world-route-label[data-via] {
+  fill: color-mix(in srgb, var(--theme-fg) 62%, transparent);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
 /* The main road says what it carries without being asked. Quiet enough to be terrain
    until it is looked at, loud enough that the journey explains itself. */
 .world-route-label[data-resting] {
