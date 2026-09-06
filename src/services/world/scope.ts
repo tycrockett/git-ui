@@ -89,11 +89,11 @@ export function bandsOf(
   return out;
 }
 
-// Never routed: an internal run stays a short tie inside the one territory that owns it.
-export const ties = (bands: Band[]): Band[] => bands.filter((b) => b.scope === "internal");
-
+// The resting map is the journey and nothing else. Every other run exists in the model
+// and is drawn when it is asked for -- which is what stops the map being a mesh, and what
+// lets a run inside one region be part of the main road instead of a hairline.
 export function defaultRoads(bands: Band[]): Band[] {
-  const global = bands.filter((b) => b.scope !== "internal");
+  const global = bands.filter((b) => b.spine);
 
   const degree = new Map<string, number>();
   for (const band of global)
@@ -102,11 +102,11 @@ export function defaultRoads(bands: Band[]): Band[] {
   // leaving a busier pair for inspection. Preference only: the budget still decides.
   const sole = (band: Band) => degree.get(band.from) === 1 || degree.get(band.to) === 1;
 
-  // The journey first, then the perimeter, then whatever would otherwise be orphaned.
+  // Between two regions first -- that is the journey as an architecture reads it -- then
+  // whatever would otherwise be orphaned, then the busiest bundle.
   const ranked = [...global].sort(
     (a, b) =>
-      Number(b.spine) - Number(a.spine) ||
-      Number(b.scope === "boundary") - Number(a.scope === "boundary") ||
+      Number(a.scope === "internal") - Number(b.scope === "internal") ||
       Number(sole(b)) - Number(sole(a)) ||
       b.members.length - a.members.length ||
       byId(a.rel, b.rel),
@@ -124,7 +124,9 @@ export function defaultRoads(bands: Band[]): Band[] {
     // here to stop, so the crowded end decides and the rest wait for inspection.
     if (spent(band.from) || spent(band.to)) continue;
     out.push(band);
-    for (const id of [band.from, band.to]) used.set(id, (used.get(id) ?? 0) + 1);
+    // A run inside one region has both ends in it and is still one run, so it is charged
+    // once. Counting it twice was letting a region show half the runs its neighbours do.
+    for (const id of new Set([band.from, band.to])) used.set(id, (used.get(id) ?? 0) + 1);
   }
   return out;
 }
@@ -147,7 +149,7 @@ export function detailBands(bands: Band[], roads: Band[], pick: Pick): Band[] {
 
   const out: Band[] = [];
   for (const band of bands) {
-    if (band.scope === "internal" || !touched(band)) continue;
+    if (!touched(band)) continue;
     for (const rel of band.members)
       if (!shown.has(rel.id)) out.push({ ...band, rel, members: [rel] });
   }

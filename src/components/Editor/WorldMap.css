@@ -289,22 +289,6 @@
    nothing more. Keeping these out of the road network is what stopped the map reading
    like wiring. */
 
-.world-link {
-  stroke: color-mix(in srgb, var(--theme-fg) 22%, transparent);
-  stroke-width: 1;
-  stroke-linecap: round;
-  opacity: 0.16;
-  pointer-events: none;
-}
-
-.world-link[data-dim] {
-  opacity: 0.06;
-}
-
-.world-link[data-state="proposed"] {
-  stroke-dasharray: 3 3;
-}
-
 /* ---- Fields ---- */
 /* A responsibility is a place, so its land is filled as one shape rather than captioned.
    No rectangle and no hard edge: membership should read before the name does, and the

@@ -7,7 +7,6 @@ import { CENTRE, HEX_SLOTS, LAND_TYPES, cost, footprint } from "../../services/w
 import { corners, fromPixel, key, parseKey, toPixel, type Hex, type Point } from "../../services/world/hex";
 import { clip, naming, type Naming } from "../../services/world/naming";
 import {
-  ROUTE_KIND,
   borderEdges,
   gatePoint,
   occupiedHexes,
@@ -32,7 +31,6 @@ import {
   detailRoutesAtom,
   roadBandsAtom,
   routesAtom,
-  tieBandsAtom,
   selectNodeAtom,
   siteOfAtom,
   selectedIdsAtom,
@@ -133,7 +131,6 @@ export function WorldMap() {
   const detailRoutes = useAtomValue(detailRoutesAtom);
   const roadBands = useAtomValue(roadBandsAtom);
   const detail = useAtomValue(detailBandsAtom);
-  const tieBands = useAtomValue(tieBandsAtom);
   const gates = useAtomValue(gatesAtom);
   const selected = useAtomValue(selectedIdsAtom);
   const hidden = useAtomValue(hiddenIdsAtom);
@@ -296,6 +293,16 @@ export function WorldMap() {
   // A place name belongs over open ground, not on top of the structures. Score every
   // parcel the territory owns by how built up it and its neighbours are, then take the
   // first one whose label actually clears every footprint near it.
+  // The stages a reader can actually see, numbered 1..n. journey.stages also ranks places
+  // that hold no land and are never drawn, so counting into it starts the map at 8.
+  const stageRank = useMemo(() => {
+    const out = new Map<string, number>();
+    if (!journey) return out;
+    let n = 0;
+    for (const id of journey.stages) if (territoryHexes.get(id)?.length) out.set(id, ++n);
+    return out;
+  }, [journey, territoryHexes]);
+
   const labels = useMemo(() => {
     const busy = new Map<string, number>();
     for (const s of structures) busy.set(s.hexKey, (busy.get(s.hexKey) ?? 0) + 1);
@@ -316,8 +323,8 @@ export function WorldMap() {
       if (!place || !hexes.length) continue;
       // Where this region sits in the run of work, carried in the name so the number is
       // measured and placed with it rather than laid beside it afterwards.
-      const at = journey ? journey.stages.indexOf(id) : -1;
-      const shown = at >= 0 ? `${at + 1} · ${place.name}` : place.name;
+      const at = stageRank.get(id) ?? -1;
+      const shown = at > 0 ? `${at} · ${place.name}` : place.name;
       // A name belongs to its own land: it may span several parcels of it, and it is set
       // down to whatever size keeps it from reaching across the border.
       const points = hexes.map((hex) => toPixel(hex, HEX));
@@ -415,11 +422,11 @@ export function WorldMap() {
         y: put.at.y,
         size: put.size,
         kind: place.kind,
-        stage: at >= 0 ? at + 1 : null,
+        stage: at > 0 ? at : null,
       });
     }
     return out;
-  }, [territoryHexes, terr, structures, camera.zoom, journey]);
+  }, [territoryHexes, terr, structures, camera.zoom, stageRank]);
 
   // Frame the world the first time it is seen, and never again: the camera is the only
   // thing allowed to move. A camera saved by an older renderer frames nothing, so it is
@@ -554,8 +561,15 @@ export function WorldMap() {
       if (selected.has(rel.source)) out.add(rel.target);
       if (selected.has(rel.target)) out.add(rel.source);
     }
+    // Whatever the selection is owed is lit with it. Picking a region reveals the runs
+    // inside it, and their ends are components no region id ever matches -- without this
+    // the road is drawn and then dimmed to nothing.
+    for (const band of detail) {
+      out.add(band.rel.source);
+      out.add(band.rel.target);
+    }
     return out;
-  }, [traceSteps, selected, record]);
+  }, [traceSteps, selected, record, detail]);
 
   // The land under whatever is picked is lit with it, so a selection reads as a place.
   const homeTerritories = useMemo(() => {
@@ -875,33 +889,6 @@ export function WorldMap() {
                     </text>
                   )}
                 </g>
-              );
-            })}
-          </g>
-
-          {/* A run inside one territory is the territory saying so. It stays a tie between
-              the two structures and never becomes a road across the world. */}
-          <g className="world-links">
-            {tieBands.map(({ rel }) => {
-              const from = byId.get(rel.source);
-              const to = byId.get(rel.target);
-              if (!from || !to) return null;
-              if (hidden.has(rel.source) || hidden.has(rel.target)) return null;
-              if (!onScreen(from.x, from.y)) return null;
-              const on = !!lit && lit.has(rel.source) && lit.has(rel.target);
-              return (
-                <line
-                  key={rel.id}
-                  x1={from.x}
-                  y1={from.y}
-                  x2={to.x}
-                  y2={to.y}
-                  className="world-link"
-                  data-kind={ROUTE_KIND[rel.type]}
-                  data-state={rel.state}
-                  data-lit={on ? "" : undefined}
-                  data-dim={lit && !on ? "" : undefined}
-                />
               );
             })}
           </g>

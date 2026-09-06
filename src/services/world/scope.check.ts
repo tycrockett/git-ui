@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { ownerOf, territories } from "./place";
 import { journeyOf } from "./journey";
-import { EDGE_BUDGET, asRecord, bandsOf, defaultRoads, detailBands, ties } from "./scope";
+import { EDGE_BUDGET, asRecord, bandsOf, defaultRoads, detailBands } from "./scope";
 import {
   emptyRecord,
   relationshipId,
@@ -77,19 +77,20 @@ assert.equal(scopeOf("intake", "quote"), "flow", "across containers is a flow");
 assert.equal(scopeOf("quote", "EZLynx"), "boundary", "an external end is a boundary");
 
 const roads = defaultRoads(bands);
+// The resting map is the journey. Everything else exists and waits to be asked for.
 assert.ok(
-  !roads.some((b) => b.scope === "internal"),
-  "an internal run is never routed as a road",
-);
-assert.equal(
-  ties(bands).length,
-  2,
-  "both internal runs stay ties",
+  roads.every((b) => b.spine),
+  "only the journey is drawn at rest",
 );
 assert.ok(
-  roads.some((b) => b.scope === "boundary"),
-  "a boundary run is always on the resting map",
+  bands.some((b) => b.scope === "internal"),
+  "internal runs are still in the model",
 );
+// The fix: a run inside one region can be the main road. intake writes intakeLog never
+// leaves Pull Intake, and it is still how the work gets from the door to the log.
+const inside = bands.find((b) => b.scope === "internal" && b.rel.target === "intakeLog")!;
+assert.ok(inside.spine, "a forward run inside one region is on the journey");
+assert.ok(roads.includes(inside), "and it is drawn at rest, not left as a hairline");
 
 // ---- Aggregation ----
 
@@ -151,7 +152,21 @@ const hub = build(
 const hubBands = bandsFor(hub);
 const hubFlows = hubBands.filter((b) => b.scope === "flow");
 assert.equal(hubFlows.length, 9, "every pair is still a band: the model keeps all of them");
-const hubRoads = defaultRoads(hubBands).filter((b) => b.scope === "flow");
+// Nothing here is on a journey -- no entry, so no spine -- so the resting map is bare.
+assert.equal(defaultRoads(hubBands).length, 0, "a model with no journey draws no roads");
+
+// With an entry the hub's runs become the journey, and the budget still caps the star.
+const hubJourneyed = build(
+  [component("hub", "api_endpoint"), ...Array.from({ length: 9 }, (_, i) => component(`leaf${i}`, "db_table"))],
+  [
+    container("Hub", ["hub"]),
+    ...Array.from({ length: 9 }, (_, i) => container(`Leaf${i}`, [`leaf${i}`])),
+  ],
+  Array.from({ length: 9 }, (_, i) => rel("hub", "writes", `leaf${i}`)),
+);
+const jBands = bandsFor(hubJourneyed);
+assert.equal(jBands.filter((b) => b.spine).length, 9, "every run carries the work forward");
+const hubRoads = defaultRoads(jBands);
 assert.equal(
   hubRoads.length,
   EDGE_BUDGET,
@@ -160,8 +175,8 @@ assert.equal(
 
 // ---- Selection reveals what the budget dropped ----
 
-const dropped = hubFlows.find((b) => !hubRoads.includes(b))!;
-const revealed = detailBands(hubBands, defaultRoads(hubBands), {
+const dropped = jBands.filter((b) => b.spine).find((b) => !hubRoads.includes(b))!;
+const revealed = detailBands(jBands, hubRoads, {
   selected: new Set([dropped.to]),
   traceSteps: null,
 });
@@ -170,13 +185,9 @@ assert.ok(
   "selecting the far container brings a dropped flow back",
 );
 assert.equal(
-  detailBands(hubBands, defaultRoads(hubBands), { selected: new Set(), traceSteps: null }).length,
+  detailBands(jBands, hubRoads, { selected: new Set(), traceSteps: null }).length,
   0,
   "nothing selected reveals nothing",
-);
-assert.ok(
-  !revealed.some((b) => b.scope === "internal"),
-  "revealing never promotes an internal run to a road",
 );
 assert.ok(
   revealed.every((b) => b.members.length === 1),
@@ -186,7 +197,7 @@ assert.ok(
 // A band already on the resting map is not routed twice.
 const kept = hubRoads[0];
 assert.ok(
-  !detailBands(hubBands, defaultRoads(hubBands), {
+  !detailBands(jBands, hubRoads, {
     selected: new Set([kept.to]),
     traceSteps: null,
   }).some((b) => b.rel.id === kept.rel.id),
