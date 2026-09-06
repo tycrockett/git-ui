@@ -46,14 +46,21 @@ export function toPixel(hex: Hex, size: number): Point {
   return { x: size * SQRT3 * (hex.q + hex.r / 2), y: size * 1.5 * hex.r };
 }
 
-// The six corners of a pointy-top hex, clockwise from the top-right one, so corner i
-// and corner i+1 bound the edge in DIRECTIONS[i].
-export function corners(hex: Hex, size: number): Point[] {
+// The six corners of a pointy-top hex, wound so that corner i and corner i+1 bound the
+// side facing DIRECTIONS[i]. That correspondence is the whole point of the ordering:
+// borders, gates and doors are all addressed by a direction index and drawn from a corner
+// pair, so a winding that does not line up with DIRECTIONS puts four of the six sides on
+// the wrong edge -- mirrored top for bottom, which reads as a border half missing.
+export function corners(hex: Hex, size: number, grow = 1): Point[] {
+  // The parcel's own size decides where it sits; grow only decides how far its corners
+  // reach from that spot. Scaling `size` to inflate a tile moves its centre too, which is
+  // what made a swollen shape drift away from the origin instead of growing in place.
   const c = toPixel(hex, size);
+  const reach = size * grow;
   const out: Point[] = [];
   for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 180) * (60 * i - 30);
-    out.push({ x: c.x + size * Math.cos(angle), y: c.y + size * Math.sin(angle) });
+    const angle = (Math.PI / 180) * (30 - 60 * i);
+    out.push({ x: c.x + reach * Math.cos(angle), y: c.y + reach * Math.sin(angle) });
   }
   return out;
 }

@@ -101,8 +101,8 @@ function territoryHue(id: string): number {
   return (h >>> 0) % 360;
 }
 
-const polygonPoints = (hex: Hex, size: number) =>
-  corners(hex, size)
+const polygonPoints = (hex: Hex, size: number, grow = 1) =>
+  corners(hex, size, grow)
     .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
     .join(" ");
 
@@ -263,7 +263,7 @@ export function WorldMap() {
             id,
             external: id === EXTERNAL_TERRITORY,
             role: id === EXTERNAL_TERRITORY ? "external" : onTrunk.has(id) ? "trunk" : "aside",
-            d: live.map((hex) => `M${polygonPoints(hex, HEX * 1.06).replace(/ /g, "L")}Z`).join(""),
+            d: live.map((hex) => `M${polygonPoints(hex, HEX, 1.06).replace(/ /g, "L")}Z`).join(""),
           };
         })
         .filter((f): f is { id: string; external: boolean; role: string; d: string } => !!f),
@@ -285,7 +285,12 @@ export function WorldMap() {
     return out;
   }, [terr, territoryHexes, world, record]);
 
-  const borders = useMemo(() => borderEdges(world), [world]);
+  // Ground that is never painted has no outline either. The outside's empty parcels were
+  // drawing a coloured shape around land that is not on the map.
+  const borders = useMemo(
+    () => borderEdges(world).filter((edge) => shownHex.has(key(edge.hex))),
+    [world, shownHex],
+  );
   // What one parcel is worth on screen right now. Every "is there room for this" question
   // on the map is asked in these terms.
   const tilePx = HEX_WIDTH * camera.zoom;
@@ -1440,6 +1445,11 @@ const Structure = memo(function Structure({
       {/* A gate is marked on the ground it stands on: work arrives here, or leaves from
           here. Ringed, because where the story starts and where it ends are the two things
           a first look at the map has to find, at any scale. */}
+      {/* The target. A structure is a small shape with a bigger icon over it, and both are
+          mostly transparent, so hitting one meant hitting a painted pixel of it -- and
+          missing meant picking the region underneath instead. Clicking the thing is the
+          primary action on this map, so the thing gets a target, not an outline. */}
+      <circle r={radius * 1.45} className="world-structure-hit" />
       {/* What the flow on screen is being explained around. It has to stay the strongest
           thing on the map or the user loses what they clicked. */}
       {anchored && <circle r={radius * 2.1} className="world-structure-anchor" />}

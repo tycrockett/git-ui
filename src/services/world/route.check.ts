@@ -154,8 +154,9 @@ for (const edge of edges) {
   assert.ok(edge.side >= 0 && edge.side < 6);
 }
 
-// A side two territories share is one border, not two strokes laid on each other.
-const drawn = new Set<string>();
+// A side two territories share is drawn from both sides -- each of them gets its own
+// complete outline in its own colour -- and never more than that.
+const drawn = new Map<string, number>();
 for (const edge of edges) {
   const beyond = [
     { q: edge.hex.q + 1, r: edge.hex.r },
@@ -166,8 +167,9 @@ for (const edge of edges) {
     { q: edge.hex.q, r: edge.hex.r + 1 },
   ][edge.side];
   const pair = [key(edge.hex), key(beyond)].sort().join("|");
-  assert.ok(!drawn.has(pair), `${pair} is bordered twice`);
-  drawn.add(pair);
+  const times = (drawn.get(pair) ?? 0) + 1;
+  assert.ok(times <= (edge.outer ? 1 : 2), `${pair} is bordered ${times} times`);
+  drawn.set(pair, times);
   assert.equal(edge.outer, !world.owners[key(beyond)], "outer means the land beyond is unclaimed");
 }
 // A lone parcel is bordered on all six sides; a parcel deep inside its own land on none.

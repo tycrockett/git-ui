@@ -705,7 +705,9 @@ export function borderEdges(world: World): BorderEdge[] {
       const beyond = key(sides[side]);
       const neighbour = world.owners[beyond];
       if (neighbour === territory) continue;
-      if (neighbour && beyond < hexKey) continue;
+      // Where two territories meet, both of them get their own edge on that line. Drawing
+      // it once left every bordering region with a broken outline -- and which of the two
+      // owned the line was arbitrary, so the gaps did not even follow a rule.
       out.push({ hex, side, territory, outer: !neighbour });
     }
   }
