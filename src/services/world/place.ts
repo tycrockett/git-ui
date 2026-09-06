@@ -1,9 +1,9 @@
-import { CENTRE, HEX_SLOTS, LAND_TYPES, RING_SLOTS } from "./capacity";
+import { CENTRE, HEX_SLOTS, LAND_TYPES } from "./capacity";
 import { distance, key, neighbors, parseKey, spiral, type Hex } from "./hex";
 import { PERSISTENCE, TRANSPORT, isOutside } from "./gravity";
 import { journeyOf } from "./journey";
 import { layoutRegions } from "./region";
-import { MAX_EXPANSION_HEXES, type Site, type Sites } from "./site";
+import { type Site, type Sites } from "./site";
 import {
   EXTERNAL_TERRITORY,
   WORLD_VERSION,
@@ -266,8 +266,8 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
     const mine = world.pinned.includes(id);
     if (!mine) {
       if (world.sites[hexKey] !== site.id) continue;
-      // An anchor stands in the middle and a satellite never does.
-      if (membership.role === "anchor" ? at.slot !== CENTRE : at.slot === CENTRE) continue;
+      // Every object holds the middle of its own parcel now, anchor or not.
+      if (at.slot !== CENTRE) continue;
     }
     if (unitsOf(hexKey)[at.slot]) continue;
     if (mine && !world.owners[hexKey]) claim(at, site.territory);
@@ -358,43 +358,29 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
     const parcels = [core, ...(claimedBySite.get(site.id) ?? []).filter((hex) => key(hex) !== key(core))];
     claimedBySite.set(site.id, parcels);
 
-    const rim = (hex: Hex): number => {
-      const u = unitsOf(key(hex));
-      for (let slot = 1; slot <= RING_SLOTS; slot++) if (!u[slot]) return slot;
-      return -1;
+    // One node, one parcel. A name is written on the ground its own object stands on, so
+    // a reader never has to work out which of seven things crowded onto a parcel a label
+    // belongs to. It costs room, which is what the whitespace between regions is for.
+    const freeFor = (hex: Hex) => {
+      const k = key(hex);
+      const held = world.sites[k];
+      return !unitsOf(k)[CENTRE] && (!held || held === site.id);
     };
 
     for (const id of site.satellites) {
       if (world.placements[id]) continue;
-
-      let target: { hex: Hex; slot: number } | null = null;
-      for (const hex of parcels) {
-        const slot = rim(hex);
-        if (slot > 0) {
-          target = { hex, slot };
-          break;
-        }
-      }
-
-      // Full. A site with more to say grows the parcel next door and keeps its middle
-      // clear: one anchor per site, so a second centre would claim a subject it has not
-      // got. Beyond the cap the tail was already dropped by site.ts.
-      if (!target && parcels.length <= MAX_EXPANSION_HEXES) {
-        const beside = (held.get(t) ?? [])
-          .filter((hex) => vacant(hex) && parcels.some((p) => distance(p, hex) === 1))
-          .sort(nearest(core))[0];
-        if (beside) {
-          if (!world.owners[key(beside)]) claim(beside, t);
-          world.sites[key(beside)] = site.id;
-          parcels.push(beside);
-          unitsOf(key(beside))[CENTRE] = true;
-          target = { hex: beside, slot: 1 };
-        }
-      }
-
-      if (!target) continue;
-      world.placements[id] = { q: target.hex.q, r: target.hex.r, slot: target.slot };
-      unitsOf(key(target.hex))[target.slot] = true;
+      // Beside the anchor first, then anywhere else in the region: a site stays one
+      // settlement, and never takes ground its region was not given.
+      const spot =
+        (held.get(t) ?? [])
+          .filter((hex) => freeFor(hex) && parcels.some((p) => distance(p, hex) === 1))
+          .sort(nearest(core))[0] ??
+        (held.get(t) ?? []).filter(freeFor).sort(nearest(core))[0];
+      if (!spot) continue;
+      world.sites[key(spot)] = site.id;
+      parcels.push(spot);
+      world.placements[id] = { q: spot.q, r: spot.r, slot: CENTRE };
+      unitsOf(key(spot))[CENTRE] = true;
     }
   }
 

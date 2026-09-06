@@ -74,8 +74,10 @@ assert.equal(write.target, "canopy_pull.status");
 
 // Every run is a chain of touching tiles, starting and ending where the structures are.
 for (const route of routes) {
-  const from = world.placements[route.source];
-  const to = world.placements[route.target];
+  // fromId/toId, not source/target: a run wider than one site is drawn between the places
+  // that are talking, and every object now stands on a parcel of its own.
+  const from = world.placements[route.fromId];
+  const to = world.placements[route.toId];
   assert.deepEqual(route.hexes[0], { q: from.q, r: from.r }, `${route.id} starts off its source tile`);
   assert.deepEqual(
     route.hexes[route.hexes.length - 1],

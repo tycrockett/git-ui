@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { CENTRE, HEX_SLOTS, RING_SLOTS } from "./capacity";
 import { distance, key, neighbors, parseKey, type Hex } from "./hex";
 import { hexesBySite, hexesByTerritory, ownerOf, placeWorld, territories } from "./place";
-import { MAX_EXPANSION_HEXES, formSites } from "./site";
+import { formSites } from "./site";
 import { EXTERNAL_TERRITORY, type World } from "./types";
 import {
   emptyRecord,
@@ -126,14 +126,14 @@ function audit(record: OntologyRecord, world: World, note: string) {
 
     const parcels = (hexesBySite(world).get(site.id) ?? []).map(key);
     assert.ok(
-      parcels.length <= 1 + MAX_EXPANSION_HEXES,
+      parcels.length <= 1 + site.satellites.length,
       `${note}: ${site.id} spread over ${parcels.length} parcels`,
     );
-    // An expansion parcel has no middle occupant: a site has one anchor, and a second
-    // centre would claim a subject the parcel has not got.
+    // One object, one parcel, and it holds the middle of it. This is what makes a label
+    // unambiguous: there is exactly one thing on the ground a name is written over.
     for (const at of Object.values(world.placements))
-      if (key(at) !== core && world.sites[key(at)] === site.id)
-        assert.notEqual(at.slot, CENTRE, `${note}: an expansion parcel of ${site.id} has a middle`);
+      if (world.sites[key(at)] === site.id)
+        assert.equal(at.slot, CENTRE, `${note}: something in ${site.id} is not on its own parcel`);
 
     // And it is a settlement, not a scatter: every parcel of a site touches another one.
     for (const parcel of parcels)
@@ -147,7 +147,12 @@ function audit(record: OntologyRecord, world: World, note: string) {
       const at = world.placements[satellite];
       if (!at) continue;
       assert.equal(world.sites[key(at)], site.id, `${note}: ${satellite} stands outside its own site`);
-      assert.notEqual(at.slot, CENTRE, `${note}: satellite ${satellite} took a middle`);
+      assert.equal(at.slot, CENTRE, `${note}: satellite ${satellite} is not on a parcel of its own`);
+      assert.notEqual(
+        key(at),
+        key(world.placements[site.anchorId]),
+        `${note}: ${satellite} shares a parcel with its anchor`,
+      );
     }
   }
 
@@ -283,14 +288,17 @@ const social = build(
 const settled = lay(social, null);
 audit(social, settled, "settlement");
 const tableAt = settled.placements.table;
+// The columns belong to the table's site and stand around it, each on ground of its own
+// so each can be named. Same site, next door, never the same parcel.
 for (const col of ["c1", "c2", "c3"]) {
   const at = settled.placements[col];
   assert.equal(
-    key(at),
-    key(tableAt),
+    settled.sites[key(at)],
+    settled.sites[key(tableAt)],
     `${col} stands somewhere other than the site its table anchors`,
   );
-  assert.ok(at.slot > CENTRE, `${col} took the middle from its table`);
+  assert.notEqual(key(at), key(tableAt), `${col} is crowded onto its table's parcel`);
+  assert.equal(distance(parseKey(key(at)), parseKey(key(tableAt))), 1, `${col} stands away from its table`);
 }
 assert.equal(settled.placements.table.slot, CENTRE, "the table anchors the site");
 
@@ -310,8 +318,8 @@ const wired: OntologyRecord = {
 };
 const pulled = lay(wired, null);
 assert.equal(
-  key(pulled.placements.far),
-  key(pulled.placements.table),
+  pulled.sites[key(pulled.placements.far)],
+  pulled.sites[key(pulled.placements.table)],
   "a reader stands in the site of what it reads",
 );
 assert.equal(
@@ -363,9 +371,16 @@ const dominance = build(
 const held = lay(dominance, null);
 audit(dominance, held, "dominance");
 assert.equal(held.placements.orders.slot, CENTRE, "a table holds the middle of its parcel");
-assert.ok(held.placements.a.slot > CENTRE, "a column stays on the rim");
-assert.ok(held.placements.b.slot > CENTRE);
-assert.notEqual(held.placements.a.slot, held.placements.b.slot);
+// Each column holds a parcel of its own around the table, so each one can be named.
+assert.equal(held.placements.a.slot, CENTRE, "a column holds its own middle");
+assert.equal(held.placements.b.slot, CENTRE);
+assert.notEqual(key(held.placements.a), key(held.placements.b), "and never share one");
+for (const col of ["a", "b"])
+  assert.equal(
+    distance(parseKey(key(held.placements[col])), parseKey(key(held.placements.orders))),
+    1,
+    `${col} stands beside the table it explains`,
+  );
 assert.equal(
   sitesOf(dominance, null).of.get("a")!.reason.kind,
   "schema_child",
@@ -387,14 +402,22 @@ audit(wide, spread, "expansion");
 
 const ordersSite = `site:orders`;
 const ordersHexes = hexesBySite(spread).get(ordersSite)!;
-assert.equal(ordersHexes.length, 2, `nine columns needed ${ordersHexes.length} parcels`);
+// A table and nine columns is ten objects, so it is ten parcels: room is what a name
+// costs, and the region was measured to pay for it.
+assert.equal(ordersHexes.length, 10, `nine columns needed ${ordersHexes.length} parcels`);
 const coreHex = { q: spread.placements.orders.q, r: spread.placements.orders.r };
-const expansion = ordersHexes.find((hex) => key(hex) !== key(coreHex))!;
-assert.equal(distance(coreHex, expansion), 1, "an expansion parcel is next door, not across the region");
-assert.equal(spread.owners[key(expansion)], "Svc", "and it is the same country");
-
-const onCore = Object.entries(spread.placements).filter(([, at]) => key(at) === key(coreHex));
-assert.equal(onCore.length, 1 + RING_SLOTS, `the core parcel holds ${onCore.length} of the site`);
+assert.equal(spread.owners[key(coreHex)], "Svc");
+for (const hex of ordersHexes) {
+  assert.equal(spread.owners[key(hex)], "Svc", `${key(hex)} left the region`);
+  const on = Object.values(spread.placements).filter((at) => key(at) === key(hex));
+  assert.equal(on.length, 1, `${key(hex)} holds ${on.length} objects, not one`);
+}
+// The site stays one settlement: every parcel touches another of its own.
+for (const hex of ordersHexes)
+  assert.ok(
+    ordersHexes.some((other) => key(other) !== key(hex) && distance(hex, other) === 1),
+    `${key(hex)} stands apart from the rest of the site`,
+  );
 for (const col of Array.from({ length: 9 }, (_, i) => `col${i}`))
   assert.ok(spread.placements[col], `${col} was dropped rather than given room`);
 

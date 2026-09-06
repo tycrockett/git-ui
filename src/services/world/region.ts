@@ -1,4 +1,3 @@
-import { RING_SLOTS } from "./capacity";
 import { add, distance, scale, spiral, type Hex } from "./hex";
 import type { Journey } from "./journey";
 import type { Sites } from "./site";
@@ -38,13 +37,12 @@ const radiusFor = (need: number): number => {
   return radius;
 };
 
-// What a region has to hold. A site is one parcel -- an anchor in the middle and six
-// places around it -- and only a site with more than six things to say needs another.
+// What a region has to hold. One parcel per object -- the anchor and every satellite --
+// because a name is written on its own object's ground and needs the room to be read.
 export function measure(sites: Sites): Map<string, number> {
   const out = new Map<string, number>();
   for (const site of sites.sites) {
-    const spill = Math.max(0, site.satellites.length - RING_SLOTS);
-    const need = 1 + Math.ceil(spill / RING_SLOTS);
+    const need = 1 + site.satellites.length;
     out.set(site.territory, (out.get(site.territory) ?? 0) + need);
   }
   return out;
