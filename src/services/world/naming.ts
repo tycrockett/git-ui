@@ -118,3 +118,25 @@ export function clip(text: string, max: number): string {
   if (max <= 1) return "";
   return text.length <= max ? text : `${text.slice(0, Math.max(1, max - 1)).trimEnd()}\u2026`;
 }
+
+// A name written across the parcel its own object stands on. Broken on spaces so the
+// words stay whole, and never more lines than the ground can hold -- what will not fit
+// is cut rather than spilled onto a neighbour.
+export function wrap(text: string, perLine: number, maxLines: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (next.length <= perLine) {
+      line = next;
+      continue;
+    }
+    if (line) lines.push(line);
+    if (lines.length === maxLines) return lines;
+    line = word.length > perLine ? clip(word, perLine) : word;
+  }
+  if (line) lines.push(line);
+  return lines.slice(0, maxLines);
+}

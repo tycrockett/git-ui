@@ -1,6 +1,6 @@
 // npx esbuild src/services/world/naming.check.ts --bundle --platform=node --outfile=/tmp/nm.cjs && node /tmp/nm.cjs
 import assert from "node:assert/strict";
-import { clip, displayName, naming } from "./naming";
+import { clip, displayName, naming, wrap } from "./naming";
 import type { Component, OntologyType } from "../ontology/types";
 
 const component = (name: string, type: OntologyType, symbol?: string): Pick<Component, "name" | "type" | "codeReferences"> => ({
@@ -89,5 +89,26 @@ assert.equal(clip("anything", 1), "");
 assert.equal(clip("anything", 0), "");
 for (const max of [2, 5, 12, 30])
   assert.ok(clip("CanopyService.updateOrCreatePull", max).length <= max, `clip overran ${max}`);
+
+// ---- A name is written across its own parcel, never wider ----
+
+for (const [text, perLine, maxLines] of [
+  ["Reusable Contractor Documents", 14, 3],
+  ["Jurisdiction + Permit Type", 12, 2],
+  ["City Requested Information", 10, 3],
+  ["Insurance Policy Ezlynx Transaction", 16, 2],
+  ["updateOrCreatePull", 8, 2],
+  ["", 10, 2],
+] as [string, number, number][]) {
+  const lines = wrap(text, perLine, maxLines);
+  assert.ok(lines.length <= maxLines, `"${text}" wrapped to ${lines.length} lines`);
+  for (const line of lines)
+    assert.ok(line.length <= perLine, `"${line}" is ${line.length} wide, over ${perLine}`);
+  if (text) assert.ok(lines.length >= 1, `"${text}" wrapped to nothing`);
+}
+
+// Whole words survive when they fit; only a word longer than the ground is cut.
+assert.deepEqual(wrap("Missing Field or Document", 9, 3), ["Missing", "Field or", "Document"]);
+assert.deepEqual(wrap("Jurisdiction", 6, 2), [clip("Jurisdiction", 6)]);
 
 console.log("naming.check ok");

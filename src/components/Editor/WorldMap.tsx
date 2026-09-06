@@ -3,9 +3,16 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { TYPE_ICONS } from "./boltIcons";
 import { TYPE_FAMILY, TYPE_SHAPE } from "../../services/ontology/visuals";
 import { TYPE_LABELS } from "../../services/ontology/types";
-import { CENTRE, HEX_SLOTS, LAND_TYPES, cost, footprint } from "../../services/world/capacity";
+import {
+  ANCHOR_RADIUS,
+  HEX_SLOTS,
+  LAND_TYPES,
+  SATELLITE_RADIUS,
+  cost,
+  footprint,
+} from "../../services/world/capacity";
 import { corners, fromPixel, key, parseKey, toPixel, type Hex, type Point } from "../../services/world/hex";
-import { clip, naming, type Naming } from "../../services/world/naming";
+import { clip, naming, wrap, type Naming } from "../../services/world/naming";
 import {
   borderEdges,
   gatePoint,
@@ -113,7 +120,7 @@ type MapLabel = {
   x: number;
   y: number;
   size: number;
-  text: string;
+  lines: string[];
   technical: string | null;
   tone: "held" | "landmark";
   above: boolean;
@@ -172,7 +179,10 @@ export function WorldMap() {
         const component = record.components[id];
         if (!component || LAND_TYPES.has(component.type)) return null;
         const centre = toPixel({ q: at.q, r: at.r }, HEX);
-        const { at: offset, radius } = footprint(at.slot, HEX);
+        const { at: offset } = footprint(at.slot, HEX);
+        const membership = siteOf.get(id);
+        const isAnchor = membership ? membership.role === "anchor" : true;
+        const radius = HEX * (isAnchor ? ANCHOR_RADIUS : SATELLITE_RADIUS);
         return {
           id,
           component,
@@ -183,7 +193,7 @@ export function WorldMap() {
           radius,
           weight: cost(component.type),
           slot: at.slot,
-          anchor: at.slot === CENTRE,
+          anchor: isAnchor,
           siteId: siteOf.get(id)?.siteId ?? null,
           role: journey?.roles.get(id) ?? "supporting",
           gate: !!journey?.gates.has(id),
@@ -594,12 +604,6 @@ export function WorldMap() {
   const onScreen = (x: number, y: number) =>
     x >= view.minX && x <= view.maxX && y >= view.minY && y <= view.maxY;
 
-  // How many characters fit beside a structure at this zoom. Labels are held at a
-  // constant size on screen, so the budget grows as the world is approached -- and a
-  // rim structure only gets its share of the tile, never the whole width of it.
-  const budgetFor = (anchor: boolean) =>
-    Math.max(6, Math.min(30, Math.round((tilePx * (anchor ? 0.9 : 0.62)) / CHAR_PX)));
-
   // The anchor of every site, and every gate. There is no contest to settle any more:
   // a parcel has one subject by construction, so the resting map says its name and lets
   // the things around it be read by shape until they are asked about.
@@ -667,24 +671,38 @@ export function WorldMap() {
       for (const label of labels)
         clear([label.x, label.y, label.name.length * label.size * PLACE_CHAR, label.size * 1.9]);
 
+    // What a road says about itself is on the map too, and it is written before any name
+    // is, so a name never lands on top of it.
+    if (tilePx >= LANDMARK_TILE_PX)
+      for (const { route, points } of roads) {
+        if (bandOf.get(route.relationshipId)?.tier !== "spine") continue;
+        const mid = points[Math.floor(points.length / 2)];
+        clear([mid.x, mid.y - 6, route.type.length * CHAR_PX, 14]);
+      }
+
     const out: MapLabel[] = [];
     const seen = new Set<string>();
     const add = (s: Standing, tone: MapLabel["tone"]) => {
       if (seen.has(s.id) || hidden.has(s.id) || !onScreen(s.x, s.y)) return;
       const held = tone === "held";
-      const budget = budgetFor(s.anchor);
+      // A name is part of the map, not an overlay on it: it is set in world units, so it
+      // fills the parcel its own object stands on at every zoom instead of shrinking to a
+      // speck inside it. Whether it is drawn at all is still a question of zoom, asked by
+      // the thresholds above.
+      const size = held ? 13 : 12;
+      // Written across its own parcel and no wider, so there is never a question which
+      // hex a label belongs to. It wraps rather than being dropped.
+      const perLine = Math.max(6, Math.floor((HEX_WIDTH * 0.92) / CHAR_PX));
       const text = held ? clip(s.names.display, HELD_LABEL_MAX) : s.names.display;
-      // No room is no label. An ellipsis on the map costs a word and says nothing.
-      if (!held && text.length > budget) return;
-      const size = (held ? 12.5 : 11) / camera.zoom;
-      // The exact name is a second line, and it is only worth the room on a parcel with
-      // room to spare.
-      const roomy = tilePx >= TECHNICAL_TILE_PX && (s.names.technical?.length ?? 0) <= budget * 0.8;
+      const rows = wrap(text, perLine, held ? 3 : 2);
+      if (!rows.length) return;
+      // The exact name is one more row, and only where the parcel has room to spare.
+      const roomy = tilePx >= TECHNICAL_TILE_PX && (s.names.technical?.length ?? 0) <= perLine;
       const technical = held || roomy ? s.names.technical : null;
-      const above = s.slot === 5 || s.slot === 6 || s.slot === 1;
-      const lines = technical ? 2 : 1;
-      const width = Math.max(text.length, technical?.length ?? 0) * CHAR_PX * (held ? 0.95 : 1);
-      const w = width / camera.zoom;
+      const lines = rows.length + (technical ? 1 : 0);
+      const width =
+        Math.max(...rows.map((r) => r.length), technical?.length ?? 0) * CHAR_PX * (held ? 0.95 : 1);
+      const w = width;
       const h = size * (0.4 + lines);
       const boxAt = (bx: number, by: number, up: boolean): Box => [
         bx,
@@ -700,14 +718,11 @@ export function WorldMap() {
       // Where a name may sit, best first: its own side of the parcel, then the other, then
       // a line further out, then shouldered sideways.
       const deltas: Array<[number, number, boolean]> = [
-        [0, -s.radius - size * 0.5, true],
         [0, s.radius + size, false],
         [0, -s.radius - size * 0.5 - h, true],
         [0, s.radius + size + h, false],
-        [w * 0.6, -s.radius - size * 0.5, true],
-        [-w * 0.6, s.radius + size, false],
+        [w * 0.6, s.radius + size, false],
       ];
-      if (!above) deltas.sort((a, b) => Number(a[2]) - Number(b[2]));
 
       // A name the user asked for is always drawn, so it moves instead of being dropped.
       // Resting names still keep their one setting and give way to everything on the map.
@@ -731,7 +746,7 @@ export function WorldMap() {
       if (!held && !clear(box)) return;
       if (held) claimed.push(box);
       seen.add(s.id);
-      out.push({ id: s.id, x: s.x + dx, y, size, text, technical, tone, above: up });
+      out.push({ id: s.id, x: s.x + dx, y, size, lines: rows, technical, tone, above: up });
     };
 
     for (const id of selected) {
@@ -748,7 +763,7 @@ export function WorldMap() {
     if (tilePx >= LANDMARK_TILE_PX)
       for (const s of structures) if (landmarks.has(s.id)) add(s, "landmark");
     return out;
-  }, [structures, byId, labels, landmarks, roads, selected, hover, heldSites, hidden, camera, view]);
+  }, [structures, byId, labels, landmarks, roads, bandOf, tilePx, selected, hover, heldSites, hidden, camera, view]);
 
   const hovered = hover ? byId.get(hover.id) : null;
 
@@ -904,7 +919,6 @@ export function WorldMap() {
                   route={route}
                   points={points}
                   lit={!lit ? null : isLit(lit, route)}
-                  zoom={camera.zoom}
                   spine={!!journey?.spine.has(route.relationshipId)}
                   tier={bandOf.get(route.relationshipId)?.tier ?? "flow"}
                   count={bandOf.get(route.relationshipId)?.count ?? 1}
@@ -1003,18 +1017,21 @@ export function WorldMap() {
           <g className="world-labels">
             {drawn.map((label) => (
               <g key={label.id} className="world-label" data-tone={label.tone}>
-                <text
-                  x={label.x}
-                  y={label.y}
-                  className="world-structure-name"
-                  style={{ fontSize: label.size }}
-                >
-                  {label.text}
-                </text>
+                {label.lines.map((line, row) => (
+                  <text
+                    key={row}
+                    x={label.x}
+                    y={label.y + row * label.size * 1.05}
+                    className="world-structure-name"
+                    style={{ fontSize: label.size }}
+                  >
+                    {line}
+                  </text>
+                ))}
                 {label.technical && (
                   <text
                     x={label.x}
-                    y={label.y + (label.above ? -1 : 1) * label.size * 1.05}
+                    y={label.y + label.lines.length * label.size * 1.05}
                     className="world-structure-technical"
                     style={{ fontSize: label.size * 0.78 }}
                   >
@@ -1088,7 +1105,6 @@ const RouteLine = memo(function RouteLine({
   route,
   points,
   lit,
-  zoom,
   spine,
   tier,
   count,
@@ -1100,7 +1116,6 @@ const RouteLine = memo(function RouteLine({
   route: Route;
   points: Point[];
   lit: boolean | null;
-  zoom: number;
   spine: boolean;
   tier: RouteTier;
   count: number;
@@ -1138,10 +1153,10 @@ const RouteLine = memo(function RouteLine({
       {(lit === true || (tier === "spine" && labelled && lit !== false)) && (
         <text
           x={mid.x}
-          y={mid.y - 5 / zoom}
+          y={mid.y - 6}
           className="world-route-label"
           data-resting={lit !== true ? "" : undefined}
-          style={{ fontSize: 10 / zoom }}
+          style={{ fontSize: 10 }}
         >
           {count > 1 ? `${route.type} ×${count}` : route.type}
         </text>
@@ -1149,9 +1164,9 @@ const RouteLine = memo(function RouteLine({
       {lit === true && note && (
         <text
           x={mid.x}
-          y={mid.y + 8 / zoom}
+          y={mid.y + 9}
           className="world-route-note"
-          style={{ fontSize: 8.5 / zoom }}
+          style={{ fontSize: 8.5 }}
         >
           {note}
         </text>
