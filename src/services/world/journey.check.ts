@@ -1,6 +1,6 @@
 // npx esbuild src/services/world/journey.check.ts --bundle --platform=node --outfile=/tmp/j.cjs && node /tmp/j.cjs
 import assert from "node:assert/strict";
-import { journeyOf } from "./journey";
+import { journeyOf, spineOf } from "./journey";
 import type { Component, Container, OntologyRecord, Relationship } from "../ontology/types";
 
 let n = 0;
@@ -155,5 +155,45 @@ assert.ok(
 assert.deepEqual(w.stages, ["intake", "outbound"]);
 assert.ok(w.supporting.has("shared"), "a place with nothing in the flow stands aside");
 assert.ok(!w.territoryOrder.has("hook"), "a place is land, not everything standing on it");
+
+// ---- The trunk is the run of work, not everywhere work happens ----
+
+// Three stages of a job, plus an audit log every one of them writes to. The log carries
+// as much traffic as the story does; it is still not part of the story.
+const audited = record(
+  [
+    comp("hook", "api_endpoint"),
+    comp("check", "function"),
+    comp("finish", "function"),
+    comp("log", "db_table"),
+    comp("state", "db_table"),
+  ],
+  [
+    rel("hook", "check", "calls"),
+    rel("check", "finish", "calls"),
+    rel("finish", "state", "writes"),
+    rel("hook", "log", "writes"),
+    rel("check", "log", "writes"),
+    rel("finish", "log", "writes"),
+  ],
+  [box("intake", ["hook"]), box("rules", ["check"]), box("close", ["finish", "state"]), box("audit", ["log"])],
+);
+
+const owner = new Map<string, string>();
+for (const container of Object.values(audited.containers))
+  for (const id of container.componentIds) owner.set(id, container.id);
+const land = new Map(
+  Object.keys(audited.containers).map((id) => [
+    id,
+    { id, name: id, parentId: null, kind: "container" as const },
+  ]),
+);
+
+const story = spineOf(audited, journeyOf(audited), owner, land);
+assert.deepEqual(story.trunk, ["intake", "rules", "close"], "the trunk is not the run of work");
+assert.ok(story.aside.has("audit"), "a log everything writes to is not a stage of the story");
+// A place work only arrives at is downstream of the journey, which is what puts it below.
+assert.ok((story.inflow.get("audit") ?? 0) > (story.outflow.get("audit") ?? 0));
+assert.ok(story.entries.has("intake"), "the story starts where the work gets in");
 
 console.log("journey.check ok");

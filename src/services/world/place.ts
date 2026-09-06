@@ -2,7 +2,7 @@ import { CENTRE, HEX_SLOTS, LAND_TYPES } from "./capacity";
 import { distance, key, neighbors, parseKey, spiral, type Hex } from "./hex";
 import { PERSISTENCE, TRANSPORT, isOutside } from "./gravity";
 import { bridgeable } from "./grammar";
-import { journeyOf } from "./journey";
+import { journeyOf, spineOf } from "./journey";
 import { affinity, layoutRegions } from "./region";
 import { type Site, type Sites } from "./site";
 import {
@@ -204,7 +204,13 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
   // the work, never from the objects that will stand in them, and nothing below moves
   // one: the rest of this function only decides where things go inside bounds that are
   // already settled.
-  const regions = layoutRegions(terr, sites, journey, affinity(record, owner));
+  const regions = layoutRegions(
+    terr,
+    sites,
+    journey,
+    affinity(record, owner),
+    spineOf(record, journey, owner, terr),
+  );
   const held = new Map<string, Hex[]>();
   for (const region of regions.values()) {
     const cells: Hex[] = [];

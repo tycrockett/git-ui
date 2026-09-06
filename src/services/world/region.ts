@@ -1,5 +1,5 @@
-import { distance, key, ring, spiral, type Hex } from "./hex";
-import type { Journey } from "./journey";
+import { distance, key, ring, scale as scaleHex, spiral, type Hex } from "./hex";
+import type { Journey, Spine } from "./journey";
 import type { Sites } from "./site";
 import type { OntologyRecord } from "../ontology/types";
 import { EXTERNAL_TERRITORY, type Territory } from "./types";
@@ -21,6 +21,10 @@ export type Region = {
 // A road, not an ocean: one clear parcel between neighbourhoods. Enough that a border
 // reads and a run has somewhere to travel, not so much that a region becomes an island.
 const CORRIDOR = 1;
+
+// Which way the work runs. Pointy-top axial: +q is due east, so the trunk is laid out
+// left to right and the reader's eye follows it without being told to.
+const EAST: Hex = { q: 1, r: 0 };
 
 // How far the outside stands off the landmass. Somebody else's systems are islands on
 // purpose -- that detachment is the whole distinction between ours and theirs.
@@ -75,27 +79,25 @@ export function layoutRegions(
   sites: Sites,
   journey: Journey | null,
   near: Map<string, Map<string, number>> = new Map(),
+  spine: Spine | null = null,
 ): Map<string, Region> {
   const need = measure(sites);
   const ids = [...need.keys()].filter((id) => terr.has(id) || id === EXTERNAL_TERRITORY);
   if (!ids.length) return new Map();
 
   const radius = new Map(ids.map((id) => [id, radiusFor(need.get(id)!)]));
-  const stageOf = (id: string) => journey?.stages.indexOf(id) ?? -1;
+  const has = new Set(ids);
   const pull = (id: string) => [...(near.get(id) ?? [])].reduce((n, [, w]) => n + w, 0);
 
-  // The work first, in the order it runs, then whatever supports it most heavily. What is
-  // outside is not part of the landmass and is set down last, off the coast.
-  const inland = ids
-    .filter((id) => id !== EXTERNAL_TERRITORY)
-    .sort((a, b) => {
-      const sa = stageOf(a);
-      const sb = stageOf(b);
-      if (sa >= 0 && sb >= 0) return sa - sb;
-      if (sa >= 0) return -1;
-      if (sb >= 0) return 1;
-      return pull(b) - pull(a) || (a < b ? -1 : 1);
-    });
+  // The story first: the territories work actually runs through, in the order it runs
+  // through them. Everything else on the landmass supports that story from beside it.
+  const trunk = (spine?.trunk ?? journey?.stages ?? []).filter(
+    (id) => has.has(id) && id !== EXTERNAL_TERRITORY,
+  );
+  const onTrunk = new Set(trunk);
+  const aside = ids
+    .filter((id) => id !== EXTERNAL_TERRITORY && !onTrunk.has(id))
+    .sort((a, b) => pull(b) - pull(a) || (a < b ? -1 : 1));
   const offshore = ids.filter((id) => id === EXTERNAL_TERRITORY);
 
   const out = new Map<string, Region>();
@@ -108,12 +110,18 @@ export function layoutRegions(
       cells: spiral(centre, radius.get(id)!),
     });
 
-  const clears = (centre: Hex, r: number, gap: number) =>
-    [...out.values()].every((p) => distance(centre, p.centre) >= r + p.radius + gap);
+  // How much clear ground a region of this size would have around it here. Negative is
+  // an overlap; CORRIDOR is a shared border; anything larger is water.
+  const gapAt = (centre: Hex, r: number): number =>
+    Math.min(
+      Infinity,
+      ...[...out.values()].map((p) => distance(centre, p.centre) - r - p.radius),
+    );
+  const clears = (centre: Hex, r: number, gap: number) => gapAt(centre, r) >= gap;
 
   // Where a region can go: hard against the coast of what is already settled, one corridor
-  // out. Of those, the parcel that keeps it nearest the regions it actually works with --
-  // which is what makes the continent's shape mean something.
+  // out. Nothing may be placed on the line the trunk runs along -- that band is the story,
+  // and it is sealed by construction, so supporting land settles above or below it.
   const coast = (r: number, gap: number): Hex[] => {
     const seen = new Set<string>();
     const spots: Hex[] = [];
@@ -128,21 +136,48 @@ export function layoutRegions(
     return spots;
   };
 
-  // Where a region wants to be, given everything already on the map.
-  const bestSpot = (id: string, previous: string | undefined): Hex | null => {
+  // 1. The trunk, laid straight along the reading direction. Consecutive stages share a
+  // border, so the sequence is legible with every line and label taken away.
+  let along = 0;
+  trunk.forEach((id, index) => {
+    const r = radius.get(id)!;
+    if (index) along += radius.get(trunk[index - 1])! + r + CORRIDOR;
+    settle(id, scaleHex(EAST, along));
+  });
+  if (!trunk.length && ids.length) settle(aside.shift() ?? ids[0], ORIGIN);
+
+  // Which side of the story a supporting region belongs on. Work that ends up here is
+  // downstream of the journey and sits below it; work that feeds the journey sits above.
+  // Even, and the sides are simply balanced so neither shoulder of the map is empty.
+  let flip = -1;
+  const sideOf = (id: string): number => {
+    const arrives = spine?.inflow.get(id) ?? 0;
+    const leaves = spine?.outflow.get(id) ?? 0;
+    if (arrives > leaves) return 1;
+    if (leaves > arrives) return -1;
+    flip = -flip;
+    return flip;
+  };
+
+  // 2. Supporting land, beside the story. Scored on what it works with, held against the
+  // coast so the landmass stays one piece, and kept on its own side of the trunk.
+  const bestAside = (id: string, side: number, strict: boolean): Hex | null => {
     const r = radius.get(id)!;
     const weights = near.get(id) ?? new Map<string, number>();
+    const anchors = trunk.filter((t) => out.has(t));
+    if (!anchors.length) anchors.push(...out.keys());
     let best: Hex | null = null;
     let bestScore = Infinity;
     for (const hex of coast(r, CORRIDOR)) {
-      let score = 0;
-      for (const p of out.values())
-        // Distance costs in proportion to how much the two work together, so a region
-        // heavily wired to another cannot settle far from it.
-        score += (1 + (weights.get(p.id) ?? 0) * 4) * distance(hex, p.centre);
-      // A gentle lean on keeping consecutive stages of the work next to each other.
-      const before = previous ? out.get(previous) : undefined;
-      if (before) score += distance(hex, before.centre) * 3;
+      if (strict && side && Math.sign(hex.r) !== side) continue;
+      // Water is not structure. Anything that drifts past a shared border pays for it,
+      // which is what keeps our own regions one continent rather than an archipelago.
+      let score = Math.max(0, gapAt(hex, r) - CORRIDOR) * 40;
+      // Measured against the story, never against the other supporting land. Scoring
+      // against everything placed drags each one toward the middle and they stack into a
+      // blob; measured against the trunk they spread along it, which is what a shoulder is.
+      for (const id of anchors)
+        score += (1 + (weights.get(id) ?? 0) * 4) * distance(hex, out.get(id)!.centre);
       if (score < bestScore || (score === bestScore && best && key(hex) < key(best))) {
         best = hex;
         bestScore = score;
@@ -151,35 +186,39 @@ export function layoutRegions(
     return best;
   };
 
-  inland.forEach((id, index) => {
-    if (!index) return settle(id, ORIGIN);
-    settle(id, bestSpot(id, inland[index - 1]) ?? ORIGIN);
-  });
-
-  // One sweep back over the coast. Settling in order means a region could only reach for
-  // what was already there; now that the whole landmass exists, each one is offered the
-  // ground it would have taken had it seen all of it.
-  inland.forEach((id, index) => {
-    if (!index) return;
+  const sides = new Map(aside.map((id) => [id, sideOf(id)]));
+  const place = (id: string) => {
+    const side = sides.get(id) ?? 0;
+    settle(id, bestAside(id, side, true) ?? bestAside(id, side, false) ?? ORIGIN);
+  };
+  aside.forEach(place);
+  // One sweep back. Settling in order means a region could only reach for what was
+  // already there; now the whole landmass exists, each is offered the ground it would
+  // have taken had it seen all of it.
+  aside.forEach((id) => {
     const was = out.get(id)!;
     out.delete(id);
-    const spot = bestSpot(id, inland[index - 1]);
-    settle(id, spot ?? was.centre);
+    const side = sides.get(id) ?? 0;
+    settle(id, bestAside(id, side, true) ?? bestAside(id, side, false) ?? was.centre);
   });
 
-  // The outside is an island: set down off the coast of everything of ours, on the side
-  // of whatever it deals with most.
+  // 3. The outside is an island: set down off the coast of everything of ours, on the
+  // side of whatever it deals with most.
   for (const id of offshore) {
     const r = radius.get(id)!;
     const weights = near.get(id) ?? new Map<string, number>();
     let best: Hex | null = null;
     let bestScore = Infinity;
+    const end = out.get(trunk[trunk.length - 1] ?? "")?.centre ?? ORIGIN;
     for (const hex of coast(r, DETACH)) {
-      let score = distance(hex, ORIGIN);
+      // Off the coast nearest whatever it actually deals with. With nothing of ours to
+      // lean on it stands past the end of the story rather than beside its beginning.
+      let score = 0;
       for (const [other, weight] of weights) {
         const p = out.get(other);
-        if (p) score += weight * distance(hex, p.centre) * 0.5;
+        if (p) score += weight * distance(hex, p.centre);
       }
+      if (!score) score = distance(hex, end);
       if (score < bestScore || (score === bestScore && best && key(hex) < key(best))) {
         best = hex;
         bestScore = score;

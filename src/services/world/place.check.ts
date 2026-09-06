@@ -422,7 +422,7 @@ for (const hex of ordersHexes)
 for (const col of Array.from({ length: 9 }, (_, i) => `col${i}`))
   assert.ok(spread.placements[col], `${col} was dropped rather than given room`);
 
-// ---- The world reads north to south ----
+// ---- The world reads the way the work runs ----
 
 // A webhook in, a table, a submission out to a vendor, and a helper that only supports
 // the middle. Three places on the road and one beside it.
@@ -476,9 +476,19 @@ for (const [a, b] of [["intake", "store"], ["store", "outbound"]] as [string, st
 // story only ever reaches out -- submit integrates_with ezlynx -- so the frontier is past
 // the end of the journey, not before its beginning.
 assert.ok(
-  homeRow(EXTERNAL_TERRITORY) > homeRow("intake"),
+  homeCol(EXTERNAL_TERRITORY) > homeCol("intake"),
   "a system we reach out to stands beyond where the work arrives",
 );
+
+// The spine is geography, not a line drawn over it. Every stage of the story is further
+// along the reading direction than the one before, so the sequence survives hiding every
+// label and every connector on the map.
+for (const [a, b] of [["intake", "store"], ["store", "outbound"]] as [string, string][])
+  assert.ok(homeCol(a) < homeCol(b), `${b} does not read as coming after ${a}`);
+assert.equal(homeRow("intake"), homeRow("store"), "the stages of the story share one line");
+assert.equal(homeRow("store"), homeRow("outbound"), "the stages of the story share one line");
+// helper only supports the middle, so shared is not a stage: it belongs beside the story.
+assert.notEqual(homeRow("shared"), homeRow("store"), "supporting land sits on the spine");
 
 // Compactness is the last thing the layout optimises for, so there is no cap on how far
 // the world spreads. What there is a cap on is regions touching: every pair keeps clear

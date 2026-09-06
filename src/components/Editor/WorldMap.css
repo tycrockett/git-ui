@@ -221,6 +221,15 @@
   opacity: 0.9;
 }
 
+/* The ring is what makes a gate a landmark rather than one more structure: it is visible
+   as a shape when the map is too small to read anything written on it. */
+.world-structure-halo {
+  fill: none;
+  stroke: var(--theme-accent);
+  stroke-width: 2;
+  opacity: 0.55;
+}
+
 .world-structure[data-role="entry"] .world-structure-body {
   stroke: color-mix(in srgb, var(--theme-accent) 55%, var(--hue));
   stroke-width: 2.6;
@@ -301,6 +310,12 @@
 
 .world-field[data-external] {
   fill: color-mix(in srgb, var(--theme-fg) 4%, transparent);
+}
+
+/* The story is heavier ground than what stands beside it. Distance and weight are the
+   two things carrying the hierarchy, so supporting land is drawn as supporting land. */
+.world-field[data-role="aside"] {
+  opacity: 0.55;
 }
 
 .world-field[data-home] {
@@ -412,6 +427,18 @@
   stroke-width: 5;
 }
 
+/* A territory name is the map's landmark. The ones on the journey read first, the ones
+   beside it read second, and nothing else at this scale competes with either. */
+.world-territory-label[data-role="trunk"] {
+  fill: color-mix(in srgb, var(--theme-fg) 76%, transparent);
+  font-weight: 700;
+}
+
+.world-territory-label[data-role="aside"] {
+  fill: color-mix(in srgb, var(--theme-fg) 36%, transparent);
+  font-weight: 500;
+}
+
 .world-territory-label[data-home] {
   fill: color-mix(in srgb, var(--theme-accent) 70%, var(--theme-fg));
 }
@@ -442,6 +469,15 @@
 .world-label[data-tone="landmark"] .world-structure-name {
   fill: color-mix(in srgb, var(--theme-fg) 78%, transparent);
   font-weight: 500;
+}
+
+/* Where work enters and where it ends. Named at every scale, in the accent, because the
+   two of them are the anchors the rest of the map is read between. */
+.world-label[data-tone="gate"] .world-structure-name {
+  fill: color-mix(in srgb, var(--theme-accent) 82%, var(--theme-fg));
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  stroke-width: 5;
 }
 
 .world-label[data-tone="held"] .world-structure-name {

@@ -1,7 +1,7 @@
 // npx esbuild src/services/world/region.check.ts --bundle --platform=node --outfile=/tmp/region.cjs && node /tmp/region.cjs
 import assert from "node:assert/strict";
 import { distance, key } from "./hex";
-import { journeyOf } from "./journey";
+import { journeyOf, spineOf } from "./journey";
 import { ownerOf, territories } from "./place";
 import { affinity, layoutRegions, measure, separation } from "./region";
 import { formSites } from "./site";
@@ -54,7 +54,9 @@ for (const r of rels) record.relationships[r.id] = r;
 
 const owner = ownerOf(record);
 const sites = formSites(record, owner, null);
-const regions = layoutRegions(territories(record), sites, journeyOf(record), affinity(record, owner));
+const terr = territories(record);
+const spine = spineOf(record, journeyOf(record), owner, terr);
+const regions = layoutRegions(terr, sites, journeyOf(record), affinity(record, owner), spine);
 
 // ---- A region is big enough for what it holds ----
 
@@ -126,6 +128,23 @@ for (const id of stages) {
   );
 }
 
+// ---- D: the story is the geography ----
+
+// Hide every label and every connector and the sequence is still readable: the stages
+// run one way along one line, and what only supports them stands off that line.
+assert.deepEqual(spine.trunk, STAGES, "the trunk is not the run of work the model describes");
+const along = (id: string) => regions.get(id)!.centre.q + regions.get(id)!.centre.r / 2;
+for (let i = 1; i < STAGES.length; i++)
+  assert.ok(
+    along(STAGES[i - 1]) < along(STAGES[i]),
+    `${STAGES[i]} does not read as coming after ${STAGES[i - 1]}`,
+  );
+const line = regions.get(STAGES[0])!.centre.r;
+for (const id of STAGES)
+  assert.equal(regions.get(id)!.centre.r, line, `${id} wandered off the line the story runs on`);
+assert.ok(spine.aside.has("support"), "helper supports the work rather than carrying it");
+assert.notEqual(regions.get("support")!.centre.r, line, "supporting land sits on the spine");
+
 // ---- E: the outside is an island, and ours are not ----
 
 const outside = regions.get(EXTERNAL_TERRITORY);
@@ -136,7 +155,7 @@ if (outside) {
 
 // ---- Regions are decided by the model, not by what happened last time ----
 
-const again = layoutRegions(territories(record), formSites(record, owner, null), journeyOf(record), affinity(record, owner));
+const again = layoutRegions(terr, formSites(record, owner, null), journeyOf(record), affinity(record, owner), spine);
 for (const [id, region] of regions)
   assert.deepEqual(again.get(id)!.centre, region.centre, `${id} moved between two identical runs`);
 
