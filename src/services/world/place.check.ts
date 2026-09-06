@@ -1,6 +1,6 @@
 // npx esbuild src/services/world/place.check.ts --bundle --platform=node --outfile=/tmp/place.cjs && node /tmp/place.cjs
 import assert from "node:assert/strict";
-import { CENTRE, HEX_SLOTS, RING_SLOTS } from "./capacity";
+import { CENTRE, HEX_SLOTS } from "./capacity";
 import { distance, key, neighbors, parseKey, type Hex } from "./hex";
 import { hexesBySite, hexesByTerritory, ownerOf, placeWorld, territories } from "./place";
 import { formSites } from "./site";

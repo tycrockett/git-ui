@@ -1,6 +1,7 @@
 import { CENTRE, HEX_SLOTS, LAND_TYPES } from "./capacity";
 import { distance, key, neighbors, parseKey, spiral, type Hex } from "./hex";
 import { PERSISTENCE, TRANSPORT, isOutside } from "./gravity";
+import { bridgeable } from "./grammar";
 import { journeyOf } from "./journey";
 import { layoutRegions } from "./region";
 import { type Site, type Sites } from "./site";
@@ -93,9 +94,12 @@ export function territories(record: OntologyRecord): Map<string, Territory> {
 // not something standing on it.
 export function ownerOf(record: OntologyRecord): Map<string, string> {
   const held = containerOf(record);
+  // What happens between two places is drawn on the run between them, so it never stands
+  // anywhere and never asks for ground. A hex has to mean something.
+  const folded = bridgeable(record);
   const out = new Map<string, string>();
   for (const component of Object.values(record.components)) {
-    if (LAND_TYPES.has(component.type)) continue;
+    if (LAND_TYPES.has(component.type) || folded.has(component.id)) continue;
     // Somebody else's system stands outside ours, whatever container names it. Naming a
     // vendor as part of a responsibility says we integrate with it, not that we own it,
     // and land inside our border would say the second thing.
