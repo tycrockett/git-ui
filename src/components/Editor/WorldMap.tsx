@@ -22,7 +22,7 @@ import {
   structurePoint,
   type Route,
 } from "../../services/world/route";
-import { bandTier } from "../../services/world/scope";
+import { type Reach, type Way } from "../../services/world/scope";
 import { TYPE_ROLE } from "../../services/world/grammar";
 import { structureShape } from "../../services/world/structure";
 import { EXTERNAL_TERRITORY } from "../../services/world/types";
@@ -37,8 +37,7 @@ import {
   gatesAtom,
   detailBandsAtom,
   detailRoutesAtom,
-  roadBandsAtom,
-  routesAtom,
+  flowAnchorsAtom,
   hoveredIdAtom,
   selectNodeAtom,
   spineAtom,
@@ -84,6 +83,9 @@ const PLACE_TILE_PX = 14;
 const MIN_ZOOM = 24 / HEX_WIDTH;
 const MAX_ZOOM = 900 / HEX_WIDTH;
 const CHAR_PX = 7;
+// How far apart two runs leaving the same node have to be before the eye reads them as
+// two doors rather than one smear.
+const PORT_GAP = (26 * Math.PI) / 180;
 // A picked or pointed-at thing is always identifiable, so its name is cut rather than
 // dropped. This is the only place on the map where a name is ever shortened.
 const HELD_LABEL_MAX = 34;
@@ -141,10 +143,9 @@ export function WorldMap() {
   const territoryHexes = useAtomValue(territoryHexesAtom);
   const territoryOf = useAtomValue(territoryOfAtom);
   const siteOf = useAtomValue(siteOfAtom);
-  const routes = useAtomValue(routesAtom);
   const detailRoutes = useAtomValue(detailRoutesAtom);
-  const roadBands = useAtomValue(roadBandsAtom);
   const detail = useAtomValue(detailBandsAtom);
+  const anchors = useAtomValue(flowAnchorsAtom);
   const gates = useAtomValue(gatesAtom);
   const selected = useAtomValue(selectedIdsAtom);
   const hidden = useAtomValue(hiddenIdsAtom);
@@ -302,25 +303,67 @@ export function WorldMap() {
   const PLACE_CHAR = 0.78;
   const built = useMemo(() => occupiedHexes(world), [world]);
 
-  // Every road, laid once. The labels need to know where the roads are so they do not sit
-  // on them, and a lit run has to be drawn after the ones it crosses.
+  // Every revealed run, laid once. Nothing is on the map that the selection did not ask
+  // for, so there is no resting road network to merge with any more.
   const roads = useMemo(
     () =>
       record
-        ? [...routes, ...detailRoutes]
+        ? detailRoutes
             .map((route) => ({ route, points: routePoints(route, world, record, HEX, built, gates) }))
             .filter((road) => road.points.length >= 2)
         : [],
-    [routes, detailRoutes, world, record, built, gates],
+    [detailRoutes, world, record, built, gates],
   );
 
-  // What each drawn run stands for: its tier, and how many relationships it speaks for.
-  const bandOf = useMemo(() => {
-    const out = new Map<string, { tier: RouteTier; count: number; via: string | null }>();
-    for (const band of [...roadBands, ...detail])
-      out.set(band.rel.id, { tier: bandTier(band), count: band.members.length, via: band.via });
+  // Runs leave what was picked through their own doors. Every leg that touches the anchor
+  // is given a distinct bearing on a small ring around it, so the first segment of each
+  // one is unmistakable and no two cross in the ground immediately around the node.
+  const laid = useMemo(() => {
+    if (!anchors.size || !roads.length) return roads;
+    const out = roads.map((road) => ({ route: road.route, points: [...road.points] }));
+    const reach = (node: Standing) => node.radius * 1.9;
+    for (const id of anchors) {
+      const node = byId.get(id);
+      if (!node) continue;
+      const near = (p: Point) => Math.hypot(p.x - node.x, p.y - node.y) <= node.radius * 1.7;
+      const legs: Array<{ points: Point[]; end: number; angle: number }> = [];
+      for (const road of out) {
+        const p = road.points;
+        const at = near(p[0]) ? 0 : near(p[p.length - 1]) ? p.length - 1 : -1;
+        if (at < 0) continue;
+        const toward = p[at === 0 ? 1 : p.length - 2];
+        legs.push({ points: p, end: at, angle: Math.atan2(toward.y - node.y, toward.x - node.x) });
+      }
+      if (!legs.length) continue;
+      legs.sort((a, b) => a.angle - b.angle);
+      // Open the fan until no two doors are closer than PORT_GAP, without letting it wrap
+      // past a full turn: a node with nine runs on it gets nine evenly spaced doors.
+      const span = Math.min(PORT_GAP, (Math.PI * 2) / legs.length);
+      for (let pass = 0; pass < 3; pass++)
+        for (let i = 1; i < legs.length; i++)
+          if (legs[i].angle - legs[i - 1].angle < span)
+            legs[i].angle = legs[i - 1].angle + span;
+      for (const leg of legs)
+        leg.points[leg.end] = {
+          x: node.x + Math.cos(leg.angle) * reach(node),
+          y: node.y + Math.sin(leg.angle) * reach(node),
+        };
+    }
     return out;
-  }, [roadBands, detail]);
+  }, [roads, anchors, byId]);
+
+  // What each drawn run stands for: which way it travels relative to what was picked, and
+  // whether the pick is actually on it or it is only there to explain a neighbour.
+  const bandOf = useMemo(() => {
+    const out = new Map<string, { count: number; way: Way | null; reach: Reach }>();
+    for (const band of detail)
+      out.set(band.rel.id, {
+        count: band.members.length,
+        way: band.way ?? null,
+        reach: band.reach ?? "direct",
+      });
+    return out;
+  }, [detail]);
 
   // A place name belongs over open ground, not on top of the structures. Score every
   // parcel the territory owns by how built up it and its neighbours are, then take the
@@ -616,16 +659,11 @@ export function WorldMap() {
     if (traceSteps) return new Set(traceSteps.keys());
     // Pointing at something is asking about it, and the answer is the same one a pick
     // gets: this, what it works with, and nothing else.
-    const asked = new Set(selected);
-    if (hover) asked.add(hover.id);
-    if (!asked.size || !record) return null;
-    const out = new Set(asked);
-    // A region is asked about as a place: everything standing on it answers with it.
-    for (const [id, place] of territoryOf) if (asked.has(place)) out.add(id);
-    for (const rel of Object.values(record.relationships)) {
-      if (out.has(rel.source)) out.add(rel.target);
-      if (out.has(rel.target)) out.add(rel.source);
-    }
+    if (!anchors.size || !record) return null;
+    // Exactly what the revealed flow explains: the anchor, and the two ends of every run
+    // laid for it. Nothing is lit because it happens to neighbour something lit -- that is
+    // what put lines on the map nobody could account for.
+    const out = new Set(anchors);
     // Whatever the selection is owed is lit with it. Picking a region reveals the runs
     // inside it, and their ends are components no region id ever matches -- without this
     // the road is drawn and then dimmed to nothing.
@@ -634,15 +672,12 @@ export function WorldMap() {
       out.add(band.rel.target);
     }
     return out;
-  }, [traceSteps, selected, hover, record, detail, territoryOf]);
+  }, [traceSteps, anchors, record, detail]);
 
-  // The resting map has no roads on it at all. Geography says where the work goes; a line
-  // is an answer to a question, and the question is asked by pointing at something. Zoom
-  // never asks it -- zoom is about how much land is on screen, not how much is explained.
-  const shownRoads = useMemo(
-    () => roads.filter(({ route }) => isLit(lit, route)),
-    [roads, lit],
-  );
+  // The resting map has no roads on it at all, and a revealed one is only ever there
+  // because the selection called for it. There is nothing left to filter: if it is drawn,
+  // it can be explained in terms of what the user picked.
+  const shownRoads = laid;
 
   // The land under whatever is picked is lit with it, so a selection reads as a place.
   const homeTerritories = useMemo(() => {
@@ -658,6 +693,13 @@ export function WorldMap() {
   // Focus. A picked region is the map for as long as it is picked; every other territory
   // steps back rather than disappearing, so the geography still reads around it.
   const focused = selected.size > 0 && homeTerritories.size > 0;
+
+  // Hovering a revealed run narrows the question again: that run, its two ends, and
+  // nothing else on the map holds attention.
+  const onRoute = useMemo(() => {
+    const rel = hoverRoute ? record?.relationships[hoverRoute.id] : null;
+    return rel ? new Set([rel.source, rel.target]) : null;
+  }, [hoverRoute, record]);
 
   const view = useMemo(
     () => ({
@@ -898,8 +940,8 @@ export function WorldMap() {
             viewBox="0 0 10 10"
             refX="9"
             refY="5"
-            markerWidth="4.5"
-            markerHeight="4.5"
+            markerWidth="6"
+            markerHeight="6"
             orient="auto"
           >
             <path d="M0,1.5 L9,5 L0,8.5 Z" fill="context-stroke" />
@@ -1030,26 +1072,32 @@ export function WorldMap() {
               crosses rather than being broken by it. */}
           <g className="world-routes">
             {[...shownRoads]
-              .sort((a, b) => Number(isLit(lit, a.route)) - Number(isLit(lit, b.route)))
-              .map(({ route, points }) => (
-                <RouteLine
-                  key={route.id}
-                  route={route}
-                  points={points}
-                  lit={!lit ? null : isLit(lit, route)}
-                  spine={!!journey?.spine.has(route.relationshipId)}
-                  tier={bandOf.get(route.relationshipId)?.tier ?? "flow"}
-                  count={bandOf.get(route.relationshipId)?.count ?? 1}
-                  via={bandOf.get(route.relationshipId)?.via ?? null}
-                  note={record.relationships[route.relationshipId]?.description ?? null}
-                  level={level}
-                  journeyMode={journeyMode}
-                  hidden={hidden.has(route.source) || hidden.has(route.target)}
-                  onHover={(at) =>
-                    setHoverRoute(at ? { id: route.relationshipId, ...at } : null)
-                  }
-                />
-              ))}
+              // Direct runs are laid last so they pass over the context they are being
+              // explained against, never under it.
+              .sort(
+                (a, b) =>
+                  Number(bandOf.get(a.route.relationshipId)?.reach === "direct") -
+                  Number(bandOf.get(b.route.relationshipId)?.reach === "direct"),
+              )
+              .map(({ route, points }) => {
+                const band = bandOf.get(route.relationshipId);
+                return (
+                  <RouteLine
+                    key={route.id}
+                    route={route}
+                    points={points}
+                    way={band?.way ?? null}
+                    reach={band?.reach ?? "direct"}
+                    aside={!!hoverRoute && hoverRoute.id !== route.relationshipId}
+                    count={band?.count ?? 1}
+                    level={level}
+                    hidden={hidden.has(route.source) || hidden.has(route.target)}
+                    onHover={(at) =>
+                      setHoverRoute(at ? { id: route.relationshipId, ...at } : null)
+                    }
+                  />
+                );
+              })}
           </g>
 
           {/* Place names are the map's own layer: under the structures, over open ground. */}
@@ -1144,7 +1192,11 @@ export function WorldMap() {
                   standing={s}
                   zoom={camera.zoom}
                   selected={selected.has(s.id)}
-                  dim={(!!lit && !lit.has(s.id)) || (journeyMode && s.role === "supporting")}
+                  anchored={anchors.has(s.id)}
+                  dim={
+                    (onRoute ? !onRoute.has(s.id) : !!lit && !lit.has(s.id)) ||
+                    (journeyMode && s.role === "supporting")
+                  }
                   journeyMode={journeyMode}
                   step={traceSteps?.get(s.id)}
                   onPick={(additive) => selectNode({ id: s.id, additive })}
@@ -1260,61 +1312,55 @@ function segmentCrosses(
   return corners.some(([c, d]) => side(a, b, c, d));
 }
 
-const isLit = (lit: Set<string> | null, route: Route) =>
-  !!lit && lit.has(route.source) && lit.has(route.target);
-
-type RouteTier = ReturnType<typeof bandTier>;
-
 const RouteLine = memo(function RouteLine({
   route,
   points,
-  lit,
-  spine,
-  tier,
+  way,
+  reach,
+  aside,
   count,
-  via,
-  note,
   level,
-  journeyMode,
   hidden,
   onHover,
 }: {
   route: Route;
   points: Point[];
-  lit: boolean | null;
-  spine: boolean;
-  tier: RouteTier;
+  way: Way | null;
+  reach: Reach;
+  aside: boolean;
   count: number;
-  via: string | null;
-  note: string | null;
   level: Detail;
-  journeyMode: boolean;
   hidden: boolean;
   onHover: (at: { x: number; y: number } | null) => void;
 }) {
   if (hidden || points.length < 2) return null;
   const d = routeShape(points, HEX * 0.4);
-  const mid = points[Math.floor(points.length / 2)];
+  const head = points[0];
+  const tail = points[points.length - 1];
+  // The verb goes past the middle, away from the anchor: the first third of a run is the
+  // part that has to be readable, and a label sitting on what was clicked hides it.
+  const label = points[Math.min(points.length - 1, Math.ceil(points.length * 0.62))];
+  const dot = HEX * 0.055;
   return (
     <g
       className="world-route"
       data-kind={route.kind}
-      data-scale={route.scale}
       data-state={route.state}
-      data-lit={lit === true ? "" : undefined}
-      data-dim={lit === false ? "" : undefined}
       data-crossing={route.crossesBorder ? "" : undefined}
       data-gated={route.gates.length ? "" : undefined}
-      data-spine={spine ? "" : undefined}
-      data-tier={tier}
-      data-aside={journeyMode && !spine ? "" : undefined}
+      data-way={way ?? undefined}
+      data-reach={reach}
+      data-aside={aside ? "" : undefined}
     >
-      {/* Only the run being followed is cased. At rest the roads are faint enough that
-          two crossing is not a legibility problem, and a casing under every one of them
-          would carve a channel through the ground it is laid on. */}
-      {tier === "spine" && lit !== true && <path d={d} className="world-route-underlay" />}
-      {lit === true && <path d={d} className="world-route-casing" />}
-      <path d={d} markerEnd={tier === "spine" ? "url(#world-arrow)" : undefined} />
+      <path d={d} className="world-route-casing" />
+      <path d={d} markerEnd="url(#world-arrow)" />
+      {/* Which way the work is going, readable from any segment rather than only from the
+          far end. Direct runs alone -- context is quiet by definition. */}
+      {reach === "direct" && <path d={d} className="world-route-drift" />}
+      {/* A run either terminates at something or passes behind it. A dot is what makes the
+          difference visible: a line merely crossing a node never has one. */}
+      <circle cx={head.x} cy={head.y} r={dot} className="world-route-end" data-at="from" />
+      <circle cx={tail.x} cy={tail.y} r={dot} className="world-route-end" data-at="to" />
       {/* A run is thin, and the pointer is not. This is the part the user can actually hit. */}
       <path
         d={d}
@@ -1323,28 +1369,11 @@ const RouteLine = memo(function RouteLine({
         onPointerMove={(e) => onHover({ x: e.clientX, y: e.clientY })}
         onPointerLeave={() => onHover(null)}
       />
-      {/* Why the two are connected, in the model's own verb. The main road says it at
-          rest -- that is what makes the journey readable without asking -- and everything
-          else says it when it is asked about. */}
-      {lit === true && (
-        <text
-          x={mid.x}
-          y={mid.y - 6}
-          className="world-route-label"
-          data-via={via ? "" : undefined}
-          style={{ fontSize: 10 }}
-        >
-          {`${via ?? route.type}${count > 1 && (lit === true || level === "code") ? ` ×${count}` : ""}`}
-        </text>
-      )}
-      {lit === true && note && (
-        <text
-          x={mid.x}
-          y={mid.y + 9}
-          className="world-route-note"
-          style={{ fontSize: 8.5 }}
-        >
-          {note}
+      {/* Why the two are connected, in the model's own verb and nothing more. What it
+          means in prose belongs on the run's own tip, which leaves again. */}
+      {reach === "direct" && (
+        <text x={label.x} y={label.y - 7} className="world-route-label" style={{ fontSize: 10 }}>
+          {`${route.type}${count > 1 && level === "code" ? ` ×${count}` : ""}`}
         </text>
       )}
     </g>
@@ -1355,6 +1384,7 @@ const Structure = memo(function Structure({
   standing,
   zoom,
   selected,
+  anchored,
   dim,
   journeyMode,
   step,
@@ -1365,6 +1395,7 @@ const Structure = memo(function Structure({
   standing: Standing;
   zoom: number;
   selected: boolean;
+  anchored: boolean;
   dim: boolean;
   journeyMode: boolean;
   step?: number;
@@ -1388,6 +1419,7 @@ const Structure = memo(function Structure({
       data-grammar={TYPE_ROLE[component.type]}
       data-state={component.state}
       data-selected={selected ? "" : undefined}
+      data-anchor-of={anchored ? "" : undefined}
       data-dim={dim ? "" : undefined}
       data-anchor={anchor ? "" : undefined}
       data-role={role}
@@ -1408,6 +1440,9 @@ const Structure = memo(function Structure({
       {/* A gate is marked on the ground it stands on: work arrives here, or leaves from
           here. Ringed, because where the story starts and where it ends are the two things
           a first look at the map has to find, at any scale. */}
+      {/* What the flow on screen is being explained around. It has to stay the strongest
+          thing on the map or the user loses what they clicked. */}
+      {anchored && <circle r={radius * 2.1} className="world-structure-anchor" />}
       {gate && <circle r={radius * 1.5} className="world-structure-halo" />}
       {gate && role === "entry" && (
         <path

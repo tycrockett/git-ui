@@ -22,8 +22,8 @@ import { portGates, routeAll, type Gate } from "../services/world/route";
 import {
   asRecord,
   bandsOf,
-  defaultRoads,
-  detailBands,
+  flowBands,
+  type Depth,
 } from "../services/world/scope";
 import { emptyWorld, type World } from "../services/world/types";
 import {
@@ -268,17 +268,9 @@ export const bandsAtom = atom((get) => {
     : [];
 });
 
-export const roadBandsAtom = atom((get) => defaultRoads(get(bandsAtom)));
-
-// Only what the resting map shows is routed. Deliberately independent of the selection:
-// routeAll runs a Dijkstra per leg with nothing memoised, so a selection-dependent
-// routesAtom would re-sweep the whole world on every click.
-export const routesAtom = atom((get) => {
-  const record = get(ontologyShapeAtom);
-  const roads = get(roadBandsAtom);
-  if (!record || !roads.length) return [];
-  return routeAll(asRecord(record, roads), get(worldAtom), get(sitesAtom), get(gatesAtom));
-});
+// How far out from what is picked the map is willing to explain. One hop each way is the
+// answer to "what flows through this"; anything further is asked for on purpose.
+export const reachAtom = atom<Depth>({ up: 1, down: 1 });
 
 // Moving an object by hand makes it authoritative; the allocator never overrules it.
 export const pinPlacementAtom = atom(
@@ -356,10 +348,22 @@ export const traceStepsAtom = atom((get) => {
 // world does not route a road per frame.
 export const hoveredIdAtom = atom<string | null>(null);
 
+// What is picked, as things that stand on the map. Picking a region is picking everything
+// in it, so a region explains its own flow the way a single structure does.
+export const flowAnchorsAtom = atom((get) => {
+  const asked = get(askedIdsAtom);
+  if (!asked.size) return asked;
+  const owner = get(territoryOfAtom);
+  const out = new Set(asked);
+  for (const [id, place] of owner) if (asked.has(place)) out.add(id);
+  return out;
+});
+
 export const detailBandsAtom = atom((get) =>
-  detailBands(get(bandsAtom), get(roadBandsAtom), {
-    selected: get(askedIdsAtom),
+  flowBands(get(bandsAtom), {
+    anchors: get(flowAnchorsAtom),
     traceSteps: get(traceStepsAtom),
+    depth: get(reachAtom),
   }),
 );
 

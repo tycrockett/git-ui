@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { ownerOf, territories } from "./place";
 import { journeyOf } from "./journey";
-import { EDGE_BUDGET, asRecord, bandsOf, defaultRoads, detailBands } from "./scope";
+import { FLOW_BUDGET, asRecord, bandsOf, flowBands } from "./scope";
 import {
   emptyRecord,
   relationshipId,
@@ -76,21 +76,10 @@ assert.equal(scopeOf("quote", "quoteRow"), "internal", "same container is intern
 assert.equal(scopeOf("intake", "quote"), "flow", "across containers is a flow");
 assert.equal(scopeOf("quote", "EZLynx"), "boundary", "an external end is a boundary");
 
-const roads = defaultRoads(bands);
-// The resting map is the journey. Everything else exists and waits to be asked for.
-assert.ok(
-  roads.every((b) => b.spine),
-  "only the journey is drawn at rest",
-);
 assert.ok(
   bands.some((b) => b.scope === "internal"),
   "internal runs are still in the model",
 );
-// The fix: a run inside one region can be the main road. intake writes intakeLog never
-// leaves Pull Intake, and it is still how the work gets from the door to the log.
-const inside = bands.find((b) => b.scope === "internal" && b.rel.target === "intakeLog")!;
-assert.ok(inside.spine, "a forward run inside one region is on the journey");
-assert.ok(roads.includes(inside), "and it is drawn at rest, not left as a hairline");
 
 // ---- Aggregation ----
 
@@ -138,82 +127,123 @@ const dooredFlow = bandsFor(doored).filter((b) => b.scope === "flow");
 assert.equal(dooredFlow.length, 1);
 assert.equal(dooredFlow[0].rel.source, "d2", "the member leaving by a declared door is drawn");
 
-// ---- Edge budget ----
+// ---- Selection is one hop, and it is directed ----
 
-const hub = build(
-  [component("hub", "function"), ...Array.from({ length: 9 }, (_, i) => component(`leaf${i}`, "db_table"))],
+// A node with something feeding it and two things it feeds. Picking it should answer
+// exactly that and stop.
+const chain = build(
   [
-    container("Hub", ["hub"]),
-    ...Array.from({ length: 9 }, (_, i) => container(`Leaf${i}`, [`leaf${i}`])),
+    component("door", "api_endpoint"),
+    component("middle", "function"),
+    component("store", "db_table"),
+    component("notify", "function"),
+    component("far", "function"),
+    component("aside", "function"),
   ],
-  Array.from({ length: 9 }, (_, i) => rel("hub", "writes", `leaf${i}`)),
-);
-
-const hubBands = bandsFor(hub);
-const hubFlows = hubBands.filter((b) => b.scope === "flow");
-assert.equal(hubFlows.length, 9, "every pair is still a band: the model keeps all of them");
-// Nothing here is on a journey -- no entry, so no spine -- so the resting map is bare.
-assert.equal(defaultRoads(hubBands).length, 0, "a model with no journey draws no roads");
-
-// With an entry the hub's runs become the journey, and the budget still caps the star.
-const hubJourneyed = build(
-  [component("hub", "api_endpoint"), ...Array.from({ length: 9 }, (_, i) => component(`leaf${i}`, "db_table"))],
   [
-    container("Hub", ["hub"]),
-    ...Array.from({ length: 9 }, (_, i) => container(`Leaf${i}`, [`leaf${i}`])),
+    container("In", ["door"]),
+    container("Mid", ["middle"]),
+    container("Out", ["store", "notify"]),
+    container("Far", ["far"]),
+    container("Side", ["aside"]),
   ],
-  Array.from({ length: 9 }, (_, i) => rel("hub", "writes", `leaf${i}`)),
+  [
+    rel("door", "calls", "middle"),
+    rel("middle", "writes", "store"),
+    rel("middle", "calls", "notify"),
+    rel("notify", "calls", "far"),
+    rel("door", "calls", "aside"),
+  ],
 );
-const jBands = bandsFor(hubJourneyed);
-assert.equal(jBands.filter((b) => b.spine).length, 9, "every run carries the work forward");
-const hubRoads = defaultRoads(jBands);
-assert.equal(
-  hubRoads.length,
-  EDGE_BUDGET,
-  `only ${EDGE_BUDGET} of nine leave the hub in the resting view`,
-);
-
-// ---- Selection reveals what the budget dropped ----
-
-const dropped = jBands.filter((b) => b.spine).find((b) => !hubRoads.includes(b))!;
-const revealed = detailBands(jBands, hubRoads, {
-  selected: new Set([dropped.to]),
+const chainBands = bandsFor(chain);
+const one = { up: 1, down: 1 };
+const around = flowBands(chainBands, {
+  anchors: new Set(["middle"]),
   traceSteps: null,
+  depth: one,
 });
+const ids = new Set(around.map((b) => b.rel.id));
+
+assert.equal(around.length, 3, "one hop is what feeds it and what it feeds, and no more");
+assert.ok(ids.has(relationshipId("door", "calls", "middle")), "its predecessor is revealed");
+assert.ok(ids.has(relationshipId("middle", "writes", "store")), "its successors are revealed");
+assert.ok(ids.has(relationshipId("middle", "calls", "notify")));
+// This is the spaghetti: notify -> far is two hops away, and door -> aside never touches
+// the selection at all. Neither may appear on the strength of a click.
+assert.ok(!ids.has(relationshipId("notify", "calls", "far")), "two hops is not one hop");
+assert.ok(!ids.has(relationshipId("door", "calls", "aside")), "a sibling of a neighbour is not flow");
+
+const wayOf = (id: string) => around.find((b) => b.rel.id === id)!.way;
+assert.equal(wayOf(relationshipId("door", "calls", "middle")), "in", "what feeds it comes in");
+assert.equal(wayOf(relationshipId("middle", "writes", "store")), "out", "what it feeds goes out");
+assert.ok(around.every((b) => b.reach === "direct"), "every run at one hop is direct");
+assert.ok(around.every((b) => b.members.length === 1), "revealed runs are exact, never bundled");
 assert.ok(
-  revealed.some((b) => b.rel.id === dropped.rel.id),
-  "selecting the far container brings a dropped flow back",
-);
-assert.equal(
-  detailBands(jBands, hubRoads, { selected: new Set(), traceSteps: null }).length,
-  0,
-  "nothing selected reveals nothing",
-);
-assert.ok(
-  revealed.every((b) => b.members.length === 1),
-  "revealed runs are exact, never bundled",
+  around.every((b) => b.rel.source === "middle" || b.rel.target === "middle"),
+  "every visible run has the selection on one of its ends",
 );
 
-// A band already on the resting map is not routed twice.
-const kept = hubRoads[0];
+// Asking for depth brings the next hop, and it arrives marked as context so it can never
+// be drawn like the thing that was actually clicked.
+const deeper = flowBands(chainBands, {
+  anchors: new Set(["middle"]),
+  traceSteps: null,
+  depth: { up: 1, down: 2 },
+});
+const far = deeper.find((b) => b.rel.id === relationshipId("notify", "calls", "far"));
+assert.ok(far, "asking downstream reaches the next hop");
+assert.equal(far!.reach, "context", "and it is context, not a direct run");
+assert.equal(far!.way, "out", "travelling the way it was reached");
+assert.equal(
+  deeper.filter((b) => b.reach === "direct").length,
+  3,
+  "the direct runs are unchanged by asking for more",
+);
 assert.ok(
-  !detailBands(jBands, hubRoads, {
-    selected: new Set([kept.to]),
-    traceSteps: null,
-  }).some((b) => b.rel.id === kept.rel.id),
-  "a run already drawn is not added again by selection",
+  !deeper.some((b) => b.rel.id === relationshipId("door", "calls", "aside")),
+  "depth downstream does not open upstream",
+);
+
+assert.equal(
+  flowBands(chainBands, { anchors: new Set(), traceSteps: null, depth: one }).length,
+  0,
+  "nothing picked reveals nothing",
+);
+
+// Trace is the other question, and it is answered from the trace's own steps.
+const traced = flowBands(chainBands, {
+  anchors: new Set(),
+  traceSteps: new Map([["middle", 0], ["store", 1]]),
+  depth: one,
+});
+assert.equal(traced.length, 1, "a trace shows the runs between its own steps");
+assert.equal(traced[0].rel.id, relationshipId("middle", "writes", "store"));
+
+// A star cannot flood the map however many runs it has.
+const star = build(
+  [component("hub", "function"), ...Array.from({ length: 80 }, (_, i) => component(`leaf${i}`, "db_table"))],
+  [
+    container("Hub", ["hub"]),
+    ...Array.from({ length: 80 }, (_, i) => container(`Leaf${i}`, [`leaf${i}`])),
+  ],
+  Array.from({ length: 80 }, (_, i) => rel("hub", "writes", `leaf${i}`)),
+);
+assert.equal(
+  flowBands(bandsFor(star), { anchors: new Set(["hub"]), traceSteps: null, depth: one }).length,
+  FLOW_BUDGET,
+  "past the budget an explanation is a mesh, so it stops",
 );
 
 // ---- What the router is handed ----
 
 assert.deepEqual(
-  Object.keys(asRecord(base, roads)).sort(),
+  Object.keys(asRecord(base, around)).sort(),
   Object.keys(base).sort(),
   "the routed record is the same shape, only thinner",
 );
 assert.equal(
-  Object.keys(asRecord(base, roads).relationships).length,
-  roads.length,
+  Object.keys(asRecord(chain, around).relationships).length,
+  around.length,
   "the router sees exactly the visible representatives",
 );
 
