@@ -535,10 +535,19 @@ const meetings = (world: World) => {
     }
   return pairs.size;
 };
-// borderEdges draws a shared edge once, from one side of it, so every meeting is one
-// inner border and no meeting is left unmarked.
+// Every meeting is drawn from both sides, so each territory has a complete outline and
+// neither of the two owns the line between them.
 const inner = borderEdges(told).filter((edge) => !edge.outer).length;
-assert.equal(inner, meetings(told), "every place two regions meet is drawn as a border");
+assert.equal(inner, meetings(told) * 2, "every place two regions meet is drawn from both sides");
+const sides = new Map<string, Set<string>>();
+for (const edge of borderEdges(told)) {
+  if (edge.outer) continue;
+  const at = key(edge.hex) + ":" + edge.side;
+  const pair = [key(edge.hex), key(neighbors(edge.hex)[edge.side])].sort().join("|");
+  (sides.get(pair) ?? sides.set(pair, new Set()).get(pair)!).add(edge.territory + "@" + at);
+}
+for (const [pair, drawn] of sides)
+  assert.equal(drawn.size, 2, `${pair} is outlined by only one of the two regions that meet there`);
 
 // Enough land to force growth, and the gutter still holds.
 const crowd = emptyRecord();
@@ -555,7 +564,7 @@ const packed = lay(crowd, null);
 const shared = Object.entries(hexesByTerritory(packed)).length;
 assert.equal(
   borderEdges(packed).filter((edge) => !edge.outer).length,
-  meetings(packed),
+  meetings(packed) * 2,
   "every border in a crowded world is still drawn",
 );
 assert.ok(shared >= 0);

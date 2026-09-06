@@ -86,4 +86,37 @@ for (const hex of spiral({ q: 0, r: 0 }, 3)) {
   assert.deepEqual(fromPixel({ x: off.x + 12, y: off.y - 9 }, 46), hex, "a point inside the tile is that tile");
 }
 
+
+// ---- A side and the neighbour it faces are the same line ----
+
+// Borders, gates and doors are all addressed by a direction index and drawn from a corner
+// pair. If the winding does not line up with DIRECTIONS, four of the six sides are drawn
+// on the wrong edge and a region's outline comes out half missing.
+for (const hex of [{ q: 0, r: 0 }, { q: 3, r: -2 }, { q: -4, r: 5 }]) {
+  const pts = corners(hex, 96);
+  const here = toPixel(hex, 96);
+  for (let side = 0; side < 6; side++) {
+    const neighbour = toPixel(add(hex, DIRECTIONS[side]), 96);
+    const a = pts[side];
+    const b = pts[(side + 1) % 6];
+    const edge = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const between = { x: (here.x + neighbour.x) / 2, y: (here.y + neighbour.y) / 2 };
+    assert.ok(
+      Math.hypot(edge.x - between.x, edge.y - between.y) < 1e-6,
+      `side ${side} of ${key(hex)} is not the line it shares with the neighbour that way`,
+    );
+    // And the two parcels agree on where that line is, from either side of it.
+    const mirror = corners(add(hex, DIRECTIONS[side]), 96);
+    const back = (side + 3) % 6;
+    const theirs = {
+      x: (mirror[back].x + mirror[(back + 1) % 6].x) / 2,
+      y: (mirror[back].y + mirror[(back + 1) % 6].y) / 2,
+    };
+    assert.ok(
+      Math.hypot(edge.x - theirs.x, edge.y - theirs.y) < 1e-6,
+      `${key(hex)} and its neighbour disagree about where side ${side} falls`,
+    );
+  }
+}
+
 console.log("hex.check ok");

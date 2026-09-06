@@ -135,6 +135,25 @@
   --hue: var(--bolt-family-concept);
 }
 
+/* Everything else a structure is made of is an outline or a transparent icon, and an
+   outline is only clickable where it is painted. This is what is actually clicked. */
+.world-structure-hit {
+  fill: transparent;
+  stroke: none;
+  pointer-events: all;
+}
+
+/* An icon is decoration over that target: it must never eat the click or block the one
+   underneath it. */
+.world-structure-icon,
+.world-structure-body,
+.world-structure-detail,
+.world-structure-gate,
+.world-structure-halo,
+.world-structure-anchor {
+  pointer-events: none;
+}
+
 .world-structure[data-family="data"] { --hue: var(--bolt-family-data); }
 .world-structure[data-family="compute"] { --hue: var(--bolt-family-compute); }
 .world-structure[data-family="external"] { --hue: var(--bolt-family-external); }
