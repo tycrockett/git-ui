@@ -15,7 +15,7 @@ import { bracketedPaste, buildAskPrompt, forkCommand } from "../services/ontolog
 import { TYPE_FAMILY, type Family } from "../services/ontology/visuals";
 import { flowGaps, flowOf, type Flow } from "../services/world/flow";
 import { layersOf } from "../services/world/gravity";
-import { journeyOf } from "../services/world/journey";
+import { journeyOf, spineOf } from "../services/world/journey";
 import { hexesByTerritory, ownerOf, placeWorld, territories, withOutside } from "../services/world/place";
 import { formSites, type Sites } from "../services/world/site";
 import { portGates, routeAll, type Gate } from "../services/world/route";
@@ -307,6 +307,15 @@ export type Trace = { rootId: string; depth: number };
 export const journeyAtom = atom((get) => {
   const record = get(ontologyShapeAtom);
   return record ? journeyOf(record) : null;
+});
+
+// The journey read as geography: which territories the story runs through, in order,
+// and which stand beside it. The map's visual hierarchy is built on this.
+export const spineAtom = atom((get) => {
+  const record = get(ontologyShapeAtom);
+  const journey = get(journeyAtom);
+  if (!record || !journey) return null;
+  return spineOf(record, journey, get(territoryOfAtom), get(territoriesAtom));
 });
 
 // The overlay. The world does not move for it: it is the same map, read as a story.

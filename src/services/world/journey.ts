@@ -1,4 +1,5 @@
 import { LAND_TYPES } from "./capacity";
+import { EXTERNAL_TERRITORY, type Territory } from "./types";
 import type { OntologyRecord, OntologyType, RelationshipType } from "../ontology/types";
 
 // Where the software begins, what it does next, and where it ends up.
@@ -240,4 +241,164 @@ function places(
     .map(([id]) => id);
 
   return { territoryOrder, stages, supporting };
+}
+
+// The journey as geography rather than as a set of edges. The trunk is the dominant run
+// of work through the territories: where it enters, the places it actually travels, where
+// it ends. Everything else on the landmass -- a catalog read from everywhere, a log
+// written to from everywhere, shared infrastructure -- stands beside that story, and the
+// map is arranged so a reader can tell the two apart before reading a single name.
+export type Spine = {
+  trunk: string[];
+  aside: Set<string>;
+  entries: Set<string>;
+  terminals: Set<string>;
+  inflow: Map<string, number>;
+  outflow: Map<string, number>;
+};
+
+export function spineOf(
+  record: OntologyRecord,
+  journey: Journey,
+  territoryOf: Map<string, string>,
+  terr: Map<string, Territory>,
+): Spine {
+  const placeOf = (id: string): string | null =>
+    territoryOf.get(id) ?? (terr.has(id) ? id : null);
+
+  const inflow = new Map<string, number>();
+  const outflow = new Map<string, number>();
+  const bump = (at: Map<string, number>, id: string) => at.set(id, (at.get(id) ?? 0) + 1);
+
+  for (const id of journey.spine) {
+    const rel = record.relationships[id];
+    if (!rel) continue;
+    const from = placeOf(rel.source);
+    const to = placeOf(rel.target);
+    if (!from || !to || from === to) continue;
+    if (from === EXTERNAL_TERRITORY || to === EXTERNAL_TERRITORY) continue;
+    bump(outflow, from);
+    bump(inflow, to);
+  }
+
+  const entries = new Set<string>();
+  const terminals = new Set<string>();
+  for (const id of journey.gates) {
+    const place = placeOf(id);
+    if (!place || place === EXTERNAL_TERRITORY) continue;
+    if (journey.roles.get(id) === "entry") entries.add(place);
+    else terminals.add(place);
+  }
+
+  // How much work each place hands to each other place, read off the spine. Two places
+  // that hand work both ways keep only the heavier direction: a retry is not a stage.
+  const traffic = new Map<string, Map<string, number>>();
+  const at = (id: string) => journey.territoryOrder.get(id) ?? 1;
+  const bumpEdge = (from: string, to: string) => {
+    const edges = traffic.get(from) ?? new Map<string, number>();
+    edges.set(to, (edges.get(to) ?? 0) + 1);
+    traffic.set(from, edges);
+  };
+  for (const id of journey.spine) {
+    const rel = record.relationships[id];
+    if (!rel) continue;
+    const from = placeOf(rel.source);
+    const to = placeOf(rel.target);
+    if (!from || !to || from === to) continue;
+    if (from === EXTERNAL_TERRITORY || to === EXTERNAL_TERRITORY) continue;
+    bumpEdge(from, to);
+  }
+
+  const places = new Set<string>([...inflow.keys(), ...outflow.keys(), ...terr.keys()]);
+
+  const forward = new Map<string, Map<string, number>>();
+  for (const [from, edges] of traffic)
+    for (const [to, weight] of edges) {
+      const back = traffic.get(to)?.get(from) ?? 0;
+      if (back > weight || (back === weight && to < from)) continue;
+      const kept = forward.get(from) ?? new Map<string, number>();
+      kept.set(to, weight);
+      forward.set(from, kept);
+    }
+
+  // Where most of the map drains and nothing carries on: a log, a metrics store, an audit
+  // trail. Work does arrive there, but arriving there is not a step of the story, so it
+  // cannot be a stage of it -- it is shared ground beside the journey.
+  const feeders = new Map<string, Set<string>>();
+  for (const [from, edges] of traffic)
+    for (const to of edges.keys())
+      (feeders.get(to) ?? feeders.set(to, new Set<string>()).get(to)!).add(from);
+  const drain = (id: string) => {
+    const fed = feeders.get(id)?.size ?? 0;
+    return !forward.get(id)?.size && fed >= 2 && fed * 2 > traffic.size;
+  };
+
+  const nodes = [...places]
+    .filter((id) => id !== EXTERNAL_TERRITORY && !drain(id))
+    .sort((a, b) => at(a) - at(b) || (a < b ? -1 : 1));
+
+  // The dominant journey is the heaviest run from somewhere work enters to somewhere it
+  // ends -- not every place work happens to pass through. A catalog read from everywhere
+  // and a log written to from everywhere both carry traffic; neither is a stage.
+  const heaviest = (starts: Set<string>): string[] => {
+    const best = new Map<string, number>();
+    const cameFrom = new Map<string, string | null>();
+    for (const id of nodes) {
+      best.set(id, starts.has(id) ? 0 : -Infinity);
+      cameFrom.set(id, null);
+    }
+    for (let pass = 0; pass < nodes.length; pass++) {
+      let moved = false;
+      for (const from of nodes) {
+        const standing = best.get(from)!;
+        if (standing === -Infinity) continue;
+        for (const [to, weight] of forward.get(from) ?? []) {
+          if (!best.has(to)) continue;
+          // A stage is worth more than a busy edge: the spine is the sequence of places
+          // the work passes through, and traffic only settles which of two runs is it.
+          const run = standing + 1 + Math.min(weight, 12) * 0.05;
+          const held = best.get(to)!;
+          if (run > held || (run === held && cameFrom.get(to) !== null && from < cameFrom.get(to)!)) {
+            best.set(to, run);
+            cameFrom.set(to, from);
+            moved = true;
+          }
+        }
+      }
+      if (!moved) break;
+    }
+
+    let last: string | null = null;
+    let top = -Infinity;
+    for (const id of nodes) {
+      const reach = best.get(id)!;
+      if (reach === -Infinity) continue;
+      const score = reach + (terminals.has(id) ? 1 : 0);
+      if (score > top || (score === top && last !== null && at(id) > at(last))) {
+        top = score;
+        last = id;
+      }
+    }
+
+    const run: string[] = [];
+    for (let step = last; step; step = cameFrom.get(step) ?? null) {
+      if (run.includes(step)) break;
+      run.unshift(step);
+    }
+    return run;
+  };
+
+  // Where the work gets in is where the story starts. A model with no entry at all is
+  // read from wherever the heaviest run happens to begin.
+  let trunk = heaviest(entries.size ? entries : new Set(nodes));
+  if (trunk.length < 2) trunk = heaviest(new Set(nodes));
+  // Nothing carries work anywhere, so there is no story to read. The model's own stages,
+  // in order, are the closest honest thing to one.
+  if (trunk.length < 2) trunk = nodes.filter((id) => journey.stages.includes(id));
+
+  const on = new Set(trunk);
+  const aside = new Set(
+    [...places].filter((id) => id !== EXTERNAL_TERRITORY && !on.has(id)),
+  );
+  return { trunk, aside, entries, terminals, inflow, outflow };
 }
