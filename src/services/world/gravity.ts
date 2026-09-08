@@ -78,15 +78,7 @@ export const TRANSPORT = new Set<OntologyType>(["queue", "event", "trigger"]);
 //
 // Deliberately not read from the journey. A journey outcome is where the work stops --
 // a table nothing is written onward from -- which is the deepest interior, not a door.
-//
-// ports:false asks the stricter question, which is the one geography needs. A container
-// naming a table as one of its ports is true and worth reporting, but a well-ported model
-// names most of its internals, and a district that half the map belongs to teaches nobody
-// where an endpoint lives.
-export function layersOf(
-  record: OntologyRecord,
-  { ports = true }: { ports?: boolean } = {},
-): Map<string, Layer> {
+export function layersOf(record: OntologyRecord): Map<string, Layer> {
   const out = new Map<string, Layer>();
   for (const component of Object.values(record.components))
     out.set(component.id, component.layer ?? LAYER_PRIOR[component.type]);
@@ -100,9 +92,8 @@ export function layersOf(
 
   // A container naming a component as one of its ports is the container saying this is
   // where it is reached: the model's own word for a door.
-  if (ports)
-    for (const container of Object.values(record.containers))
-      for (const port of container.ports) for (const id of port.componentIds) edge(id);
+  for (const container of Object.values(record.containers))
+    for (const port of container.ports) for (const id of port.componentIds) edge(id);
 
   // Talking straight to something outside us is what makes a thing an adapter, whatever
   // its type says.
