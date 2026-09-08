@@ -23,7 +23,7 @@ import {
   type Route,
 } from "../../services/world/route";
 import { type Reach, type Way } from "../../services/world/scope";
-import { TYPE_ROLE } from "../../services/world/grammar";
+import { TYPE_ROLE, upstream } from "../../services/world/grammar";
 import { structureShape } from "../../services/world/structure";
 import { EXTERNAL_TERRITORY } from "../../services/world/types";
 import type { JourneyRole } from "../../services/world/journey";
@@ -130,7 +130,7 @@ type MapLabel = {
   size: number;
   lines: string[];
   technical: string | null;
-  tone: "held" | "landmark" | "gate";
+  tone: "held" | "gate" | "far";
   above: boolean;
 };
 type Box = [number, number, number, number];
@@ -314,7 +314,13 @@ export function WorldMap() {
     () =>
       record
         ? detailRoutes
-            .map((route) => ({ route, points: routePoints(route, world, record, HEX, built, gates) }))
+            .map((route) => {
+              const points = routePoints(route, world, record, HEX, built, gates);
+              // Laid the way the work moves, not the way the line was written. routeAll
+              // walks source to target; a read's data comes back the other way, and the
+              // arrowhead, the drift and the endpoint dots all read off the point order.
+              return { route, points: upstream(route.type) ? points.reverse() : points };
+            })
             .filter((road) => road.points.length >= 2)
         : [],
     [detailRoutes, world, record, built, gates],
@@ -736,6 +742,19 @@ export function WorldMap() {
     return out;
   }, [structures, hidden, spine, territoryHexes, territoryOf]);
 
+  // The far end of every direct run. A revealed flow that says CALLS and points at an
+  // unnamed dot cannot answer the question the click asked, so this is the one place a
+  // name is not decoration -- it is the answer.
+  const farEnds = useMemo(() => {
+    const out = new Set<string>();
+    for (const band of detail) {
+      if (band.reach !== "direct") continue;
+      const far = anchors.has(band.rel.source) ? band.rel.target : band.rel.source;
+      if (!anchors.has(far)) out.add(far);
+    }
+    return out;
+  }, [detail, anchors]);
+
   // Picking anything in a site is picking the site: the parcel it anchors and every
   // parcel it grew into answer together, which is what makes a site one place.
   const heldSites = useMemo(() => {
@@ -797,8 +816,8 @@ export function WorldMap() {
     // A revealed run says what it is, and it says it before any name is set, so a name
     // never lands on top of the answer the user just asked for.
     for (const { route, points } of shownRoads) {
-      const mid = points[Math.floor(points.length / 2)];
-      clear([mid.x, mid.y - 6, route.type.length * CHAR_PX, 14]);
+      const at = verbAt(points);
+      clear([at.x, at.y, route.type.length * CHAR_PX, 14]);
     }
 
     const out: MapLabel[] = [];
@@ -806,13 +825,16 @@ export function WorldMap() {
     const add = (s: Standing, tone: MapLabel["tone"]) => {
       if (seen.has(s.id) || hidden.has(s.id) || !onScreen(s.x, s.y)) return;
       // A system reading has no room for the things inside a region, so it does not draw
-      // them and does not name them. Only the region and its gates are read at that scale.
-      if (level === "system" && !s.anchor && !s.gate) return;
+      // them and does not name them. Only the region, its gates, and whatever a selection
+      // revealed are read at that scale.
+      if (level === "system" && !s.anchor && !s.gate && !lit?.has(s.id)) return;
       const held = tone === "held";
       // Where work enters and where it ends anchor the whole map, so they are named at
       // every scale and are sized to be read rather than to fit a parcel.
       const gate = tone === "gate";
-      const firm = held || gate;
+      // A name the user asked for one way or another. It moves to fit rather than being
+      // dropped, because dropping it loses the answer.
+      const firm = held || gate || tone === "far";
       // A name is part of the map, not an overlay on it: it is set in world units, so it
       // fills the parcel its own object stands on at every zoom instead of shrinking to a
       // speck inside it. Whether it is drawn at all is still a question of zoom, asked by
@@ -889,11 +911,14 @@ export function WorldMap() {
     // Entering a site names what stands in it, and only what stands in it.
     if (heldSites.size)
       for (const s of structures) if (s.siteId && heldSites.has(s.siteId)) add(s, "held");
+    // What the revealed flow runs to and from. Named after what is held, so the thing that
+    // was clicked keeps the brighter label and stays the origin of the picture.
+    for (const s of structures) if (farEnds.has(s.id)) add(s, "far");
     // Where the story starts and where it ends, at every scale. Nothing else on the map
     // says its name unasked.
     for (const s of structures) if (landmarks.has(s.id)) add(s, "gate");
     return out;
-  }, [structures, byId, labels, landmarks, shownRoads, bandOf, level, selected, hover, heldSites, hidden, camera, view]);
+  }, [structures, byId, labels, landmarks, farEnds, lit, shownRoads, bandOf, level, selected, hover, heldSites, hidden, camera, view]);
 
   const hovered = hover ? byId.get(hover.id) : null;
 
@@ -1189,8 +1214,9 @@ export function WorldMap() {
             {structures.map((s) => {
               if (!onScreen(s.x, s.y) || hidden.has(s.id)) return null;
               // Zoomed out the contents of a region are not the story. Its anchors give the
-              // land its texture and its gates are landmarks; the rest is not drawn at all.
-              if (level === "system" && !s.anchor && !s.gate) return null;
+              // land its texture and its gates are landmarks; the rest is not drawn -- unless
+              // a selection revealed it, which is the user asking for exactly that thing.
+              if (level === "system" && !s.anchor && !s.gate && !lit?.has(s.id)) return null;
               return (
                 <Structure
                   key={s.id}
@@ -1283,6 +1309,39 @@ export function WorldMap() {
   );
 }
 
+// Half way along a run, and which way is sideways there. Taking the middle of the point
+// list instead lands on the far end of a two-point run -- exactly where that end's own
+// name goes -- and two thirds along a four-point one.
+function midway(points: Point[]): { x: number; y: number; nx: number; ny: number } {
+  let total = 0;
+  for (let i = 1; i < points.length; i++)
+    total += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  let want = total / 2;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    if (want > len && i < points.length - 1) {
+      want -= len;
+      continue;
+    }
+    const t = Math.min(1, want / len);
+    return {
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+      nx: (b.y - a.y) / len,
+      ny: -(b.x - a.x) / len,
+    };
+  }
+  return { x: points[0].x, y: points[0].y, nx: 0, ny: -1 };
+}
+
+// The verb's own ground, beside the run rather than on it.
+const verbAt = (points: Point[]) => {
+  const half = midway(points);
+  return { x: half.x + half.nx * HEX * 0.16, y: half.y + half.ny * HEX * 0.16 };
+};
+
 // Does this run of road pass through the box a name wants? Either an end sits inside it,
 // or the run cuts one of its sides.
 function segmentCrosses(
@@ -1342,9 +1401,7 @@ const RouteLine = memo(function RouteLine({
   const d = routeShape(points, HEX * 0.4);
   const head = points[0];
   const tail = points[points.length - 1];
-  // The verb goes past the middle, away from the anchor: the first third of a run is the
-  // part that has to be readable, and a label sitting on what was clicked hides it.
-  const label = points[Math.min(points.length - 1, Math.ceil(points.length * 0.62))];
+  const label = verbAt(points);
   const dot = HEX * 0.055;
   return (
     <g
@@ -1377,7 +1434,7 @@ const RouteLine = memo(function RouteLine({
       {/* Why the two are connected, in the model's own verb and nothing more. What it
           means in prose belongs on the run's own tip, which leaves again. */}
       {reach === "direct" && (
-        <text x={label.x} y={label.y - 7} className="world-route-label" style={{ fontSize: 10 }}>
+        <text x={label.x} y={label.y} className="world-route-label" style={{ fontSize: 10 }}>
           {`${route.type}${count > 1 && level === "code" ? ` ×${count}` : ""}`}
         </text>
       )}

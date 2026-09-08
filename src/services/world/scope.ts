@@ -1,5 +1,5 @@
 import type { OntologyRecord, Relationship } from "../ontology/types";
-import { crossings, type Crossing } from "./grammar";
+import { crossings, provider, receiver, type Crossing } from "./grammar";
 import type { Journey } from "./journey";
 import { EXTERNAL_TERRITORY, type Territory } from "./types";
 
@@ -136,8 +136,8 @@ export function flowBands(bands: Band[], pick: Pick): Band[] {
 
   if (traceSteps) {
     for (const m of all) {
-      const from = traceSteps.get(m.rel.source);
-      const to = traceSteps.get(m.rel.target);
+      const from = traceSteps.get(provider(m.rel));
+      const to = traceSteps.get(receiver(m.rel));
       if (from === undefined || to === undefined) continue;
       push(m, to >= from ? "out" : "in", "direct");
     }
@@ -145,18 +145,22 @@ export function flowBands(bands: Band[], pick: Pick): Band[] {
   }
   if (!anchors.size) return [];
 
-  const bySource = new Map<string, Member[]>();
-  const byTarget = new Map<string, Member[]>();
+  // Indexed by where the work actually moves, not by how the line was declared: what
+  // "downstream" means is what this thing hands on, and a read hands nothing on.
+  const gives = new Map<string, Member[]>();
+  const takes = new Map<string, Member[]>();
   for (const m of all) {
-    (bySource.get(m.rel.source) ?? bySource.set(m.rel.source, []).get(m.rel.source)!).push(m);
-    (byTarget.get(m.rel.target) ?? byTarget.set(m.rel.target, []).get(m.rel.target)!).push(m);
+    const from = provider(m.rel);
+    const to = receiver(m.rel);
+    (gives.get(from) ?? gives.set(from, []).get(from)!).push(m);
+    (takes.get(to) ?? takes.set(to, []).get(to)!).push(m);
   }
 
   // One sweep outward per hop, downstream and upstream kept apart so the first hop of
   // each is laid before any second hop can claim a run as context.
   const sweep = (way: Way, hops: number): Set<string>[] => {
-    const index = way === "out" ? bySource : byTarget;
-    const onward = (rel: Relationship) => (way === "out" ? rel.target : rel.source);
+    const index = way === "out" ? gives : takes;
+    const onward = (rel: Relationship) => (way === "out" ? receiver(rel) : provider(rel));
     const rings: Set<string>[] = [];
     let frontier = new Set(anchors);
     for (let step = 0; step < hops; step++) {
@@ -173,8 +177,8 @@ export function flowBands(bands: Band[], pick: Pick): Band[] {
   };
 
   const lay = (way: Way, from: Set<string>[], reach: Reach, step: number) => {
-    const index = way === "out" ? bySource : byTarget;
-    const onward = (rel: Relationship) => (way === "out" ? rel.target : rel.source);
+    const index = way === "out" ? gives : takes;
+    const onward = (rel: Relationship) => (way === "out" ? receiver(rel) : provider(rel));
     for (const id of from[step] ?? [])
       for (const m of index.get(id) ?? []) {
         if (onward(m.rel) === id) continue;

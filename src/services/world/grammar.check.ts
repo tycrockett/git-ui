@@ -1,8 +1,9 @@
 // npx esbuild src/services/world/grammar.check.ts --bundle --platform=node --outfile=/tmp/grammar.cjs && node /tmp/grammar.cjs
 import assert from "node:assert/strict";
-import { TYPE_ROLE, bridgeable, crossings, roleOf } from "./grammar";
+import { CARRIES_TO, TYPE_ROLE, bridgeable, crossings, provider, receiver, roleOf, upstream } from "./grammar";
 import {
   ONTOLOGY_TYPES,
+  RELATIONSHIP_TYPES,
   emptyRecord,
   relationshipId,
   type Component,
@@ -63,5 +64,24 @@ for (const row of rows) {
 // What was not folded is untouched.
 assert.ok(rows.some((r) => r.rel.source === "engine" && r.rel.target === "doc" && !r.via));
 assert.ok(rows.some((r) => r.rel.target === "dangling"), "and a dangling event still connects");
+
+
+// ---- A run is drawn the way the work moves, not the way the line was written ----
+
+// Every relationship type has an answer, or a new one silently draws its arrow at the
+// wrong end.
+for (const type of RELATIONSHIP_TYPES)
+  assert.ok(CARRIES_TO[type], `${type} does not say which end it carries to`);
+
+const read = { id: "r", source: "fn", target: "cfg", type: "reads" as const, state: "discovered" as const, sessionId: null };
+const call = { ...read, id: "c", type: "calls" as const };
+assert.equal(provider(read), "cfg", "the thing being read is what puts data on the wire");
+assert.equal(receiver(read), "fn", "and the reader is what takes it off");
+assert.ok(upstream("reads"), "a read is drawn back from its target");
+assert.equal(provider(call), "fn", "a call runs the way it is declared");
+assert.equal(receiver(call), "cfg");
+assert.ok(!upstream("calls"));
+for (const type of ["depends_on", "consumes", "receives"] as const)
+  assert.ok(upstream(type), `${type} travels back toward its source`);
 
 console.log("grammar.check ok");
