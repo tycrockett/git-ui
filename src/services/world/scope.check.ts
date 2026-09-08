@@ -139,6 +139,7 @@ const chain = build(
     component("notify", "function"),
     component("far", "function"),
     component("aside", "function"),
+    component("config", "config"),
   ],
   [
     container("In", ["door"]),
@@ -146,6 +147,7 @@ const chain = build(
     container("Out", ["store", "notify"]),
     container("Far", ["far"]),
     container("Side", ["aside"]),
+    container("Cfg", ["config"]),
   ],
   [
     rel("door", "calls", "middle"),
@@ -153,6 +155,7 @@ const chain = build(
     rel("middle", "calls", "notify"),
     rel("notify", "calls", "far"),
     rel("door", "calls", "aside"),
+    rel("middle", "reads", "config"),
   ],
 );
 const chainBands = bandsFor(chain);
@@ -164,7 +167,7 @@ const around = flowBands(chainBands, {
 });
 const ids = new Set(around.map((b) => b.rel.id));
 
-assert.equal(around.length, 3, "one hop is what feeds it and what it feeds, and no more");
+assert.equal(around.length, 4, "one hop is what feeds it and what it feeds, and no more");
 assert.ok(ids.has(relationshipId("door", "calls", "middle")), "its predecessor is revealed");
 assert.ok(ids.has(relationshipId("middle", "writes", "store")), "its successors are revealed");
 assert.ok(ids.has(relationshipId("middle", "calls", "notify")));
@@ -176,6 +179,14 @@ assert.ok(!ids.has(relationshipId("door", "calls", "aside")), "a sibling of a ne
 const wayOf = (id: string) => around.find((b) => b.rel.id === id)!.way;
 assert.equal(wayOf(relationshipId("door", "calls", "middle")), "in", "what feeds it comes in");
 assert.equal(wayOf(relationshipId("middle", "writes", "store")), "out", "what it feeds goes out");
+// A read is declared from the reader and the data comes back the other way, so it is
+// something feeding this node, not something it feeds. Drawing it "out" pointed every
+// dependency and every lookup on the map backwards.
+assert.equal(
+  wayOf(relationshipId("middle", "reads", "config")),
+  "in",
+  "a read is declared outward and travels inward",
+);
 assert.ok(around.every((b) => b.reach === "direct"), "every run at one hop is direct");
 assert.ok(around.every((b) => b.members.length === 1), "revealed runs are exact, never bundled");
 assert.ok(
@@ -190,13 +201,19 @@ const deeper = flowBands(chainBands, {
   traceSteps: null,
   depth: { up: 1, down: 2 },
 });
+// Depth follows the work too: what config reads from is upstream of middle, never
+// downstream of it, however the two lines happen to be written.
+assert.ok(
+  !deeper.some((b) => b.rel.source === "config" || b.rel.target === "config" ? b.way === "out" : false),
+  "asking downstream must not walk back up a read",
+);
 const far = deeper.find((b) => b.rel.id === relationshipId("notify", "calls", "far"));
 assert.ok(far, "asking downstream reaches the next hop");
 assert.equal(far!.reach, "context", "and it is context, not a direct run");
 assert.equal(far!.way, "out", "travelling the way it was reached");
 assert.equal(
   deeper.filter((b) => b.reach === "direct").length,
-  3,
+  4,
   "the direct runs are unchanged by asking for more",
 );
 assert.ok(

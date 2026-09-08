@@ -551,9 +551,12 @@
   pointer-events: none;
 }
 
-.world-label[data-tone="landmark"] .world-structure-name {
-  fill: color-mix(in srgb, var(--theme-fg) 78%, transparent);
-  font-weight: 500;
+/* The other end of a revealed run. Bright enough to read as the answer, plain enough that
+   the thing actually clicked keeps the accent and stays the origin of the picture. */
+.world-label[data-tone="far"] .world-structure-name {
+  fill: var(--theme-fg);
+  font-weight: 600;
+  stroke-width: 4.5;
 }
 
 /* Where work enters and where it ends. Named at every scale, in the accent, because the
@@ -599,6 +602,7 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   text-anchor: middle;
+  dominant-baseline: middle;
   pointer-events: none;
   paint-order: stroke;
   stroke: color-mix(in srgb, var(--theme-bg) 85%, transparent);

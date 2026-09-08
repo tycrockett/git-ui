@@ -1,4 +1,4 @@
-import type { OntologyRecord, OntologyType, Relationship } from "../ontology/types";
+import type { OntologyRecord, OntologyType, Relationship, RelationshipType } from "../ontology/types";
 import { naming } from "./naming";
 
 // What kind of thing a type is on the map, which is not what family it belongs to. A hex
@@ -93,3 +93,44 @@ export function crossings(record: OntologyRecord): Crossing[] {
   }
   return out;
 }
+
+// Which end of a relationship the thing on the wire actually ends up at. A relationship is
+// declared from whoever wrote the line, and that is not always the way the work moves: "A
+// reads B" is declared A to B and the data goes B to A. Drawing the arrow off the
+// declaration pointed half the reads and every dependency backwards.
+//
+// journey.ts keeps its own AGAINST for a different question -- which of two things runs
+// later -- and deliberately ignores reads and depends_on there, because leaning on a
+// catalog is not a stage of the work. Both are true; they are not the same list.
+export const CARRIES_TO: Record<RelationshipType, "target" | "source"> = {
+  calls: "target",
+  writes: "target",
+  sends: "target",
+  triggers: "target",
+  schedules: "target",
+  routes_to: "target",
+  produces: "target",
+  transforms: "target",
+  stores: "target",
+  implements: "target",
+  validates: "target",
+  represents: "target",
+  integrates_with: "target",
+  contains: "target",
+
+  // The source is asking for something, so what moves comes back the other way.
+  reads: "source",
+  receives: "source",
+  consumes: "source",
+  depends_on: "source",
+};
+
+// Who puts something on the wire, and who takes it off.
+export const provider = (rel: Relationship): string =>
+  CARRIES_TO[rel.type] === "source" ? rel.target : rel.source;
+
+export const receiver = (rel: Relationship): string =>
+  CARRIES_TO[rel.type] === "source" ? rel.source : rel.target;
+
+// Does the run have to be drawn the other way round from how it was declared?
+export const upstream = (type: RelationshipType): boolean => CARRIES_TO[type] === "source";
