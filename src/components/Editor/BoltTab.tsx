@@ -89,6 +89,7 @@ function BoltTabInner() {
   const searchRef = useRef<HTMLInputElement>(null);
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [drafting, setDrafting] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [kind, setKind] = useState<OntologyType>("api_endpoint");
   const [naming, setNaming] = useState("");
   const [draft, setDraft] = useAtom(draftAtom);
@@ -262,6 +263,22 @@ function BoltTabInner() {
           >
             draft
           </button>
+          {!isEmpty && (
+            <button
+              data-hint-group="bolt"
+              onClick={async () => {
+                if (!record) return;
+                await navigator.clipboard.writeText(JSON.stringify(record, null, 2));
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+              className="bolt-chip cursor-pointer"
+              style={copied ? { background: "var(--theme-accent)", color: "var(--theme-bg)" } : undefined}
+              title="Copy this repo's model as JSON, exactly as bolt.json stores it"
+            >
+              {copied ? "copied" : "copy json"}
+            </button>
+          )}
           <button
             data-hint-group="bolt"
             onClick={() => setSidebarVisible((v) => !v)}
