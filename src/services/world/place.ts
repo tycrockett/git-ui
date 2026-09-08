@@ -191,7 +191,9 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
   const owner = ownerOf(record);
   const wants = attractions(record);
   const journey = journeyOf(record);
-  const layer = layersOf(record);
+  // Only actual doors face out: an endpoint, a screen, or an adapter wired straight into
+  // somebody else's system. What a container calls a port is not geography.
+  const layer = layersOf(record, { ports: false });
   // A world laid out to mean something else is not spatial memory worth keeping. The
   // arrangement is founded again once, and is permanent from then on.
   const prev =

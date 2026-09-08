@@ -137,6 +137,19 @@ const portLayers = layersFor(ported);
 assert.equal(portLayers.get("intake"), "boundary", "a port names where the container is reached");
 assert.equal(portLayers.get("helper"), "inner");
 
+// Geography asks a stricter question. A well-ported model names most of its internals, so
+// the reported answer and the one the compass reads are pinned apart on purpose.
+const strict = layersOf(ported, { ports: false });
+assert.equal(strict.get("intake"), "inner", "what a container calls a port is not a door");
+assert.equal(strict.get("helper"), "inner");
+const stillOut = layersOf(adapters, { ports: false });
+assert.equal(
+  stillOut.get("submitQuote"),
+  "boundary",
+  "reaching somebody else's system is a door on either reading",
+);
+assert.equal(stillOut.get("EZLynx"), "external", "and theirs is still theirs");
+
 // An authored layer is never overwritten by the evidence.
 const authored: OntologyRecord = {
   ...adapters,

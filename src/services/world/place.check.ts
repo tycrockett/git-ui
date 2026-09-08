@@ -660,6 +660,43 @@ assert.deepEqual(
   "a hand-placed table is not dragged back to its district",
 );
 
+// ---- A port is not a door ----
+
+// The case the compass used to get wrong. This container names its table as one of its own
+// ports, which is true and worth reporting -- and would have promoted the table to the
+// district reserved for the ways in, putting storage north of the endpoint that reads it.
+const ported = emptyRecord();
+const portedIds = ["post", "rows", "audit", "ledger", "run", "calc", "sweep", "trim"];
+const portedTypes: OntologyType[] = [
+  "api_endpoint",
+  "db_table",
+  "db_table",
+  "db_table",
+  "function",
+  "function",
+  "function",
+  "function",
+];
+portedIds.forEach((id, i) => (ported.components[id] = component(id, portedTypes[i])));
+ported.containers.gateway = {
+  ...container("gateway", null, portedIds),
+  ports: [
+    { id: "gateway:in:rows", direction: "in", name: "Rows", state: "discovered", componentIds: ["rows"] },
+    { id: "gateway:out:done", direction: "out", name: "Done", state: "discovered", componentIds: ["audit"] },
+  ],
+};
+ported.relationships[relationshipId("post", "reads", "rows")] = rel("post", "reads", "rows");
+
+const gateway = lay(ported, null);
+const rowOf = (id: string) => gateway.placements[id].r;
+for (const table of ["rows", "audit"]) {
+  assert.ok(
+    rowOf(table) > rowOf("post"),
+    `${table} is named as a port and still must not stand north of the endpoint`,
+  );
+}
+audit(ported, gateway, "a ported table");
+
 // ---- A dropped draft holds the parcel it was dropped on ----
 
 // Deliberately the parcel the allocator would pick last: the free ground in billing
