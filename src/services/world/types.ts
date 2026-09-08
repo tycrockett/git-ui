@@ -10,7 +10,8 @@ export type Placement = { q: number; r: number; slot: number };
 // middle, satellites on the rim, so an old slot number no longer means what it said.
 // Six is where position started saying which layer a thing belongs to, and outside
 // systems left our borders: an old parcel is in the wrong band and on the wrong side.
-export const WORLD_VERSION = 6;
+// Seven gave every region the same compass, so an old parcel is on the wrong bearing.
+export const WORLD_VERSION = 7;
 
 export type World = {
   version: number;

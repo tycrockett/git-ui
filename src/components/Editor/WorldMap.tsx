@@ -37,6 +37,8 @@ import {
   gatesAtom,
   detailBandsAtom,
   detailRoutesAtom,
+  draftAtom,
+  dropDraftAtom,
   flowAnchorsAtom,
   hoveredIdAtom,
   selectNodeAtom,
@@ -172,6 +174,9 @@ export function WorldMap() {
   // The parcel under the pointer. Entering one is what lets a settlement say the names
   // of the things standing on it, without the rest of the world saying anything.
   const [hoverHex, setHoverHex] = useState<string | null>(null);
+  const [draft, setDraft] = useAtom(draftAtom);
+  const dropDraft = useSetAtom(dropDraftAtom);
+  const aimRef = useRef<{ x: number; y: number } | null>(null);
   const dragRef = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
   const framedRef = useRef(false);
 
@@ -632,6 +637,17 @@ export function WorldMap() {
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
+  const hexAt = (event: React.MouseEvent<SVGSVGElement>): Hex => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return fromPixel(
+      {
+        x: (event.clientX - rect.left - camera.x) / camera.zoom,
+        y: (event.clientY - rect.top - camera.y) / camera.zoom,
+      },
+      HEX,
+    );
+  };
+
   const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
     const drag = dragRef.current;
     if (drag) {
@@ -644,15 +660,7 @@ export function WorldMap() {
       }));
       return;
     }
-    const rect = event.currentTarget.getBoundingClientRect();
-    const at = fromPixel(
-      {
-        x: (event.clientX - rect.left - camera.x) / camera.zoom,
-        y: (event.clientY - rect.top - camera.y) / camera.zoom,
-      },
-      HEX,
-    );
-    const k = key(at);
+    const k = key(hexAt(event));
     setHoverHex((prev) => (prev === k ? prev : k));
   };
 
@@ -662,6 +670,18 @@ export function WorldMap() {
     if (!drag) return;
     const moved = Math.hypot(event.clientX - drag.x, event.clientY - drag.y);
     if (moved < 4 && event.target === event.currentTarget) clearSelection();
+  };
+
+  // Every parcel, whatever is standing on it. Tiles and structures each stop the pointer
+  // reaching the map so their own click can mean something, so a drop that works on
+  // ground and on a neighbour alike has to be read on the way down rather than back up.
+  const onClickCapture = (event: React.MouseEvent<SVGSVGElement>) => {
+    if (!draft) return;
+    const aim = aimRef.current;
+    if (aim && Math.hypot(event.clientX - aim.x, event.clientY - aim.y) >= 4) return;
+    event.stopPropagation();
+    const at = hexAt(event);
+    if (!("error" in dropDraft({ ...draft, q: at.q, r: at.r }))) setDraft(null);
   };
 
   // What is lit. Trace wins over selection, and neither hides anything: the world is
@@ -957,6 +977,10 @@ export function WorldMap() {
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={() => (dragRef.current = null)}
+        onPointerDownCapture={(e) => (aimRef.current = { x: e.clientX, y: e.clientY })}
+        onClickCapture={onClickCapture}
+        data-draft={draft ? "" : undefined}
+        data-settled={draft && hoverHex && world.owners[hoverHex] ? "" : undefined}
         onPointerLeave={() => {
           setHover(null);
           setHoverHex(null);

@@ -18,6 +18,18 @@
   user-select: none;
 }
 
+/* Aiming a draft, and whether the parcel under the cursor is somewhere it could go. The
+   only thing arming a draft changes: no geography moves until something is placed. */
+.world-map[data-draft],
+.world-map[data-draft] * {
+  cursor: not-allowed;
+}
+
+.world-map[data-draft][data-settled],
+.world-map[data-draft][data-settled] * {
+  cursor: crosshair;
+}
+
 .world-map:active {
   cursor: grabbing;
 }
