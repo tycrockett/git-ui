@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { CENTRE, HEX_SLOTS } from "./capacity";
 import { distance, key, neighbors, parseKey, type Hex } from "./hex";
-import { BEARING, hexesBySite, hexesByTerritory, ownerOf, placeWorld, territories } from "./place";
+import { BEARING, RIM, hexesBySite, hexesByTerritory, ownerOf, placeWorld, territories } from "./place";
+import { rolesOf } from "./district";
 import { applyDraft } from "../ontology/normalize";
-import { layersOf } from "./gravity";
 import { borderEdges } from "./route";
 import { formSites } from "./site";
 import { EXTERNAL_TERRITORY, type World } from "./types";
@@ -593,10 +593,14 @@ assert.ok(
 
 // ---- Districts: where a thing stands says what kind of thing it is ----
 
-assert.equal(BEARING.core, null, "the middle of the software is the middle of the region");
+assert.equal(BEARING.logic, null, "the logic a feature exists for holds its middle");
 assert.equal(BEARING.external, null, "somebody else's system is already offshore");
-assert.ok(BEARING.boundary!.r < 0, "doors face out");
-assert.ok(BEARING.inner!.r > 0, "and the implementation sits under them");
+assert.ok(BEARING.entry!.r < 0, "the ways in face north");
+assert.ok(BEARING.data!.r > 0, "and the state they work on sits south beneath them");
+assert.ok(BEARING.integration!.q > 0, "integrations face east, toward what they reach");
+// Externality is the radius, so the two ends of it must disagree in sign.
+assert.ok(RIM.integration > 0, "what faces outward belongs on the rim");
+assert.ok(RIM.logic < 0, "and what the feature is for belongs in the middle");
 
 const quarter = emptyRecord();
 for (const town of ["intake", "billing"]) {
@@ -628,21 +632,21 @@ for (const town of ["intake", "billing"]) {
     rel(`${town}Run`, "writes", `${town}Rows`);
 }
 const quartered = lay(quarter, null);
-const layer = layersOf(quarter);
+const roles = rolesOf(quarter);
 
 const rowsOf = (town: string, want: string) =>
   Object.entries(quartered.placements)
-    .filter(([id]) => id.startsWith(town) && layer.get(id) === want)
+    .filter(([id]) => id.startsWith(town) && roles.get(id) === want)
     .map(([, at]) => at.r);
 const mid = (rows: number[]) => rows.reduce((a, b) => a + b, 0) / rows.length;
 
 // The same compass in both towns, which is the whole point: a bearing that only holds in
 // one region teaches the reader nothing about the next one.
 for (const town of ["intake", "billing"]) {
-  const doors = rowsOf(town, "boundary");
-  const works = rowsOf(town, "inner");
-  assert.ok(doors.length >= 2 && works.length >= 2, `${town} needs both districts to compare`);
-  assert.ok(mid(doors) < mid(works), `${town} does not keep its doors north of its workings`);
+  const doors = rowsOf(town, "entry");
+  const state = rowsOf(town, "data");
+  assert.ok(doors.length >= 2 && state.length >= 2, `${town} needs both districts to compare`);
+  assert.ok(mid(doors) < mid(state), `${town} does not keep its ways in north of its state`);
 }
 
 // A district is a lean, not a law: it may never cost a site its ground, its parcel or the

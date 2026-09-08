@@ -1,6 +1,7 @@
 import { CENTRE, HEX_SLOTS, LAND_TYPES } from "./capacity";
 import { distance, key, neighbors, parseKey, spiral, type Hex } from "./hex";
-import { TRANSPORT, isOutside, layersOf } from "./gravity";
+import { rolesOf, type ArchitecturalRole } from "./district";
+import { TRANSPORT, isOutside } from "./gravity";
 import { bridgeable } from "./grammar";
 import { journeyOf, spineOf } from "./journey";
 import { affinity, layoutRegions } from "./region";
@@ -12,7 +13,7 @@ import {
   type Territory,
   type World,
 } from "./types";
-import type { Layer, OntologyRecord } from "../ontology/types";
+import type { OntologyRecord } from "../ontology/types";
 
 // Who owns which land, and where each thing stands on it.
 //
@@ -31,15 +32,30 @@ const ORIGIN: Hex = { q: 0, r: 0 };
 // the bounds of its region both outrank where its kind prefers to sit.
 const DISTRICT = 0.8;
 
-// Which way each district lies, the same way in every region, so that where a thing
-// stands says what kind of thing it is. Doors face out to the north, the implementation
-// and the data under it to the south, and the domain the software exists for holds the
-// middle. Somebody else's system needs no bearing -- it is already offshore.
-export const BEARING: Record<Layer, Hex | null> = {
-  core: null,
-  inner: { q: 0, r: 1 },
-  boundary: { q: 0, r: -1 },
+// How much a role prefers the rim of its region over its middle. Externality is a radius
+// rather than a bearing: the code that faces somebody else belongs at the edge of the
+// feature, and the logic the feature exists for belongs in the middle of it.
+const RADIAL = 0.5;
+
+// Which way each role lies, the same way in every region, so that where a thing stands
+// says what part of the architecture it is. The ways in face north, the state they work on
+// sits south beneath them, integrations face east toward the systems they reach, and the
+// logic it all exists for holds the middle. Somebody else's system needs no bearing -- it
+// is already offshore.
+export const BEARING: Record<ArchitecturalRole, Hex | null> = {
+  entry: { q: 0, r: -1 },
+  logic: null,
+  data: { q: 0, r: 1 },
+  integration: { q: 1, r: 0 },
   external: null,
+};
+
+export const RIM: Record<ArchitecturalRole, number> = {
+  entry: 0,
+  logic: -1,
+  data: 0,
+  integration: 1,
+  external: 0,
 };
 
 // How far along its district's bearing a parcel lies. Axial components, not a true dot
@@ -191,9 +207,7 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
   const owner = ownerOf(record);
   const wants = attractions(record);
   const journey = journeyOf(record);
-  // Only actual doors face out: an endpoint, a screen, or an adapter wired straight into
-  // somebody else's system. What a container calls a port is not geography.
-  const layer = layersOf(record, { ports: false });
+  const role = rolesOf(record);
   // A world laid out to mean something else is not spatial memory worth keeping. The
   // arrangement is founded again once, and is permanent from then on.
   const prev =
@@ -342,10 +356,15 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
     return { q: Math.round(q / n), r: Math.round(r / n) };
   };
 
-  const nearest = (towards: Hex, bearing: Hex | null = null) => (a: Hex, b: Hex) =>
-    distance(a, towards) - DISTRICT * along(a, towards, bearing) -
-      (distance(b, towards) - DISTRICT * along(b, towards, bearing)) ||
-    (key(a) < key(b) ? -1 : 1);
+  const nearest =
+    (towards: Hex, role: ArchitecturalRole | null = null, home: Hex | null = null) =>
+    (a: Hex, b: Hex) => {
+      const lean = (hex: Hex) =>
+        distance(hex, towards) -
+        DISTRICT * along(hex, towards, role ? BEARING[role] : null) -
+        (role && home ? RADIAL * RIM[role] * distance(hex, home) : 0);
+      return lean(a) - lean(b) || (key(a) < key(b) ? -1 : 1);
+    };
 
   // Land no site has taken. A parcel belongs to one site: that is the whole point of the
   // change, and it is what lets a hex be named after the thing it is about.
@@ -364,12 +383,13 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
     const t = site.territory;
     if (!terr.has(t)) continue;
     const towards = pull(site.anchorId, t);
+    const home = parseKey(world.homes[t] ?? key(ORIGIN));
 
     const standing = world.placements[site.anchorId];
     let core: Hex | null = standing ? { q: standing.q, r: standing.r } : null;
 
     if (!core) {
-      const order = nearest(towards, BEARING[layer.get(site.anchorId) ?? "inner"]);
+      const order = nearest(towards, role.get(site.anchorId) ?? "logic", home);
       const mine = (claimedBySite.get(site.id) ?? []).slice().sort(order);
       // Only ever the region's own parcels. A site cannot take ground outside the bounds
       // its region was given, which is what keeps regions from growing into each other.
@@ -406,7 +426,7 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
       const spot =
         (held.get(t) ?? [])
           .filter((hex) => freeFor(hex) && parcels.some((p) => distance(p, hex) === 1))
-          .sort(nearest(core, BEARING[layer.get(id) ?? "inner"]))[0] ??
+          .sort(nearest(core, role.get(id) ?? "logic", home))[0] ??
         (held.get(t) ?? []).filter(freeFor).sort(nearest(core))[0];
       if (!spot) continue;
       world.sites[key(spot)] = site.id;
