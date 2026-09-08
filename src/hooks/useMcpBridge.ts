@@ -436,9 +436,6 @@ function handleShowInBolt(args: any): McpToolResult {
 
   const { record } = readOntology(directory);
   if (!record) return ontologyRefuse("There is no model for this repo yet -- call upsertContainers first.");
-  if (store.get(ontologyDirectoryAtom) !== directory)
-    return ontologyRefuse("The user is looking at a different repo, so there is nothing to point at.");
-
   const known = new Set([...Object.keys(record.containers), ...Object.keys(record.components)]);
   const pick = (v: unknown) =>
     (Array.isArray(v) ? v : []).filter(
@@ -471,12 +468,17 @@ function handleShowInBolt(args: any): McpToolResult {
     }
   }
 
+  // Selecting, opening and highlighting are all recorded against the repo they name, so
+  // they land whether or not anybody is watching. Moving the camera and setting the search
+  // box are this window's state, and mean nothing in a model that is not on screen.
+  const watching = store.get(ontologyDirectoryAtom) === directory;
+
   const did: string[] = [];
   if (select.length) {
-    store.set(selectNodesAtom, select);
+    store.set(selectNodesAtom, { ids: select, directory });
     // Pointing at something in a persistent world means travelling to it: the camera
     // moves, the structure does not.
-    store.set(cameraTargetAtom, { id: select[0], at: Date.now() });
+    if (watching) store.set(cameraTargetAtom, { id: select[0], at: Date.now() });
     did.push(`selected ${select.length}`);
   }
   if (expand.size || collapse.length) {
@@ -489,18 +491,24 @@ function handleShowInBolt(args: any): McpToolResult {
   if (Array.isArray(args?.highlight) || note) {
     const on = highlight.length > 0 || !!note;
     store.set(highlightAtom, on ? { directory, ids: highlight, note } : null);
-    if (on && highlight.length) store.set(cameraTargetAtom, { id: highlight[0], at: Date.now() });
+    if (watching && on && highlight.length)
+      store.set(cameraTargetAtom, { id: highlight[0], at: Date.now() });
     did.push(on ? `highlighted ${highlight.length}` : "cleared the highlight");
   }
   if (filter !== null) {
-    store.set(searchQueryAtom, filter);
-    did.push(filter ? `filtered by "${filter}"` : "cleared the filter");
+    if (watching) {
+      store.set(searchQueryAtom, filter);
+      did.push(filter ? `filtered by "${filter}"` : "cleared the filter");
+    } else did.push("left the search box alone, since that repo is not the one on screen");
   }
 
   if (!did.length)
     return errorResult("Nothing to show: pass select, expand, collapse, highlight or filter.");
   store.set(ontologyErrorAtom, null);
-  return textResult(`Bolt: ${did.join(", ")}.`);
+  // Say where it landed. Claude cannot see which repo is open, and guessing produced
+  // messages telling the user to go and open something they were already looking at.
+  const where = watching ? "" : ` in ${directory} -- the window is on ${store.get(ontologyDirectoryAtom) || "no repo"}, so it is waiting there`;
+  return textResult(`Bolt: ${did.join(", ")}${where}.`);
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {

@@ -2,6 +2,7 @@
 // npx esbuild src/stores/ontologyStore.check.ts --bundle --platform=node --format=esm --banner:js='globalThis.window={env:{},store:{write:async()=>{},read:async()=>null}};globalThis.document={documentElement:{toggleAttribute(){}},addEventListener(){}};globalThis.addEventListener=()=>{};' --outfile=/tmp/os.mjs && node /tmp/os.mjs
 import assert from "node:assert/strict";
 import { getDefaultStore } from "jotai";
+import { emptyRecord } from "../services/ontology/types";
 import { settingsAtom } from "./directoryStore";
 import {
   applyComponentsAtom,
@@ -20,6 +21,8 @@ import {
   removeComponentsAtom,
   revealAtom,
   selectNodeAtom,
+  selectNodesAtom,
+  selectedIdsAtom,
   selectedObjectsAtom,
   territoriesAtom,
   territoryHexesAtom,
@@ -178,5 +181,25 @@ assert.deepEqual(revived.expanded.sort(), ["quoting", "submission"], "the level 
 store.set(ontologyByDirectoryAtom, {});
 await store.set(loadOntologyAtom);
 assert.equal(store.get(isEmptyAtom), true);
+
+// ---- Pointing at a model nobody is looking at ----
+
+// The user switches repo while a claude is still working in the one they left. What that
+// claude points at has to land in the model it named, not in whichever one is on screen.
+const HERE = "/repo/billing";
+const there = store.get(ontologyByDirectoryAtom)[DIR];
+store.set(ontologyByDirectoryAtom, { [DIR]: { ...there, selected: [] }, [HERE]: emptyRecord() });
+store.set(settingsAtom, { ...store.get(settingsAtom), directory: HERE });
+assert.equal(store.get(ontologyDirectoryAtom), HERE, "the window is on the other repo");
+
+store.set(selectNodesAtom, { ids: ["carrier_quotes"], directory: DIR });
+const apart = store.get(ontologyByDirectoryAtom);
+assert.deepEqual(apart[DIR].selected, ["carrier_quotes"], "pointing at a repo selects in that repo");
+assert.deepEqual(apart[HERE].selected, [], "and never in the one that happens to be on screen");
+// Nothing is queued and nothing expires: the selection belongs to the record, so it is
+// simply there when the user switches back.
+assert.deepEqual(store.get(selectedIdsAtom), new Set(), "what is on screen is unchanged");
+store.set(settingsAtom, { ...store.get(settingsAtom), directory: DIR });
+assert.deepEqual(store.get(selectedIdsAtom), new Set(["carrier_quotes"]), "and waiting on arrival");
 
 console.log("ontologyStore.check ok");

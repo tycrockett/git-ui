@@ -476,15 +476,22 @@ export const selectNodeAtom = atom(
   },
 );
 
-export const selectNodesAtom = atom(null, (get, _set, ids: string[]) => {
-  writeHere(get, (rec) => {
-    const next = [...new Set(ids)];
-    const held = new Set(rec.selected);
-    return next.length === held.size && next.every((id) => held.has(id))
-      ? rec
-      : { ...rec, selected: next };
-  });
-});
+// Which repo's selection, not which repo is on screen: pointing at something in a model
+// nobody is looking at still has to land in that model rather than in this one.
+export const selectNodesAtom = atom(
+  null,
+  (get, _set, payload: { ids: string[]; directory?: string }) => {
+    const directory = trimSlash(payload.directory) || get(ontologyDirectoryAtom);
+    if (!directory) return;
+    writeAt(directory, (rec) => {
+      const next = [...new Set(payload.ids)];
+      const held = new Set(rec.selected);
+      return next.length === held.size && next.every((id) => held.has(id))
+        ? rec
+        : { ...rec, selected: next };
+    });
+  },
+);
 
 export const clearSelectionAtom = atom(null, (get) => {
   writeHere(get, (rec) => (rec.selected.length ? { ...rec, selected: [] } : rec));
