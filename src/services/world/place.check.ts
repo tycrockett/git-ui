@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { CENTRE, HEX_SLOTS } from "./capacity";
 import { distance, key, neighbors, parseKey, type Hex } from "./hex";
-import { hexesBySite, hexesByTerritory, ownerOf, placeWorld, territories } from "./place";
+import { BEARING, hexesBySite, hexesByTerritory, ownerOf, placeWorld, territories } from "./place";
+import { applyDraft } from "../ontology/normalize";
+import { layersOf } from "./gravity";
 import { borderEdges } from "./route";
 import { formSites } from "./site";
 import { EXTERNAL_TERRITORY, type World } from "./types";
@@ -587,6 +589,125 @@ assert.ok(Object.values(thin.owners).includes("Quoting"), "a place with somethin
 assert.ok(
   !thin.owners[thin.homes.CanopyClient],
   "and nothing settles on the spot the marker stands on",
+);
+
+// ---- Districts: where a thing stands says what kind of thing it is ----
+
+assert.equal(BEARING.core, null, "the middle of the software is the middle of the region");
+assert.equal(BEARING.external, null, "somebody else's system is already offshore");
+assert.ok(BEARING.boundary!.r < 0, "doors face out");
+assert.ok(BEARING.inner!.r > 0, "and the implementation sits under them");
+
+const quarter = emptyRecord();
+for (const town of ["intake", "billing"]) {
+  const ids = [
+    `${town}Post`,
+    `${town}Get`,
+    `${town}Page`,
+    `${town}Rows`,
+    `${town}Audit`,
+    `${town}Cache`,
+    `${town}Run`,
+    `${town}Calc`,
+  ];
+  const types: OntologyType[] = [
+    "api_endpoint",
+    "api_endpoint",
+    "ui_surface",
+    "db_table",
+    "db_table",
+    "cache",
+    "function",
+    "function",
+  ];
+  ids.forEach((id, i) => (quarter.components[id] = component(id, types[i])));
+  quarter.containers[town] = container(town, null, ids);
+  quarter.relationships[relationshipId(`${town}Post`, "calls", `${town}Run`)] =
+    rel(`${town}Post`, "calls", `${town}Run`);
+  quarter.relationships[relationshipId(`${town}Run`, "writes", `${town}Rows`)] =
+    rel(`${town}Run`, "writes", `${town}Rows`);
+}
+const quartered = lay(quarter, null);
+const layer = layersOf(quarter);
+
+const rowsOf = (town: string, want: string) =>
+  Object.entries(quartered.placements)
+    .filter(([id]) => id.startsWith(town) && layer.get(id) === want)
+    .map(([, at]) => at.r);
+const mid = (rows: number[]) => rows.reduce((a, b) => a + b, 0) / rows.length;
+
+// The same compass in both towns, which is the whole point: a bearing that only holds in
+// one region teaches the reader nothing about the next one.
+for (const town of ["intake", "billing"]) {
+  const doors = rowsOf(town, "boundary");
+  const works = rowsOf(town, "inner");
+  assert.ok(doors.length >= 2 && works.length >= 2, `${town} needs both districts to compare`);
+  assert.ok(mid(doors) < mid(works), `${town} does not keep its doors north of its workings`);
+}
+
+// A district is a lean, not a law: it may never cost a site its ground, its parcel or the
+// middle of that parcel.
+audit(quarter, quartered, "districts");
+
+// What was placed by hand outranks the compass, the same way it outranks everything else.
+const byHand = { ...quarter };
+const pinnedAt = { q: quartered.placements.intakeRows.q, r: quartered.placements.intakePost.r - 2, slot: CENTRE };
+byHand.world = { ...quartered, placements: { ...quartered.placements, intakeRows: pinnedAt }, pinned: ["intakeRows"] };
+const kept = lay(byHand, byHand.world);
+assert.deepEqual(
+  { q: kept.placements.intakeRows.q, r: kept.placements.intakeRows.r },
+  { q: pinnedAt.q, r: pinnedAt.r },
+  "a hand-placed table is not dragged back to its district",
+);
+
+// ---- A dropped draft holds the parcel it was dropped on ----
+
+// Deliberately the parcel the allocator would pick last: the free ground in billing
+// furthest from everything already standing there. Aiming somewhere it would have chosen
+// anyway would prove nothing about whether the choice was honoured.
+const standing = Object.entries(quartered.placements)
+  .filter(([id]) => id.startsWith("billing"))
+  .map(([, at]) => ({ q: at.q, r: at.r }));
+const spare = Object.keys(quartered.owners)
+  .filter((hexKey) => quartered.owners[hexKey] === "billing" && !quartered.sites[hexKey])
+  .sort(
+    (a, b) =>
+      Math.min(...standing.map((at) => distance(at, parseKey(b)))) -
+      Math.min(...standing.map((at) => distance(at, parseKey(a)))),
+  )[0];
+assert.ok(spare, "the billing region has room to build on");
+const aimed = parseKey(spare);
+
+const dropped = applyDraft(quarter, { type: "api_endpoint", name: "Billing Webhook", ...aimed }, "/repo", quartered);
+if ("error" in dropped)
+  assert.fail(`a parcel inside a region is somewhere a draft may go: ${dropped.error}`);
+
+const made = Object.keys(dropped.record.components).find((id) => !quarter.components[id])!;
+assert.equal(dropped.record.components[made].state, "proposed", "what the user proposes is a proposal");
+assert.ok(
+  dropped.record.containers.billing.componentIds.includes(made),
+  "and it belongs to the region it was dropped on, not the one that was selected",
+);
+
+const rebuilt = lay(dropped.record, dropped.record.world);
+assert.deepEqual(
+  { q: rebuilt.placements[made].q, r: rebuilt.placements[made].r },
+  aimed,
+  "a draft stands where it was put, not where its district would have preferred",
+);
+audit(dropped.record, rebuilt, "after a drop");
+
+assert.ok(
+  "error" in applyDraft(quarter, { type: "service", name: "Billing Engine", ...aimed }, "/repo", quartered),
+  "a service is a region of its own, so no parcel answers where it goes",
+);
+
+// Land no region owns cannot say which feature the thing belongs to, so it is refused
+// rather than guessed at.
+const far = { q: 90, r: 90 };
+assert.ok(
+  "error" in applyDraft(quarter, { type: "api_endpoint", name: "Nowhere", ...far }, "/repo", quartered),
+  "unowned ground is not a construction site",
 );
 
 console.log("place.check ok");

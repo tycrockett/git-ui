@@ -18,6 +18,8 @@ import {
   portId,
   relationshipId,
 } from "./types";
+import { pin } from "../world/place";
+import { CENTRE, LAND_TYPES } from "../world/capacity";
 import { EXTERNAL_TERRITORY, type World } from "../world/types";
 
 // Everything here arrives from a tool call, so nothing is trusted. One cleaner per
@@ -275,6 +277,38 @@ function readPorts(raw: RawContainer, containerId: string): Port[] | undefined {
     }
   }
   return out;
+}
+
+// One piece of architecture the user proposed, on the parcel they chose for it. Three
+// things have to be true at once -- the component exists, the region owns it, and the
+// parcel is pinned -- because site formation reads the pin to decide the thing is its own
+// anchor, and a rebuild between any two of them would place it somewhere else first.
+export function applyDraft(
+  record: OntologyRecord,
+  draft: { type: unknown; name: unknown; q: number; r: number },
+  dir: string,
+  world: World,
+): Applied {
+  // A domain, a capability or a service is land: it would become a region of its own
+  // rather than stand on one, so no parcel could be the answer to where it goes.
+  if (LAND_TYPES.has(draft.type as never))
+    return { error: `a ${String(draft.type)} is a place, not something that stands on one.` };
+  const territory = world.owners[`${draft.q},${draft.r}`];
+  // Ground nobody owns names no feature to belong to, and geography is the only thing
+  // here that could answer that. Refuse rather than guess at one.
+  if (!territory) return { error: "that parcel is not part of any region yet." };
+  const made = applyComponents(
+    record,
+    [{ name: draft.name, type: draft.type, state: "proposed" }],
+    dir,
+    null,
+  );
+  if ("error" in made) return made;
+  const id = Object.keys(made.record.components).find((key) => !record.components[key]);
+  if (!id) return { error: `${String(draft.name)} is already on the map.` };
+  const held = applyRelationships(made.record, [{ source: territory, target: id, type: "contains" }], null);
+  if ("error" in held) return held;
+  return { ...held, record: { ...held.record, world: pin(world, id, draft.q, draft.r, CENTRE) } };
 }
 
 export function applyContainers(

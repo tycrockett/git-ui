@@ -16,7 +16,7 @@ import { TYPE_FAMILY, type Family } from "../services/ontology/visuals";
 import { flowGaps, flowOf, type Flow } from "../services/world/flow";
 import { layersOf } from "../services/world/gravity";
 import { journeyOf, spineOf } from "../services/world/journey";
-import { hexesByTerritory, ownerOf, placeWorld, territories, withOutside } from "../services/world/place";
+import { hexesByTerritory, ownerOf, pin, placeWorld, territories, withOutside } from "../services/world/place";
 import { formSites, type Sites } from "../services/world/site";
 import { portGates, routeAll, type Gate } from "../services/world/route";
 import {
@@ -29,6 +29,7 @@ import { emptyWorld, type World } from "../services/world/types";
 import {
   applyComponents,
   applyContainers,
+  applyDraft,
   applyRelationships,
   containsRows,
   removeComponentsFrom,
@@ -47,6 +48,7 @@ import {
   type Container,
   type LifecycleState,
   type OntologyRecord,
+  type OntologyType,
   type Viewport,
   type XY,
 } from "../services/ontology/types";
@@ -279,14 +281,27 @@ export const pinPlacementAtom = atom(
     const world = get(worldAtom);
     writeHere(get, (rec) => ({
       ...rec,
-      world: {
-        ...world,
-        placements: { ...world.placements, [payload.id]: { q: payload.q, r: payload.r, slot: payload.slot } },
-        owners: { ...world.owners },
-        sites: { ...world.sites },
-        pinned: [...new Set([...world.pinned, payload.id])],
-      },
+      world: pin(world, payload.id, payload.q, payload.r, payload.slot),
     }));
+  },
+);
+
+// ---- Draft: architecture the user proposes by hand ----
+
+// What the next click on the map would put down. Arming this changes nothing that
+// renders: the map only moves when something is actually placed on it.
+export const draftAtom = atom<{ type: OntologyType; name: string } | null>(null);
+
+// A drop is one write, not three. The component, the container that now holds it and the
+// pin that makes the chosen parcel authoritative all have to land before the world is
+// laid out again -- site formation reads the pin to decide the thing is its own anchor,
+// so a pin arriving after the rebuild would be a hex too late.
+export const dropDraftAtom = atom(
+  null,
+  (get, _set, payload: { type: OntologyType; name: string; q: number; r: number }): WriteResult => {
+    const directory = get(ontologyDirectoryAtom);
+    const world = get(worldAtom);
+    return runWrite(directory, (rec) => applyDraft(rec, payload, trimSlash(directory), world));
   },
 );
 

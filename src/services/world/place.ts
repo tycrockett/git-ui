@@ -1,6 +1,6 @@
 import { CENTRE, HEX_SLOTS, LAND_TYPES } from "./capacity";
 import { distance, key, neighbors, parseKey, spiral, type Hex } from "./hex";
-import { PERSISTENCE, TRANSPORT, isOutside } from "./gravity";
+import { TRANSPORT, isOutside, layersOf } from "./gravity";
 import { bridgeable } from "./grammar";
 import { journeyOf, spineOf } from "./journey";
 import { affinity, layoutRegions } from "./region";
@@ -12,7 +12,7 @@ import {
   type Territory,
   type World,
 } from "./types";
-import type { OntologyRecord } from "../ontology/types";
+import type { Layer, OntologyRecord } from "../ontology/types";
 
 // Who owns which land, and where each thing stands on it.
 //
@@ -27,12 +27,25 @@ import type { OntologyRecord } from "../ontology/types";
 
 const ORIGIN: Hex = { q: 0, r: 0 };
 
-// How many rows of land the whole journey leans across, however many stages it has. A
-// handful: the lifecycle tilts the world, it does not stretch it into a column.
-// How much a persistence site prefers to settle under the behaviour it serves rather
-// than beside it. A tie-break inside a territory, never a band of its own: data stays
-// with the responsibility that owns it.
-const DEPTH = 0.8;
+// A tie-break inside a territory, never a band of its own: what a thing is wired to and
+// the bounds of its region both outrank where its kind prefers to sit.
+const DISTRICT = 0.8;
+
+// Which way each district lies, the same way in every region, so that where a thing
+// stands says what kind of thing it is. Doors face out to the north, the implementation
+// and the data under it to the south, and the domain the software exists for holds the
+// middle. Somebody else's system needs no bearing -- it is already offshore.
+export const BEARING: Record<Layer, Hex | null> = {
+  core: null,
+  inner: { q: 0, r: 1 },
+  boundary: { q: 0, r: -1 },
+  external: null,
+};
+
+// How far along its district's bearing a parcel lies. Axial components, not a true dot
+// product: the same measure the southward tilt this generalises always used.
+const along = (hex: Hex, towards: Hex, bearing: Hex | null): number =>
+  bearing ? bearing.q * (hex.q - towards.q) + bearing.r * (hex.r - towards.r) : 0;
 
 const innermostLandAncestor = (record: OntologyRecord, id: string): string | null => {
   let at: string | null = record.components[id]?.parentId ?? null;
@@ -161,11 +174,24 @@ export function withOutside(
 
 // Placement is region-first: bounds are laid out from what each region holds and where it
 // sits in the work, frozen, and only then filled. Nothing about a node moves a region.
+// Claiming a parcel by hand. The allocator reads world.pinned before it reads anything
+// else, so this is the whole of "the user's choice outranks the layout".
+export function pin(world: World, id: string, q: number, r: number, slot: number): World {
+  return {
+    ...world,
+    placements: { ...world.placements, [id]: { q, r, slot } },
+    owners: { ...world.owners },
+    sites: { ...world.sites },
+    pinned: [...new Set([...world.pinned, id])],
+  };
+}
+
 export function placeWorld(record: OntologyRecord, previous: World | null, sites: Sites): World {
   const terr = territories(record);
   const owner = ownerOf(record);
   const wants = attractions(record);
   const journey = journeyOf(record);
+  const layer = layersOf(record);
   // A world laid out to mean something else is not spatial memory worth keeping. The
   // arrangement is founded again once, and is permanent from then on.
   const prev =
@@ -314,14 +340,9 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
     return { q: Math.round(q / n), r: Math.round(r / n) };
   };
 
-  const nearest = (towards: Hex) => (a: Hex, b: Hex) =>
-    distance(a, towards) - distance(b, towards) || (key(a) < key(b) ? -1 : 1);
-
-  // The same, with data drawn downward: south of what it serves reads as underneath it,
-  // which is where storage belongs relative to the behaviour using it.
-  const nearestBelow = (towards: Hex) => (a: Hex, b: Hex) =>
-    distance(a, towards) - DEPTH * (a.r - towards.r) -
-      (distance(b, towards) - DEPTH * (b.r - towards.r)) ||
+  const nearest = (towards: Hex, bearing: Hex | null = null) => (a: Hex, b: Hex) =>
+    distance(a, towards) - DISTRICT * along(a, towards, bearing) -
+      (distance(b, towards) - DISTRICT * along(b, towards, bearing)) ||
     (key(a) < key(b) ? -1 : 1);
 
   // Land no site has taken. A parcel belongs to one site: that is the whole point of the
@@ -346,8 +367,7 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
     let core: Hex | null = standing ? { q: standing.q, r: standing.r } : null;
 
     if (!core) {
-      const deep = PERSISTENCE.has(record.components[site.anchorId]?.type ?? "function");
-      const order = deep ? nearestBelow(towards) : nearest(towards);
+      const order = nearest(towards, BEARING[layer.get(site.anchorId) ?? "inner"]);
       const mine = (claimedBySite.get(site.id) ?? []).slice().sort(order);
       // Only ever the region's own parcels. A site cannot take ground outside the bounds
       // its region was given, which is what keeps regions from growing into each other.
@@ -384,7 +404,7 @@ export function placeWorld(record: OntologyRecord, previous: World | null, sites
       const spot =
         (held.get(t) ?? [])
           .filter((hex) => freeFor(hex) && parcels.some((p) => distance(p, hex) === 1))
-          .sort(nearest(core))[0] ??
+          .sort(nearest(core, BEARING[layer.get(id) ?? "inner"]))[0] ??
         (held.get(t) ?? []).filter(freeFor).sort(nearest(core))[0];
       if (!spot) continue;
       world.sites[key(spot)] = site.id;

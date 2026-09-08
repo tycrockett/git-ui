@@ -6,10 +6,12 @@ import "./BoltTab.css";
 import { BoltSidebar } from "./BoltSidebar";
 import { WorldMap } from "./WorldMap";
 import { FAMILIES, type Family } from "../../services/ontology/visuals";
-import { LIFECYCLE_STATES } from "../../services/ontology/types";
+import { LIFECYCLE_STATES, ONTOLOGY_TYPES, TYPE_LABELS, type OntologyType } from "../../services/ontology/types";
+import { LAND_TYPES } from "../../services/world/capacity";
 import {
   activeSessionAtom,
   cameraTargetAtom,
+  draftAtom,
   journeyModeAtom,
   hiddenFamiliesAtom,
   isEmptyAtom,
@@ -86,6 +88,10 @@ function BoltTabInner() {
   const [reach, setReach] = useAtom(reachAtom);
   const searchRef = useRef<HTMLInputElement>(null);
   const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [drafting, setDrafting] = useState(false);
+  const [kind, setKind] = useState<OntologyType>("api_endpoint");
+  const [naming, setNaming] = useState("");
+  const [draft, setDraft] = useAtom(draftAtom);
 
   // Claude's own process listing is the only way to know which session is in this
   // repo, and it is the source of write attribution. Polled here rather than in the
@@ -246,6 +252,18 @@ function BoltTabInner() {
           </span>
           <button
             data-hint-group="bolt"
+            onClick={() => {
+              setDrafting((on) => !on);
+              setDraft(null);
+            }}
+            className="bolt-chip cursor-pointer"
+            style={draft ? { background: "var(--theme-accent)", color: "var(--theme-bg)" } : undefined}
+            title="Propose a new piece of architecture"
+          >
+            draft
+          </button>
+          <button
+            data-hint-group="bolt"
             onClick={() => setSidebarVisible((v) => !v)}
             className="bolt-chip cursor-pointer"
             title="Toggle the panel"
@@ -253,6 +271,59 @@ function BoltTabInner() {
             panel
           </button>
         </div>
+
+        {drafting && (
+          <div
+            className="flex items-center gap-2 px-2 py-1 flex-shrink-0 text-[11px]"
+            style={{
+              borderBottom: "1px solid var(--theme-border)",
+              background: "color-mix(in srgb, var(--theme-accent) 7%, transparent)",
+            }}
+          >
+            <select
+              value={kind}
+              onChange={(e) => {
+                setKind(e.target.value as OntologyType);
+                setDraft(null);
+              }}
+              className="bolt-chip cursor-pointer"
+              title="What kind of thing this is"
+            >
+              {ONTOLOGY_TYPES.filter((type) => !LAND_TYPES.has(type)).map((type) => (
+                <option key={type} value={type}>
+                  {TYPE_LABELS[type]}
+                </option>
+              ))}
+            </select>
+            <input
+              value={naming}
+              onChange={(e) => {
+                setNaming(e.target.value);
+                setDraft(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || !naming.trim()) return;
+                setDraft({ type: kind, name: naming.trim() });
+              }}
+              placeholder="name it, then press enter"
+              className="bolt-chip flex-1 min-w-0"
+              style={{ cursor: "text" }}
+            />
+            <span className="opacity-60 flex-shrink-0">
+              {draft ? "click the parcel it belongs on" : "enter to arm"}
+            </span>
+            <button
+              onClick={() => {
+                setDrafting(false);
+                setDraft(null);
+              }}
+              className="bolt-chip cursor-pointer"
+              title="Stop drafting"
+            >
+              <X size={11} />
+            </button>
+          </div>
+        )}
 
         {!trace && selectedIds.size > 0 && (
           <div
