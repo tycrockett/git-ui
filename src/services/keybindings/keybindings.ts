@@ -85,7 +85,7 @@ export function matchesEvent(event: KeyboardEvent, combo: KeyCombo): boolean {
   if (event.ctrlKey !== combo.ctrl) return false;
   if (event.shiftKey !== combo.shift) return false;
   if (event.altKey !== combo.alt) return false;
-  // Shift reshapes the printed key (⌘⇧1 arrives as "!"), so digits match on code.
+  // Alt reshapes the printed key (⌥1 arrives as "¡"), so digits match on code.
   if (/^[0-9]$/.test(combo.key) && event.code === `Digit${combo.key}`) return true;
   return event.key.toLowerCase() === combo.key;
 }
@@ -155,12 +155,7 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
       args: { index: i },
     },
     {
-      key: `cmd+shift+${i + 1}`,
-      command: "group.toggle",
-      args: { index: i },
-    },
-    {
-      key: `ctrl+shift+${i + 1}`,
+      key: `alt+${i + 1}`,
       command: "group.toggle",
       args: { index: i },
     },

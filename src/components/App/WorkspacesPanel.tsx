@@ -744,7 +744,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                     group: g.name,
                   });
                 }}
-                title={gi < 9 ? `Toggle ${g.name} (⌘⇧${gi + 1})` : `Toggle ${g.name}`}
+                title={gi < 9 ? `Toggle ${g.name} (⌥${gi + 1})` : `Toggle ${g.name}`}
                 className="group/hdr flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
                 style={{
                   color: color ?? "var(--theme-fg-faint)",
@@ -763,7 +763,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                 <span className="ml-auto flex items-center gap-1 flex-shrink-0">
                   {gi < 9 && (
                     <span className="text-[10px] tabular-nums transition-opacity opacity-50 group-hover/hdr:opacity-0">
-                      {"⌘⇧"}{gi + 1}
+                      {"⌥"}{gi + 1}
                     </span>
                   )}
                   {collapsed && (
