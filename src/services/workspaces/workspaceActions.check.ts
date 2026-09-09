@@ -10,6 +10,7 @@ import {
   isAvailable,
   keepsOverlayOpen,
   neighborPath,
+  numberedRows,
   regroup,
   type WorkspaceState,
 } from "./workspaceActions.ts";
@@ -139,6 +140,19 @@ assert.equal(
   isAvailable(grouped([{ path: "a", group: "gone" }, { path: "b" }], "a", ["fe"]), "move-down"),
   true,
   "a dangling group name moves with the ungrouped rows"
+);
+
+// ⌘1-9 numbers only what is on screen, so a collapsed group gives up its slots.
+const numbering = bucketByGroup(
+  [{ path: "a", group: "fe" }, { path: "b", group: "infra" }, { path: "c" }],
+  ["fe", "infra"]
+);
+assert.deepEqual(paths(numberedRows(numbering, [])), ["a", "b", "c"]);
+assert.deepEqual(paths(numberedRows(numbering, ["fe"])), ["b", "c"]);
+assert.deepEqual(
+  paths(numberedRows(numbering, ["fe", "infra"])),
+  ["c"],
+  "ungrouped rows are never collapsible, so they always number"
 );
 
 assert.deepEqual(base.tabs.map((t) => t.path), ["a", "b", "c"], "inputs are never mutated");

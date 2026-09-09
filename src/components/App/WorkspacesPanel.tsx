@@ -7,7 +7,7 @@ import { getRepoName } from "../../services/git/gitRepositoryOperations";
 import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
 import { collapsedGroupsAtom, pinnedCollapsedAtom } from "../../stores/searchStore";
-import { bucketByGroup, groupKey } from "../../services/workspaces/workspaceActions";
+import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 import { formatAge } from "../../utils/timeUtils";
@@ -61,6 +61,23 @@ const withAlpha = (hex: string, alpha: number): string => {
 };
 
 type Chip = WorkspaceTerminal | WorkspaceWeb | WorkspacePanel;
+
+type TermSummary = { count: number; status: TermStatus | null; needsInput: boolean };
+
+// The one indicator a collapsed section gets: what its rows are doing, when you
+// can no longer see their chips. Null status = no terminals, nothing to show.
+const StatusBadge: React.FC<{ summary: TermSummary; where: string }> = ({ summary, where }) => {
+  if (!summary.status) return null;
+  return (
+    <span
+      className={`ml-auto flex items-center justify-center flex-shrink-0 rounded-[3px] ${summary.status === "claude" ? "terminal-pulse" : ""} ${summary.needsInput ? "terminal-needs-input" : ""}`}
+      style={{ width: 12, height: 12, background: termBg(summary.status), color: "var(--theme-bg)" }}
+      title={`${summary.count} terminal${summary.count === 1 ? "" : "s"} in ${where}${summary.needsInput ? " — one is waiting for you" : ""}`}
+    >
+      <TerminalIcon size={9} weight="bold" />
+    </span>
+  );
+};
 
 const AnimatedChipList: React.FC<{
   chips: Chip[];
@@ -193,18 +210,24 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const panelTabsByWs = useAtomValue(panelTabsByWorkspaceAtom);
   const termStatus = useAtomValue(terminalStatusAtom);
 
-  // Aggregate terminal state across pinned workspaces, for the indicator shown
-  // on the collapsed "Pinned" button. Priority: claude > working > idle.
-  const pinnedTerms = pinned.flatMap((p) => terminalsByWs[p.path] ?? []);
-  const pinnedTermStatus: TermStatus | null =
-    pinnedTerms.length === 0
-      ? null
-      : pinnedTerms.some((t) => termStatus[t.sessionId]?.status === "claude")
-        ? "claude"
-        : pinnedTerms.some((t) => termStatus[t.sessionId]?.status === "working")
-          ? "working"
-          : "idle";
-  const pinnedNeedsInput = pinnedTerms.some((t) => termStatus[t.sessionId]?.needsInput);
+  // Aggregate terminal state across a set of workspaces, for the indicator shown
+  // on a collapsed section's header. Priority: claude > working > idle.
+  const termSummary = (paths: string[]): TermSummary => {
+    const terms = paths.flatMap((p) => terminalsByWs[p] ?? []);
+    return {
+      count: terms.length,
+      status:
+        terms.length === 0
+          ? null
+          : terms.some((t) => termStatus[t.sessionId]?.status === "claude")
+            ? "claude"
+            : terms.some((t) => termStatus[t.sessionId]?.status === "working")
+              ? "working"
+              : "idle",
+      needsInput: terms.some((t) => termStatus[t.sessionId]?.needsInput),
+    };
+  };
+  const pinnedSummary = termSummary(pinned.map((p) => p.path));
 
   useEffect(() => {
     if (!colorMenu && !portMenu) return;
@@ -354,6 +377,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   }));
   const previewUngrouped = previewOrder(buckets.ungrouped, dragPath, overPath);
   const flatTabs = [...previewGroups.flatMap((g) => g.rows), ...previewUngrouped];
+  // ⌘1-9 numbers what's on screen, so a collapsed group's rows give up their
+  // slots. Off the preview buckets, so the digits track a drag in flight.
+  const numbered = numberedRows(
+    { groups: previewGroups, ungrouped: previewUngrouped },
+    collapsedGroups
+  );
 
   // One instance for every row, including pinned: useFlipReorder keys its
   // measurements by the path alone and paths are unique across the lists, so N
@@ -447,7 +476,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
           )}
           <span className="relative flex-shrink-0 flex items-center justify-center" style={{ width: 18, height: 18 }}>
-            {!isPinned && index < 9 && (
+            {!isPinned && index >= 0 && index < 9 && (
               <span
                 className={`pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] transition-opacity ${showClose ? "opacity-0" : "opacity-50 group-hover:opacity-0"}`}
                 style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
@@ -660,15 +689,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               />
               <span className="text-[10px] font-medium uppercase tracking-wide">Pinned</span>
               <span className="text-[10px] tabular-nums">{pinned.length}</span>
-              {pinnedCollapsed && pinnedTermStatus && (
-                <span
-                  className={`ml-auto flex items-center justify-center flex-shrink-0 rounded-[3px] ${pinnedTermStatus === "claude" ? "terminal-pulse" : ""} ${pinnedNeedsInput ? "terminal-needs-input" : ""}`}
-                  style={{ width: 12, height: 12, background: termBg(pinnedTermStatus), color: "var(--theme-bg)" }}
-                  title={`${pinnedTerms.length} terminal${pinnedTerms.length === 1 ? "" : "s"} in pinned workspaces${pinnedNeedsInput ? " — one is waiting for you" : ""}`}
-                >
-                  <TerminalIcon size={9} weight="bold" />
-                </span>
-              )}
+              {pinnedCollapsed && <StatusBadge summary={pinnedSummary} where="pinned workspaces" />}
             </button>
             <div
               className={`grid ${animatePinned ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${pinnedCollapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
@@ -713,25 +734,32 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                 />
                 <span className="text-[10px] font-medium uppercase tracking-wide truncate">{g.name}</span>
                 <span className="text-[10px] tabular-nums">{g.rows.length}</span>
-                <button
-                  onClick={(e) => { e.stopPropagation(); onGroupRemove(g.name); }}
-                  title={`Remove group ${g.name}`}
-                  className="ml-auto flex-shrink-0 cursor-pointer opacity-0 transition-opacity group-hover/hdr:opacity-100"
-                >
-                  <XIcon size={10} weight="bold" />
-                </button>
+                {/* Wrapper owns the right-alignment, so the ✕ stays put whether or
+                    not the badge is there to push it. */}
+                <span className="ml-auto flex items-center gap-1 flex-shrink-0">
+                  {collapsed && (
+                    <StatusBadge summary={termSummary(g.rows.map((t) => t.path))} where={g.name} />
+                  )}
+                  <button
+                    onClick={(e) => { e.stopPropagation(); onGroupRemove(g.name); }}
+                    title={`Remove group ${g.name}`}
+                    className="flex-shrink-0 cursor-pointer opacity-0 transition-opacity group-hover/hdr:opacity-100"
+                  >
+                    <XIcon size={10} weight="bold" />
+                  </button>
+                </span>
               </div>
               <div
                 className={`grid ${animateGroups ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${collapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
               >
                 <div className="overflow-hidden">
-                  {g.rows.map((tab) => renderWorkspace(tab, flatTabs.indexOf(tab), false))}
+                  {g.rows.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), false))}
                 </div>
               </div>
             </React.Fragment>
           );
         })}
-        {previewUngrouped.map((tab) => renderWorkspace(tab, flatTabs.indexOf(tab), false))}
+        {previewUngrouped.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), false))}
         {pinned.length === 0 && tabs.length === 0 && (
           <div className="px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>
             No workspaces
