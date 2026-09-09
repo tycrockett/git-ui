@@ -1,14 +1,13 @@
 import type { FullCommandContext } from "../../../types/commands";
 import { getDefaultStore } from "jotai";
 import { openChangesAtom } from "../../../stores/editorStore";
-import { changesCommitAtom, getMergeBase, loadChangedFilesAtom } from "../../../stores/changesStore";
+import {
+  changesCommitAtom,
+  changesPinnedAtom,
+  loadChangedFilesAtom,
+  resolveChangesModeAtom,
+} from "../../../stores/changesStore";
 import { getFlag } from "../../git/gitUtils";
-
-/** Find merge-base between HEAD and the default branch, return "base..HEAD" range. */
-async function getBranchDiffRange(dir: string): Promise<string | null> {
-  const base = await getMergeBase(dir);
-  return base ? `${base}..HEAD` : null;
-}
 
 export const changesCommand = async (
   context: FullCommandContext
@@ -19,10 +18,12 @@ export const changesCommand = async (
 
   if (sinceFlag.present && sinceFlag.value) {
     // Explicit range: from <hash> to HEAD
+    store.set(changesPinnedAtom, true);
     store.set(changesCommitAtom, `${sinceFlag.value}..HEAD`);
   } else if (commitFlag.present) {
     if (commitFlag.value) {
       // Explicit commit hash
+      store.set(changesPinnedAtom, true);
       store.set(changesCommitAtom, commitFlag.value);
     } else {
       context.add?.({
@@ -33,15 +34,8 @@ export const changesCommand = async (
       return;
     }
   } else {
-    // Working tree mode, but fall back to branch diff if no working tree changes
-    const result = await window.cli.git(["status", "--porcelain"], context.directory);
-    const hasChanges = (result.stdout || "").trim().length > 0;
-    if (hasChanges) {
-      store.set(changesCommitAtom, null);
-    } else {
-      const range = await getBranchDiffRange(context.directory);
-      store.set(changesCommitAtom, range ?? "HEAD");
-    }
+    store.set(changesPinnedAtom, false);
+    await store.set(resolveChangesModeAtom);
   }
 
   store.set(openChangesAtom);

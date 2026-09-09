@@ -657,7 +657,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             <div
               className={`grid ${animatePinned ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${pinnedCollapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
             >
-              <div className="overflow-hidden">
+              {/* Only clip while the collapse runs, or while collapsed. At rest the
+                  active card's outline draws outside its box, and clipping crops
+                  it off the first row (same reason as AnimatedChipList). */}
+              <div className={animatePinned || pinnedCollapsed ? "overflow-hidden" : ""}>
                 {previewPinned.map((tab, i) => renderWorkspace(tab, i, true))}
               </div>
             </div>
@@ -713,9 +716,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                 </span>
               </div>
               <div
-                className={`grid ${animateGroups ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${collapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+                className={`grid mb-2 ${animateGroups ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${collapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
               >
-                <div className="overflow-hidden">
+                {/* The rail is what says these rows belong to the header — ungrouped
+                    rows below start at the panel edge. last-child:mb-0 keeps it from
+                    overshooting into the next section's header. */}
+                <div
+                  className={`border-l ml-2 pl-1 [&>*:last-child]:mb-0 ${animateGroups || collapsed ? "overflow-hidden" : ""}`}
+                  style={{ borderColor: "var(--theme-border)" }}
+                >
                   {g.rows.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), false))}
                 </div>
               </div>
