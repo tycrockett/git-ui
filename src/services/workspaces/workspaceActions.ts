@@ -128,6 +128,18 @@ export function regroup<T extends WorkspaceTab>(tabs: T[], groups: string[]): T[
   return flattenBuckets(bucketByGroup(tabs, groups));
 }
 
+// The rows ⌘1-9 numbers: what you can actually see, so ⌘1 is always the top row.
+// One ordinal for both the badge and the keybinding, or the two drift apart.
+export function numberedRows<T extends WorkspaceTab>(
+  buckets: WorkspaceBuckets<T>,
+  collapsed: string[]
+): T[] {
+  return [
+    ...buckets.groups.filter((g) => !collapsed.includes(g.name)).flatMap((g) => g.rows),
+    ...buckets.ungrouped,
+  ];
+}
+
 // ⌘; G walks the active tab through the groups and then back out to ungrouped.
 export function applyGroup<T extends WorkspaceTab>(state: WorkspaceState<T>): WorkspaceLists<T> {
   const groups = state.groups || [];

@@ -1,21 +1,13 @@
 import type { FullCommandContext } from "../../../types/commands";
 import { getDefaultStore } from "jotai";
 import { openChangesAtom } from "../../../stores/editorStore";
-import { changesCommitAtom, loadChangedFilesAtom } from "../../../stores/changesStore";
+import { changesCommitAtom, getMergeBase, loadChangedFilesAtom } from "../../../stores/changesStore";
 import { getFlag } from "../../git/gitUtils";
 
 /** Find merge-base between HEAD and the default branch, return "base..HEAD" range. */
 async function getBranchDiffRange(dir: string): Promise<string | null> {
-  for (const base of ["main", "master"]) {
-    try {
-      const result = await window.cli.git(["merge-base", "HEAD", base], dir);
-      const hash = result.stdout?.trim();
-      if (hash) return `${hash}..HEAD`;
-    } catch {
-      // Try next base branch
-    }
-  }
-  return null;
+  const base = await getMergeBase(dir);
+  return base ? `${base}..HEAD` : null;
 }
 
 export const changesCommand = async (

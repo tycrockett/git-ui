@@ -8,7 +8,8 @@ import {
   prevTabAtom,
   nextTabAtom,
 } from "../../stores/editorStore";
-import { toggleSearchPanelAtom, togglePinnedCollapsedAtom } from "../../stores/searchStore";
+import { toggleSearchPanelAtom, togglePinnedCollapsedAtom, collapsedGroupsAtom } from "../../stores/searchStore";
+import { bucketByGroup, numberedRows } from "../workspaces/workspaceActions";
 import { activateHintsAtom } from "../../stores/hintStore";
 import { activatePaneOverlayAtom } from "../../stores/paneOverlayStore";
 import { activateWorkspaceOverlayAtom } from "../../stores/workspaceOverlayStore";
@@ -272,11 +273,19 @@ export function createCommandHandlers(deps: {
         typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
       // ⌘1–9 number the unpinned tabs only, so the digits don't shift when pinned
       // is collapsed. Hidden tabs leave the strip, so they leave the numbering too.
+      // A collapsed group's rows leave it the same way — same ordinal the panel
+      // paints on the cards, so ⌘1 is always the top row you can see.
       const tabs = (settingsRef.current?.tabs || []).map(norm).filter((t: any) => !t.hidden);
       const pinnedPaths = new Set(
         (settingsRef.current?.pinned || []).map(norm).map((p: any) => p.path)
       );
-      const visible = tabs.filter((t: any) => !pinnedPaths.has(t.path));
+      const visible = numberedRows(
+        bucketByGroup(
+          tabs.filter((t: any) => !pinnedPaths.has(t.path)),
+          settingsRef.current?.groups || []
+        ),
+        store.get(collapsedGroupsAtom)
+      );
       if (visible[args.index]) {
         void submit(`cd ${visible[args.index].path} --absolute`, setCmd);
       }

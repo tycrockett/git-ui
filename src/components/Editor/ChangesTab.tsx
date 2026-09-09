@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useState } from "react";
+import { useEffect, useRef, useCallback, useMemo, useState } from "react";
 import clsx from "clsx";
 import { useAtom } from "jotai";
 import { DiffEditor } from "@monaco-editor/react";
@@ -6,6 +6,7 @@ import { clearSelection, reportSelection, watchSelection } from "../../services/
 import { trimSlash } from "../../services/ontology/normalize";
 import { settingsAtom } from "../../stores/directoryStore";
 import { themeAtom } from "../../stores/themeStore";
+import { openFileAtom } from "../../stores/editorStore";
 
 import { registerTheme } from "../../services/monaco/monacoSetup";
 import {
@@ -22,10 +23,14 @@ import {
   loadChangesPanelWidthsAtom,
   saveChangesPanelWidthsAtom,
   changesCommitAtom,
+  revertFileToBaseAtom,
+  getMergeBase,
+  parseRange,
   type ChangedFile,
   type FileChangeData,
 } from "../../stores/changesStore";
 import { useDirectoryWatch } from "../../common/useDirectoryWatch";
+import { ChangesContextMenu, type ChangesMenuItem } from "./ChangesContextMenu";
 import { Plus, Minus, X as XIcon } from "@phosphor-icons/react";
 import {
   FileIcon,
@@ -182,6 +187,8 @@ export function ChangesTab() {
   const [, loadPanelWidths] = useAtom(loadChangesPanelWidthsAtom);
   const [, savePanelWidths] = useAtom(saveChangesPanelWidthsAtom);
   const [commitHash] = useAtom(changesCommitAtom);
+  const [, openFile] = useAtom(openFileAtom);
+  const [, revertFileToBase] = useAtom(revertFileToBaseAtom);
   const isCommitMode = commitHash !== null;
 
   const selected = changedFiles[selectedIndex];
@@ -198,6 +205,24 @@ export function ChangesTab() {
 
   // Leaving the tab leaves a changed file sitting in the CLI's footer otherwise.
   useEffect(() => () => clearSelection(), []);
+
+  const handleOpen = useCallback(
+    (index: number) => {
+      const file = changedFiles[index];
+      if (!file || !settings.directory) return;
+      // openFileAtom reads the file, so a deleted path would just throw.
+      if (file.stagedStatus === "D" || file.unstagedStatus === "D") return;
+      openFile(`${trimSlash(settings.directory)}/${file.relativePath}`);
+    },
+    [changedFiles, settings.directory, openFile]
+  );
+
+  const handleRevertToBase = useCallback(
+    (index: number, base: string) => {
+      revertFileToBase({ index, base });
+    },
+    [revertFileToBase]
+  );
 
   const fileList = useResizeHandle(panelWidths.fileList, 120, 400, "left", (w) => {
     setPanelWidths((prev) => ({ ...prev, fileList: w }));
@@ -246,6 +271,8 @@ export function ChangesTab() {
         directory={settings.directory}
         notesHeight={panelWidths.notesHeight}
         onNotesHeightChange={handleNotesHeightChange}
+        onOpen={handleOpen}
+        onRevertToBase={handleRevertToBase}
       />
       {/* Resize handle: file list */}
       <div
@@ -291,6 +318,8 @@ function FileListPanel({
   directory,
   notesHeight,
   onNotesHeightChange,
+  onOpen,
+  onRevertToBase,
 }: {
   files: ChangedFile[];
   selectedIndex: number;
@@ -306,10 +335,14 @@ function FileListPanel({
   directory: string;
   notesHeight: number;
   onNotesHeightChange: (h: number) => void;
+  onOpen: (i: number) => void;
+  onRevertToBase: (i: number, base: string) => void;
 }) {
   const isCommitMode = commitHash !== null;
   const listRef = useRef<HTMLDivElement>(null);
   const [confirmDiscardIndex, setConfirmDiscardIndex] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; index: number } | null>(null);
+  const [baseRef, setBaseRef] = useState<string | null>(null);
   const [localNotesHeight, setLocalNotesHeight] = useState(notesHeight);
   const notesHeightRef = useRef(notesHeight);
 
@@ -348,6 +381,72 @@ function FileListPanel({
     },
     [containerRef, onNotesHeightChange]
   );
+
+  // Range mode already carries the base; working tree mode has to resolve it. Single
+  // commit mode has no branch base, so the revert item stays hidden there.
+  useEffect(() => {
+    const range = commitHash ? parseRange(commitHash) : null;
+    if (range) {
+      setBaseRef(range.base);
+      return;
+    }
+    if (commitHash || !directory) {
+      setBaseRef(null);
+      return;
+    }
+    let cancelled = false;
+    getMergeBase(directory).then((base) => {
+      if (!cancelled) setBaseRef(base);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [directory, commitHash]);
+
+  const handleContextMenu = useCallback(
+    (e: React.MouseEvent, index: number) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onSelect(index);
+      setMenu({ x: e.clientX, y: e.clientY, index });
+    },
+    [onSelect]
+  );
+
+  const menuItems = useMemo<ChangesMenuItem[]>(() => {
+    if (!menu) return [];
+    const file = files[menu.index];
+    if (!file) return [];
+    const index = menu.index;
+    const isDeleted = file.stagedStatus === "D" || file.unstagedStatus === "D";
+    const items: ChangesMenuItem[] = [];
+    if (!isDeleted) items.push({ label: "Open in Editor", action: () => onOpen(index) });
+    if (!isCommitMode && file.isUnstaged) {
+      items.push({ label: "Stage", action: () => onStage(index) });
+    }
+    if (!isCommitMode && file.isStaged) {
+      items.push({ label: "Unstage", action: () => onUnstage(index) });
+    }
+    if (!isCommitMode && file.isUnstaged) {
+      items.push({
+        label: "Discard Changes",
+        action: () => onDiscard(index),
+        confirm: "Click again to discard",
+      });
+    }
+    items.push({
+      label: "Copy Path",
+      action: () => navigator.clipboard.writeText(file.relativePath),
+    });
+    if (baseRef) {
+      items.push({
+        label: "Remove From Branch",
+        action: () => onRevertToBase(index, baseRef),
+        confirm: "Click again to remove",
+      });
+    }
+    return items;
+  }, [menu, files, isCommitMode, baseRef, onOpen, onStage, onUnstage, onDiscard, onRevertToBase]);
 
   // Derive staged/unstaged entries preserving global indices
   const stagedEntries: { file: ChangedFile; globalIndex: number }[] = [];
@@ -455,6 +554,8 @@ function FileListPanel({
               globalIndex={i}
               isSelected={i === selectedIndex}
               onSelect={onSelect}
+              onOpen={onOpen}
+              onContextMenu={handleContextMenu}
               actions={null}
             />
           ))
@@ -476,6 +577,8 @@ function FileListPanel({
                     globalIndex={globalIndex}
                     isSelected={globalIndex === selectedIndex}
                     onSelect={onSelect}
+                    onOpen={onOpen}
+                    onContextMenu={handleContextMenu}
                     enter="up"
                     actions={
                       <button
@@ -508,6 +611,8 @@ function FileListPanel({
                     globalIndex={globalIndex}
                     isSelected={globalIndex === selectedIndex}
                     onSelect={onSelect}
+                    onOpen={onOpen}
+                    onContextMenu={handleContextMenu}
                     enter="down"
                     actions={
                       <div className="flex items-center gap-0.5">
@@ -552,6 +657,14 @@ function FileListPanel({
         directory={directory}
         height={localNotesHeight}
       />
+      {menu && menuItems.length > 0 && (
+        <ChangesContextMenu
+          x={menu.x}
+          y={menu.y}
+          items={menuItems}
+          onClose={() => setMenu(null)}
+        />
+      )}
     </div>
   );
 }
@@ -563,6 +676,8 @@ function FileRow({
   globalIndex,
   isSelected,
   onSelect,
+  onOpen,
+  onContextMenu,
   actions,
   confirmDiscard,
   enter,
@@ -571,6 +686,8 @@ function FileRow({
   globalIndex: number;
   isSelected: boolean;
   onSelect: (i: number) => void;
+  onOpen?: (i: number) => void;
+  onContextMenu?: (e: React.MouseEvent, i: number) => void;
   actions: React.ReactNode | null;
   // Staging remounts the row under a new section key; enter from the side it
   // travelled from so the move reads as one motion instead of a swap.
@@ -586,6 +703,8 @@ function FileRow({
     <div
       data-file-index={globalIndex}
       onClick={() => onSelect(globalIndex)}
+      onDoubleClick={() => onOpen?.(globalIndex)}
+      onContextMenu={(e) => onContextMenu?.(e, globalIndex)}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       className={clsx(

@@ -9,6 +9,7 @@ export type ChangedFile = {
   unstagedStatus: string; // Y column from porcelain
   isStaged: boolean;      // X not " " and not "?"
   isUnstaged: boolean;    // Y not " ", or untracked "??"
+  oldPath?: string;       // rename source — a revert must restore it, not just drop the new path
   additions?: number;
   deletions?: number;
 };
@@ -49,10 +50,24 @@ export const fileChangeDataAtom = atom<FileChangeData | null>(null);
 export const changesCommitAtom = atom<string | null>(null);
 
 /** Parse commit ref: returns range {base, target} if ".." present, otherwise null. */
-function parseRange(ref: string): { base: string; target: string } | null {
+export function parseRange(ref: string): { base: string; target: string } | null {
   const idx = ref.indexOf("..");
   if (idx === -1) return null;
   return { base: ref.slice(0, idx), target: ref.slice(idx + 2) };
+}
+
+/** Merge-base of HEAD and the default branch — the commit this branch's work starts from. */
+export async function getMergeBase(dir: string): Promise<string | null> {
+  for (const base of ["main", "master"]) {
+    try {
+      const result: GitResult = await window.cli.git(["merge-base", "HEAD", base], dir);
+      const hash = result.stdout?.trim();
+      if (hash) return hash;
+    } catch {
+      // Try next base branch
+    }
+  }
+  return null;
 }
 
 // Panel width persistence
@@ -123,6 +138,7 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
         let path = parts[parts.length - 1]; // last part is the new path (handles renames)
         files.push({
           relativePath: path,
+          oldPath: status === "R" && parts.length >= 3 ? parts[1] : undefined,
           stagedStatus: status,
           unstagedStatus: " ",
           isStaged: true,
@@ -161,12 +177,16 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
         const x = line[0]; // staged status
         const y = line[1]; // unstaged status
         let path = line.slice(3);
+        let oldPath: string | undefined;
         // Handle renames: "R  old -> new"
         if (path.includes(" -> ")) {
-          path = path.split(" -> ")[1];
+          const [from, to] = path.split(" -> ");
+          oldPath = from;
+          path = to;
         }
         files.push({
           relativePath: path,
+          oldPath,
           stagedStatus: x,
           unstagedStatus: y,
           isStaged: x !== " " && x !== "?",
@@ -327,6 +347,20 @@ export function unstagedShape(file: ChangedFile): ChangedFile {
   return { ...file, stagedStatus: " ", unstagedStatus: carried, isStaged: false, isUnstaged: true };
 }
 
+// A rename must restore its source too, or reverting only the new path deletes the file.
+export function revertPaths(file: ChangedFile): string[] {
+  return file.oldPath ? [file.relativePath, file.oldPath] : [file.relativePath];
+}
+
+async function existsAtRef(dir: string, ref: string, path: string): Promise<boolean> {
+  try {
+    const result: GitResult = await window.cli.git(["cat-file", "-e", `${ref}:${path}`], dir);
+    return !result.code || result.code === 0;
+  } catch {
+    return false;
+  }
+}
+
 // Staging action atoms
 export const stageFileAtom = atom(null, async (get, set, index: number) => {
   const settings = get(settingsAtom);
@@ -367,3 +401,28 @@ export const discardFileAtom = atom(null, async (get, set, index: number) => {
   }
   await set(loadChangedFilesAtom);
 });
+
+export const revertFileToBaseAtom = atom(
+  null,
+  async (get, set, { index, base }: { index: number; base: string }) => {
+    const settings = get(settingsAtom);
+    const dir = settings.directory;
+    const files = get(changedFilesAtom);
+    if (!dir || index < 0 || index >= files.length) return;
+
+    for (const path of revertPaths(files[index])) {
+      const fullPath = dir.endsWith("/") ? dir + path : dir + "/" + path;
+      if (await existsAtRef(dir, base, path)) {
+        await window.cli.git(["checkout", base, "--", path], dir);
+      } else {
+        try {
+          await window.cli.git(["rm", "-f", "--ignore-unmatch", "--", path], dir);
+        } catch {
+          // Untracked — the filesystem delete below is the whole job.
+        }
+        await window.file.delete(fullPath);
+      }
+    }
+    await set(loadChangedFilesAtom);
+  }
+);
