@@ -1,7 +1,7 @@
 import type { FullCommandContext } from "../../../types/commands";
 import { getDefaultStore } from "jotai";
 import { openTerminalAtom, columnsStateAtom } from "../../../stores/editorStore";
-import { loadChangedFilesAtom } from "../../../stores/changesStore";
+import { refreshChangesAtom } from "../../../stores/changesStore";
 import { refreshExpandedAtom } from "../../../stores/fileTreeStore";
 import { gitStatusRefreshTriggerAtom } from "../../../stores/gitStatusTriggerStore";
 import { getFlag } from "../../git/gitUtils";
@@ -97,7 +97,7 @@ export const terminalCommand = async (
   const unsub = window.pty.onExit(({ sessionId: sid }) => {
     if (sid !== sessionId) return;
     unsub();
-    store.set(loadChangedFilesAtom);
+    store.set(refreshChangesAtom);
     store.set(refreshExpandedAtom);
     store.set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
   });

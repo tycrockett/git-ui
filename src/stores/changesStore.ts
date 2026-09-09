@@ -49,6 +49,10 @@ export const fileChangeDataAtom = atom<FileChangeData | null>(null);
 // null = working tree mode, "hash" = single commit, "base..target" = range diff
 export const changesCommitAtom = atom<string | null>(null);
 
+// A view pinned by `changes --commit` / `--since` must survive a refresh; an auto view
+// has to re-decide, or committing leaves the working tree list empty.
+export const changesPinnedAtom = atom(false);
+
 /** Parse commit ref: returns range {base, target} if ".." present, otherwise null. */
 export function parseRange(ref: string): { base: string; target: string } | null {
   const idx = ref.indexOf("..");
@@ -228,6 +232,26 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
   } finally {
     set(changesLoadingAtom, false);
   }
+});
+
+export const resolveChangesModeAtom = atom(null, async (get, set) => {
+  const settings = get(settingsAtom);
+  const dir = settings.directory;
+  if (!dir || get(changesPinnedAtom)) return;
+
+  const status: GitResult = await window.cli.git(["status", "--porcelain"], dir);
+  if ((status.stdout || "").trim()) {
+    set(changesCommitAtom, null);
+    return;
+  }
+
+  const base = await getMergeBase(dir);
+  set(changesCommitAtom, base ? `${base}..HEAD` : "HEAD");
+});
+
+export const refreshChangesAtom = atom(null, async (_get, set) => {
+  await set(resolveChangesModeAtom);
+  await set(loadChangedFilesAtom);
 });
 
 export const loadFileChangeDataAtom = atom(null, async (get, set, index: number) => {

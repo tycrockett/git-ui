@@ -15,6 +15,7 @@ import {
   fileChangeDataAtom,
   changesLoadingAtom,
   loadChangedFilesAtom,
+  refreshChangesAtom,
   selectFileAtom,
   stageFileAtom,
   unstageFileAtom,
@@ -177,6 +178,7 @@ export function ChangesTab() {
   const [fileData] = useAtom(fileChangeDataAtom);
   const [loading] = useAtom(changesLoadingAtom);
   const [, loadChangedFiles] = useAtom(loadChangedFilesAtom);
+  const [, refreshChanges] = useAtom(refreshChangesAtom);
   const [, selectFile] = useAtom(selectFileAtom);
   const [, stageFile] = useAtom(stageFileAtom);
   const [, unstageFile] = useAtom(unstageFileAtom);
@@ -259,7 +261,7 @@ export function ChangesTab() {
         selectedIndex={selectedIndex}
         loading={loading}
         onSelect={selectFile}
-        onRefresh={loadChangedFiles}
+        onRefresh={refreshChanges}
         onStage={stageFile}
         onUnstage={unstageFile}
         onDiscard={discardFile}
@@ -337,6 +339,12 @@ function FileListPanel({
   onRevertToBase: (i: number, base: string) => void;
 }) {
   const isCommitMode = commitHash !== null;
+  const range = commitHash ? parseRange(commitHash) : null;
+  const title = !commitHash
+    ? "Changes"
+    : range
+      ? `Branch ${range.base.slice(0, 7)}..${range.target.slice(0, 7)}`
+      : `Commit ${commitHash.slice(0, 7)}`;
   const listRef = useRef<HTMLDivElement>(null);
   const [confirmDiscardIndex, setConfirmDiscardIndex] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; index: number } | null>(null);
@@ -525,7 +533,7 @@ function FileListPanel({
           borderBottom: "1px solid var(--theme-border)",
         }}
       >
-        <span>{isCommitMode ? `Commit ${commitHash!.slice(0, 7)}` : "Changes"} ({files.length})</span>
+        <span>{title} ({files.length})</span>
         <button
           onClick={onRefresh}
           className="cursor-pointer hover:opacity-80 text-xs px-1"

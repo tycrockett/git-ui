@@ -9,7 +9,7 @@ import { isInGit, getBranches, gitStatus } from "../services/git";
 import { getDefaultStore } from "jotai";
 import { settingsAtom } from "../stores/directoryStore";
 import { openTerminalAtom } from "../stores/editorStore";
-import { loadChangedFilesAtom } from "../stores/changesStore";
+import { refreshChangesAtom } from "../stores/changesStore";
 import { refreshExpandedAtom } from "../stores/fileTreeStore";
 import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
 import type { CommandResult } from "../types/commands";
@@ -41,7 +41,7 @@ const directCommand = async (context: any) => {
     const unsub = window.pty.onExit(({ sessionId: sid }) => {
       if (sid !== sessionId) return;
       unsub();
-      store.set(loadChangedFilesAtom);
+      store.set(refreshChangesAtom);
       store.set(refreshExpandedAtom);
       store.set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
     });
