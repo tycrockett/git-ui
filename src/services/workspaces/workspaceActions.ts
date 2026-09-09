@@ -5,10 +5,11 @@ export type WorkspaceAction =
   | "next"
   | "pin"
   | "hide"
+  | "group"
   | "close";
 
 // Structural subset of Tab so this stays importable from plain node.
-export type WorkspaceTab = { path: string; hidden?: boolean };
+export type WorkspaceTab = { path: string; hidden?: boolean; group?: string };
 
 // Generic over the tab so callers holding a richer `Tab` get one back — the
 // apply* helpers only reorder and spread, they never build a tab from scratch.
@@ -16,6 +17,7 @@ export type WorkspaceState<T extends WorkspaceTab = WorkspaceTab> = {
   tabs: T[];
   pinned: T[];
   directory: string;
+  groups?: string[];
 };
 
 export type WorkspaceLists<T extends WorkspaceTab = WorkspaceTab> = { tabs: T[]; pinned: T[] };
@@ -38,6 +40,25 @@ export function cursor(state: WorkspaceState): WorkspaceCursor | null {
   return null;
 }
 
+// The group a tab actually renders in. A name no longer in `groups` reads as
+// ungrouped everywhere, so bucketing and drag scoping agree with what's on screen.
+export const groupKey = (tab: WorkspaceTab, groups: string[] = []): string | undefined =>
+  tab.group && groups.includes(tab.group) ? tab.group : undefined;
+
+// The rows the active one can trade places with. Scoped to its group, because the
+// strip draws tabs bucketed — swapping across a boundary would move nothing.
+function cohort<T extends WorkspaceTab>(
+  state: WorkspaceState<T>
+): { rows: T[]; index: number } | null {
+  const c = cursor(state);
+  if (!c) return null;
+  const rows = shown(state[c.list]);
+  if (c.list === "pinned") return { rows, index: c.index };
+  const key = groupKey(rows[c.index], state.groups);
+  const mine = rows.filter((t) => groupKey(t, state.groups) === key);
+  return { rows: mine, index: mine.findIndex((t) => t.path === state.directory) };
+}
+
 // Pinned rows render above the regular ones, so prev/next walks them as one strip.
 export function flatVisible(state: WorkspaceState): WorkspaceTab[] {
   return [...shown(state.pinned), ...shown(state.tabs)];
@@ -58,20 +79,70 @@ export function activeTab<T extends WorkspaceTab>(state: WorkspaceState<T>): T |
 export function isAvailable(state: WorkspaceState, action: WorkspaceAction): boolean {
   const c = cursor(state);
   if (!c) return false;
+  const co = cohort(state);
   switch (action) {
     case "move-up":
-      return c.index > 0;
+      return !!co && co.index > 0;
     case "move-down":
-      return c.index < c.count - 1;
+      return !!co && co.index < co.rows.length - 1;
     case "prev":
       return neighborPath(state, -1) !== null;
     case "next":
       return neighborPath(state, 1) !== null;
+    case "group":
+      return (state.groups?.length ?? 0) > 0 && c.list === "tabs";
     case "pin":
     case "hide":
     case "close":
       return true;
   }
+}
+
+export type WorkspaceBuckets<T extends WorkspaceTab = WorkspaceTab> = {
+  groups: { name: string; rows: T[] }[];
+  ungrouped: T[];
+};
+
+// A tab naming a group that no longer exists falls back to ungrouped rather than
+// disappearing — same self-healing idea as the pinned/tabs de-dupe on load.
+export function bucketByGroup<T extends WorkspaceTab>(
+  tabs: T[],
+  groups: string[]
+): WorkspaceBuckets<T> {
+  return {
+    groups: groups.map((name) => ({
+      name,
+      rows: tabs.filter((t) => groupKey(t, groups) === name),
+    })),
+    ungrouped: tabs.filter((t) => !groupKey(t, groups)),
+  };
+}
+
+// The stored order has to match the rendered order, because ⌘1-9 numbers tabs by
+// their index in the flat array while the strip draws them grouped.
+export function flattenBuckets<T extends WorkspaceTab>(b: WorkspaceBuckets<T>): T[] {
+  return [...b.groups.flatMap((g) => g.rows), ...b.ungrouped];
+}
+
+export function regroup<T extends WorkspaceTab>(tabs: T[], groups: string[]): T[] {
+  return flattenBuckets(bucketByGroup(tabs, groups));
+}
+
+// ⌘; G walks the active tab through the groups and then back out to ungrouped.
+export function applyGroup<T extends WorkspaceTab>(state: WorkspaceState<T>): WorkspaceLists<T> {
+  const groups = state.groups || [];
+  const current = state.tabs.find((t) => t.path === state.directory);
+  if (!current || groups.length === 0) return lists(state);
+  const next = groups[groups.indexOf(current.group ?? "") + 1];
+  const moved = state.tabs.map((t) => {
+    if (t.path !== state.directory) return t;
+    if (!next) {
+      const { group: _omit, ...rest } = t;
+      return rest as T;
+    }
+    return { ...t, group: next };
+  });
+  return { tabs: regroup(moved, groups), pinned: state.pinned };
 }
 
 // Swaps with the adjacent *visible* row at its real array index, so hidden
@@ -81,9 +152,10 @@ export function applyMove<T extends WorkspaceTab>(
   dir: -1 | 1
 ): WorkspaceLists<T> {
   const c = cursor(state);
-  if (!c) return lists(state);
+  const co = cohort(state);
+  if (!c || !co) return lists(state);
   const list = state[c.list];
-  const target = shown(list)[c.index + dir];
+  const target = co.rows[co.index + dir];
   if (!target) return lists(state);
   const from = list.findIndex((t) => t.path === state.directory);
   const to = list.findIndex((t) => t.path === target.path);
@@ -103,8 +175,9 @@ export function applyPin<T extends WorkspaceTab>(state: WorkspaceState<T>): Work
   const tabs = state.tabs.filter((t) => t.path !== path);
   const pinned = state.pinned.filter((t) => t.path !== path);
   // Filter both sides before appending — a path lives in one list or the other.
+  // Unpinning appends, so regroup to land the tab back beside its group.
   return c.list === "pinned"
-    ? { tabs: [...tabs, moved], pinned }
+    ? { tabs: regroup([...tabs, moved], state.groups || []), pinned }
     : { tabs, pinned: [...pinned, moved] };
 }
 
@@ -115,5 +188,5 @@ export function applyHide<T extends WorkspaceTab>(state: WorkspaceState<T>): Wor
 }
 
 export function keepsOverlayOpen(action: WorkspaceAction): boolean {
-  return action.startsWith("move-");
+  return action.startsWith("move-") || action === "group";
 }

@@ -3,6 +3,7 @@ export interface Tab {
   path: string;
   color?: string;
   hidden?: boolean;
+  group?: string;
 }
 
 export interface BranchStatus {
@@ -26,6 +27,8 @@ export interface Settings {
   verbose?: boolean;
   tabs?: Tab[];
   pinned?: Tab[];
+  // Ordered group names. Separate from the tabs so an empty group survives.
+  groups?: string[];
   bookmarks?: Record<string, string>;
   commands?: Record<string, string>;
   formatOnSave?: boolean;

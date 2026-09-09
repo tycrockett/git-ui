@@ -19,6 +19,7 @@ import {
 import { createCommandRegistry } from "./services/commands";
 import type { CommandResult } from "./types/commands";
 import type { Tab } from "./types/app";
+import { regroup } from "./services/workspaces/workspaceActions";
 
 const normalizeTab = (t: any): Tab =>
   typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
@@ -409,11 +410,39 @@ function App() {
     if (m.onConfirm && (await m.onConfirm()) === false) restoreTabInSettings(removed);
   };
 
+  const groups: string[] = useMemo(() => settings.groups || [], [settings.groups]);
+
   // The panel only reorders visible tabs; re-append the hidden ones so a drag
-  // doesn't silently drop them from settings.
+  // doesn't silently drop them from settings. Regrouped on the way in because
+  // ⌘1-9 numbers tabs by their index here, and the strip draws them grouped.
   const reorderTabs = (tabs: Tab[]) => {
     const hidden = (settings.tabs || []).map(normalizeTab).filter((t) => t.hidden);
-    setSettings({ ...settings, tabs: [...tabs, ...hidden] });
+    setSettings({ ...settings, tabs: regroup([...tabs, ...hidden], groups) });
+  };
+
+  const setTabGroup = (tab: Tab, group: string | null) => {
+    const latest = getDefaultStore().get(settingsAtom);
+    const tabs = (latest.tabs || []).map(normalizeTab).map((t) => {
+      if (t.path !== tab.path) return t;
+      if (!group) {
+        const { group: _omit, ...rest } = t;
+        return rest as Tab;
+      }
+      return { ...t, group };
+    });
+    setSettings({ ...latest, tabs: regroup(tabs, latest.groups || []) });
+  };
+
+  // Removing a group only unsets it on its tabs — nothing is closed.
+  const removeGroup = (name: string) => {
+    const latest = getDefaultStore().get(settingsAtom);
+    const nextGroups = (latest.groups || []).filter((g: string) => g !== name);
+    const tabs = (latest.tabs || []).map(normalizeTab).map((t) => {
+      if (t.group !== name) return t;
+      const { group: _omit, ...rest } = t;
+      return rest as Tab;
+    });
+    setSettings({ ...latest, groups: nextGroups, tabs: regroup(tabs, nextGroups) });
   };
 
   const setTabColor = (tab: Tab, color: string | null) => {
@@ -449,7 +478,7 @@ function App() {
       setSettings({
         ...settings,
         pinned: pinned.filter((p) => p.path !== tab.path),
-        tabs: tabs.some((t) => t.path === tab.path) ? tabs : [...tabs, tab],
+        tabs: regroup(tabs.some((t) => t.path === tab.path) ? tabs : [...tabs, tab], groups),
       });
     } else {
       setSettings({
@@ -613,6 +642,9 @@ function App() {
                 <WorkspacesPanel
                   tabs={normalizedTabs}
                   pinned={pinnedDirs}
+                  groups={groups}
+                  onTabSetGroup={setTabGroup}
+                  onGroupRemove={removeGroup}
                   currentDirectory={settings.directory}
                   portsByPath={ports.data}
                   onClosePort={closePort}

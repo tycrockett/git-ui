@@ -30,6 +30,7 @@ const ROWS: Row[][] = [
     { keys: "P", label: "Pin / unpin", action: "pin" },
     { keys: "H", label: "Hide", action: "hide" },
   ],
+  [{ keys: "G", label: "Next group", action: "group" }],
   [{ keys: "X", label: "Close…", action: "close" }],
 ];
 
