@@ -26,7 +26,7 @@ interface TabBarProps {
   onTabClick: (tab: Tab) => void;
   onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => void;
   onTabReorder: (tabs: Tab[]) => void;
-  onTabColorChange: (tab: Tab, color: string | null) => void;
+  onTabColorChange: (paths: string[], color: string | null) => void;
 }
 
 export const TabBar: React.FC<TabBarProps> = ({
@@ -198,7 +198,7 @@ export const TabBar: React.FC<TabBarProps> = ({
                   onMouseDown={() => console.log("[tabcolor] swatch mousedown", c.value)}
                   onClick={() => {
                     console.log("[tabcolor] swatch click -> apply", c.value);
-                    onTabColorChange(colorMenu.tab, c.value);
+                    onTabColorChange([colorMenu.tab.path], c.value);
                     setColorMenu(null);
                   }}
                   title={c.name}
@@ -214,7 +214,7 @@ export const TabBar: React.FC<TabBarProps> = ({
             })}
             <button
               onClick={() => {
-                onTabColorChange(colorMenu.tab, null);
+                onTabColorChange([colorMenu.tab.path], null);
                 setColorMenu(null);
               }}
               title="Clear color"

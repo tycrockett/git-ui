@@ -8,7 +8,7 @@ import {
   prevTabAtom,
   nextTabAtom,
 } from "../../stores/editorStore";
-import { toggleSearchPanelAtom, togglePinnedCollapsedAtom, collapsedGroupsAtom } from "../../stores/searchStore";
+import { toggleSearchPanelAtom, togglePinnedCollapsedAtom, collapsedGroupsAtom, toggleGroupCollapsedAtom } from "../../stores/searchStore";
 import { bucketByGroup, numberedRows } from "../workspaces/workspaceActions";
 import { activateHintsAtom } from "../../stores/hintStore";
 import { activatePaneOverlayAtom } from "../../stores/paneOverlayStore";
@@ -85,6 +85,8 @@ export function matchesEvent(event: KeyboardEvent, combo: KeyCombo): boolean {
   if (event.ctrlKey !== combo.ctrl) return false;
   if (event.shiftKey !== combo.shift) return false;
   if (event.altKey !== combo.alt) return false;
+  // Shift reshapes the printed key (⌘⇧1 arrives as "!"), so digits match on code.
+  if (/^[0-9]$/.test(combo.key) && event.code === `Digit${combo.key}`) return true;
   return event.key.toLowerCase() === combo.key;
 }
 
@@ -152,6 +154,16 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
     {
       key: `ctrl+${i + 1}`,
       command: "workspace.switchTab",
+      args: { index: i },
+    },
+    {
+      key: `cmd+shift+${i + 1}`,
+      command: "group.toggle",
+      args: { index: i },
+    },
+    {
+      key: `ctrl+shift+${i + 1}`,
+      command: "group.toggle",
       args: { index: i },
     },
   ]).flat(),
@@ -289,6 +301,13 @@ export function createCommandHandlers(deps: {
       if (visible[args.index]) {
         void submit(`cd ${visible[args.index].path} --absolute`, setCmd);
       }
+    },
+    "group.toggle": (args?: { index: number }) => {
+      if (args === undefined) return;
+      // Headers are the `groups` names, not rows — every name draws one, empty
+      // or not, so the digit doesn't move when a group loses its last tab.
+      const name = settingsRef.current?.groups?.[args.index];
+      if (name) store.set(toggleGroupCollapsedAtom, name);
     },
   };
 }

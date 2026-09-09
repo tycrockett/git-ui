@@ -445,11 +445,13 @@ function App() {
     setSettings({ ...latest, groups: nextGroups, tabs: regroup(tabs, nextGroups) });
   };
 
-  const setTabColor = (tab: Tab, color: string | null) => {
+  // Paths, not one tab: coloring a whole group has to land in one settings write.
+  const setTabColor = (paths: string[], color: string | null) => {
     // A tab lives in either `tabs` or `pinned` (pinning moves it between them),
     // so apply the color change to both lists to cover the pinned case.
+    const targets = new Set(paths);
     const applyColor = (t: Tab): Tab =>
-      t.path === tab.path
+      targets.has(t.path)
         ? color
           ? { ...t, color }
           : (() => { const { color: _omit, ...rest } = t; return rest as Tab; })()
