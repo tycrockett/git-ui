@@ -2,6 +2,8 @@ import { useEffect, useRef, useCallback, useState } from "react";
 import clsx from "clsx";
 import { useAtom } from "jotai";
 import { DiffEditor } from "@monaco-editor/react";
+import { clearSelection, reportSelection, watchSelection } from "../../services/mcpSelection";
+import { trimSlash } from "../../services/ontology/normalize";
 import { settingsAtom } from "../../stores/directoryStore";
 import { themeAtom } from "../../stores/themeStore";
 
@@ -180,6 +182,21 @@ export function ChangesTab() {
   const [commitHash] = useAtom(changesCommitAtom);
   const isCommitMode = commitHash !== null;
 
+  const selected = changedFiles[selectedIndex];
+  const selectedPath =
+    selected && settings.directory
+      ? `${trimSlash(settings.directory)}/${selected.relativePath}`
+      : undefined;
+
+  // Which changed file is being read is what claude needs here; a line range only exists
+  // once the user selects inside the diff.
+  useEffect(() => {
+    if (selectedPath) reportSelection(selectedPath);
+  }, [selectedPath]);
+
+  // Leaving the tab leaves a changed file sitting in the CLI's footer otherwise.
+  useEffect(() => () => clearSelection(), []);
+
   const fileList = useResizeHandle(panelWidths.fileList, 120, 400, "left", (w) => {
     setPanelWidths((prev) => ({ ...prev, fileList: w }));
     savePanelWidths();
@@ -237,6 +254,7 @@ export function ChangesTab() {
       {fileData ? (
         <DiffEditorPanel
           fileData={fileData}
+          filePath={selectedPath}
           theme={theme}
           settings={settings}
         />
@@ -699,13 +717,18 @@ function NotesPanel({ directory, height }: { directory: string; height: number }
 
 function DiffEditorPanel({
   fileData,
+  filePath,
   theme,
   settings,
 }: {
   fileData: FileChangeData;
+  filePath?: string;
   theme: string;
   settings: any;
 }) {
+  const pathRef = useRef(filePath);
+  pathRef.current = filePath;
+
   const original = fileData.displayMode === "head"
     ? fileData.headContent
     : fileData.headContent;
@@ -721,7 +744,12 @@ function DiffEditorPanel({
         modified={modified}
         language={fileData.language}
         theme={theme}
-        onMount={(_editor, monaco) => registerTheme(monaco)}
+        onMount={(diffEditor, monaco) => {
+          registerTheme(monaco);
+          // Modified side only: the original side numbers HEAD's lines, and reporting
+          // those under the working-tree path would point claude at the wrong code.
+          watchSelection(diffEditor.getModifiedEditor(), () => pathRef.current);
+        }}
         options={{
           readOnly: true,
           minimap: { enabled: false },

@@ -23,6 +23,7 @@ import { useConflictDetection } from "../../hooks/useConflictDetection";
 import { getDefaultStore } from "jotai";
 import { toggleBreakpointAtom, breakpointsAtom } from "../../stores/debugStore";
 import type { editor } from "monaco-editor";
+import { watchSelection } from "../../services/mcpSelection";
 
 // Per-tab view state cache — survives tab switches within a session
 const viewStateCache = new Map<string, editor.ICodeEditorViewState>();
@@ -341,6 +342,10 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible, groupActi
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyW, () => {
       closeEditor();
     });
+    watchSelection(ed, () =>
+      tabRef.current.isVirtual ? undefined : tabRef.current.filePath || undefined,
+    );
+
     // Track Cmd+click so the definition spinner only shows on click, not hover
     ed.onMouseDown((e: any) => {
       if (e.event?.metaKey || e.event?.ctrlKey) {
