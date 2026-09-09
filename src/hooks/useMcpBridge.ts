@@ -30,6 +30,7 @@ import {
 import { MCP_COMMANDS, parseCommand } from "../services/commands";
 import { trimSlash } from "../services/ontology/normalize";
 import { flowGaps, type Flow } from "../services/world/flow";
+import { pathOfEditor } from "../services/mcpSelection";
 import type { Sites } from "../services/world/site";
 import type { Layer } from "../services/ontology/types";
 import {
@@ -596,7 +597,8 @@ function handleGetCurrentSelection(): McpToolResult {
     if (!selection || !model) continue;
 
     const selectedText = model.getValueInRange(selection);
-    const filePath = model.uri.path;
+    // The editors are built without a path-bearing model uri, so uri.path is "/1".
+    const filePath = pathOfEditor(editor) ?? model.uri.path;
     return textResult(
       JSON.stringify({
         filePath,
@@ -616,7 +618,7 @@ function handleGetCurrentSelection(): McpToolResult {
     if (!selection || !model || selection.isEmpty()) continue;
 
     const selectedText = model.getValueInRange(selection);
-    const filePath = model.uri.path;
+    const filePath = pathOfEditor(editor) ?? model.uri.path;
     return textResult(
       JSON.stringify({
         filePath,
