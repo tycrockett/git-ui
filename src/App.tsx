@@ -131,9 +131,6 @@ function App() {
   // LSP diagnostics listener
   useLspDiagnostics();
 
-  // MCP bridge for Claude Code integration
-  useMcpBridge();
-
   // Push workspace folder to MCP server when directory changes
   useEffect(() => {
     if (settings.directory) {
@@ -228,6 +225,9 @@ function App() {
     getStatus,
     branchesLoading,
   } = useGitStatus(settings.directory);
+  // A command reports failure by rendering an error card, so the MCP runner has no
+  // return value to read — onError is the only place the message passes through.
+  const lastCommandError = useRef<string | null>(null);
   const { loading, results, setResults, submit } = useCommandExecution({
     settings,
     setSettings,
@@ -236,7 +236,10 @@ function App() {
     getStatus,
     // Surface command/PTY-spawn failures even for commands that normally keep
     // the results panel closed (terminal, :cmd).
-    onError: () => setResultsOpen(true),
+    onError: (message: string) => {
+      lastCommandError.current = message;
+      setResultsOpen(true);
+    },
     // ...and close it again when a command finished without emitting anything,
     // so a tab-opening or silent command never leaves an empty panel behind.
     onEmpty: () => setResultsOpen(false),
@@ -281,6 +284,12 @@ function App() {
     },
     [submit, inputRef],
   );
+
+  useMcpBridge(async (cmd: string) => {
+    lastCommandError.current = null;
+    await wrappedSubmit(cmd, setCmd);
+    return lastCommandError.current;
+  });
 
   useKeyboardShortcuts({
     cmd,

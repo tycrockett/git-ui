@@ -70,7 +70,7 @@ assert.deepEqual(components.inputSchema.required, ["components", "cwd"]);
 const componentFields = components.inputSchema.properties.components.items.properties;
 assert.deepEqual(
   Object.keys(componentFields).sort(),
-  ["codeReferences", "description", "id", "metadata", "name", "parentId", "state", "type"],
+  ["anchorReason", "codeReferences", "description", "id", "layer", "metadata", "name", "parentId", "spatialRole", "state", "type"],
 );
 // All 26 ontology types and all 6 lifecycle states reach the caller as an enum, or it
 // guesses -- and a guessed type is a wrong icon.
@@ -141,6 +141,14 @@ assert.match(relationships.description, /Do not attempt to record every possible
 assert.match(relationships.description, /RELATIONSHIPS PLACE THINGS/);
 assert.match(tool("showInBolt").description, /This is the answer to a question about a node — not a redraw/);
 assert.match(tool("getOntology").description, /Read before you write/);
+
+// runCommand reaches the whole palette, so the description is the only thing telling
+// the caller which verbs it may not reach. Losing it re-opens del/commit/merge.
+const run = tool("runCommand");
+assert.deepEqual(run.inputSchema.required, ["command", "cwd"]);
+assert.match(run.description, /Only four verbs are reachable/);
+for (const gone of ["del", "commit", "merge", "stash", "push"])
+  assert.ok(run.description.includes(`\`${gone}\``), `runCommand must say ${gone} is off limits`);
 
 const bad = await post({ jsonrpc: "2.0", id: 3, method: "nope" });
 assert.equal(bad.json.error.code, -32601);

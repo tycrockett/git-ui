@@ -27,6 +27,7 @@ import {
   selectNodesAtom,
   type WriteResult,
 } from "../stores/ontologyStore";
+import { MCP_COMMANDS, parseCommand } from "../services/commands";
 import { trimSlash } from "../services/ontology/normalize";
 import { buildRoles, type Role } from "../services/ontology/role";
 import { flowGaps, type Flow } from "../services/world/flow";
@@ -94,6 +95,8 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleGetSelection(args);
     case "showInBolt":
       return handleShowInBolt(args);
+    case "runCommand":
+      return handleRunCommand(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
@@ -511,6 +514,40 @@ function handleShowInBolt(args: any): McpToolResult {
   return textResult(`Bolt: ${did.join(", ")}${where}.`);
 }
 
+// Resolves to the error message the command reported, or null when it ran clean.
+type Runner = (cmd: string) => Promise<string | null>;
+
+let runner: Runner | null = null;
+
+async function handleRunCommand(args: any): Promise<McpToolResult> {
+  const directory = cwdOf(args);
+  if (!directory)
+    return errorResult("cwd is required: it is the workspace the command runs in.");
+
+  // A command acts on the window's own workspace, so running one for a repo Bolt does
+  // not have open would silently branch the wrong worktree.
+  const open = store.get(ontologyDirectoryAtom);
+  if (directory !== open)
+    return errorResult(
+      `Bolt has ${open || "no repo"} open, not ${directory}. A command runs in the open workspace — switch Bolt there first.`,
+    );
+
+  const cmd = typeof args?.command === "string" ? args.command.trim() : "";
+  if (!cmd) return errorResult('command is required, e.g. "new my-branch -bw".');
+
+  const { command } = parseCommand(cmd);
+  if (!MCP_COMMANDS.has(command))
+    return errorResult(
+      `'${command}' is not one Claude may run. Allowed: ${[...MCP_COMMANDS].join(", ")}.`,
+    );
+
+  if (!runner) return errorResult("Bolt's command input is not ready yet.");
+
+  const error = await runner(cmd);
+  if (error) return errorResult(error);
+  return textResult(`Ran '${cmd}' in ${directory}.`);
+}
+
 async function handleOpenFile(args: any): Promise<McpToolResult> {
   const { filePath, startText, endText } = args || {};
   if (!filePath) return errorResult("filePath is required");
@@ -728,7 +765,13 @@ function handleCloseAllDiffTabs(): McpToolResult {
   return textResult(`Closed ${closed} diff tab(s)`);
 }
 
-export function useMcpBridge() {
+export function useMcpBridge(run: Runner) {
+  // No dep array: submit is rebuilt every render, and a pinned one would run commands
+  // against whatever directory was open when the app mounted.
+  useEffect(() => {
+    runner = run;
+  });
+
   useEffect(() => {
     const unsub = window.mcp.onRequest(async (req) => {
       const { requestId, channel, data } = req;
