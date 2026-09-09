@@ -1,12 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, CaretRightIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
 import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
-import { collapsedGroupsAtom, pinnedCollapsedAtom } from "../../stores/searchStore";
+import { collapsedGroupsAtom, pinnedCollapsedAtom, toggleGroupCollapsedAtom } from "../../stores/searchStore";
 import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
@@ -59,6 +59,11 @@ const withAlpha = (hex: string, alpha: number): string => {
     .padStart(2, "0");
   return `${hex}${a}`;
 };
+
+// A group has no color of its own — it shows the one its rows agree on, so
+// coloring the group is just coloring its tabs.
+const sharedColor = <T extends { color?: string }>(rows: T[]): string | undefined =>
+  rows.length > 0 && rows.every((r) => r.color === rows[0].color) ? rows[0].color : undefined;
 
 type Chip = WorkspaceTerminal | WorkspaceWeb | WorkspacePanel;
 
@@ -119,6 +124,13 @@ const AnimatedChipList: React.FC<{
   );
 };
 
+// One menu for a card and for a group header: the swatches write every path in
+// it, and only a card gets the pin/hide rows.
+type ColorMenu = { x: number; y: number; paths: string[]; color?: string } & (
+  | { tab: Tab; isPinned: boolean }
+  | { group: string }
+);
+
 interface WorkspacesPanelProps {
   tabs: Tab[];
   pinned: Tab[];
@@ -130,7 +142,7 @@ interface WorkspacesPanelProps {
   onTabRemove: (e: React.MouseEvent<HTMLButtonElement>, tab: Tab) => void;
   onTabReorder: (tabs: Tab[]) => void;
   onPinnedReorder: (pinned: Tab[]) => void;
-  onTabColorChange: (tab: Tab, color: string | null) => void;
+  onTabColorChange: (paths: string[], color: string | null) => void;
   onTabPinToggle: (tab: Tab) => void;
   onTabHide: (tab: Tab) => void;
   onTabSetGroup: (tab: Tab, group: string | null) => void;
@@ -170,7 +182,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
   const [repoNames, setRepoNames] = useState<Record<string, string>>({});
   const [createdAt, setCreatedAt] = useState<Record<string, number>>({});
-  const [colorMenu, setColorMenu] = useState<{ x: number; y: number; tab: Tab; isPinned: boolean } | null>(null);
+  const [colorMenu, setColorMenu] = useState<ColorMenu | null>(null);
   const colorMenuRef = useRef<HTMLDivElement>(null);
   const [portMenu, setPortMenu] = useState<{ x: number; y: number; ports: string[] } | null>(null);
   const portMenuRef = useRef<HTMLDivElement>(null);
@@ -190,7 +202,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   }, [pinnedCollapsed]);
 
   // One flag for every group section, armed the same way and for the same reason.
-  const [collapsedGroups, setCollapsedGroups] = useAtom(collapsedGroupsAtom);
+  const collapsedGroups = useAtomValue(collapsedGroupsAtom);
   const [animateGroups, setAnimateGroups] = useState(false);
   const groupsMounted = useRef(false);
   useEffect(() => {
@@ -200,10 +212,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     return () => clearTimeout(id);
   }, [collapsedGroups]);
 
-  const toggleGroup = (name: string) =>
-    setCollapsedGroups((prev) =>
-      prev.includes(name) ? prev.filter((g) => g !== name) : [...prev, name]
-    );
+  const toggleGroup = useSetAtom(toggleGroupCollapsedAtom);
 
   const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
   const webTabsByWs = useAtomValue(webTabsByWorkspaceAtom);
@@ -625,7 +634,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setColorMenu({ x: e.clientX, y: e.clientY, tab, isPinned });
+          setColorMenu({ x: e.clientX, y: e.clientY, paths: [tab.path], color: tab.color, tab, isPinned });
         }}
         className="group relative rounded-md transition-colors cursor-pointer mb-2 mx-1 p-2"
         style={{
@@ -707,8 +716,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <div className="mx-2 mt-0 mb-2 h-px" style={{ background: "var(--theme-border)" }} />
         )}
         <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
-        {previewGroups.map((g) => {
+        {previewGroups.map((g, gi) => {
           const collapsed = collapsedGroups.includes(g.name);
+          const color = sharedColor(g.rows);
           return (
             <React.Fragment key={g.name}>
               {/* A div, not a button like Pinned — the remove control nests inside it. */}
@@ -723,10 +733,21 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                   setOverGroup((n) => (n === g.name ? null : n));
                 }}
                 onDrop={handleGroupDrop(g.name)}
-                title={`Toggle ${g.name}`}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setColorMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    paths: g.rows.map((t) => t.path),
+                    color,
+                    group: g.name,
+                  });
+                }}
+                title={gi < 9 ? `Toggle ${g.name} (⌘⇧${gi + 1})` : `Toggle ${g.name}`}
                 className="group/hdr flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
                 style={{
-                  color: "var(--theme-fg-faint)",
+                  color: color ?? "var(--theme-fg-faint)",
                   background: overGroup === g.name ? "var(--theme-bg-hover)" : undefined,
                 }}
               >
@@ -740,6 +761,11 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                 {/* Wrapper owns the right-alignment, so the ✕ stays put whether or
                     not the badge is there to push it. */}
                 <span className="ml-auto flex items-center gap-1 flex-shrink-0">
+                  {gi < 9 && (
+                    <span className="text-[10px] tabular-nums transition-opacity opacity-50 group-hover/hdr:opacity-0">
+                      {"⌘⇧"}{gi + 1}
+                    </span>
+                  )}
                   {collapsed && (
                     <StatusBadge summary={termSummary(g.rows.map((t) => t.path))} where={g.name} />
                   )}
@@ -760,7 +786,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                     overshooting into the next section's header. */}
                 <div
                   className={`border-l ml-2 pl-1 [&>*:last-child]:mb-0 ${animateGroups || collapsed ? "overflow-hidden" : ""}`}
-                  style={{ borderColor: "var(--theme-border)" }}
+                  style={{ borderColor: color ? withAlpha(color, 0.5) : "var(--theme-border)" }}
                 >
                   {g.rows.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), false))}
                 </div>
@@ -830,44 +856,48 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             border: "1px solid var(--theme-border)",
           }}
         >
-          <button
-            onClick={() => {
-              onTabPinToggle(colorMenu.tab);
-              setColorMenu(null);
-            }}
-            className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-            style={{ color: "var(--theme-fg)" }}
-          >
-            {colorMenu.isPinned ? (
-              <PushPinSlashIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
-            ) : (
-              <PushPinIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
-            )}
-            <span>{colorMenu.isPinned ? "Unpin" : "Pin"}</span>
-          </button>
-          <button
-            onClick={() => {
-              onTabHide(colorMenu.tab);
-              setColorMenu(null);
-            }}
-            className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-            style={{ color: "var(--theme-fg)" }}
-          >
-            <EyeSlashIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
-            <span>Hide Tab</span>
-          </button>
-          <div className="my-1" style={{ borderTop: "1px solid var(--theme-border)" }} />
+          {"tab" in colorMenu && (
+            <>
+              <button
+                onClick={() => {
+                  onTabPinToggle(colorMenu.tab);
+                  setColorMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                style={{ color: "var(--theme-fg)" }}
+              >
+                {colorMenu.isPinned ? (
+                  <PushPinSlashIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+                ) : (
+                  <PushPinIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+                )}
+                <span>{colorMenu.isPinned ? "Unpin" : "Pin"}</span>
+              </button>
+              <button
+                onClick={() => {
+                  onTabHide(colorMenu.tab);
+                  setColorMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                style={{ color: "var(--theme-fg)" }}
+              >
+                <EyeSlashIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+                <span>Hide Tab</span>
+              </button>
+              <div className="my-1" style={{ borderTop: "1px solid var(--theme-border)" }} />
+            </>
+          )}
           <div className="text-[10px] mb-1.5 px-3" style={{ color: "var(--theme-fg-faint)" }}>
-            Tab color
+            {"group" in colorMenu ? `${colorMenu.group} color` : "Tab color"}
           </div>
           <div className="flex items-center gap-1.5 px-3 pb-1">
             {TAB_COLORS.map((c) => {
-              const selected = colorMenu.tab.color === c.value;
+              const selected = colorMenu.color === c.value;
               return (
                 <button
                   key={c.value}
                   onClick={() => {
-                    onTabColorChange(colorMenu.tab, c.value);
+                    onTabColorChange(colorMenu.paths, c.value);
                     setColorMenu(null);
                   }}
                   title={c.name}
@@ -883,7 +913,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             })}
             <button
               onClick={() => {
-                onTabColorChange(colorMenu.tab, null);
+                onTabColorChange(colorMenu.paths, null);
                 setColorMenu(null);
               }}
               title="Clear color"

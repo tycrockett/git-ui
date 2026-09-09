@@ -55,6 +55,21 @@ export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
   }
 });
 
+// ⌘⇧1-9 collapses/expands the Nth group; the header click routes through here
+// too, so there is one toggle path. Same reveal rule as ⌘0 above.
+export const toggleGroupCollapsedAtom = atom(null, (get, set, name: string) => {
+  const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
+  if (onWorkspaces) {
+    set(collapsedGroupsAtom, (prev) =>
+      prev.includes(name) ? prev.filter((g) => g !== name) : [...prev, name]
+    );
+  } else {
+    set(sidebarModeAtom, "workspaces");
+    set(sidebarVisibleAtom, true);
+    set(collapsedGroupsAtom, (prev) => prev.filter((g) => g !== name));
+  }
+});
+
 // --- Search state ---
 
 export const searchQueryAtom = atom("");
