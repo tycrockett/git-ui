@@ -1,6 +1,7 @@
 import { atom } from "jotai";
 import type { Settings, Tab } from "../types/app";
 import {
+  applyGroup,
   applyHide,
   applyMove,
   applyPin,
@@ -103,6 +104,7 @@ export const workspaceStateFrom = (settings: Settings): WorkspaceState<Tab> => (
   tabs: (settings.tabs || []).map(normalizeTab),
   pinned: (settings.pinned || []).map(normalizeTab),
   directory: settings.directory,
+  groups: settings.groups || [],
 });
 
 export const workspaceActionAtom = atom(null, (get, set, action: WorkspaceAction) => {
@@ -118,7 +120,9 @@ export const workspaceActionAtom = atom(null, (get, set, action: WorkspaceAction
           ? applyPin(state)
           : action === "hide"
             ? applyHide(state)
-            : null;
+            : action === "group"
+              ? applyGroup(state)
+              : null;
   if (!next) return;
   void set(settingsAtom, { ...settings, ...next });
 });

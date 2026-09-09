@@ -6,7 +6,8 @@ import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
 import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel } from "../Editor/EditorGroup";
-import { pinnedCollapsedAtom } from "../../stores/searchStore";
+import { collapsedGroupsAtom, pinnedCollapsedAtom } from "../../stores/searchStore";
+import { bucketByGroup, groupKey } from "../../services/workspaces/workspaceActions";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 import { formatAge } from "../../utils/timeUtils";
@@ -104,6 +105,7 @@ const AnimatedChipList: React.FC<{
 interface WorkspacesPanelProps {
   tabs: Tab[];
   pinned: Tab[];
+  groups: string[];
   currentDirectory: string;
   portsByPath?: Record<string, { port: string }[]>;
   onClosePort?: (port: string) => void | Promise<void>;
@@ -114,6 +116,8 @@ interface WorkspacesPanelProps {
   onTabColorChange: (tab: Tab, color: string | null) => void;
   onTabPinToggle: (tab: Tab) => void;
   onTabHide: (tab: Tab) => void;
+  onTabSetGroup: (tab: Tab, group: string | null) => void;
+  onGroupRemove: (name: string) => void;
   onChipClick?: (workspacePath: string, tabId: string) => void;
   statuses?: Record<string, BranchStatus>;
   orphanedWorkspaces: OrphanedWorkspace[];
@@ -124,6 +128,7 @@ interface WorkspacesPanelProps {
 export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   tabs,
   pinned,
+  groups,
   currentDirectory,
   portsByPath,
   onClosePort,
@@ -134,6 +139,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   onTabColorChange,
   onTabPinToggle,
   onTabHide,
+  onTabSetGroup,
+  onGroupRemove,
   onChipClick,
   statuses,
   orphanedWorkspaces,
@@ -142,6 +149,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
 }) => {
   const [dragPath, setDragPath] = useState<string | null>(null);
   const [overPath, setOverPath] = useState<string | null>(null);
+  const [overGroup, setOverGroup] = useState<string | null>(null);
   const [worktreePaths, setWorktreePaths] = useState<Set<string>>(new Set());
   const [repoNames, setRepoNames] = useState<Record<string, string>>({});
   const [createdAt, setCreatedAt] = useState<Record<string, number>>({});
@@ -163,6 +171,22 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const id = setTimeout(() => setAnimatePinned(false), 250);
     return () => clearTimeout(id);
   }, [pinnedCollapsed]);
+
+  // One flag for every group section, armed the same way and for the same reason.
+  const [collapsedGroups, setCollapsedGroups] = useAtom(collapsedGroupsAtom);
+  const [animateGroups, setAnimateGroups] = useState(false);
+  const groupsMounted = useRef(false);
+  useEffect(() => {
+    if (!groupsMounted.current) { groupsMounted.current = true; return; }
+    setAnimateGroups(true);
+    const id = setTimeout(() => setAnimateGroups(false), 250);
+    return () => clearTimeout(id);
+  }, [collapsedGroups]);
+
+  const toggleGroup = (name: string) =>
+    setCollapsedGroups((prev) =>
+      prev.includes(name) ? prev.filter((g) => g !== name) : [...prev, name]
+    );
 
   const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
   const webTabsByWs = useAtomValue(webTabsByWorkspaceAtom);
@@ -317,25 +341,54 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     );
   };
 
+  // Previewed per bucket, not over the flat list: "append" (a null overPath) means
+  // the end of the row's own group, otherwise a downward drag would fling it out
+  // of the group and onto the bottom of the strip.
+  const buckets = bucketByGroup(tabs, groups);
   const previewPinned = previewOrder(pinned, dragPath, overPath);
-  const previewTabs = previewOrder(tabs, dragPath, overPath);
+  const previewGroups = buckets.groups.map((g) => ({
+    name: g.name,
+    rows: previewOrder(g.rows, dragPath, overPath),
+  }));
+  const previewUngrouped = previewOrder(buckets.ungrouped, dragPath, overPath);
+  const flatTabs = [...previewGroups.flatMap((g) => g.rows), ...previewUngrouped];
 
-  const registerPinned = useFlipReorder(previewPinned.map((t) => t.path).join("|"));
-  const registerTab = useFlipReorder(previewTabs.map((t) => t.path).join("|"));
+  // One instance for every row, including pinned: useFlipReorder keys its
+  // measurements by the path alone and paths are unique across the lists, so N
+  // groups cost no extra hooks.
+  const register = useFlipReorder(
+    [...previewPinned, ...flatTabs].map((t) => t.path).join("|")
+  );
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
+    const tabsMoved =
+      previewUngrouped !== buckets.ungrouped ||
+      previewGroups.some((g, i) => g.rows !== buckets.groups[i].rows);
     if (previewPinned !== pinned) onPinnedReorder(previewPinned);
-    else if (previewTabs !== tabs) onTabReorder(previewTabs);
+    else if (tabsMoved) onTabReorder(flatTabs);
     // Cleared here, not in dragEnd — React batches these with the commit above so
     // the order never renders un-previewed, which would animate back and forward.
     setDragPath(null);
     setOverPath(null);
+    setOverGroup(null);
+  };
+
+  // Dropping on a header moves the tab into that group instead of reordering.
+  const handleGroupDrop = (name: string) => (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const tab = tabs.find((t) => t.path === dragPath);
+    if (tab && tab.group !== name) onTabSetGroup(tab, name);
+    setDragPath(null);
+    setOverPath(null);
+    setOverGroup(null);
   };
 
   const handleDragEnd = () => {
     setDragPath(null);
     setOverPath(null);
+    setOverGroup(null);
   };
 
   const renderRow = (tab: Tab, index: number, isPinned: boolean) => {
@@ -502,9 +555,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     return (
       <div
         key={tab.path}
-        ref={(isPinned ? registerPinned : registerTab)(tab.path)}
+        ref={register(tab.path)}
         data-tab-path={tab.path}
-        data-tab-group={isPinned ? "pinned" : "tab"}
+        data-tab-group={isPinned ? "pinned" : (groupKey(tab, groups) ?? "tab")}
         data-hint-primary=""
         draggable
         onDragStart={(e) => handleDragStart(e, tab.path)}
@@ -593,7 +646,55 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <div className="mx-2 mt-0 mb-2 h-px" style={{ background: "var(--theme-border)" }} />
         )}
         <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
-        {previewTabs.map((tab, j) => renderWorkspace(tab, j, false))}
+        {previewGroups.map((g) => {
+          const collapsed = collapsedGroups.includes(g.name);
+          return (
+            <React.Fragment key={g.name}>
+              {/* A div, not a button like Pinned — the remove control nests inside it. */}
+              <div
+                data-hint-group="sidebar-chrome"
+                onClick={() => toggleGroup(g.name)}
+                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setOverGroup(g.name); }}
+                // dragleave also fires moving onto the caret/label, so ignore the
+                // ones that never actually left the header.
+                onDragLeave={(e) => {
+                  if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+                  setOverGroup((n) => (n === g.name ? null : n));
+                }}
+                onDrop={handleGroupDrop(g.name)}
+                title={`Toggle ${g.name}`}
+                className="group/hdr flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+                style={{
+                  color: "var(--theme-fg-faint)",
+                  background: overGroup === g.name ? "var(--theme-bg-hover)" : undefined,
+                }}
+              >
+                <CaretRightIcon
+                  size={10}
+                  weight="bold"
+                  className={`flex-shrink-0 transition-transform ${collapsed ? "" : "rotate-90"}`}
+                />
+                <span className="text-[10px] font-medium uppercase tracking-wide truncate">{g.name}</span>
+                <span className="text-[10px] tabular-nums">{g.rows.length}</span>
+                <button
+                  onClick={(e) => { e.stopPropagation(); onGroupRemove(g.name); }}
+                  title={`Remove group ${g.name}`}
+                  className="ml-auto flex-shrink-0 cursor-pointer opacity-0 transition-opacity group-hover/hdr:opacity-100"
+                >
+                  <XIcon size={10} weight="bold" />
+                </button>
+              </div>
+              <div
+                className={`grid ${animateGroups ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${collapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+              >
+                <div className="overflow-hidden">
+                  {g.rows.map((tab) => renderWorkspace(tab, flatTabs.indexOf(tab), false))}
+                </div>
+              </div>
+            </React.Fragment>
+          );
+        })}
+        {previewUngrouped.map((tab) => renderWorkspace(tab, flatTabs.indexOf(tab), false))}
         {pinned.length === 0 && tabs.length === 0 && (
           <div className="px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>
             No workspaces

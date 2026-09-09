@@ -38,6 +38,9 @@ export const toggleSearchPanelAtom = atom(null, (get, set) => {
 // Whether the pinned-workspaces section in the WorkspacesPanel is collapsed.
 export const pinnedCollapsedAtom = atom(false);
 
+// Names of the collapsed tab groups. Not persisted, same as pinned above.
+export const collapsedGroupsAtom = atom<string[]>([]);
+
 // ⌘0 collapses/expands the pinned-workspaces section. If the workspaces aren't
 // on screen (sidebar hidden or another tab active), reveal them expanded
 // instead of toggling a section the user can't see.

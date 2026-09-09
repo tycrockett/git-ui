@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import {
   activeTab,
+  applyGroup,
   applyHide,
   applyMove,
   applyPin,
+  bucketByGroup,
   cursor,
   isAvailable,
   keepsOverlayOpen,
   neighborPath,
+  regroup,
   type WorkspaceState,
 } from "./workspaceActions.ts";
 
@@ -80,9 +83,64 @@ assert.equal(cursor({ ...hidden, directory: "b" }), null, "hiding the active tab
 
 assert.equal(keepsOverlayOpen("move-up"), true);
 assert.equal(keepsOverlayOpen("move-down"), true);
+assert.equal(keepsOverlayOpen("group"), true);
 assert.equal(keepsOverlayOpen("next"), false);
 assert.equal(keepsOverlayOpen("pin"), false);
 
+// --- groups ---
+
+const grouped = (
+  tabs: { path: string; group?: string }[],
+  directory: string,
+  groups: string[]
+): WorkspaceState => ({ pinned: [{ path: "p1" }], tabs, directory, groups });
+
+const buckets = bucketByGroup(
+  [{ path: "a", group: "fe" }, { path: "b" }, { path: "c", group: "gone" }, { path: "d", group: "fe" }],
+  ["fe", "infra"]
+);
+assert.deepEqual(paths(buckets.groups[0].rows), ["a", "d"]);
+assert.deepEqual(paths(buckets.groups[1].rows), [], "an empty group still has a bucket");
+assert.deepEqual(paths(buckets.ungrouped), ["b", "c"], "a dangling group name falls back to ungrouped");
+
+assert.deepEqual(
+  paths(regroup([{ path: "b" }, { path: "a", group: "fe" }], ["fe"])),
+  ["a", "b"],
+  "regroup makes each group contiguous and ahead of the ungrouped rows"
+);
+
+assert.equal(isAvailable(grouped([{ path: "a" }], "a", []), "group"), false, "no groups, nothing to join");
+assert.equal(isAvailable(grouped([{ path: "a" }], "p1", ["fe"]), "group"), false, "a pinned tab does not group");
+assert.equal(isAvailable(grouped([{ path: "a" }], "a", ["fe"]), "group"), true);
+
+const cycle = (tabs: { path: string; group?: string }[]) =>
+  applyGroup(grouped(tabs, "a", ["fe", "infra"])).tabs.find((t) => t.path === "a");
+assert.equal(cycle([{ path: "a" }])?.group, "fe", "ungrouped joins the first group");
+assert.equal(cycle([{ path: "a", group: "fe" }])?.group, "infra");
+assert.equal(cycle([{ path: "a", group: "infra" }])?.group, undefined, "past the last group is ungrouped again");
+assert.equal(cycle([{ path: "a", group: "gone" }])?.group, "fe", "a dangling name restarts the cycle");
+assert.deepEqual(
+  paths(applyGroup(grouped([{ path: "b", group: "fe" }, { path: "a" }], "a", ["fe", "infra"])).tabs),
+  ["b", "a"],
+  "joining a group moves the tab next to its peers"
+);
+
+// Moving is scoped to the group, so a row at a boundary can't swap with a
+// neighbour that sits in a different bucket — that swap would move nothing.
+const boundary = grouped(
+  [{ path: "a", group: "fe" }, { path: "b", group: "fe" }, { path: "c" }],
+  "b",
+  ["fe"]
+);
+assert.equal(isAvailable(boundary, "move-down"), false, "last row of a group cannot move down");
+assert.equal(isAvailable(boundary, "move-up"), true);
+assert.deepEqual(paths(applyMove(boundary, -1).tabs), ["b", "a", "c"]);
+assert.equal(
+  isAvailable(grouped([{ path: "a", group: "gone" }, { path: "b" }], "a", ["fe"]), "move-down"),
+  true,
+  "a dangling group name moves with the ungrouped rows"
+);
+
 assert.deepEqual(base.tabs.map((t) => t.path), ["a", "b", "c"], "inputs are never mutated");
 
-console.log("ok — workspace actions: cursor, edges, hidden rows, pin xor");
+console.log("ok — workspace actions: cursor, edges, hidden rows, pin xor, group cycle");
