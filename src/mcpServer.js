@@ -7,6 +7,9 @@ import os from "os";
 
 const LOCK_DIR = path.join(os.homedir(), ".claude", "ide");
 const REQUEST_TIMEOUT = 10000;
+// `new <branch> -bw` adds a worktree and then refreshes git state with ~30 spawns, so
+// the default would report a timeout for a command that is still succeeding.
+const RUN_COMMAND_TIMEOUT = 120000;
 // The CLI only surfaces its own allowlist of tools from an `ide` websocket, so
 // Bolt's own tools are reachable only over an ordinary MCP transport. Fixed port
 // because `claude mcp add` stores a literal URL; a second instance loses it.
@@ -420,6 +423,25 @@ class McpServer {
           name: "getLatestSelection",
           description: "Get the most recent text selection, even if not in the active editor",
           inputSchema: { type: "object", properties: {} },
+        },
+        {
+          name: "runCommand",
+          description:
+            "Run a command in Bolt's command palette, exactly as the user would type it, so the work lands in their window instead of only in this chat.\n\nOnly four verbs are reachable, and anything else is refused rather than run: `new` (create a branch and/or worktree, which also adds the workspace tab and moves Bolt into it), `go` (switch branch), `tab` (workspace tabs) and `edit` (open a file). `del`, `commit`, `merge`, `stash` and `push` are deliberately not on this list — say what you would run and let the user run it.\n\nFlags are the palette's own, not git's: `new my-branch -b` makes the branch, `-w` makes a worktree, `-bw` does both. Pass the command as one string.\n\ncwd must be the workspace Bolt currently has open, because a command acts on that window. If it names a different repo the call is refused and tells you which one is open.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              command: {
+                type: "string",
+                description: 'The full command line, e.g. "new my-branch -bw" or "go main".',
+              },
+              cwd: {
+                type: "string",
+                description: "Absolute path of the repo the command runs in; must be the workspace Bolt has open.",
+              },
+            },
+            required: ["command", "cwd"],
+          },
         },
         {
           name: "upsertContainers",
@@ -906,7 +928,11 @@ class McpServer {
     }
 
     // All other tools go through renderer IPC
-    return this._requestRenderer("mcp:tool-call", { name, arguments: args });
+    return this._requestRenderer(
+      "mcp:tool-call",
+      { name, arguments: args },
+      name === "runCommand" ? RUN_COMMAND_TIMEOUT : REQUEST_TIMEOUT,
+    );
   }
 
   // --- Control protocol (direct CLI messages) ---
@@ -933,7 +959,7 @@ class McpServer {
 
   // --- IPC bridge to renderer ---
 
-  _requestRenderer(channel, data) {
+  _requestRenderer(channel, data, timeout = REQUEST_TIMEOUT) {
     return new Promise((resolve, reject) => {
       if (!this._mainWindow || this._mainWindow.isDestroyed()) {
         reject(new Error("No renderer window"));
@@ -941,7 +967,7 @@ class McpServer {
       }
 
       if (!this._rendererReady) {
-        this._pendingQueue.push({ channel, data, resolve, reject });
+        this._pendingQueue.push({ channel, data, timeout, resolve, reject });
         return;
       }
 
@@ -949,7 +975,7 @@ class McpServer {
       const timer = setTimeout(() => {
         this._pendingRequests.delete(requestId);
         reject(new Error("Renderer request timed out"));
-      }, REQUEST_TIMEOUT);
+      }, timeout);
 
       this._pendingRequests.set(requestId, {
         resolve: (result) => {
@@ -984,8 +1010,8 @@ class McpServer {
 
   _drainQueue() {
     const queued = this._pendingQueue.splice(0);
-    for (const { channel, data, resolve, reject } of queued) {
-      this._requestRenderer(channel, data).then(resolve, reject);
+    for (const { channel, data, timeout, resolve, reject } of queued) {
+      this._requestRenderer(channel, data, timeout).then(resolve, reject);
     }
   }
 

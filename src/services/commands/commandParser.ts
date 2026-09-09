@@ -1,5 +1,10 @@
 import type { ParsedCommand } from "../../types/commands";
 
+// Verbs the MCP runCommand tool may run — the rest of the registry deletes, commits
+// or merges, and wants a human at the keyboard. Matched against the registry's keys,
+// so it is case-sensitive for the same reason executeCommand is.
+export const MCP_COMMANDS = new Set(["new", "go", "tab", "edit"]);
+
 /**
  * Parses command line input, handling quoted strings and expanding combined flags
  */
