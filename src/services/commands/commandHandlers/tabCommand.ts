@@ -18,20 +18,65 @@ export const tabCommand = async (
 
   if (subcommand === "group") {
     const groups: string[] = context.settings.groups || [];
+    const name = context.args.slice(1).join(" ").trim();
+
+    if (!name) {
+      context.add?.({
+        type: "error",
+        key: "tabGroup",
+        message: "Usage: tab group <name>",
+      });
+      return null;
+    }
+    if (groups.includes(name)) {
+      context.add?.({
+        type: "message",
+        key: "tabGroup",
+        message: `Group ${name} already exists`,
+      });
+      return null;
+    }
+
+    context.setSettings({ ...context.settings, groups: [...groups, name] });
+    context.add?.({
+      type: "message",
+      key: "tabGroup",
+      message: `Created group ${name}`,
+    });
+    return null;
+  }
+
+  if (subcommand === "add" || subcommand === "ungroup") {
+    const groups: string[] = context.settings.groups || [];
     const tabs: Tab[] = (context.settings.tabs || []).map(normalize);
-    const remove = context.args.includes("--rm");
+    const remove = subcommand === "ungroup";
     const name = remove ? null : context.args.slice(1).join(" ").trim();
 
     if (!remove && !name) {
       context.add?.({
         type: "error",
         key: "tabGroup",
-        message: "Usage: tab group <name> | tab group --rm",
+        message: "Usage: tab add <group-name> | tab ungroup",
+      });
+      return null;
+    }
+    if (name && !groups.includes(name)) {
+      context.add?.({
+        type: "error",
+        key: "tabGroup",
+        message: `No group named ${name} — tab group ${name} creates it`,
+      });
+      return null;
+    }
+    if (!tabs.some((t) => t.path === context.directory)) {
+      context.add?.({
+        type: "error",
+        key: "tabGroup",
+        message: `${context.directory} is not a regular tab`,
       });
       return null;
     }
 
-    const nextGroups = !name || groups.includes(name) ? groups : [...groups, name];
     const moved = tabs.map((t) => {
       if (t.path !== context.directory) return t;
       if (!name) {
@@ -40,22 +85,11 @@ export const tabCommand = async (
       }
       return { ...t, group: name };
     });
-    context.setSettings({
-      ...context.settings,
-      groups: nextGroups,
-      tabs: regroup(moved, nextGroups),
-    });
-    // A pinned or untabbed directory has nothing to move (the group is still
-    // created) — say so rather than reporting a move that didn't happen.
-    const isTab = tabs.some((t) => t.path === context.directory);
+    context.setSettings({ ...context.settings, tabs: regroup(moved, groups) });
     context.add?.({
       type: "message",
       key: "tabGroup",
-      message: !isTab
-        ? `${context.directory} is not a regular tab`
-        : name
-          ? `Grouped under ${name}`
-          : "Removed from its group",
+      message: name ? `Grouped under ${name}` : "Removed from its group",
     });
     return null;
   }

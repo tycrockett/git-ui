@@ -88,4 +88,18 @@ assert.equal(branchArg(ctx("web -o github.com")), "github.com", "web -o <url>: u
 assert.equal(branchArg(ctx("web github.com -o")), "github.com", "web <url> -o: flag-last still finds the url");
 assert.equal(branchArg(ctx("web -o")), undefined, "web -o alone has no url");
 
+// tab
+assert.equal(ctx("tab group Payments").args[0], "group", "tab group: subcommand is args[0]");
+assert.equal(
+  ctx("tab add Client Work").args.slice(1).join(" "),
+  "Client Work",
+  "tab add: an unquoted multi-word group name rejoins"
+);
+assert.equal(
+  ctx('tab add "Client Work"').args.slice(1).join(" "),
+  "Client Work",
+  "tab add: a quoted group name survives parseCommand"
+);
+assert.equal(ctx("tab ungroup").args.length, 1, "tab ungroup takes no argument");
+
 console.log("vocabulary.check: all assertions passed");
