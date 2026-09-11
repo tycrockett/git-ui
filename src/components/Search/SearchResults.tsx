@@ -5,6 +5,7 @@ import {
 } from "../../stores/searchStore";
 import { openFileAtLineAtom } from "../../stores/editorStore";
 import { settingsAtom } from "../../stores/directoryStore";
+import { StackCaret } from "../StackCaret";
 
 export function SearchResults() {
   const [results] = useAtom(searchResultsAtom);
@@ -35,9 +36,11 @@ export function SearchResults() {
               className="w-full text-left px-3 py-1 flex items-center gap-1 hover:bg-white/5 cursor-pointer"
               onClick={() => toggleCollapse(file.filePath)}
             >
-              <span className="text-[10px]" style={{ color: "var(--theme-fg-faint)" }}>
-                {file.collapsed ? "▶" : "▼"}
-              </span>
+              <StackCaret
+                open={!file.collapsed}
+                size={10}
+                style={{ color: "var(--theme-fg-faint)" }}
+              />
               <span className="truncate flex-1" style={{ color: "var(--theme-fg)" }}>{relPath}</span>
               <span className="ml-1" style={{ color: "var(--theme-fg-faint)" }}>{file.matches.length}</span>
             </button>

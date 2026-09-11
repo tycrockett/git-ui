@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { StackIcon, XIcon } from "@phosphor-icons/react";
+import { XIcon } from "@phosphor-icons/react";
+import { StackCaret } from "../StackCaret";
 
 export interface OrphanedWorkspace {
   path: string;
@@ -58,7 +59,7 @@ export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans,
         onMouseEnter={(e) => (e.currentTarget.style.background = "var(--theme-bg-hover)")}
         onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(0, 0, 0, 0.22)")}
       >
-        <StackIcon size={14} className="flex-shrink-0" />
+        <StackCaret open={open} size={14} />
         <span className="truncate flex-1 text-left text-sm">Open Directories</span>
         <span
           className="flex h-4 min-w-4 items-center justify-center rounded px-1 text-[10px] font-medium flex-shrink-0"

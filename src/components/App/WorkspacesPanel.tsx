@@ -10,6 +10,7 @@ import { collapsedGroupsAtom, pinnedCollapsedAtom, toggleGroupCollapsedAtom } fr
 import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
+import { StackCaret } from "../StackCaret";
 import { formatAge } from "../../utils/timeUtils";
 import { useAnimatedList } from "../../hooks/useAnimatedList";
 import { useFlipReorder } from "../../hooks/useFlipReorder";
@@ -691,11 +692,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               className="flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
               style={{ color: "var(--theme-fg-faint)" }}
             >
-              <CaretRightIcon
-                size={10}
-                weight="bold"
-                className={`flex-shrink-0 transition-transform ${pinnedCollapsed ? "" : "rotate-90"}`}
-              />
+              <StackCaret open={!pinnedCollapsed} size={11} />
               <span className="text-[10px] font-medium uppercase tracking-wide">Pinned</span>
               <span className="text-[10px] tabular-nums">{pinned.length}</span>
               {pinnedCollapsed && <StatusBadge summary={pinnedSummary} where="pinned workspaces" />}
@@ -751,11 +748,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                   background: overGroup === g.name ? "var(--theme-bg-hover)" : undefined,
                 }}
               >
-                <CaretRightIcon
-                  size={10}
-                  weight="bold"
-                  className={`flex-shrink-0 transition-transform ${collapsed ? "" : "rotate-90"}`}
-                />
+                <StackCaret open={!collapsed} size={11} />
                 <span className="text-[10px] font-medium uppercase tracking-wide truncate">{g.name}</span>
                 <span className="text-[10px] tabular-nums">{g.rows.length}</span>
                 {/* Wrapper owns the right-alignment, so the ✕ stays put whether or
