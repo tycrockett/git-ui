@@ -117,9 +117,11 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
     items.forEach((el, i) => {
       if (i === selectedIndex) {
         el.style.background = "rgba(0,0,0,0.3)";
+        el.style.outline = "1px solid var(--theme-accent)";
         el.scrollIntoView({ block: "nearest" });
       } else {
         el.style.background = "";
+        el.style.outline = "";
       }
     });
   }, [selectedIndex, getSelectableElements]);
@@ -207,19 +209,14 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
     <div
       ref={dropdownRef}
       data-hint-group="palette"
-      className="fixed left-1/2 z-50 flex flex-col rounded-md transition-all duration-200"
+      className="fixed left-1/2 z-50 flex flex-col sc-frame"
       style={{
         width: 450,
         top: "10vh",
         maxHeight: "80vh",
         background: "var(--theme-bg)",
-        border: `1px solid ${inputFocused ? "var(--theme-accent)" : "var(--theme-border)"}`,
-        boxShadow: inputFocused
-          ? "0 12px 40px rgba(0, 0, 0, 0.7), 0 2px 12px rgba(0, 0, 0, 0.25)"
-          : "0 8px 30px rgba(0, 0, 0, 0.6)",
-        transform: inputFocused
-          ? "translateX(-50%) translateY(-1px)"
-          : "translateX(-50%)",
+        border: `2px solid ${inputFocused ? "var(--theme-accent)" : "var(--theme-border)"}`,
+        transform: "translateX(-50%)",
         WebkitAppRegion: "no-drag",
       } as React.CSSProperties}
     >
@@ -240,7 +237,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
         />
       </div>
       {results.length > 0 && (
-        <div className="flex-1 overflow-y-auto p-2 pt-0">
+        <div className="sc-well flex-1 overflow-y-auto p-2 mx-2 mb-2">
           <Results
             since={openedAt.current}
             query={query}

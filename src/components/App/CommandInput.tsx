@@ -73,7 +73,7 @@ export const CommandInput: React.FC<CommandInputProps> = ({
         onChange={onChange}
         onKeyDown={handleKeyDown}
         className={clsx(
-          "cursor-text w-full rounded-md px-2 py-0.5 outline-none border-none disabled:cursor-not-allowed disabled:animate-pulse",
+          "sc-well cursor-text w-full px-2 py-1 outline-none border-none disabled:cursor-not-allowed disabled:animate-pulse",
           loading ? "animate-pulse" : ""
         )}
         style={
@@ -83,6 +83,7 @@ export const CommandInput: React.FC<CommandInputProps> = ({
             caretShape: "block",
             background: "var(--theme-bg-input)",
             color: "var(--theme-fg)",
+            textShadow: "1px 1px 0 rgba(0,0,0,0.8)",
           } as React.CSSProperties
         }
       />
