@@ -772,9 +772,11 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               >
                 {/* The rail is what says these rows belong to the header — ungrouped
                     rows below start at the panel edge. last-child:mb-0 keeps it from
-                    overshooting into the next section's header. */}
+                    overshooting into the next section's header. ml is px-2 + half
+                    of StackCaret size={11}, so the line lands under its bottom
+                    vertex, which sits at the icon's center. */}
                 <div
-                  className={`min-w-0 border-l ml-2 pl-1 [&>*:last-child]:mb-0 ${animateGroups || collapsed ? "overflow-hidden" : ""}`}
+                  className={`min-w-0 border-l ml-[13px] pl-1 [&>*:last-child]:mb-0 ${animateGroups || collapsed ? "overflow-hidden" : ""}`}
                   style={{ borderColor: color ? withAlpha(color, 0.5) : "var(--theme-border)" }}
                 >
                   {g.rows.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), false))}
