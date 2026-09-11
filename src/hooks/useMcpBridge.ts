@@ -3,6 +3,7 @@ import { getDefaultStore } from "jotai";
 import * as monaco from "monaco-editor";
 import {
   columnsStateAtom,
+  editorStateAtom,
   openFileAtom,
   openFileAtLineAtom,
   openDiffAtom,
@@ -30,7 +31,7 @@ import {
 import { mcpRefusal } from "../services/commands";
 import { trimSlash } from "../services/ontology/normalize";
 import { flowGaps, type Flow } from "../services/world/flow";
-import { pathOfEditor } from "../services/mcpSelection";
+import { clearSelection, pathOfEditor, reportSelection } from "../services/mcpSelection";
 import type { Sites } from "../services/world/site";
 import type { Layer } from "../services/ontology/types";
 import {
@@ -790,6 +791,19 @@ export function useMcpBridge(run: Runner) {
   useEffect(() => {
     runner = run;
   });
+
+  // Editor focus alone never says the file was left: closing it or switching to a
+  // terminal leaves the last one standing in the CLI's footer. The active tab does.
+  useEffect(() => {
+    const report = () => {
+      const { mode, filePath } = store.get(editorStateAtom);
+      if (mode === "changes") return;
+      if ((mode === "file" || mode === "diff") && filePath) reportSelection(filePath);
+      else clearSelection();
+    };
+    report();
+    return store.sub(editorStateAtom, report);
+  }, []);
 
   useEffect(() => {
     const unsub = window.mcp.onRequest(async (req) => {

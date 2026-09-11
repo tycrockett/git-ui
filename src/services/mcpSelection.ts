@@ -1,4 +1,7 @@
+import { getDefaultStore } from "jotai";
 import type { editor, IRange } from "monaco-editor";
+import { settingsAtom } from "../stores/directoryStore";
+import { trimSlash } from "./ontology/normalize";
 
 type Point = { line: number; character: number };
 export type SelectionRange = { start: Point; end: Point };
@@ -25,7 +28,9 @@ let last = "";
 // Every arrow key moves the cursor, and each move is an IPC round trip and a websocket
 // broadcast, so hold the last one briefly rather than sending the whole journey.
 export function reportSelection(filePath?: string, selection: SelectionRange = CARET, text?: string) {
-  const params = { filePath, selection, text };
+  // Which workspace this came from, so it only reaches the sessions running there.
+  const cwd = trimSlash(getDefaultStore().get(settingsAtom).directory);
+  const params = { filePath, selection, text, cwd };
   const key = JSON.stringify(params);
   if (key === last) return;
   last = key;
