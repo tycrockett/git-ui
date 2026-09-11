@@ -16,6 +16,8 @@ const RUN_COMMAND_TIMEOUT = 120000;
 const HTTP_PORT = Number(process.env.BOLT_MCP_HTTP_PORT) || 41777;
 const HTTP_RETRY_MS = 5000;
 
+const trimSlash = (p) => (typeof p === "string" ? p.replace(/\/+$/, "") : "");
+
 class McpServer {
   constructor() {
     this._wss = null;
@@ -236,6 +238,14 @@ class McpServer {
       ws.close(4001, "Invalid auth token");
       return;
     }
+
+    // A ws carries no identity, but a client only reaches this server from a Bolt
+    // terminal or by matching its own cwd against the lock file, so the workspace open
+    // right now is the one it is running in. Never retagged: switching directories must
+    // not move the sessions already connected.
+    // ponytail: a session that cd's to another repo keeps this tag -- per-pty identity
+    // is the upgrade if that ever bites.
+    ws._workspace = trimSlash(this._workspaceFolders[0]);
 
     console.log("[mcp] Client connected");
 
@@ -1031,11 +1041,15 @@ class McpServer {
   }
 
   // The CLI renders whatever its ide websocket last reported as the selection, so
-  // this is the only way to put the flow's node in its prompt footer. Broadcast:
-  // a ws carries no session identity, and a stale indicator clears on the next one.
-  broadcastSelection(params) {
+  // this is the only way to put the flow's node in its prompt footer. Only the clients
+  // in the workspace it came from: another directory's session would be left pointing at
+  // a file in a repo it is not in. No cwd means a caller that does not know -- send it
+  // to everyone, as before.
+  broadcastSelection({ cwd, ...params } = {}) {
     if (!this._wss) return;
+    const dir = trimSlash(cwd);
     for (const client of this._wss.clients) {
+      if (dir && client._workspace !== dir) continue;
       this._send(client, { jsonrpc: "2.0", method: "selection_changed", params });
     }
   }

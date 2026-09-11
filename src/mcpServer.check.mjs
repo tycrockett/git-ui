@@ -156,5 +156,38 @@ assert.equal(bad.json.error.code, -32601);
 const res = await fetch(`http://127.0.0.1:${PORT}/mcp`);
 assert.equal(res.status, 405);
 
+// A selection belongs to the workspace it was made in: the other directory's session
+// would be left pointing at a file in a repo it is not running in.
+const client = (workspace) => ({
+  readyState: 1,
+  OPEN: 1,
+  sent: [],
+  _workspace: workspace,
+  send(msg) {
+    this.sent.push(JSON.parse(msg));
+  },
+});
+const a = client("/repo/a");
+const b = client("/repo/b");
+s._wss = { clients: [a, b] };
+
+s.broadcastSelection({ cwd: "/repo/a/", filePath: "/repo/a/src/x.ts", selection: null });
+assert.equal(a.sent.length, 1);
+assert.equal(b.sent.length, 0);
+assert.equal(a.sent[0].method, "selection_changed");
+assert.equal(a.sent[0].params.filePath, "/repo/a/src/x.ts");
+assert.ok(!("cwd" in a.sent[0].params), "cwd is routing, not something the CLI is told");
+
+// The clear has to reach the same session, so it carries a cwd too.
+s.broadcastSelection({ cwd: "/repo/b", filePath: undefined, selection: null });
+assert.equal(a.sent.length, 1);
+assert.equal(b.sent.length, 1);
+
+// A caller that does not say where it is still reaches everyone, as before.
+s.broadcastSelection({ filePath: "/repo/a/src/x.ts", selection: null });
+assert.equal(a.sent.length, 2);
+assert.equal(b.sent.length, 2);
+s._wss = null;
+
 s._http.close();
 console.log("http transport checks passed:", names.length, "tools");
