@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, CaretRightIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
@@ -11,6 +11,7 @@ import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 import { StackCaret } from "../StackCaret";
+import { BarbCaret } from "../BarbCaret";
 import { formatAge } from "../../utils/timeUtils";
 import { useAnimatedList } from "../../hooks/useAnimatedList";
 import { useFlipReorder } from "../../hooks/useFlipReorder";
@@ -329,8 +330,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       return;
     }
     const b = box.getBoundingClientRect();
-    const x = r.left - b.left - 11;
-    const y = r.top - b.top + box.scrollTop + r.height / 2 - 4;
+    const x = r.left - b.left - 14;
+    const y = r.top - b.top + box.scrollTop + r.height / 2 - 5;
     dot.style.transition = dotShown.current
       ? "transform 180ms var(--ease-snap), opacity 120ms ease-out"
       : "none";
@@ -764,7 +765,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           className="pointer-events-none absolute left-0 top-0 flex"
           style={{ color: "var(--theme-fg)", opacity: 0 }}
         >
-          <CaretRightIcon size={9} weight="bold" />
+          <BarbCaret size={11} />
         </span>
       </div>
       {portMenu && (
