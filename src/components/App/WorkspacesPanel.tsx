@@ -330,7 +330,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       return;
     }
     const b = box.getBoundingClientRect();
-    const x = r.left - b.left - 14;
+    const x = r.left - b.left - 12;
     const y = r.top - b.top + box.scrollTop + r.height / 2 - 5;
     dot.style.transition = dotShown.current
       ? "transform 180ms var(--ease-snap), opacity 120ms ease-out"
@@ -765,7 +765,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           className="pointer-events-none absolute left-0 top-0 flex"
           style={{ color: "var(--theme-fg)", opacity: 0 }}
         >
-          <BarbCaret size={11} />
+          <BarbCaret size={10} />
         </span>
       </div>
       {portMenu && (
