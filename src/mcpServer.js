@@ -427,13 +427,15 @@ class McpServer {
         {
           name: "runCommand",
           description:
-            "Run a command in Bolt's command palette, exactly as the user would type it, so the work lands in their window instead of only in this chat.\n\nOnly four verbs are reachable, and anything else is refused rather than run: `new` (create a branch and/or worktree, which also adds the workspace tab and moves Bolt into it), `go` (switch branch), `tab` (workspace tabs) and `edit` (open a file). `del`, `commit`, `merge`, `stash` and `push` are deliberately not on this list — say what you would run and let the user run it.\n\nFlags are the palette's own, not git's: `new my-branch -b` makes the branch, `-w` makes a worktree, `-bw` does both. Pass the command as one string.\n\ncwd must be the workspace Bolt currently has open, because a command acts on that window. If it names a different repo the call is refused and tells you which one is open.",
+            "Run a command in Bolt's command palette, exactly as the user would type it, so the work lands in their window instead of only in this chat.\n\nOnly four verbs are reachable, and anything else is refused rather than run: `new` (create a branch and/or worktree, which also adds the workspace tab and moves Bolt into it), `go` (switch branch), `tab` (workspace tabs) and `edit` (open a file). `del`, `commit`, `merge`, `stash` and `push` are deliberately not on this list — say what you would run and let the user run it.\n\nFlags are the palette's own, not git's: `new my-branch -b` makes the branch, `-w` makes a worktree, `-bw` does both.\n\nPass a list, in order: one call runs them one after another in the same window, so a branch and the files to open inside it are a single call instead of four. Each command sees what the one before it did. A failure stops the batch there and tells you what ran and what did not, and a verb that is not on the list refuses the whole batch before any of it runs.\n\ncwd must be the workspace Bolt currently has open, because a command acts on that window. If it names a different repo the call is refused and tells you which one is open.",
           inputSchema: {
             type: "object",
             properties: {
               command: {
-                type: "string",
-                description: 'The full command line, e.g. "new my-branch -bw" or "go main".',
+                type: "array",
+                items: { type: "string" },
+                description:
+                  'The command lines to run, in order, e.g. ["new my-branch -bw", "edit src/App.tsx"].',
               },
               cwd: {
                 type: "string",
@@ -928,11 +930,15 @@ class McpServer {
       };
     }
 
+    // A runCommand batch runs its commands one after another, so the budget is per
+    // command. Capped: past ten the caller wants a script, not the palette.
+    const batch = Array.isArray(args?.command) ? Math.min(args.command.length, 10) : 1;
+
     // All other tools go through renderer IPC
     return this._requestRenderer(
       "mcp:tool-call",
       { name, arguments: args },
-      name === "runCommand" ? RUN_COMMAND_TIMEOUT : REQUEST_TIMEOUT,
+      name === "runCommand" ? RUN_COMMAND_TIMEOUT * batch : REQUEST_TIMEOUT,
     );
   }
 

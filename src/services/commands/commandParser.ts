@@ -53,3 +53,15 @@ export const parseCommand = (input: string): ParsedCommand => {
 
   return { command, args };
 };
+
+// The gate a whole runCommand batch passes before any of it runs: the refusal for the
+// first verb Claude may not run, or null. Refusing halfway through a batch would leave
+// a branch nobody asked for behind it.
+export const mcpRefusal = (cmds: string[]): string | null => {
+  for (const cmd of cmds) {
+    const { command } = parseCommand(cmd);
+    if (!MCP_COMMANDS.has(command))
+      return `'${command}' is not one Claude may run, so none of the batch ran. Allowed: ${[...MCP_COMMANDS].join(", ")}.`;
+  }
+  return null;
+};
