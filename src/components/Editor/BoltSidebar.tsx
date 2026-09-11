@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { ArrowBendUpRight, CaretDown, CaretRight, MapPin, PaperPlaneRight } from "@phosphor-icons/react";
+import { ArrowBendUpRight, MapPin, PaperPlaneRight } from "@phosphor-icons/react";
+import { StackCaret } from "../StackCaret";
 import { Prose } from "./OntologyProse";
 import { TYPE_ICONS } from "./boltIcons";
 import { TYPE_FAMILY } from "../../services/ontology/visuals";
@@ -66,7 +67,6 @@ function Row({
   onToggle?: () => void;
   open?: boolean;
 }) {
-  const Caret = open ? CaretDown : CaretRight;
   return (
     <div
       className="flex items-center gap-1 pr-1 py-[1px] cursor-pointer text-[11px]"
@@ -86,7 +86,7 @@ function Row({
             onToggle();
           }}
         >
-          <Caret size={10} weight="bold" />
+          <StackCaret open={!!open} size={10} />
         </button>
       ) : (
         <span className="w-[10px] flex-shrink-0" />

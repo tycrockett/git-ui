@@ -2,7 +2,6 @@ import { useAtom } from "jotai";
 import { treeStateAtom, toggleNodeAtom } from "../../stores/fileTreeStore";
 import { editorStateAtom, openFileAtom } from "../../stores/editorStore";
 import {
-  CaretRightIcon,
   FolderIcon,
   FolderOpenIcon,
   FileIcon,
@@ -16,7 +15,7 @@ import {
   BracketsSquareIcon,
   ArrowBendUpRightIcon,
 } from "@phosphor-icons/react";
-import clsx from "clsx";
+import { StackCaret } from "../StackCaret";
 
 const EXT_ICON_MAP: Record<string, React.ElementType> = {
   ts: FileTsIcon,
@@ -130,13 +129,9 @@ export function TreeNode({ name, path, isDirectory, isIgnored, isSymlink, depth,
               <span className="w-2.5 h-2.5 rounded-full animate-spin" style={{ border: "1px solid var(--theme-fg-faint)", borderTopColor: "transparent" }} />
             </span>
           ) : (
-            <CaretRightIcon
+            <StackCaret
+              open={expanded}
               size={14}
-              weight="bold"
-              className={clsx(
-                "flex-shrink-0 transition-transform duration-100",
-                expanded && "rotate-90"
-              )}
               style={{ color: "var(--theme-fg-faint)" }}
             />
           )
