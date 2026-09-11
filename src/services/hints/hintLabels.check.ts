@@ -15,12 +15,23 @@ const prefixes = Object.values(GROUP_PREFIXES);
 assert.equal(new Set(prefixes).size, prefixes.length, "group prefixes must be unique");
 assert.ok(!prefixes.includes(FALLBACK_PREFIX), "fallback prefix must not be claimed by a group");
 
-const all = [...Object.keys(GROUP_PREFIXES), "nope"].flatMap((g) => labelsForGroup(g, 30));
+// "workspace-group" is digit-labelled, so it is not in GROUP_PREFIXES and has to be
+// named here or the cross-check below never sees a digit against a letter.
+const all = [...Object.keys(GROUP_PREFIXES), "nope", "workspace-group"].flatMap((g) =>
+  labelsForGroup(g, 30)
+);
 for (const a of all) {
   for (const b of all) {
     assert.ok(a === b || !b.startsWith(a), `${a} is a prefix of ${b} — startsWith matching breaks`);
   }
 }
+
+const headers = labelsForGroup("workspace-group", 3);
+assert.deepEqual(headers, ["1", "2", "3"], `group headers drifted: ${headers}`);
+
+const overflow = labelsForGroup("workspace-group", 10);
+assert.equal(new Set(overflow.map((l) => l.length)).size, 1, "a 10th group must not leave '1' next to '11'");
+assert.equal(overflow[9], "21", "digits carry like any other alphabet");
 
 const skipped = generateLabels(3, ["A"]);
 assert.deepEqual(skipped, ["S", "D", "F"], `skip dropped the wrong chars: ${skipped}`);

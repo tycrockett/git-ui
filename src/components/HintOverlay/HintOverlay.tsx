@@ -91,7 +91,7 @@ export function HintOverlay() {
       }
 
       const char = e.key.toUpperCase();
-      if (char.length !== 1 || char < "A" || char > "Z") return;
+      if (!/^[A-Z0-9]$/.test(char)) return;
 
       const next = store.get(hintFilterAtom) + char;
       store.set(hintFilterAtom, next);
