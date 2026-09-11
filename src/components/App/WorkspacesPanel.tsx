@@ -105,7 +105,7 @@ const AnimatedChipList: React.FC<{
       style={{ gridTemplateRows: hasLive ? "1fr" : "0fr" }}
     >
       <div className={animating ? "overflow-hidden" : ""}>
-        <div className="flex flex-col gap-0.5 pl-2 pr-2 pt-0.5 pb-1.5">
+        <div className="flex flex-col gap-0.5 pl-4 pr-2 pt-0.5 pb-1.5">
           {items.map((it, i) => (
             <div
               key={it.item.id}
@@ -332,7 +332,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       return;
     }
     const b = box.getBoundingClientRect();
-    const x = r.left - b.left - 12;
+    const x = r.left - b.left - 13;
     const y = r.top - b.top + box.scrollTop + r.height / 2 - 5;
     dot.style.transition = dotShown.current
       ? "transform 180ms var(--ease-snap), opacity 120ms ease-out"
@@ -452,7 +452,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       <>
         {/* Unconditional: the controls live here, so it can't be gated on the
             metadata text the way the old standalone line was. */}
-        <div className="relative flex items-center gap-2 pl-2 pr-1">
+        <div className="relative flex items-center gap-2 pl-4 pr-1">
           <div className="flex items-center gap-1.5 min-w-0">
             <BranchStatusIndicator status={statuses?.[tab.path]} />
             <span
@@ -506,7 +506,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           </span>
         </div>
         <div
-          className="relative flex items-center gap-2 pl-2 pr-1 py-1.5"
+          className="relative flex items-center gap-2 pl-4 pr-1 py-1.5"
           style={{
             color: isActive ? activeColor : inactiveColor,
             fontWeight: isActive ? 600 : undefined,
@@ -802,7 +802,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           className="pointer-events-none absolute left-0 top-0 flex"
           style={{ color: "var(--theme-fg)", opacity: 0 }}
         >
-          <BarbCaret size={10} />
+          <BarbCaret size={11} />
         </span>
       </div>
       {portMenu && (
