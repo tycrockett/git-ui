@@ -55,8 +55,8 @@ export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
   }
 });
 
-// ⌥1-9 collapses/expands the Nth group; the header click routes through here
-// too, so there is one toggle path. Same reveal rule as ⌘0 above.
+// The group header's click, which ⌘⏎ + the group's digit reaches through the hint
+// overlay. Same reveal rule as ⌘0 above.
 export const toggleGroupCollapsedAtom = atom(null, (get, set, name: string) => {
   const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
   if (onWorkspaces) {

@@ -679,14 +679,14 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <div className="mx-2 mt-0 mb-2 h-px" style={{ background: "var(--theme-border)" }} />
         )}
         <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
-        {previewGroups.map((g, gi) => {
+        {previewGroups.map((g) => {
           const collapsed = collapsedGroups.includes(g.name);
           const color = sharedColor(g.rows);
           return (
             <React.Fragment key={g.name}>
               {/* A div, not a button like Pinned — the remove control nests inside it. */}
               <div
-                data-hint-group="sidebar-chrome"
+                data-hint-group="workspace-group"
                 onClick={() => toggleGroup(g.name)}
                 onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setOverGroup(g.name); }}
                 // dragleave also fires moving onto the caret/label, so ignore the
@@ -707,7 +707,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                     group: g.name,
                   });
                 }}
-                title={gi < 9 ? `Toggle ${g.name} (⌥${gi + 1})` : `Toggle ${g.name}`}
+                title={`Toggle ${g.name}`}
                 className="group/hdr flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
                 style={{
                   color: color ?? "var(--theme-fg-faint)",
@@ -724,15 +724,11 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                 {/* Wrapper owns the right-alignment, so the ✕ stays put whether or
                     not the badge is there to push it. */}
                 <span className="ml-auto flex items-center gap-1 flex-shrink-0">
-                  {gi < 9 && (
-                    <span className="text-[10px] tabular-nums transition-opacity opacity-50 group-hover/hdr:opacity-0">
-                      {"⌥"}{gi + 1}
-                    </span>
-                  )}
                   {collapsed && (
                     <StatusBadge summary={termSummary(g.rows.map((t) => t.path))} where={g.name} />
                   )}
                   <button
+                    data-hint-group="row-controls"
                     onClick={(e) => { e.stopPropagation(); onGroupRemove(g.name); }}
                     title={`Remove group ${g.name}`}
                     className="flex-shrink-0 cursor-pointer opacity-0 transition-opacity group-hover/hdr:opacity-100"

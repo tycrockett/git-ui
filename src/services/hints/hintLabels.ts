@@ -30,11 +30,14 @@ export const GROUP_PREFIXES: Record<string, string> = {
 
 export const FALLBACK_PREFIX = "Z";
 
+// Group headers are an ordered list, so their hints are the ordinals, not letters.
+const GROUP_ALPHABETS: Record<string, string> = { "workspace-group": "123456789" };
+
 // `skip` drops characters a caller cannot use -- bare labels sharing a pass with
 // prefixed groups must not start with one of those prefixes.
-export function generateLabels(count: number, skip: string[] = []): string[] {
+export function generateLabels(count: number, skip: string[] = [], alphabet = CHARS): string[] {
   if (count <= 0) return [];
-  const chars = [...CHARS].filter((c) => !skip.includes(c));
+  const chars = [...alphabet].filter((c) => !skip.includes(c));
 
   // Uniform-length labels keep the set prefix-free, which matters because
   // matching is done with startsWith. Grow the length until it fits count.
@@ -60,6 +63,8 @@ export function generateLabels(count: number, skip: string[] = []): string[] {
 }
 
 export function labelsForGroup(group: string, count: number): string[] {
+  const alphabet = GROUP_ALPHABETS[group];
+  if (alphabet) return generateLabels(count, [], alphabet);
   const prefix = GROUP_PREFIXES[group] || FALLBACK_PREFIX;
   return generateLabels(count).map((suffix) => prefix + suffix);
 }
