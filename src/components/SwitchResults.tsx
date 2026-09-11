@@ -327,20 +327,29 @@ const OutputCommands = ({ data, onRunCommand }: { data: any; onRunCommand?: (cmd
         </p>
       </div>
       {categories ? (
-        <div className="grid mb-3">
+        <div className="grid grid-cols-3 gap-1 mb-3">
           {groups.map((group: any) => (
             <div
               key={group.label}
               data-selectable
-              className="rounded-md px-2 py-2.5 cursor-pointer transition-colors"
+              className="sc-plate relative aspect-square flex items-center justify-center px-2 cursor-pointer transition-colors"
+              style={{ background: "var(--theme-bg-input)" }}
               onMouseEnter={(e) => e.currentTarget.style.background = "rgba(0,0,0,0.3)"}
-              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+              onMouseLeave={(e) => e.currentTarget.style.background = "var(--theme-bg-input)"}
               onClick={() => onRunCommand?.(`help ${group.label.toLowerCase()}`)}
             >
-              <div className="flex items-center gap-2">
-                <code className="font-mono text-sm" style={{ color: "var(--theme-accent)" }}>{group.label.toLowerCase()}</code>
-                <span className="text-xs font-mono ml-auto" style={{ color: "var(--theme-fg-faint)" }}>{group.entries.length}</span>
-              </div>
+              <code
+                className="font-mono text-sm text-center"
+                style={{ color: "var(--theme-accent)", textShadow: "1px 1px 0 rgba(0,0,0,0.8)" }}
+              >
+                {group.label.toLowerCase()}
+              </code>
+              <span
+                className="absolute bottom-1 right-1.5 text-xs font-mono"
+                style={{ color: "var(--theme-fg-faint)" }}
+              >
+                {group.entries.length}
+              </span>
             </div>
           ))}
         </div>
@@ -875,11 +884,11 @@ export const Results = ({
     <div
       key={result.id + "-" + result.key}
       className={clsx(
-        "p-2 rounded-md mb-2",
+        "p-2 sc-plate mb-2",
         (result.id ?? 0) > since &&
           (result.type === "error" ? "animate-shake" : "animate-flash-success"),
       )}
-      style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border-subtle)" }}
+      style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border)" }}
     >
       {result.type === "metadata" ? (
         <Metadata value={result} settings={settings} metadata={metadata} />
