@@ -14,6 +14,7 @@ import { getDefaultStore } from "jotai";
 import { settingsAtom } from "./directoryStore";
 import {
   changesCommitAtom,
+  changesDirAtom,
   changesPinnedAtom,
   resolveChangesModeAtom,
 } from "./changesStore";
@@ -22,7 +23,12 @@ const MERGE_BASE = "abc1234def5678";
 
 const store = getDefaultStore();
 
-async function resolve(porcelain: string, pinned: boolean, current: string | null) {
+async function resolve(
+  porcelain: string,
+  pinned: boolean,
+  current: string | null,
+  resolvedFor = "/repo"
+) {
   (window as any).cli = {
     git: async (args: string[]) => {
       if (args[0] === "status") return { stdout: porcelain, code: 0 };
@@ -31,6 +37,7 @@ async function resolve(porcelain: string, pinned: boolean, current: string | nul
     },
   };
   await store.set(settingsAtom, { ...store.get(settingsAtom), directory: "/repo" });
+  store.set(changesDirAtom, resolvedFor);
   store.set(changesPinnedAtom, pinned);
   store.set(changesCommitAtom, current);
   await store.set(resolveChangesModeAtom);
@@ -54,6 +61,14 @@ async function main() {
     "deadbee",
     "pinned commit: still untouched by a dirty tree"
   );
+
+  assert.equal(
+    await resolve("", true, "deadbee", "/other-repo"),
+    `${MERGE_BASE}..HEAD`,
+    "cd: the old repo's pinned commit is dropped and the mode re-decided"
+  );
+  assert.equal(store.get(changesPinnedAtom), false, "cd: the pin is cleared too");
+  assert.equal(store.get(changesDirAtom), "/repo", "cd: the mode now belongs to the new directory");
 
   console.log("changesRefresh: all assertions passed");
 }
