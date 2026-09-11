@@ -805,14 +805,26 @@ export function useMcpBridge(run: Runner) {
     runner = run;
   });
 
-  // Editor focus alone never says the file was left: closing it or switching to a
-  // terminal leaves the last one standing in the CLI's footer. The active tab does.
+  // Editor focus alone never says the file was left, so the footer follows the last file
+  // tab instead. A terminal tab does not clear it: that is where the user talks to claude
+  // about the file they just left, which is exactly when it has to hold. It empties when
+  // the file is really gone -- closed, or swapped out by a workspace switch.
   useEffect(() => {
+    let shown: string | null = null;
+    const open = (filePath: string) =>
+      store
+        .get(columnsStateAtom)
+        .groups.some((g) => g.tabs.some((t) => t.filePath === filePath));
     const report = () => {
       const { mode, filePath } = store.get(editorStateAtom);
       if (mode === "changes") return;
-      if ((mode === "file" || mode === "diff") && filePath) reportSelection(filePath);
-      else clearSelection();
+      if ((mode === "file" || mode === "diff") && filePath) {
+        shown = filePath;
+        reportSelection(filePath);
+      } else if (shown && !open(shown)) {
+        shown = null;
+        clearSelection();
+      }
     };
     report();
     return store.sub(editorStateAtom, report);
