@@ -53,6 +53,10 @@ export const changesCommitAtom = atom<string | null>(null);
 // has to re-decide, or committing leaves the working tree list empty.
 export const changesPinnedAtom = atom(false);
 
+// The directory changesCommitAtom was resolved against. Worktrees of one repo share
+// objects, so a stale range stays valid after a cd and silently lists the old branch.
+export const changesDirAtom = atom<string | null>(null);
+
 /** Parse commit ref: returns range {base, target} if ".." present, otherwise null. */
 export function parseRange(ref: string): { base: string; target: string } | null {
   const idx = ref.indexOf("..");
@@ -106,6 +110,9 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
   const settings = get(settingsAtom);
   const dir = settings.directory;
   if (!dir) return;
+
+  // ChangesTab and the file watcher load directly, so the cd lands here first.
+  if (get(changesDirAtom) !== dir) await set(resolveChangesModeAtom);
 
   const commitHash = get(changesCommitAtom);
 
@@ -229,6 +236,10 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
     } else {
       set(fileChangeDataAtom, null);
     }
+  } catch {
+    // A bad ref throws; leaving the rows up would keep the old repo on screen.
+    set(changedFilesAtom, []);
+    set(fileChangeDataAtom, null);
   } finally {
     set(changesLoadingAtom, false);
   }
@@ -237,7 +248,13 @@ export const loadChangedFilesAtom = atom(null, async (get, set) => {
 export const resolveChangesModeAtom = atom(null, async (get, set) => {
   const settings = get(settingsAtom);
   const dir = settings.directory;
-  if (!dir || get(changesPinnedAtom)) return;
+  if (!dir) return;
+
+  // A pin belongs to the repo it was typed in, so a cd drops it and re-decides.
+  const moved = get(changesDirAtom) !== dir;
+  if (moved) set(changesPinnedAtom, false);
+  else if (get(changesPinnedAtom)) return;
+  set(changesDirAtom, dir);
 
   const status: GitResult = await window.cli.git(["status", "--porcelain"], dir);
   if ((status.stdout || "").trim()) {
