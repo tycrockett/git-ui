@@ -27,7 +27,7 @@ import {
   selectNodesAtom,
   type WriteResult,
 } from "../stores/ontologyStore";
-import { MCP_COMMANDS, parseCommand } from "../services/commands";
+import { mcpRefusal } from "../services/commands";
 import { trimSlash } from "../services/ontology/normalize";
 import { flowGaps, type Flow } from "../services/world/flow";
 import { pathOfEditor } from "../services/mcpSelection";
@@ -507,33 +507,63 @@ type Runner = (cmd: string) => Promise<string | null>;
 
 let runner: Runner | null = null;
 
+const quoted = (cmds: string[]) => cmds.map((c) => `'${c}'`).join(", ");
+
+// submit captures settings.directory at render time, so the runner that just moved
+// Bolt into a new worktree still points at the old one. App hands us a fresh arrow
+// every render and every command toggles `loading`, so a changed identity means the
+// render committed and the next command will see the workspace it landed in.
+// ponytail: 20 ticks then run anyway -- a render that slow is a hung window, not a
+// batch worth abandoning. Subscribe to settingsAtom instead if that ever bites.
+async function awaitRerender(): Promise<void> {
+  const before = runner;
+  for (let i = 0; i < 20 && runner === before; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
 async function handleRunCommand(args: any): Promise<McpToolResult> {
   const directory = cwdOf(args);
   if (!directory)
     return errorResult("cwd is required: it is the workspace the command runs in.");
 
   // A command acts on the window's own workspace, so running one for a repo Bolt does
-  // not have open would silently branch the wrong worktree.
+  // not have open would silently branch the wrong worktree. Checked once for the whole
+  // batch: `new -bw` moves the window, and the commands after it are meant to follow.
   const open = store.get(ontologyDirectoryAtom);
   if (directory !== open)
     return errorResult(
       `Bolt has ${open || "no repo"} open, not ${directory}. A command runs in the open workspace — switch Bolt there first.`,
     );
 
-  const cmd = typeof args?.command === "string" ? args.command.trim() : "";
-  if (!cmd) return errorResult('command is required, e.g. "new my-branch -bw".');
+  const raw = Array.isArray(args?.command) ? args.command : [args?.command];
+  const cmds: string[] = raw
+    .filter((c: unknown): c is string => typeof c === "string")
+    .map((c: string) => c.trim())
+    .filter(Boolean);
+  if (!cmds.length) return errorResult('command is required, e.g. ["new my-branch -bw"].');
 
-  const { command } = parseCommand(cmd);
-  if (!MCP_COMMANDS.has(command))
-    return errorResult(
-      `'${command}' is not one Claude may run. Allowed: ${[...MCP_COMMANDS].join(", ")}.`,
-    );
+  const refusal = mcpRefusal(cmds);
+  if (refusal) return errorResult(refusal);
 
   if (!runner) return errorResult("Bolt's command input is not ready yet.");
 
-  const error = await runner(cmd);
-  if (error) return errorResult(error);
-  return textResult(`Ran '${cmd}' in ${directory}.`);
+  const ran: string[] = [];
+  for (const cmd of cmds) {
+    if (ran.length) await awaitRerender();
+    const error = await runner!(cmd);
+    if (error) {
+      const skipped = cmds.slice(ran.length + 1);
+      return errorResult(
+        `'${cmd}' failed: ${error}.` +
+          (ran.length ? ` Already ran: ${quoted(ran)}.` : "") +
+          (skipped.length ? ` Not run: ${quoted(skipped)}.` : ""),
+      );
+    }
+    ran.push(cmd);
+  }
+
+  return textResult(`Ran ${quoted(ran)} in ${directory}.`);
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {

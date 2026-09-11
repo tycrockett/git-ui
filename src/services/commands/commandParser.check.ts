@@ -1,6 +1,6 @@
 // npx esbuild src/services/commands/commandParser.check.ts --bundle --platform=node --outfile=/tmp/cp.cjs && node /tmp/cp.cjs
 import assert from "node:assert/strict";
-import { MCP_COMMANDS, parseCommand } from "./commandParser";
+import { MCP_COMMANDS, mcpRefusal, parseCommand } from "./commandParser";
 
 // The palette's flags are its own, not git's: `new x -bw` has to reach newCommand as
 // two flags or the worktree half of it silently does not happen.
@@ -23,5 +23,12 @@ assert.ok(!allowed("push"));
 assert.ok(!allowed("NEW my-branch"));
 // A shell escape hatch would make the allowlist decorative.
 assert.ok(!allowed(":rm -rf ."));
+
+// A batch is gated whole before any of it runs, so one bad verb anywhere in the list
+// has to stop the allowed ones in front of it from running at all.
+assert.equal(mcpRefusal(["new x -bw", "edit src/App.tsx", "go main"]), null);
+assert.match(mcpRefusal(["new x -bw", "del x -b"]) || "", /^'del' is not one Claude may run/);
+assert.match(mcpRefusal([":rm -rf .", "go main"]) || "", /none of the batch ran/);
+assert.equal(mcpRefusal([]), null);
 
 console.log("command parser checks passed");
