@@ -160,21 +160,23 @@ html[data-arcade] [data-hint-group="workspaces"]::after {
   position: absolute;
   /* Covers the drift range so a shift never exposes a tile edge; the root clips the overhang. */
   inset: -40px;
-  /* Behind the panel's content without touching any child's z-index. */
-  z-index: -1;
+  /* 0, not -1: a negative layer paints behind App's opaque --theme-bg, which no
+     ancestor isolates. The list above it carries the matching z-[1]. */
+  z-index: 0;
   pointer-events: none;
   will-change: transform;
   background-repeat: repeat;
 }
 
 html[data-arcade] [data-hint-group="workspaces"]::before {
+  /* Hard stops — a gradient that fades to transparent over 1px is a smudge, not a star. */
   background-image:
-    radial-gradient(1.4px 1.4px at 24px 38px, color-mix(in srgb, var(--theme-accent) 55%, white), transparent),
-    radial-gradient(1.2px 1.2px at 96px 122px, color-mix(in srgb, var(--theme-accent) 30%, white), transparent),
-    radial-gradient(1.6px 1.6px at 150px 60px, white, transparent),
-    radial-gradient(1.1px 1.1px at 60px 176px, color-mix(in srgb, var(--theme-accent) 70%, white), transparent);
+    radial-gradient(circle 1.4px at 24px 38px, color-mix(in srgb, var(--theme-accent) 55%, white) 99%, transparent),
+    radial-gradient(circle 1.1px at 96px 122px, color-mix(in srgb, var(--theme-accent) 30%, white) 99%, transparent),
+    radial-gradient(circle 1.6px at 150px 60px, white 99%, transparent),
+    radial-gradient(circle 1.2px at 60px 176px, color-mix(in srgb, var(--theme-accent) 70%, white) 99%, transparent);
   background-size: 190px 210px;
-  opacity: 0.5;
+  opacity: 0.75;
   transform: translate3d(
     calc(var(--star-x) * var(--star-drift) * -0.02px),
     calc(var(--star-y) * var(--star-drift) * -0.02px),
@@ -184,11 +186,11 @@ html[data-arcade] [data-hint-group="workspaces"]::before {
 
 html[data-arcade] [data-hint-group="workspaces"]::after {
   background-image:
-    radial-gradient(1px 1px at 40px 20px, white, transparent),
-    radial-gradient(0.9px 0.9px at 110px 90px, white, transparent),
-    radial-gradient(1px 1px at 20px 130px, color-mix(in srgb, var(--theme-accent) 45%, white), transparent);
+    radial-gradient(circle 1px at 40px 20px, white 99%, transparent),
+    radial-gradient(circle 0.9px at 110px 90px, white 99%, transparent),
+    radial-gradient(circle 1px at 20px 130px, color-mix(in srgb, var(--theme-accent) 45%, white) 99%, transparent);
   background-size: 130px 150px;
-  opacity: 0.28;
+  opacity: 0.4;
   transform: translate3d(
     calc(var(--star-x) * var(--star-drift) * -0.008px),
     calc(var(--star-y) * var(--star-drift) * -0.008px),
