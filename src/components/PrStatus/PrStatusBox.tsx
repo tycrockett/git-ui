@@ -3,6 +3,8 @@ import {
   CaretDownIcon,
   ChatCircleIcon,
   CheckCircleIcon,
+  CheckIcon,
+  CopyIcon,
   GitMergeIcon,
   GitPullRequestIcon,
   SpinnerIcon,
@@ -39,9 +41,11 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
   const [armed, setArmed] = useState(false);
   const [merging, setMerging] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const bumpRefresh = useSetAtom(gitStatusRefreshTriggerAtom);
   const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setArmed(false);
@@ -49,7 +53,13 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
     setError("");
   }, [pr?.number]);
 
-  useEffect(() => () => { if (armTimer.current) clearTimeout(armTimer.current); }, []);
+  useEffect(
+    () => () => {
+      if (armTimer.current) clearTimeout(armTimer.current);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+    },
+    []
+  );
 
   if (!pr) return null;
 
@@ -59,6 +69,13 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
   const reviewColor = REVIEW_COLOR[review] || "var(--theme-fg-muted)";
   const mergeable = canMerge(pr);
   const blocked = mergeBlockedReason(pr);
+
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(pr.url);
+    setCopied(true);
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopied(false), 1500);
+  };
 
   const handleMerge = async () => {
     if (!armed) {
@@ -95,23 +112,36 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
         color: "var(--theme-fg)",
       }}
     >
-      <button
-        onClick={() => onRunCommand("open")}
-        className="w-full flex items-start gap-2 text-left cursor-pointer"
-        title="Open pull request (⌘⇧O)"
-        style={{ background: "transparent", color: "inherit" }}
-      >
-        <GitPullRequestIcon
-          size={14}
-          weight="bold"
-          className="flex-shrink-0 mt-0.5"
-          style={{ color: "var(--theme-accent)" }}
-        />
-        <span className="flex-1 min-w-0 leading-snug">{pr.title}</span>
-        <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
-          #{pr.number}
-        </span>
-      </button>
+      <div className="flex items-start gap-2">
+        <button
+          onClick={() => onRunCommand("open")}
+          className="flex-1 min-w-0 flex items-start gap-2 text-left cursor-pointer"
+          title="Open pull request (⌘⇧O)"
+          style={{ background: "transparent", color: "inherit" }}
+        >
+          <GitPullRequestIcon
+            size={14}
+            weight="bold"
+            className="flex-shrink-0 mt-0.5"
+            style={{ color: "var(--theme-accent)" }}
+          />
+          <span className="flex-1 min-w-0 leading-snug">{pr.title}</span>
+          <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
+            #{pr.number}
+          </span>
+        </button>
+        <button
+          onClick={handleCopy}
+          className="flex-shrink-0 mt-0.5 cursor-pointer"
+          title={copied ? "Copied" : "Copy pull request link"}
+          style={{
+            background: "transparent",
+            color: copied ? "var(--theme-success)" : "var(--theme-fg-faint)",
+          }}
+        >
+          {copied ? <CheckIcon size={13} weight="bold" /> : <CopyIcon size={13} weight="bold" />}
+        </button>
+      </div>
 
       <div className="flex items-center flex-wrap gap-x-3 gap-y-1 mt-2.5">
         {checks.running > 0 ? (
