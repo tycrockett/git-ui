@@ -67,12 +67,14 @@ const withAlpha = (hex: string, alpha: number): string => {
 const sharedColor = <T extends { color?: string }>(rows: T[]): string | undefined =>
   rows.length > 0 && rows.every((r) => r.color === rows[0].color) ? rows[0].color : undefined;
 
-const CountBadge = ({ count, color }: { count: number; color?: string }) => (
+// `of` reads as "n of x" — a collapsed group drawing only its chipped cards owes
+// you both numbers, or the badge looks like the group shrank.
+const CountBadge = ({ count, of, color }: { count: number; of?: number; color?: string }) => (
   <span
     className="flex-shrink-0 rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums"
     style={{ background: color ? withAlpha(color, 0.18) : "rgba(0, 0, 0, 0.35)" }}
   >
-    {count}
+    {of === undefined ? count : `${count}/${of}`}
   </span>
 );
 
@@ -697,6 +699,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         {previewGroups.map((g) => {
           const collapsed = collapsedGroups.includes(g.name);
           const shown = shownRows(g.name, g.rows);
+          const partial = shown.length > 0 && shown.length < g.rows.length;
           const color = sharedColor(g.rows);
           return (
             <React.Fragment key={g.name}>
@@ -732,7 +735,11 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               >
                 <StackCaret open={!collapsed} size={11} />
                 <span className="text-[10px] font-medium uppercase tracking-wide truncate">{g.name}</span>
-                <CountBadge count={g.rows.length} color={color} />
+                <CountBadge
+                  count={partial ? shown.length : g.rows.length}
+                  of={partial ? g.rows.length : undefined}
+                  color={color}
+                />
                 {/* Wrapper owns the right-alignment, so the ✕ stays put whether or
                     not the badge is there to push it. */}
                 <span className="ml-auto flex items-center gap-1 flex-shrink-0">
