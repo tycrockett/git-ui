@@ -155,6 +155,18 @@ assert.deepEqual(
   "ungrouped rows are never collapsible, so they always number"
 );
 
+// ...unless the card survives the collapse, which keeps its slot with it.
+assert.deepEqual(
+  paths(numberedRows(numbering, ["fe"], (t) => t.path === "a")),
+  ["a", "b", "c"],
+  "a surviving row numbers from inside its collapsed group"
+);
+assert.deepEqual(
+  paths(numberedRows(numbering, ["fe", "infra"], (t) => t.path === "b")),
+  ["b", "c"],
+  "only the survivors of each collapsed group number"
+);
+
 assert.deepEqual(base.tabs.map((t) => t.path), ["a", "b", "c"], "inputs are never mutated");
 
 console.log("ok — workspace actions: cursor, edges, hidden rows, pin xor, group cycle");

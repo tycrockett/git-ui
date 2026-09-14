@@ -1324,6 +1324,17 @@ export const webTabsByWorkspaceAtom = atom((get) =>
 
 export const panelTabsByWorkspaceAtom = atom((get) => groupByWorkspace(get, collectPanelTabs));
 
+// The workspaces drawing a chip list under their card. Both maps above omit
+// empty entries, so their keys are the answer. One source for the panel, the
+// ⌘0 cycle and the ⌘1-9 numbering, or the digits drift off the badges.
+export const chippedWorkspacesAtom = atom(
+  (get) =>
+    new Set([
+      ...Object.keys(get(terminalsByWorkspaceAtom)),
+      ...Object.keys(get(webTabsByWorkspaceAtom)),
+    ])
+);
+
 // Focus an existing terminal/web tab from its sidebar chip. For a background
 // workspace the edit lands on its snapshot rather than racing switchWorkspaceAtom
 // (a layout effect, so it runs after the caller's `cd` resolves) — the swap then

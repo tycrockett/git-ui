@@ -7,8 +7,15 @@ import {
   openTerminalAtom,
   prevTabAtom,
   nextTabAtom,
+  chippedWorkspacesAtom,
 } from "../../stores/editorStore";
-import { toggleSearchPanelAtom, togglePinnedCollapsedAtom, collapsedGroupsAtom } from "../../stores/searchStore";
+import {
+  toggleSearchPanelAtom,
+  togglePinnedCollapsedAtom,
+  cycleGroupsCollapsedAtom,
+  collapsedGroupsAtom,
+  chippedCollapsedAtom,
+} from "../../stores/searchStore";
 import { bucketByGroup, numberedRows } from "../workspaces/workspaceActions";
 import { activateHintsAtom } from "../../stores/hintStore";
 import { activatePaneOverlayAtom } from "../../stores/paneOverlayStore";
@@ -140,6 +147,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+enter", command: "hints.activate" },
   { key: "cmd+0", command: "pinned.toggle" },
   { key: "ctrl+0", command: "pinned.toggle" },
+  { key: "cmd+shift+0", command: "groups.cycle" },
+  { key: "ctrl+shift+0", command: "groups.cycle" },
   { key: "cmd+shift+x", command: "workspace.closeTab" },
   { key: "ctrl+shift+x", command: "workspace.closeTab" },
   { key: "escape", command: "input.clear" },
@@ -254,6 +263,9 @@ export function createCommandHandlers(deps: {
     "pinned.toggle": () => {
       store.set(togglePinnedCollapsedAtom);
     },
+    "groups.cycle": () => {
+      store.set(cycleGroupsCollapsedAtom);
+    },
     "branch.openRemote": () => {
       void submit("open", setCmd);
     },
@@ -273,18 +285,21 @@ export function createCommandHandlers(deps: {
         typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
       // ⌘1–9 number the unpinned tabs only, so the digits don't shift when pinned
       // is collapsed. Hidden tabs leave the strip, so they leave the numbering too.
-      // A collapsed group's rows leave it the same way — same ordinal the panel
-      // paints on the cards, so ⌘1 is always the top row you can see.
+      // A collapsed group's rows leave it the same way, minus the chipped cards it
+      // still draws — same ordinal the panel paints, so ⌘1 is the top visible row.
       const tabs = (settingsRef.current?.tabs || []).map(norm).filter((t: any) => !t.hidden);
       const pinnedPaths = new Set(
         (settingsRef.current?.pinned || []).map(norm).map((p: any) => p.path)
       );
+      const chipped = store.get(chippedWorkspacesAtom);
+      const deep = store.get(chippedCollapsedAtom);
       const visible = numberedRows(
         bucketByGroup(
           tabs.filter((t: any) => !pinnedPaths.has(t.path)),
           settingsRef.current?.groups || []
         ),
-        store.get(collapsedGroupsAtom)
+        store.get(collapsedGroupsAtom),
+        (t: any) => !deep && chipped.has(t.path)
       );
       if (visible[args.index]) {
         void submit(`cd ${visible[args.index].path} --absolute`, setCmd);

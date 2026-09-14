@@ -1,6 +1,7 @@
 import { atom, getDefaultStore } from "jotai";
 import { useEffect } from "react";
 import { sidebarVisibleAtom } from "./editorStore";
+import { settingsAtom } from "./directoryStore";
 
 // --- Types ---
 
@@ -41,6 +42,15 @@ export const pinnedCollapsedAtom = atom(false);
 // Names of the collapsed tab groups. Not persisted, same as pinned above.
 export const collapsedGroupsAtom = atom<string[]>([]);
 
+// Whether a collapsed group also hides the cards drawing a chip list — step two
+// of the ⌘⇧0 cycle. Those rows are the only live state in the panel, so a plain
+// collapse leaves them showing and this is what finally folds them away.
+export const chippedCollapsedAtom = atom(false);
+
+// What was collapsed before the cycle started, so the last press re-opens only
+// the groups the cycle itself closed. null = no cycle in flight.
+const groupsBeforeCycleAtom = atom<string[] | null>(null);
+
 // ⌘0 collapses/expands the pinned-workspaces section. If the workspaces aren't
 // on screen (sidebar hidden or another tab active), reveal them expanded
 // instead of toggling a section the user can't see.
@@ -59,6 +69,8 @@ export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
 // overlay. Same reveal rule as ⌘0 above.
 export const toggleGroupCollapsedAtom = atom(null, (get, set, name: string) => {
   const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
+  // A hand-toggle abandons the cycle — the next ⌘⇧0 snapshots what's on screen then.
+  set(groupsBeforeCycleAtom, null);
   if (onWorkspaces) {
     set(collapsedGroupsAtom, (prev) =>
       prev.includes(name) ? prev.filter((g) => g !== name) : [...prev, name]
@@ -67,6 +79,35 @@ export const toggleGroupCollapsedAtom = atom(null, (get, set, name: string) => {
     set(sidebarModeAtom, "workspaces");
     set(sidebarVisibleAtom, true);
     set(collapsedGroupsAtom, (prev) => prev.filter((g) => g !== name));
+  }
+});
+
+// ⌘⇧0 walks the groups down and back: collapse them keeping the chipped cards,
+// then fold those away too, then restore. Derived from the state itself rather
+// than a counter, so hand-collapsing a group can't desync it.
+export const cycleGroupsCollapsedAtom = atom(null, (get, set) => {
+  const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
+  if (!onWorkspaces) {
+    // Same reason as ⌘0 above: don't cycle a panel the user can't see. Unlike ⌘0
+    // this leaves the collapse state alone — reopening groups the user closed by
+    // hand is exactly what the cycle's last press avoids.
+    set(sidebarModeAtom, "workspaces");
+    set(sidebarVisibleAtom, true);
+    return;
+  }
+  const groups = get(settingsAtom).groups || [];
+  if (groups.length === 0) return;
+  const before = get(groupsBeforeCycleAtom);
+  if (before === null) {
+    set(groupsBeforeCycleAtom, get(collapsedGroupsAtom));
+    set(collapsedGroupsAtom, groups);
+    set(chippedCollapsedAtom, false);
+  } else if (!get(chippedCollapsedAtom)) {
+    set(chippedCollapsedAtom, true);
+  } else {
+    set(collapsedGroupsAtom, before);
+    set(chippedCollapsedAtom, false);
+    set(groupsBeforeCycleAtom, null);
   }
 });
 
