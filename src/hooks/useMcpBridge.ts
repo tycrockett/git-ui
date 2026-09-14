@@ -29,6 +29,10 @@ import {
   type WriteResult,
 } from "../stores/ontologyStore";
 import { mcpRefusal } from "../services/commands";
+import { normalizeTab, settingsAtom } from "../stores/directoryStore";
+import { groupKey } from "../services/workspaces/workspaceActions";
+import { getBranchStatus, getRepoName } from "../services/git";
+import { getWorktreeContext } from "../services/git/gitWorktreeOperations";
 import { trimSlash } from "../services/ontology/normalize";
 import { buildRoles, type Role } from "../services/ontology/role";
 import { flowGaps, type Flow } from "../services/world/flow";
@@ -64,6 +68,8 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleOpenFile(args);
     case "getOpenEditors":
       return handleGetOpenEditors();
+    case "getWorkspaceTabs":
+      return handleGetWorkspaceTabs();
     case "getCurrentSelection":
     case "getLatestSelection":
       return handleGetCurrentSelection();
@@ -630,6 +636,43 @@ function handleGetOpenEditors(): McpToolResult {
   }
 
   return textResult(JSON.stringify(editors));
+}
+
+async function handleGetWorkspaceTabs(): Promise<McpToolResult> {
+  const settings = store.get(settingsAtom);
+  const groups = settings.groups || [];
+  const rows = [
+    ...(settings.pinned || []).map((t) => ({ tab: normalizeTab(t), pinned: true })),
+    ...(settings.tabs || []).map((t) => ({ tab: normalizeTab(t), pinned: false })),
+  ];
+
+  const tabs = await Promise.all(
+    rows.map(async ({ tab, pinned }) => {
+      const [status, worktree, repoName] = await Promise.all([
+        getBranchStatus(tab.path),
+        getWorktreeContext(tab.path).catch(() => null),
+        getRepoName(tab.path),
+      ]);
+      return {
+        name: tab.name,
+        path: tab.path,
+        // The group it renders in, not the one it names: a group dropped from
+        // settings.groups reads as ungrouped everywhere else too.
+        group: groupKey(tab, groups) ?? null,
+        pinned,
+        hidden: !!tab.hidden,
+        active: tab.path === settings.directory,
+        // getWorktreeContext's own repoName is the tab path's basename, so a tab on a
+        // subdirectory would report itself as the repo.
+        repoName,
+        isWorktree: !!worktree?.isWorktree,
+        mainRepoPath: worktree?.mainRepoPath ?? null,
+        ...status,
+      };
+    })
+  );
+
+  return textResult(JSON.stringify({ directory: settings.directory, groups, tabs }));
 }
 
 function handleGetCurrentSelection(): McpToolResult {

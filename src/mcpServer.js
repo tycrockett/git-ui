@@ -363,6 +363,12 @@ class McpServer {
           inputSchema: { type: "object", properties: {} },
         },
         {
+          name: "getWorkspaceTabs",
+          description:
+            "The workspace tabs open in Bolt's strip: every directory the user keeps at hand, the group it sits in, whether it is pinned, hidden, or the one currently open, and the git state behind it — branch, dirty/staged/untracked/conflicted, ahead/behind, and whether the directory is a worktree and of which repo. Pinned tabs come first, as the strip draws them. Use it to answer which branches and worktrees the user has going, rather than inferring it from one cwd.",
+          inputSchema: { type: "object", properties: {} },
+        },
+        {
           name: "getCurrentSelection",
           description: "Get the current text selection in the active editor",
           inputSchema: { type: "object", properties: {} },
