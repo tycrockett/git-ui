@@ -15,6 +15,7 @@ import {
   useGitStatus,
   usePr,
   useTabBranchStatuses,
+  useTabPrs,
 } from "./hooks";
 import { createCommandRegistry } from "./services/commands";
 import type { CommandResult } from "./types/commands";
@@ -515,6 +516,7 @@ function App() {
     [pinnedDirs, normalizedTabs],
   );
   const tabStatuses = useTabBranchStatuses(allTabPaths, settings.directory);
+  const tabPrs = useTabPrs(allTabPaths, settings.directory, tabStatuses);
 
   // Re-focus input when loading finishes (unless a terminal has focus)
   useEffect(() => {
@@ -627,6 +629,17 @@ function App() {
     gitStatus.branches?.current
   );
 
+  // usePr already pays for the active workspace, so useTabPrs skips that path
+  // rather than spawning a second `gh pr view` on the same branch. Authoritative
+  // both ways: a PR that just landed has to clear the chip, not linger from when
+  // the workspace was in the background.
+  const prsByPath = useMemo(() => {
+    const next = { ...tabPrs };
+    if (pr) next[settings.directory] = pr;
+    else delete next[settings.directory];
+    return next;
+  }, [tabPrs, pr, settings.directory]);
+
   return (
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
       <div className="flex-1 flex overflow-hidden">
@@ -659,6 +672,7 @@ function App() {
                   onTabPinToggle={togglePin}
                   onTabHide={hideTab}
                   onChipClick={handleChipClick}
+                  prsByPath={prsByPath}
                   statuses={tabStatuses}
                   orphanedWorkspaces={orphanedWorkspaces}
                   onOpenOrphan={openOrphanAsTab}
