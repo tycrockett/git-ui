@@ -99,8 +99,13 @@ export interface PrInfo {
   mergeable: string;
   mergeStateStatus: string;
   statusCheckRollup: PrCheck[] | null;
-  comments: { body: string }[];
-  reviews: { body: string }[];
+  comments: { author?: { login: string }; body: string; createdAt: string }[];
+  reviews: {
+    author?: { login: string };
+    body: string;
+    state: string;
+    submittedAt: string;
+  }[];
 }
 
 /**

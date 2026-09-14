@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+  CaretDownIcon,
   ChatCircleIcon,
   CheckCircleIcon,
   GitMergeIcon,
@@ -13,8 +14,9 @@ import { mergePr, type PrInfo } from "../../services/git/gitUtils";
 import {
   canMerge,
   checkCounts,
-  commentCount,
+  commentTime,
   mergeBlockedReason,
+  prComments,
   reviewLabel,
 } from "../../services/git/prStatus";
 
@@ -29,17 +31,20 @@ const ARM_MS = 3000;
 const REVIEW_COLOR: Record<string, string> = {
   approved: "var(--theme-success)",
   "changes requested": "var(--theme-error)",
+  "review required": "var(--theme-warning)",
 };
 
 export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCommand }) => {
   const [armed, setArmed] = useState(false);
   const [merging, setMerging] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
   const bumpRefresh = useSetAtom(gitStatusRefreshTriggerAtom);
   const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setArmed(false);
+    setExpanded(false);
     setError("");
   }, [pr?.number]);
 
@@ -48,7 +53,9 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
   if (!pr) return null;
 
   const checks = checkCounts(pr.statusCheckRollup);
+  const comments = prComments(pr);
   const review = reviewLabel(pr);
+  const reviewColor = REVIEW_COLOR[review] || "var(--theme-fg-muted)";
   const mergeable = canMerge(pr);
   const blocked = mergeBlockedReason(pr);
 
@@ -125,12 +132,37 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
           <span style={{ color: "var(--theme-fg-faint)" }}>no checks</span>
         )}
 
-        <span className="flex items-center gap-1" style={{ color: "var(--theme-fg-muted)" }}>
+        <button
+          onClick={() => setExpanded((v) => !v)}
+          disabled={comments.length === 0}
+          title={comments.length === 0 ? "No comments" : expanded ? "Hide comments" : "Show comments"}
+          className="flex items-center gap-1 cursor-pointer disabled:cursor-default"
+          style={{
+            background: "transparent",
+            color: expanded ? "var(--theme-fg)" : "var(--theme-fg-muted)",
+          }}
+        >
           <ChatCircleIcon size={12} weight="bold" />
-          {commentCount(pr)}
-        </span>
+          {comments.length}
+          {comments.length > 0 && (
+            <CaretDownIcon
+              size={9}
+              weight="bold"
+              className={`transition-transform ${expanded ? "rotate-180" : ""}`}
+            />
+          )}
+        </button>
 
-        <span style={{ color: REVIEW_COLOR[review] || "var(--theme-fg-muted)" }}>{review}</span>
+        <span
+          className="px-1.5 py-0.5 rounded-full"
+          style={{
+            color: reviewColor,
+            border: `1px solid ${reviewColor}`,
+            fontSize: 10,
+          }}
+        >
+          {review}
+        </span>
 
         <button
           onClick={handleMerge}
@@ -152,6 +184,44 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
           {merging ? "merging" : armed ? "confirm" : "merge"}
         </button>
       </div>
+
+      {expanded && comments.length > 0 && (
+        <div
+          className="mt-2.5 pt-2.5 flex flex-col gap-2.5 overflow-y-auto"
+          style={{ borderTop: "1px solid var(--theme-border)", maxHeight: 260 }}
+        >
+          {comments.map((c, i) => (
+            <div key={i} className="animate-rise-in" style={{ animationDelay: `calc(${i} * var(--juice-stagger))` }}>
+              <div className="flex items-baseline gap-2">
+                <span style={{ color: "var(--theme-accent)" }}>{c.author}</span>
+                {c.state === "CHANGES_REQUESTED" && (
+                  <span style={{ color: "var(--theme-error)", fontSize: 10 }}>changes requested</span>
+                )}
+                {c.state === "APPROVED" && (
+                  <span style={{ color: "var(--theme-success)", fontSize: 10 }}>approved</span>
+                )}
+                <span className="ml-auto" style={{ color: "var(--theme-fg-faint)", fontSize: 10 }}>
+                  {commentTime(c.at)}
+                </span>
+              </div>
+              <div
+                className="mt-1 leading-snug"
+                style={{
+                  color: "var(--theme-fg-muted)",
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere",
+                  display: "-webkit-box",
+                  WebkitBoxOrient: "vertical",
+                  WebkitLineClamp: 6,
+                  overflow: "hidden",
+                }}
+              >
+                {c.body.trim()}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {error && (
         <div className="mt-2 leading-snug" style={{ color: "var(--theme-error)" }}>

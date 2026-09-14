@@ -6,7 +6,15 @@
 
 import assert from "node:assert";
 import type { PrInfo } from "./gitUtils";
-import { canMerge, checkCounts, commentCount, mergeBlockedReason, reviewLabel } from "./prStatus";
+import {
+  canMerge,
+  checkCounts,
+  commentCount,
+  commentTime,
+  mergeBlockedReason,
+  prComments,
+  reviewLabel,
+} from "./prStatus";
 
 const pr = (over: Partial<PrInfo> = {}): PrInfo =>
   ({
@@ -47,13 +55,35 @@ assert.deepEqual(checkCounts([{ name: "q", status: "QUEUED" }]), {
   passed: 0,
 });
 
+const threaded = pr({
+  comments: [
+    { author: { login: "ty" }, body: "second", createdAt: "2026-09-14T15:10:00Z" },
+    { author: { login: "ty" }, body: "third", createdAt: "2026-09-14T16:00:00Z" },
+  ],
+  reviews: [
+    { author: { login: "bot" }, body: "first", state: "COMMENTED", submittedAt: "2026-09-14T09:00:00Z" },
+    { author: { login: "bot" }, body: "", state: "APPROVED", submittedAt: "2026-09-14T17:00:00Z" },
+  ],
+});
+
 assert.equal(commentCount(pr()), 0);
-assert.equal(
-  commentCount(pr({ comments: [{ body: "a" }, { body: "b" }], reviews: [{ body: "r" }] })),
-  3
-);
+assert.equal(commentCount(threaded), 3);
 // An approval with no body is a review, not a comment.
-assert.equal(commentCount(pr({ reviews: [{ body: "" }, { body: "  " }] })), 0);
+assert.equal(commentCount(pr({ reviews: [{ body: "", state: "APPROVED", submittedAt: "" }] })), 0);
+
+// Reviews and issue comments interleave by time, not by which array they came from.
+assert.deepEqual(
+  prComments(threaded).map((c) => c.body),
+  ["first", "second", "third"]
+);
+assert.equal(prComments(threaded)[0].author, "bot");
+assert.equal(prComments(threaded)[0].state, "COMMENTED");
+assert.equal(prComments(pr({ comments: [{ body: "x", createdAt: "" }] }))[0].author, "unknown");
+
+// 15:10 UTC is 9:10am in Denver (MDT) — never shown as a raw ISO string.
+assert.equal(commentTime("2026-09-14T15:10:29Z"), "Sep 14, 9:10am");
+assert.equal(commentTime("2026-01-14T19:05:00Z"), "Jan 14, 12:05pm");
+assert.equal(commentTime(""), "");
 
 assert.equal(reviewLabel(pr({ reviewDecision: "APPROVED" })), "approved");
 assert.equal(reviewLabel(pr({ reviewDecision: "CHANGES_REQUESTED" })), "changes requested");
