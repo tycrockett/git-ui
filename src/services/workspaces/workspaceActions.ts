@@ -130,12 +130,17 @@ export function regroup<T extends WorkspaceTab>(tabs: T[], groups: string[]): T[
 
 // The rows ⌘1-9 numbers: what you can actually see, so ⌘1 is always the top row.
 // One ordinal for both the badge and the keybinding, or the two drift apart.
+// `keep` is the row a collapsed group still draws — a card with a chip list under
+// it survives the collapse, so it keeps its slot too.
 export function numberedRows<T extends WorkspaceTab>(
   buckets: WorkspaceBuckets<T>,
-  collapsed: string[]
+  collapsed: string[],
+  keep: (tab: T) => boolean = () => false
 ): T[] {
   return [
-    ...buckets.groups.filter((g) => !collapsed.includes(g.name)).flatMap((g) => g.rows),
+    ...buckets.groups.flatMap((g) =>
+      collapsed.includes(g.name) ? g.rows.filter(keep) : g.rows
+    ),
     ...buckets.ungrouped,
   ];
 }

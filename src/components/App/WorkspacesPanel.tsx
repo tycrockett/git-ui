@@ -4,9 +4,9 @@ import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, 
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
-import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type TermStatus } from "../../stores/editorStore";
+import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel } from "../Editor/EditorGroup";
-import { collapsedGroupsAtom, pinnedCollapsedAtom, toggleGroupCollapsedAtom } from "../../stores/searchStore";
+import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, toggleGroupCollapsedAtom } from "../../stores/searchStore";
 import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
@@ -214,6 +214,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
 
   // One flag for every group section, armed the same way and for the same reason.
   const collapsedGroups = useAtomValue(collapsedGroupsAtom);
+  const chippedCollapsed = useAtomValue(chippedCollapsedAtom);
+  const chipped = useAtomValue(chippedWorkspacesAtom);
   const [animateGroups, setAnimateGroups] = useState(false);
   const groupsMounted = useRef(false);
   useEffect(() => {
@@ -221,7 +223,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     setAnimateGroups(true);
     const id = setTimeout(() => setAnimateGroups(false), 250);
     return () => clearTimeout(id);
-  }, [collapsedGroups]);
+  }, [collapsedGroups, chippedCollapsed]);
 
   const toggleGroup = useSetAtom(toggleGroupCollapsedAtom);
 
@@ -397,9 +399,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const flatTabs = [...previewGroups.flatMap((g) => g.rows), ...previewUngrouped];
   // ⌘1-9 numbers what's on screen, so a collapsed group's rows give up their
   // slots. Off the preview buckets, so the digits track a drag in flight.
+  // A collapsed group still draws the cards with a chip list under them — they are
+  // the panel's only live state — until the cycle's second press folds those away.
+  const survives = (tab: Tab) => !chippedCollapsed && chipped.has(tab.path);
+  const shownRows = (name: string, rows: Tab[]) =>
+    collapsedGroups.includes(name) ? rows.filter(survives) : rows;
   const numbered = numberedRows(
     { groups: previewGroups, ungrouped: previewUngrouped },
-    collapsedGroups
+    collapsedGroups,
+    survives
   );
 
   // One instance for every row, including pinned: useFlipReorder keys its
@@ -688,6 +696,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
         {previewGroups.map((g) => {
           const collapsed = collapsedGroups.includes(g.name);
+          const shown = shownRows(g.name, g.rows);
           const color = sharedColor(g.rows);
           return (
             <React.Fragment key={g.name}>
@@ -727,8 +736,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                 {/* Wrapper owns the right-alignment, so the ✕ stays put whether or
                     not the badge is there to push it. */}
                 <span className="ml-auto flex items-center gap-1 flex-shrink-0">
+                  {/* Only what the collapse actually hid — a surviving card shows
+                      its own chips, so summarizing it here would double up. */}
                   {collapsed && (
-                    <StatusBadge summary={termSummary(g.rows.map((t) => t.path))} where={g.name} />
+                    <StatusBadge
+                      summary={termSummary(
+                        g.rows.filter((t) => !shown.includes(t)).map((t) => t.path)
+                      )}
+                      where={g.name}
+                    />
                   )}
                   <button
                     data-hint-group="row-controls"
@@ -740,8 +756,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                   </button>
                 </span>
               </div>
+              {/* 0fr only when nothing survived: a group still drawing a chipped card
+                  has to stay measured, or the rail collapses out from under it. */}
               <div
-                className={`grid mb-2 ${animateGroups ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${collapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+                className={`grid mb-2 ${animateGroups ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${shown.length === 0 ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
               >
                 {/* The rail is what says these rows belong to the header — ungrouped
                     rows below start at the panel edge. last-child:mb-0 keeps it from
@@ -749,14 +767,14 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                     rail on the caret's bottom vertex: px-2 (6px at the 75% root
                     font-size) + half of StackCaret size={11}, less half the rail. */}
                 <div
-                  className={`relative min-w-0 ml-[9.5px] pl-1 [&>*:last-child]:mb-0 ${animateGroups || collapsed ? "overflow-hidden" : ""}`}
+                  className={`relative min-w-0 ml-[9.5px] pl-1 [&>*:last-child]:mb-0 ${animateGroups || shown.length === 0 ? "overflow-hidden" : ""}`}
                 >
                   <span
                     aria-hidden
                     className="absolute inset-y-0 left-0 w-[4px] rounded-full"
                     style={{ background: color ? withAlpha(color, 0.5) : "var(--theme-border)" }}
                   />
-                  {g.rows.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), false))}
+                  {shown.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), false))}
                 </div>
               </div>
             </React.Fragment>
