@@ -118,17 +118,19 @@ html[data-arcade] [data-hint-group="editor-tabs"] > span[aria-hidden] {
   box-shadow: 0 0 6px 1px color-mix(in srgb, var(--theme-accent) 60%, transparent);
 }
 
-/* Starfield behind the workspaces panel. `inherits: false` keeps a pointer move
-   from invalidating every tab card in the subtree — only the panel div reads these. */
+/* Starfield behind the workspaces panel. Must inherit: ::before/::after read these
+   off the panel div, and a non-inherited property hands a pseudo its initial value.
+   ponytail: costs a subtree style recalc per pointer move — move the layers onto a
+   childless div and set the vars there if the panel ever grows big enough to feel it. */
 @property --star-x {
   syntax: "<number>";
-  inherits: false;
+  inherits: true;
   initial-value: 0;
 }
 
 @property --star-y {
   syntax: "<number>";
-  inherits: false;
+  inherits: true;
   initial-value: 0;
 }
 

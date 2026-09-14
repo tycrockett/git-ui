@@ -623,8 +623,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const isActive = currentDirectory === tab.path;
     const isDragging = dragPath === tab.path;
     const tabColor = tab.color;
-    const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
-    const inactiveBg = "rgba(255, 255, 255, 0.035)";
+    // Opaque, not translucent: same pixels over the panel's --theme-bg, but the
+    // arcade starfield behind the panel stays in the gaps instead of through the card.
+    const activeBg = tabColor ? `color-mix(in srgb, ${tabColor} 18%, var(--theme-bg))` : "var(--theme-bg-surface)";
+    const inactiveBg = "color-mix(in srgb, white 3.5%, var(--theme-bg))";
     return (
       <div
         key={tab.path}
@@ -649,7 +651,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           // so transition-colors has an outline-color to interpolate.
           outline: `1px solid ${isActive && tabColor ? tabColor : "transparent"}`,
         }}
-        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
+        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? `color-mix(in srgb, ${tabColor} 10%, var(--theme-bg))` : "var(--theme-bg-hover)"; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = inactiveBg; }}
         onClick={() => onTabClick(tab)}
         title={tab.path}
