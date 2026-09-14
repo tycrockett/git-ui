@@ -208,8 +208,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const onMove = (e: PointerEvent) => {
       const el = panelRef.current;
       if (!el) return;
-      el.style.setProperty("--star-x", String(e.clientX));
-      el.style.setProperty("--star-y", String(e.clientY));
+      // Fraction of the viewport, not raw px, so the throw is the same distance on any display.
+      el.style.setProperty("--star-x", String(e.clientX / window.innerWidth - 0.5));
+      el.style.setProperty("--star-y", String(e.clientY / window.innerHeight - 0.5));
     };
     window.addEventListener("pointermove", onMove);
     return () => window.removeEventListener("pointermove", onMove);

@@ -146,8 +146,8 @@ html[data-arcade] [data-hint-group="workspaces"]::before,
 html[data-arcade] [data-hint-group="workspaces"]::after {
   content: "";
   position: absolute;
-  /* Covers the drift range so a shift never exposes a tile edge; the root clips the overhang. */
-  inset: -40px;
+  /* Must exceed half the throw below or a tile edge slides into view; the root clips the rest. */
+  inset: -120px;
   /* 0, not -1: a negative layer paints behind App's opaque --theme-bg, which no
      ancestor isolates. The list above it carries the matching z-[1]. */
   z-index: 0;
@@ -156,32 +156,55 @@ html[data-arcade] [data-hint-group="workspaces"]::after {
   background-repeat: repeat;
 }
 
+/* Three tile sizes with no shared factors, so the field only repeats at their LCM —
+   one tile, however big, reads as a lattice. Hard stops: a gradient that fades to
+   transparent over 1px is a smudge, not a star. */
 html[data-arcade] [data-hint-group="workspaces"]::before {
-  /* Hard stops — a gradient that fades to transparent over 1px is a smudge, not a star. */
   background-image:
-    radial-gradient(circle 1.4px at 24px 38px, color-mix(in srgb, var(--theme-accent) 55%, white) 99%, transparent),
-    radial-gradient(circle 1.1px at 96px 122px, color-mix(in srgb, var(--theme-accent) 30%, white) 99%, transparent),
-    radial-gradient(circle 1.6px at 150px 60px, white 99%, transparent),
-    radial-gradient(circle 1.2px at 60px 176px, color-mix(in srgb, var(--theme-accent) 70%, white) 99%, transparent);
-  background-size: 190px 210px;
+    radial-gradient(circle 1.5px at 31px 184px, white 99%, transparent),
+    radial-gradient(circle 1.2px at 118px 57px, color-mix(in srgb, var(--theme-accent) 55%, white) 99%, transparent),
+    radial-gradient(circle 1.7px at 76px 129px, white 99%, transparent),
+    radial-gradient(circle 1.1px at 152px 93px, color-mix(in srgb, var(--theme-accent) 70%, white) 99%, transparent),
+    radial-gradient(circle 1.3px at 214px 46px, white 99%, transparent),
+    radial-gradient(circle 1.6px at 59px 238px, color-mix(in srgb, var(--theme-accent) 40%, white) 99%, transparent),
+    radial-gradient(circle 1.1px at 163px 171px, white 99%, transparent),
+    radial-gradient(circle 1.4px at 98px 289px, color-mix(in srgb, var(--theme-accent) 65%, white) 99%, transparent),
+    radial-gradient(circle 1.8px at 347px 122px, white 99%, transparent),
+    radial-gradient(circle 1.2px at 41px 311px, color-mix(in srgb, var(--theme-accent) 50%, white) 99%, transparent),
+    radial-gradient(circle 1.5px at 259px 268px, white 99%, transparent),
+    radial-gradient(circle 1.3px at 133px 74px, color-mix(in srgb, var(--theme-accent) 30%, white) 99%, transparent);
+  background-size:
+    173px 211px, 173px 211px, 173px 211px, 173px 211px,
+    271px 307px, 271px 307px, 271px 307px, 271px 307px,
+    419px 383px, 419px 383px, 419px 383px, 419px 383px;
   opacity: 0.75;
+  /* --star-x is -0.5..0.5, so the multiplier is the total travel in px. */
   transform: translate3d(
-    calc(var(--star-x) * var(--star-drift) * -0.02px),
-    calc(var(--star-y) * var(--star-drift) * -0.02px),
+    calc(var(--star-x) * var(--star-drift) * -170px),
+    calc(var(--star-y) * var(--star-drift) * -170px),
     0
   );
 }
 
 html[data-arcade] [data-hint-group="workspaces"]::after {
   background-image:
-    radial-gradient(circle 1px at 40px 20px, white 99%, transparent),
-    radial-gradient(circle 0.9px at 110px 90px, white 99%, transparent),
-    radial-gradient(circle 1px at 20px 130px, color-mix(in srgb, var(--theme-accent) 45%, white) 99%, transparent);
-  background-size: 130px 150px;
+    radial-gradient(circle 1px at 43px 97px, white 99%, transparent),
+    radial-gradient(circle 0.9px at 121px 28px, white 99%, transparent),
+    radial-gradient(circle 1.1px at 88px 152px, color-mix(in srgb, var(--theme-accent) 45%, white) 99%, transparent),
+    radial-gradient(circle 1px at 196px 211px, white 99%, transparent),
+    radial-gradient(circle 0.8px at 67px 124px, color-mix(in srgb, var(--theme-accent) 35%, white) 99%, transparent),
+    radial-gradient(circle 1.1px at 231px 59px, white 99%, transparent),
+    radial-gradient(circle 1.2px at 312px 347px, white 99%, transparent),
+    radial-gradient(circle 0.9px at 88px 263px, color-mix(in srgb, var(--theme-accent) 55%, white) 99%, transparent),
+    radial-gradient(circle 1px at 189px 106px, white 99%, transparent);
+  background-size:
+    157px 181px, 157px 181px, 157px 181px,
+    263px 293px, 263px 293px, 263px 293px,
+    397px 431px, 397px 431px, 397px 431px;
   opacity: 0.4;
   transform: translate3d(
-    calc(var(--star-x) * var(--star-drift) * -0.008px),
-    calc(var(--star-y) * var(--star-drift) * -0.008px),
+    calc(var(--star-x) * var(--star-drift) * -70px),
+    calc(var(--star-y) * var(--star-drift) * -70px),
     0
   );
 }
