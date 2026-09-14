@@ -192,10 +192,12 @@ html[data-arcade] [data-hint-group="workspaces"]::before {
     271px 307px, 271px 307px, 271px 307px, 271px 307px,
     419px 383px, 419px 383px, 419px 383px, 419px 383px;
   opacity: 0.75;
-  /* --star-x is -0.5..0.5, so the multiplier is the total travel in px. */
+  /* --star-x is -0.5..0.5, so the multiplier is the total travel in px. Clamped at
+     half of it: a var written in raw px instead of a fraction would otherwise throw
+     the layer thousands of px off-screen and the field just vanishes. */
   transform: translate3d(
-    calc(var(--star-x) * var(--star-drift) * -170px),
-    calc(var(--star-y) * var(--star-drift) * -170px),
+    clamp(-85px, calc(var(--star-x) * var(--star-drift) * -170px), 85px),
+    clamp(-85px, calc(var(--star-y) * var(--star-drift) * -170px), 85px),
     0
   );
 }
@@ -217,8 +219,8 @@ html[data-arcade] [data-hint-group="workspaces"]::after {
     397px 431px, 397px 431px, 397px 431px;
   opacity: 0.4;
   transform: translate3d(
-    calc(var(--star-x) * var(--star-drift) * -70px),
-    calc(var(--star-y) * var(--star-drift) * -70px),
+    clamp(-35px, calc(var(--star-x) * var(--star-drift) * -70px), 35px),
+    clamp(-35px, calc(var(--star-y) * var(--star-drift) * -70px), 35px),
     0
   );
 }
