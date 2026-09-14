@@ -627,7 +627,7 @@ export const openDebugAtom = atom(null, (get, set) => {
 
 export const openChangesAtom = atom(null, (get, set) => {
   const state = get(columnsStateAtom);
-  const changesId = "changes:panel";
+  const changesId = PANEL_IDS.changes;
 
   // Check all groups for existing changes tab
   for (const group of state.groups) {
@@ -664,7 +664,7 @@ export const openChangesAtom = atom(null, (get, set) => {
 
 // The ids session restore rebuilds these panels under, so a restored tab is the
 // same tab the open actions find.
-const PANEL_IDS = { bolt: "bolt:panel" } as const;
+const PANEL_IDS = { bolt: "bolt:panel", changes: "changes:panel" } as const;
 
 // Returns true when it created the tab, false when it revealed an existing one.
 export const openBoltAtom = atom(null, (get, set) => {
@@ -1550,13 +1550,16 @@ type SerializedTab =
   | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string; label?: string }
   | { mode: "web"; url: string; scrollY?: number }
   // The panel carries nothing: what it shows lives in bolt.json.
-  | { mode: "bolt" };
+  | { mode: "bolt" }
+  // Same: changesStore re-resolves working-tree vs branch range on load.
+  | { mode: "changes" };
 
 const persistable = (tab: Tab) =>
   (tab.mode === "file" && !!tab.filePath) ||
   (tab.mode === "terminal" && !!tab.filePath) ||
   (tab.mode === "web" && !!tab.url) ||
-  tab.mode === "bolt";
+  tab.mode === "bolt" ||
+  tab.mode === "changes";
 
 type SerializedGroup = {
   tabs: SerializedTab[];
@@ -1607,6 +1610,8 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
         tabs.push(entry);
       } else if (tab.mode === "bolt") {
         tabs.push({ mode: "bolt" });
+      } else if (tab.mode === "changes") {
+        tabs.push({ mode: "changes" });
       } else if (i < group.activeIndex) {
         activeOffset++;
       }
@@ -1729,6 +1734,16 @@ async function restoreSession(
         tabs.push({
           id: PANEL_IDS.bolt,
           mode: "bolt",
+          filePath: "",
+          content: "",
+          language: "",
+          isDirty: false,
+          diff: null,
+        });
+      } else if (st.mode === "changes") {
+        tabs.push({
+          id: PANEL_IDS.changes,
+          mode: "changes",
           filePath: "",
           content: "",
           language: "",
