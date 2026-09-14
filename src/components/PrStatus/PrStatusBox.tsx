@@ -10,6 +10,7 @@ import {
 } from "@phosphor-icons/react";
 import { useSetAtom } from "jotai";
 import { gitStatusRefreshTriggerAtom } from "../../stores/gitStatusTriggerStore";
+import { CommentBody } from "./CommentBody";
 import { mergePr, type PrInfo } from "../../services/git/gitUtils";
 import {
   canMerge,
@@ -187,8 +188,8 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
 
       {expanded && comments.length > 0 && (
         <div
-          className="mt-2.5 pt-2.5 flex flex-col gap-2.5 overflow-y-auto"
-          style={{ borderTop: "1px solid var(--theme-border)", maxHeight: 260 }}
+          className="mt-2.5 pt-2.5 flex flex-col gap-3 overflow-y-auto overscroll-contain"
+          style={{ borderTop: "1px solid var(--theme-border)", maxHeight: "50vh" }}
         >
           {comments.map((c, i) => (
             <div key={i} className="animate-rise-in" style={{ animationDelay: `calc(${i} * var(--juice-stagger))` }}>
@@ -204,19 +205,8 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
                   {commentTime(c.at)}
                 </span>
               </div>
-              <div
-                className="mt-1 leading-snug"
-                style={{
-                  color: "var(--theme-fg-muted)",
-                  whiteSpace: "pre-wrap",
-                  overflowWrap: "anywhere",
-                  display: "-webkit-box",
-                  WebkitBoxOrient: "vertical",
-                  WebkitLineClamp: 6,
-                  overflow: "hidden",
-                }}
-              >
-                {c.body.trim()}
+              <div className="mt-1" style={{ overflowWrap: "anywhere" }}>
+                <CommentBody text={c.body} />
               </div>
             </div>
           ))}
