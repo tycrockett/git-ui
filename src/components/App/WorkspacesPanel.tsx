@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GitPullRequestIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
@@ -87,13 +87,14 @@ type PrChip = { id: string; isPr: true };
 
 type Chip = WorkspaceTerminal | WorkspaceWeb | PrChip;
 
-// Deliberately outside termBg's range, same as the web chip's blue: a PR badge
-// must never read as a terminal status.
+// GitHub's own greens, not the theme's, so the badge reads as "this is GitHub"
+// the way the web chip's blue reads as "this is a browser" — and either way it
+// stays outside termBg's range so it never looks like a terminal status.
 const PR_BADGE_BG: Record<PrBadge, string> = {
   failed: "var(--theme-error)",
   running: "var(--theme-warning)",
-  approved: "var(--theme-success)",
-  idle: "var(--theme-fg-faint)",
+  approved: "#3fb950",
+  idle: "#238636",
 };
 
 type TermSummary = { count: number; status: TermStatus | null; needsInput: boolean };
@@ -611,7 +612,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           className="flex items-center justify-center flex-shrink-0 rounded-[3px]"
           style={{ width: 12, height: 12, background: PR_BADGE_BG[prBadge(pr)], color: "var(--theme-bg)" }}
         >
-          <GitPullRequestIcon size={9} weight="bold" />
+          <GithubLogoIcon size={9} weight="bold" />
         </span>
         <span className="truncate text-xs" style={{ color: "var(--theme-fg-muted)" }}>
           #{pr.number} {pr.title}
