@@ -118,6 +118,78 @@ html[data-arcade] [data-hint-group="editor-tabs"] > span[aria-hidden] {
   box-shadow: 0 0 6px 1px color-mix(in srgb, var(--theme-accent) 60%, transparent);
 }
 
+/* Starfield behind the workspaces panel. `inherits: false` keeps a pointer move
+   from invalidating every tab card in the subtree — only the panel div reads these. */
+@property --star-x {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --star-y {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+/* No transform/filter/will-change here — colorMenu and portMenu are position:fixed
+   children, and a transformed ancestor becomes their containing block. */
+html[data-arcade] [data-hint-group="workspaces"] {
+  position: relative;
+  overflow: hidden;
+  --star-drift: 1;
+}
+
+html[data-arcade] [data-hint-group="workspaces"]::before,
+html[data-arcade] [data-hint-group="workspaces"]::after {
+  content: "";
+  position: absolute;
+  /* Covers the drift range so a shift never exposes a tile edge; the root clips the overhang. */
+  inset: -40px;
+  /* Behind the panel's content without touching any child's z-index. */
+  z-index: -1;
+  pointer-events: none;
+  will-change: transform;
+  background-repeat: repeat;
+}
+
+html[data-arcade] [data-hint-group="workspaces"]::before {
+  background-image:
+    radial-gradient(1.4px 1.4px at 24px 38px, color-mix(in srgb, var(--theme-accent) 55%, white), transparent),
+    radial-gradient(1.2px 1.2px at 96px 122px, color-mix(in srgb, var(--theme-accent) 30%, white), transparent),
+    radial-gradient(1.6px 1.6px at 150px 60px, white, transparent),
+    radial-gradient(1.1px 1.1px at 60px 176px, color-mix(in srgb, var(--theme-accent) 70%, white), transparent);
+  background-size: 190px 210px;
+  opacity: 0.5;
+  transform: translate3d(
+    calc(var(--star-x) * var(--star-drift) * -0.02px),
+    calc(var(--star-y) * var(--star-drift) * -0.02px),
+    0
+  );
+}
+
+html[data-arcade] [data-hint-group="workspaces"]::after {
+  background-image:
+    radial-gradient(1px 1px at 40px 20px, white, transparent),
+    radial-gradient(0.9px 0.9px at 110px 90px, white, transparent),
+    radial-gradient(1px 1px at 20px 130px, color-mix(in srgb, var(--theme-accent) 45%, white), transparent);
+  background-size: 130px 150px;
+  opacity: 0.28;
+  transform: translate3d(
+    calc(var(--star-x) * var(--star-drift) * -0.008px),
+    calc(var(--star-y) * var(--star-drift) * -0.008px),
+    0
+  );
+}
+
+/* Stars stay, drift stops — the global reduce block only neuters animation and
+   transition, and this transform is neither. */
+@media (prefers-reduced-motion: reduce) {
+  html[data-arcade] [data-hint-group="workspaces"] {
+    --star-drift: 0;
+  }
+}
+
 html,
 body,
 #root {

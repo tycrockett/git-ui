@@ -201,6 +201,20 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const portMenuRef = useRef<HTMLDivElement>(null);
   const [pinnedCollapsed, setPinnedCollapsed] = useAtom(pinnedCollapsedAtom);
 
+  // On window, not the panel: the arcade starfield drifts with the pointer anywhere in the app.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // ponytail: no rAF coalescing — add it if a high-rate mouse shows up in a profile.
+    const onMove = (e: PointerEvent) => {
+      const el = panelRef.current;
+      if (!el) return;
+      el.style.setProperty("--star-x", String(e.clientX));
+      el.style.setProperty("--star-y", String(e.clientY));
+    };
+    window.addEventListener("pointermove", onMove);
+    return () => window.removeEventListener("pointermove", onMove);
+  }, []);
+
   // The grid-rows transition below is only meant to animate the collapse toggle.
   // Left on permanently it also animates incidental height changes (switching
   // tabs momentarily scrambles terminal counts, add/remove a terminal), so only
@@ -656,7 +670,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full" data-hint-group="workspaces">
+    <div ref={panelRef} className="flex flex-col h-full" data-hint-group="workspaces">
       <div
         ref={listRef}
         className="relative flex-1 overflow-y-auto px-1 py-1"
