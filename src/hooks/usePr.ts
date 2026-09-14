@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { useAtom } from "jotai";
 import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
-import { getPrForBranch } from "../services/git/gitUtils";
+import { getPrForBranch, type PrInfo } from "../services/git/gitUtils";
+import { checkCounts } from "../services/git/prStatus";
 
-// A GITHUB_TOKEN inherited from whatever shell launched the app overrides gh's
-// keyring auth and fails with "Could not resolve to a Repository" — so retry
-// once without it. Single spawn; cli:run is `shell: true`.
-// The open PR's URL for `branch` in `directory`, or null when there is none.
+const CHECK_POLL_MS = 15000;
+
+// The open PR for `branch` in `directory`, or null when there is none.
 // Merged and closed PRs are filtered out — a landed PR isn't worth an icon.
-export const usePrUrl = (
+export const usePr = (
   directory: string,
   branch?: string
-): { url: string | null; loading: boolean } => {
-  const [url, setUrl] = useState<string | null>(null);
+): { pr: PrInfo | null; loading: boolean } => {
+  const [pr, setPr] = useState<PrInfo | null>(null);
   const [loading, setLoading] = useState(false);
+  const [tick, setTick] = useState(0);
   const [refreshTrigger] = useAtom(gitStatusRefreshTriggerAtom);
   const wanted = useRef("");
   const fetching = useRef("");
@@ -25,7 +26,7 @@ export const usePrUrl = (
     const key = `${directory}::${branch || ""}`;
     wanted.current = key;
     if (!directory || !branch) {
-      setUrl(null);
+      setPr(null);
       return;
     }
     // The trigger fires on every save and fs change, so an outstanding fetch
@@ -34,20 +35,30 @@ export const usePrUrl = (
     fetching.current = key;
     setLoading(true);
     getPrForBranch(directory)
-      .then((pr) => {
-        if (wanted.current === key) setUrl(pr?.state === "OPEN" ? pr.url : null);
+      .then((found) => {
+        if (wanted.current === key) setPr(found?.state === "OPEN" ? found : null);
       })
       .finally(() => {
         if (fetching.current === key) fetching.current = "";
         if (wanted.current === key) setLoading(false);
       });
-  }, [directory, branch, refreshTrigger]);
+  }, [directory, branch, refreshTrigger, tick]);
+
+  // Checks finish on GitHub's clock, which nothing local observes. Poll only
+  // while something is actually running, and only this hook — bumping
+  // gitStatusRefreshTriggerAtom would put every git probe in the app on a timer.
+  const running = pr ? checkCounts(pr.statusCheckRollup).running : 0;
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => setTick((t) => t + 1), CHECK_POLL_MS);
+    return () => clearInterval(id);
+  }, [running]);
 
   // Drop a stale PR immediately on switch; a plain refresh keeps the old value
   // visible while refetching so the icon doesn't blink.
   useEffect(() => {
-    setUrl(null);
+    setPr(null);
   }, [directory, branch]);
 
-  return { url, loading };
+  return { pr, loading };
 };

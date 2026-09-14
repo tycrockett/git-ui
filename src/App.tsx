@@ -13,7 +13,7 @@ import {
   useCommandExecution,
   useKeyboardShortcuts,
   useGitStatus,
-  usePrUrl,
+  usePr,
   useTabBranchStatuses,
 } from "./hooks";
 import { createCommandRegistry } from "./services/commands";
@@ -73,6 +73,7 @@ import { useSplitPane } from "./hooks/useSplitPane";
 import { useWebviewKeys } from "./hooks/useWebviewKeys";
 import { getDefaultStore } from "jotai";
 import { HintOverlay } from "./components/HintOverlay/HintOverlay";
+import { PrStatusBox } from "./components/PrStatus/PrStatusBox";
 import { PaneOverlay } from "./components/PaneOverlay/PaneOverlay";
 import { WorkspaceOverlay } from "./components/WorkspaceOverlay/WorkspaceOverlay";
 import { BrowserOverlay } from "./components/BrowserOverlay/BrowserOverlay";
@@ -621,7 +622,7 @@ function App() {
   const currentBranchInfo = gitStatus.branches?.list?.find(
     (b: { name: string }) => b.name === gitStatus.branches?.current
   );
-  const { url: prUrl, loading: prLoading } = usePrUrl(
+  const { pr, loading: prLoading } = usePr(
     settings.directory,
     gitStatus.branches?.current
   );
@@ -673,7 +674,7 @@ function App() {
               currentBranch={gitStatus.branches?.current}
               branches={gitStatus.branches?.list || []}
               branchesLoading={branchesLoading}
-              prUrl={prUrl}
+              prUrl={pr?.url}
               prLoading={prLoading}
               locStats={gitStatus.locStats}
               onBranchSelect={(branch: string) =>
@@ -734,6 +735,11 @@ function App() {
         onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
       />
       <HintOverlay />
+      <PrStatusBox
+        pr={pr}
+        directory={settings.directory}
+        onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
+      />
       <PaneOverlay />
       <WorkspaceOverlay
         onSwitch={(path) => void wrappedSubmit(`cd ${path} --absolute`, setCmd)}
