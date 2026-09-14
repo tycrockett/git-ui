@@ -673,7 +673,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     <div ref={panelRef} className="flex flex-col h-full" data-hint-group="workspaces">
       <div
         ref={listRef}
-        className="relative flex-1 overflow-y-auto px-1 py-1"
+        className="relative z-[1] flex-1 overflow-y-auto px-1 py-1"
         // Rows carry mb-2, so the gaps between them are not rows. Without a
         // preventDefault here those gaps read as "no drop": the drag cancels and
         // releasing over one fires no drop event at all.
