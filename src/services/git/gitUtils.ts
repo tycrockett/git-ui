@@ -76,8 +76,32 @@ export const exec = async (
 // A GITHUB_TOKEN inherited from whatever shell launched the app overrides gh's
 // keyring auth and fails with "Could not resolve to a Repository", so retry once
 // without it. Single spawn — cli:run is `shell: true`.
-const GH_PR_VIEW = "gh pr view --json state,url";
+const PR_FIELDS =
+  "state,url,title,number,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,comments,reviews";
+const GH_PR_VIEW = `gh pr view --json ${PR_FIELDS}`;
 const PR_CMD = `${GH_PR_VIEW} 2>/dev/null || GITHUB_TOKEN= GH_TOKEN= ${GH_PR_VIEW}`;
+
+export interface PrCheck {
+  name?: string;
+  context?: string;
+  status?: string;
+  conclusion?: string;
+  state?: string;
+}
+
+export interface PrInfo {
+  state: string;
+  url: string;
+  title: string;
+  number: number;
+  isDraft: boolean;
+  reviewDecision: string;
+  mergeable: string;
+  mergeStateStatus: string;
+  statusCheckRollup: PrCheck[] | null;
+  comments: { body: string }[];
+  reviews: { body: string }[];
+}
 
 /**
  * The PR for the checked-out branch, or null when it has none (or gh is absent).
@@ -85,12 +109,26 @@ const PR_CMD = `${GH_PR_VIEW} 2>/dev/null || GITHUB_TOKEN= GH_TOKEN= ${GH_PR_VIE
  */
 export const getPrForBranch = async (
   directory: string
-): Promise<{ state: string; url: string } | null> => {
+): Promise<PrInfo | null> => {
   try {
     const res = await window.cli.run(PR_CMD, [], directory);
     return JSON.parse(res.stdout);
   } catch {
     return null;
+  }
+};
+
+// ponytail: no token-stripping retry like PR_CMD — `||` would fire a second
+// merge whenever the first exits non-zero, including after a merge that landed
+// but failed to delete the branch. One attempt, stderr handed back verbatim.
+export const mergePr = async (
+  directory: string
+): Promise<{ ok: boolean; error: string }> => {
+  try {
+    await window.cli.run("gh pr merge --squash --delete-branch", [], directory);
+    return { ok: true, error: "" };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message || "merge failed" };
   }
 };
 
