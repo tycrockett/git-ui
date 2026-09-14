@@ -32,7 +32,11 @@ import { mcpRefusal } from "../services/commands";
 import { normalizeTab, settingsAtom } from "../stores/directoryStore";
 import { groupKey } from "../services/workspaces/workspaceActions";
 import { getBranchStatus, getRepoName } from "../services/git";
-import { getWorktreeContext } from "../services/git/gitWorktreeOperations";
+import {
+  createBranchWithWorktree,
+  getWorktreeContext,
+  getWorktreeForBranch,
+} from "../services/git/gitWorktreeOperations";
 import { trimSlash } from "../services/ontology/normalize";
 import { buildRoles, type Role } from "../services/ontology/role";
 import { flowGaps, type Flow } from "../services/world/flow";
@@ -105,6 +109,8 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleShowInBolt(args);
     case "runCommand":
       return handleRunCommand(args);
+    case "createWorktrees":
+      return handleCreateWorktrees(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
@@ -584,6 +590,71 @@ async function handleRunCommand(args: any): Promise<McpToolResult> {
   }
 
   return textResult(`Ran ${quoted(ran)} in ${directory}.`);
+}
+
+type Cut = { branch: string; path: string; existed: boolean };
+
+// The headless sibling of `new <name> -bw`: same git, none of the window. The context
+// carries no `add`, so nothing reaches the palette, and settings.directory is never
+// written, so the user stays where they were.
+async function handleCreateWorktrees(args: any): Promise<McpToolResult> {
+  const directory = cwdOf(args);
+  if (!directory) return errorResult("cwd is required: it is the repo the branches are cut from.");
+
+  const branches: string[] = (Array.isArray(args?.branches) ? args.branches : [])
+    .filter((b: unknown): b is string => typeof b === "string")
+    .map((b: string) => b.trim())
+    .filter(Boolean);
+  if (!branches.length)
+    return errorResult('branches is required, e.g. ["auth-intake", "auth-callback"].');
+
+  const parent = typeof args?.parent === "string" && args.parent.trim() ? args.parent.trim() : undefined;
+  const group = typeof args?.group === "string" && args.group.trim() ? args.group.trim() : null;
+  const context = { directory, args: [], verbose: false };
+
+  const cuts: Cut[] = [];
+  let failure: string | null = null;
+  // Serial: `git worktree add` takes the repo lock and checks out a whole tree.
+  for (const branch of branches) {
+    const existing = await getWorktreeForBranch(branch, directory);
+    if (existing) {
+      cuts.push({ branch, path: existing, existed: true });
+      continue;
+    }
+    try {
+      cuts.push({ branch, path: await createBranchWithWorktree(context, branch, parent), existed: false });
+    } catch (err: any) {
+      failure = `'${branch}' failed: ${err?.message || "unknown error"}.`;
+      break;
+    }
+  }
+
+  // One settings write for everything that landed, even when a later branch failed --
+  // a worktree on disk with no tab is worse than a partial batch.
+  if (cuts.length) {
+    const settings = store.get(settingsAtom);
+    const tabs = (settings.tabs || []).map(normalizeTab);
+    const taken = new Set(
+      [...tabs, ...(settings.pinned || []).map(normalizeTab)].map((t) => t.path),
+    );
+    for (const { path } of cuts) {
+      if (taken.has(path)) continue;
+      taken.add(path);
+      tabs.push({ name: path.split("/").pop() || path, path, ...(group ? { group } : {}) });
+    }
+    const groups = settings.groups || [];
+    await store.set(settingsAtom, {
+      ...settings,
+      tabs,
+      ...(group && !groups.includes(group) ? { groups: [...groups, group] } : {}),
+    });
+  }
+
+  if (failure)
+    return errorResult(
+      failure + (cuts.length ? ` Made: ${cuts.map((c) => c.branch).join(", ")}.` : ""),
+    );
+  return textResult(JSON.stringify({ directory, group, created: cuts }));
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {
