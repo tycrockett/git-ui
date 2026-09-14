@@ -201,21 +201,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const portMenuRef = useRef<HTMLDivElement>(null);
   const [pinnedCollapsed, setPinnedCollapsed] = useAtom(pinnedCollapsedAtom);
 
-  // On window, not the panel: the arcade starfield drifts with the pointer anywhere in the app.
-  const panelRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // ponytail: no rAF coalescing — add it if a high-rate mouse shows up in a profile.
-    const onMove = (e: PointerEvent) => {
-      const el = panelRef.current;
-      if (!el) return;
-      // Fraction of the viewport, not raw px, so the throw is the same distance on any display.
-      el.style.setProperty("--star-x", String(e.clientX / window.innerWidth - 0.5));
-      el.style.setProperty("--star-y", String(e.clientY / window.innerHeight - 0.5));
-    };
-    window.addEventListener("pointermove", onMove);
-    return () => window.removeEventListener("pointermove", onMove);
-  }, []);
-
   // The grid-rows transition below is only meant to animate the collapse toggle.
   // Left on permanently it also animates incidental height changes (switching
   // tabs momentarily scrambles terminal counts, add/remove a terminal), so only
@@ -655,10 +640,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const isActive = currentDirectory === tab.path;
     const isDragging = dragPath === tab.path;
     const tabColor = tab.color;
-    // Opaque, not translucent: same pixels over the panel's --theme-bg, but the
-    // arcade starfield behind the panel stays in the gaps instead of through the card.
-    const activeBg = tabColor ? `color-mix(in srgb, ${tabColor} 18%, var(--theme-bg))` : "var(--theme-bg-surface)";
-    const inactiveBg = "color-mix(in srgb, white 3.5%, var(--theme-bg))";
+    const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
+    const inactiveBg = "rgba(255, 255, 255, 0.035)";
     return (
       <div
         key={tab.path}
@@ -683,7 +666,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           // so transition-colors has an outline-color to interpolate.
           outline: `1px solid ${isActive && tabColor ? tabColor : "transparent"}`,
         }}
-        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? `color-mix(in srgb, ${tabColor} 10%, var(--theme-bg))` : "var(--theme-bg-hover)"; }}
+        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = inactiveBg; }}
         onClick={() => onTabClick(tab)}
         title={tab.path}
@@ -710,10 +693,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   };
 
   return (
-    <div ref={panelRef} className="flex flex-col h-full" data-hint-group="workspaces">
+    <div className="flex flex-col h-full" data-hint-group="workspaces">
       <div
         ref={listRef}
-        className="relative z-[1] flex-1 overflow-y-auto px-1 py-1"
+        className="relative flex-1 overflow-y-auto px-1 py-1"
         // Rows carry mb-2, so the gaps between them are not rows. Without a
         // preventDefault here those gaps read as "no drop": the drag cancels and
         // releasing over one fires no drop event at all.
