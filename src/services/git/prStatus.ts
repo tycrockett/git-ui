@@ -30,10 +30,46 @@ export const checkCounts = (rollup?: PrCheck[] | null): CheckCounts => {
   return counts;
 };
 
+export interface PrThread {
+  author: string;
+  body: string;
+  at: string;
+  state: string;
+}
+
 // gh's `comments` is issue comments only; a review with a body is a comment too.
-export const commentCount = (pr: PrInfo): number =>
-  (pr.comments?.length || 0) +
-  (pr.reviews || []).filter((r) => r.body?.trim()).length;
+export const prComments = (pr: PrInfo): PrThread[] =>
+  [
+    ...(pr.comments || []).map((c) => ({
+      author: c.author?.login || "unknown",
+      body: c.body,
+      at: c.createdAt,
+      state: "",
+    })),
+    ...(pr.reviews || [])
+      .filter((r) => r.body?.trim())
+      .map((r) => ({
+        author: r.author?.login || "unknown",
+        body: r.body,
+        at: r.submittedAt,
+        state: r.state,
+      })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+
+export const commentCount = (pr: PrInfo): number => prComments(pr).length;
+
+// Mountain time, matching how every other timestamp in this app reads.
+export const commentTime = (iso: string): string => {
+  if (!iso) return "";
+  const s = new Date(iso).toLocaleString("en-US", {
+    timeZone: "America/Denver",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return s.replace(/\s(AM|PM)/, (_m, p) => p.toLowerCase());
+};
 
 export const reviewLabel = (pr: PrInfo): string => {
   switch (pr.reviewDecision) {
