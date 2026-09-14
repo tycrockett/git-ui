@@ -93,3 +93,15 @@ export const mergeBlockedReason = (pr: PrInfo): string => {
   if (pr.mergeable !== "MERGEABLE") return "GitHub hasn't reported mergeability yet";
   return "";
 };
+
+export type PrBadge = "failed" | "running" | "approved" | "idle";
+
+// A draft reads as idle whatever its checks say — it isn't asking for anything yet.
+export const prBadge = (pr: PrInfo): PrBadge => {
+  if (pr.isDraft) return "idle";
+  const counts = checkCounts(pr.statusCheckRollup);
+  if (counts.failed > 0) return "failed";
+  if (counts.running > 0) return "running";
+  if (pr.reviewDecision === "APPROVED") return "approved";
+  return "idle";
+};

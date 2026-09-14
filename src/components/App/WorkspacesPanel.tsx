@@ -1,9 +1,11 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GitPullRequestIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
+import { prBadge, type PrBadge } from "../../services/git/prStatus";
+import type { PrInfo } from "../../services/git/gitUtils";
 import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
 import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, toggleGroupCollapsedAtom } from "../../stores/searchStore";
@@ -78,7 +80,21 @@ const CountBadge = ({ count, of, color }: { count: number; of?: number; color?: 
   </span>
 );
 
-type Chip = WorkspaceTerminal | WorkspaceWeb | WorkspacePanel;
+// Carries no PR data: useAnimatedList snapshots an entry until the id set
+// changes, so anything mutable has to be read at render time, the same way a
+// terminal chip reads its status out of terminalStatusAtom.
+type PrChip = { id: string; isPr: true };
+
+type Chip = WorkspaceTerminal | WorkspaceWeb | WorkspacePanel | PrChip;
+
+// Deliberately outside termBg's range, same as the web chip's blue: a PR badge
+// must never read as a terminal status.
+const PR_BADGE_BG: Record<PrBadge, string> = {
+  failed: "var(--theme-error)",
+  running: "var(--theme-warning)",
+  approved: "var(--theme-success)",
+  idle: "var(--theme-fg-faint)",
+};
 
 type TermSummary = { count: number; status: TermStatus | null; needsInput: boolean };
 
@@ -99,7 +115,7 @@ const StatusBadge: React.FC<{ summary: TermSummary; where: string }> = ({ summar
 
 const AnimatedChipList: React.FC<{
   chips: Chip[];
-  renderChip: (chip: Chip, i: number) => React.ReactNode;
+  renderChip: (chip: Chip) => React.ReactNode;
 }> = ({ chips, renderChip }) => {
   // Clip row overflow only while rows are collapsing/expanding. At rest the
   // Claude pulse's box-shadow has to spill past the row, which overflow-hidden
@@ -117,7 +133,7 @@ const AnimatedChipList: React.FC<{
     >
       <div className={animating ? "overflow-hidden" : ""}>
         <div className="flex flex-col gap-0.5 pl-4 pr-2 pt-0.5 pb-1.5">
-          {items.map((it, i) => (
+          {items.map((it) => (
             <div
               key={it.item.id}
               className="grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-200 ease-out"
@@ -128,7 +144,7 @@ const AnimatedChipList: React.FC<{
                 }
               }}
             >
-              <div className={animating ? "overflow-hidden" : ""}>{renderChip(it.item, i)}</div>
+              <div className={animating ? "overflow-hidden" : ""}>{renderChip(it.item)}</div>
             </div>
           ))}
         </div>
@@ -161,6 +177,7 @@ interface WorkspacesPanelProps {
   onTabSetGroup: (tab: Tab, group: string | null) => void;
   onGroupRemove: (name: string) => void;
   onChipClick?: (workspacePath: string, tabId: string) => void;
+  prsByPath?: Record<string, PrInfo>;
   statuses?: Record<string, BranchStatus>;
   orphanedWorkspaces: OrphanedWorkspace[];
   onOpenOrphan: (path: string, name: string) => void;
@@ -184,6 +201,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   onTabSetGroup,
   onGroupRemove,
   onChipClick,
+  prsByPath,
   statuses,
   orphanedWorkspaces,
   onOpenOrphan,
@@ -580,6 +598,30 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     );
   };
 
+  // Display-only, unlike every other chip: a PR has no tab to focus. Null while
+  // the row plays its exit transition, after the PR itself is already gone.
+  const renderPr = (workspacePath: string) => {
+    const pr = prsByPath?.[workspacePath];
+    if (!pr) return null;
+    return (
+      <div
+        data-chip-id={`pr:${pr.number}`}
+        title={pr.url}
+        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px]"
+      >
+        <span
+          className="flex items-center justify-center flex-shrink-0 rounded-[3px]"
+          style={{ width: 12, height: 12, background: PR_BADGE_BG[prBadge(pr)], color: "var(--theme-bg)" }}
+        >
+          <GitPullRequestIcon size={9} weight="bold" />
+        </span>
+        <span className="truncate text-xs" style={{ color: "var(--theme-fg-muted)" }}>
+          #{pr.number} {pr.title}
+        </span>
+      </div>
+    );
+  };
+
   // Same chip shape as a terminal, but a static blue badge — deliberately outside
   // termBg's amber/accent/green range so it never reads as a terminal status.
   const renderWeb = (workspacePath: string, web: WorkspaceWeb) => (
@@ -637,6 +679,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const terms = terminalsByWs[tab.path] || [];
     const webs = webTabsByWs[tab.path] || [];
     const panels = panelTabsByWs[tab.path] || [];
+    const pr = prsByPath?.[tab.path];
     const isActive = currentDirectory === tab.path;
     const isDragging = dragPath === tab.path;
     const tabColor = tab.color;
@@ -679,13 +722,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         )}
         {renderRow(tab, index, isPinned)}
         <AnimatedChipList
-          chips={[...terms, ...webs, ...panels]}
-          renderChip={(c, i) =>
-            "sessionId" in c
-              ? renderTerminal(tab.path, c, i)
-              : "mode" in c
-                ? renderPanel(tab.path, c)
-                : renderWeb(tab.path, c)
+          chips={[...(pr ? [{ id: `pr:${pr.number}`, isPr: true as const }] : []), ...terms, ...webs, ...panels]}
+          renderChip={(c) =>
+            "isPr" in c
+              ? renderPr(tab.path)
+              : "sessionId" in c
+                ? renderTerminal(tab.path, c, terms.indexOf(c))
+                : "mode" in c
+                  ? renderPanel(tab.path, c)
+                  : renderWeb(tab.path, c)
           }
         />
       </div>

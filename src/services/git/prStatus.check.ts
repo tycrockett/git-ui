@@ -12,6 +12,7 @@ import {
   commentCount,
   commentTime,
   mergeBlockedReason,
+  prBadge,
   prComments,
   reviewLabel,
 } from "./prStatus";
@@ -98,5 +99,34 @@ assert.equal(canMerge(pr({ mergeable: "UNKNOWN" })), false);
 assert.equal(mergeBlockedReason(pr()), "");
 assert.equal(mergeBlockedReason(pr({ isDraft: true })), "Pull request is a draft");
 assert.equal(mergeBlockedReason(pr({ mergeable: "CONFLICTING" })), "Branch has conflicts");
+
+assert.equal(prBadge(pr()), "idle");
+assert.equal(prBadge(pr({ reviewDecision: "APPROVED" })), "approved");
+// A draft outranks everything, including a red build.
+assert.equal(
+  prBadge(pr({ isDraft: true, statusCheckRollup: [{ name: "e2e", status: "COMPLETED", conclusion: "FAILURE" }] })),
+  "idle"
+);
+// Failed outranks running, and both outrank an approval.
+assert.equal(
+  prBadge(
+    pr({
+      reviewDecision: "APPROVED",
+      statusCheckRollup: [
+        { name: "build", status: "IN_PROGRESS" },
+        { name: "e2e", status: "COMPLETED", conclusion: "FAILURE" },
+      ],
+    })
+  ),
+  "failed"
+);
+assert.equal(
+  prBadge(pr({ reviewDecision: "APPROVED", statusCheckRollup: [{ name: "build", status: "QUEUED" }] })),
+  "running"
+);
+assert.equal(
+  prBadge(pr({ statusCheckRollup: [{ name: "lint", status: "COMPLETED", conclusion: "SUCCESS" }] })),
+  "idle"
+);
 
 console.log("prStatus check passed");
