@@ -10,8 +10,8 @@ type Entry = { branch: string | null; pr: PrInfo | null };
  * `gh pr view` is a network round-trip, unlike the local spawn behind
  * useTabBranchStatuses, so this is deliberately stingier:
  *   • `activePath` is never fetched here — App already pays for it once via
- *     usePr and overlays that result, so the current workspace costs nothing
- *     extra;
+ *     usePr and hands that result back in as `activePr`, which is cached like
+ *     any other path so the chip survives switching away;
  *   • a path with no upstream can't have a PR, so `hasRemote` gates the spawn;
  *   • one fetch per path::branch key at a time, or the focus refresh fires N
  *     concurrent `gh` processes every time you alt-tab back.
@@ -22,7 +22,8 @@ type Entry = { branch: string | null; pr: PrInfo | null };
 export const useTabPrs = (
   paths: string[],
   activePath: string,
-  statuses: Record<string, BranchStatus>
+  statuses: Record<string, BranchStatus>,
+  activePr?: PrInfo | null
 ): Record<string, PrInfo> => {
   const [entries, setEntries] = useState<Record<string, Entry>>({});
   const entriesRef = useRef(entries);
@@ -86,6 +87,19 @@ export const useTabPrs = (
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathsKey, branchKey, activePath, fetchPaths]);
+
+  // The active workspace's own fetch, cached here so leaving the tab doesn't
+  // blank its chip until the background refetch lands. `undefined` means usePr
+  // has nothing landed for this path yet — only a real result seeds.
+  const activeBranch = statuses[activePath]?.branch ?? null;
+  useEffect(() => {
+    if (activePr === undefined) return;
+    setEntries((prev) => {
+      const held = prev[activePath];
+      if (held && held.branch === activeBranch && held.pr === activePr) return prev;
+      return { ...prev, [activePath]: { branch: activeBranch, pr: activePr } };
+    });
+  }, [activePath, activeBranch, activePr]);
 
   // Coming back to the app is the one moment a background PR is worth re-asking
   // GitHub about — checks finish and reviews land while you're elsewhere.

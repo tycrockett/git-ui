@@ -516,7 +516,6 @@ function App() {
     [pinnedDirs, normalizedTabs],
   );
   const tabStatuses = useTabBranchStatuses(allTabPaths, settings.directory);
-  const tabPrs = useTabPrs(allTabPaths, settings.directory, tabStatuses);
 
   // Re-focus input when loading finishes (unless a terminal has focus)
   useEffect(() => {
@@ -630,10 +629,18 @@ function App() {
   );
 
   // usePr already pays for the active workspace, so useTabPrs skips that path
-  // rather than spawning a second `gh pr view` on the same branch. It outranks
-  // the cached chip, but only once it has landed a result for this workspace:
-  // mid-switch `pr` still belongs to the tab you left, and clearing the chip on
-  // that would blank it until the new fetch returns.
+  // rather than spawning a second `gh pr view` on the same branch — it's handed
+  // the landed result instead, and only once it has landed for THIS workspace:
+  // mid-switch `pr` still belongs to the tab you left.
+  const tabPrs = useTabPrs(
+    allTabPaths,
+    settings.directory,
+    tabStatuses,
+    prDirectory === settings.directory && !prLoading ? pr : undefined
+  );
+
+  // The active tab still reads from usePr: it carries `threads`, which the
+  // cached copy doesn't.
   const prsByPath = useMemo(() => {
     const next = { ...tabPrs };
     if (prDirectory !== settings.directory) return next;
