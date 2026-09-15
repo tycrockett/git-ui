@@ -42,10 +42,11 @@ export const pinnedCollapsedAtom = atom(false);
 // Names of the collapsed tab groups. Not persisted, same as pinned above.
 export const collapsedGroupsAtom = atom<string[]>([]);
 
-// Whether a collapsed group also hides the cards drawing a chip list — step two
-// of the ⌘⇧0 cycle. Those rows are the only live state in the panel, so a plain
-// collapse leaves them showing and this is what finally folds them away.
-export const chippedCollapsedAtom = atom(false);
+// The collapsed groups that also hide the cards drawing a chip list — step two of
+// the ⌘⇧0 cycle, and the header click's own middle step. Those rows are the only
+// live state in the panel, so a plain collapse leaves them showing and this is what
+// finally folds them away. Per group: a click folds one, ⌘⇧0 folds them all.
+export const chippedCollapsedAtom = atom<string[]>([]);
 
 // What was collapsed before the cycle started, so the last press re-opens only
 // the groups the cycle itself closed. null = no cycle in flight.
@@ -76,17 +77,18 @@ export const toggleGroupCollapsedAtom = atom(null, (get, set, name: string, hasC
     // with nothing to fold, or that click is a no-op the user has to press through.
     if (!get(collapsedGroupsAtom).includes(name)) {
       set(collapsedGroupsAtom, (prev) => [...prev, name]);
-      set(chippedCollapsedAtom, false);
-    } else if (hasChips && !get(chippedCollapsedAtom)) {
-      set(chippedCollapsedAtom, true);
+      set(chippedCollapsedAtom, (prev) => prev.filter((g) => g !== name));
+    } else if (hasChips && !get(chippedCollapsedAtom).includes(name)) {
+      set(chippedCollapsedAtom, (prev) => [...prev, name]);
     } else {
       set(collapsedGroupsAtom, (prev) => prev.filter((g) => g !== name));
-      set(chippedCollapsedAtom, false);
+      set(chippedCollapsedAtom, (prev) => prev.filter((g) => g !== name));
     }
   } else {
     set(sidebarModeAtom, "workspaces");
     set(sidebarVisibleAtom, true);
     set(collapsedGroupsAtom, (prev) => prev.filter((g) => g !== name));
+    set(chippedCollapsedAtom, (prev) => prev.filter((g) => g !== name));
   }
 });
 
@@ -106,17 +108,18 @@ export const cycleGroupsCollapsedAtom = atom(null, (get, set) => {
   const groups = get(settingsAtom).groups || [];
   if (groups.length === 0) return;
   const collapsed = get(collapsedGroupsAtom);
+  const folded = get(chippedCollapsedAtom);
   if (!groups.every((g) => collapsed.includes(g))) {
     set(groupsBeforeCycleAtom, collapsed);
     set(collapsedGroupsAtom, groups);
-    set(chippedCollapsedAtom, false);
-  } else if (!get(chippedCollapsedAtom)) {
-    set(chippedCollapsedAtom, true);
+    set(chippedCollapsedAtom, []);
+  } else if (!groups.every((g) => folded.includes(g))) {
+    set(chippedCollapsedAtom, groups);
   } else {
-    // null when a header click reached this state without the cycle ever starting —
+    // null when header clicks reached this state without the cycle ever starting —
     // expanding everything is what the cycle's last press means anyway.
     set(collapsedGroupsAtom, get(groupsBeforeCycleAtom) ?? []);
-    set(chippedCollapsedAtom, false);
+    set(chippedCollapsedAtom, []);
     set(groupsBeforeCycleAtom, null);
   }
 });

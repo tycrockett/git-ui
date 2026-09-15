@@ -439,10 +439,11 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   // ⌘1-9 numbers what's on screen, so a collapsed group's rows give up their
   // slots. Off the preview buckets, so the digits track a drag in flight.
   // A collapsed group still draws the cards with a chip list under them — they are
-  // the panel's only live state — until the cycle's second press folds those away.
-  const survives = (tab: Tab) => !chippedCollapsed && chipped.has(tab.path);
+  // the panel's only live state — until that group's chips are folded away too.
+  const survives = (tab: Tab, group: string) =>
+    !chippedCollapsed.includes(group) && chipped.has(tab.path);
   const shownRows = (name: string, rows: Tab[]) =>
-    collapsedGroups.includes(name) ? rows.filter(survives) : rows;
+    collapsedGroups.includes(name) ? rows.filter((t) => survives(t, name)) : rows;
   const numbered = numberedRows(
     { groups: previewGroups, ungrouped: previewUngrouped },
     collapsedGroups,
