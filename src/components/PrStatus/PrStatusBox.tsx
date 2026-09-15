@@ -63,6 +63,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
   const [expanded, setExpanded] = useState<"checks" | "comments" | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+  const [mergedPr, setMergedPr] = useState<PrInfo | null>(null);
   const bumpRefresh = useSetAtom(gitStatusRefreshTriggerAtom);
   const openWeb = useSetAtom(openWebAtom);
   const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -82,9 +83,14 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
     []
   );
 
-  if (!pr) return null;
+  useEffect(() => setMergedPr(null), [directory]);
 
-  const rollup = pr.statusCheckRollup || [];
+  // The merged PR is gone from `usePr` the moment the refresh lands, so the card
+  // renders off the snapshot until the user dismisses it.
+  const card = pr ?? mergedPr;
+  if (!card) return null;
+
+  const rollup = card.statusCheckRollup || [];
   const checks = checkCounts(rollup);
   const summary: CheckState | null =
     checks.running > 0
@@ -101,17 +107,17 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
         ? `${checks.failed} failed`
         : "checks passed";
   const SummaryIcon = summary ? CHECK_ICON[summary].Icon : null;
-  const comments = prComments(pr);
-  const review = reviewLabel(pr);
-  const approvedBy = review === "approved" ? approvers(pr).join(", ") : "";
+  const comments = prComments(card);
+  const review = reviewLabel(card);
+  const approvedBy = review === "approved" ? approvers(card).join(", ") : "";
   const reviewColor = REVIEW_COLOR[review] || "var(--theme-fg-muted)";
   // A switch keeps the old PR on screen while the new one loads, and `directory`
   // has already moved — merging then would land a PR the card isn't showing.
-  const mergeable = canMerge(pr) && !loading;
-  const blocked = loading ? "Loading this directory's pull request" : mergeBlockedReason(pr);
+  const mergeable = canMerge(card) && !loading;
+  const blocked = loading ? "Loading this directory's pull request" : mergeBlockedReason(card);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(pr.url);
+    await navigator.clipboard.writeText(card.url);
     setCopied(true);
     if (copyTimer.current) clearTimeout(copyTimer.current);
     copyTimer.current = setTimeout(() => setCopied(false), 1500);
@@ -129,9 +135,14 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
     setError("");
     const res = await mergePr(directory);
     setMerging(false);
-    if (res.ok) bumpRefresh((n) => n + 1);
+    if (res.ok) {
+      setMergedPr(card);
+      bumpRefresh((n) => n + 1);
+    }
     else setError(res.error.split("\n").filter(Boolean).pop() || "merge failed");
   };
+
+  const done = !!mergedPr;
 
   return (
     <div
@@ -165,9 +176,9 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
             className="flex-shrink-0 mt-0.5"
             style={{ color: "var(--theme-accent)" }}
           />
-          <span className="flex-1 min-w-0 leading-snug">{pr.title}</span>
+          <span className="flex-1 min-w-0 leading-snug">{card.title}</span>
           <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
-            #{pr.number}
+            #{card.number}
           </span>
         </button>
         <button
@@ -253,23 +264,29 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
         </span>
 
         <button
-          onClick={handleMerge}
-          disabled={!mergeable || merging}
-          title={blocked || (armed ? "Click again to merge" : "Squash merge and delete the branch")}
+          onClick={done ? () => setMergedPr(null) : handleMerge}
+          disabled={!done && (!mergeable || merging)}
+          title={
+            done
+              ? "Dismiss"
+              : blocked || (armed ? "Click again to merge" : "Squash merge and delete the branch")
+          }
           className="ml-auto flex items-center gap-1 px-2 py-1 rounded-md transition-colors cursor-pointer disabled:cursor-not-allowed"
           style={{
             color: armed ? "var(--theme-bg)" : "var(--theme-fg-muted)",
             background: armed ? "var(--theme-accent)" : "var(--theme-bg-surface)",
             border: `1px solid ${armed ? "var(--theme-accent)" : "var(--theme-border)"}`,
-            opacity: mergeable ? 1 : 0.4,
+            opacity: done || mergeable ? 1 : 0.4,
           }}
         >
           {merging ? (
             <SpinnerIcon size={12} weight="bold" className="animate-spin" />
+          ) : done ? (
+            <CheckIcon size={12} weight="bold" style={{ color: "var(--theme-success)" }} />
           ) : (
             <GitMergeIcon size={12} weight="bold" />
           )}
-          {merging ? "merging" : armed ? "confirm" : "merge"}
+          {merging ? "merging" : done ? "close" : armed ? "confirm" : "merge"}
         </button>
       </div>
 
