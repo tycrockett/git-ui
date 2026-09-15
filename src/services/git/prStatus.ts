@@ -16,17 +16,25 @@ export interface CheckCounts {
   passed: number;
 }
 
+export type CheckState = "running" | "failed" | "passed";
+
 // A rollup entry is either a CheckRun (status + conclusion) or a StatusContext
 // (state only), so both spellings have to be read off the same object.
+export const checkState = (c: PrCheck): CheckState => {
+  const verdict = (c.conclusion || c.state || "").toUpperCase();
+  const status = (c.status || "").toUpperCase();
+  if (RUNNING.includes(status) || RUNNING.includes(verdict)) return "running";
+  if (FAILED.includes(verdict)) return "failed";
+  return "passed";
+};
+
+export const checkName = (c: PrCheck): string => c.name || c.context || "check";
+
+export const checkUrl = (c: PrCheck): string => c.detailsUrl || c.targetUrl || "";
+
 export const checkCounts = (rollup?: PrCheck[] | null): CheckCounts => {
   const counts = { running: 0, failed: 0, passed: 0 };
-  for (const c of rollup || []) {
-    const verdict = (c.conclusion || c.state || "").toUpperCase();
-    const status = (c.status || "").toUpperCase();
-    if (RUNNING.includes(status) || RUNNING.includes(verdict)) counts.running++;
-    else if (FAILED.includes(verdict)) counts.failed++;
-    else counts.passed++;
-  }
+  for (const c of rollup || []) counts[checkState(c)]++;
   return counts;
 };
 
@@ -82,6 +90,18 @@ export const reviewLabel = (pr: PrInfo): string => {
     default:
       return "no reviews";
   }
+};
+
+const DECIDING = ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"];
+
+// A later COMMENTED review doesn't undo an approval — only changes requested or a dismissal does.
+export const approvers = (pr: PrInfo): string[] => {
+  const latest = new Map<string, string>();
+  for (const r of [...(pr.reviews || [])].sort((a, b) =>
+    a.submittedAt.localeCompare(b.submittedAt)
+  ))
+    if (DECIDING.includes(r.state)) latest.set(r.author?.login || "unknown", r.state);
+  return [...latest].filter(([, state]) => state === "APPROVED").map(([login]) => login);
 };
 
 export const canMerge = (pr: PrInfo): boolean =>

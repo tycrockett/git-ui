@@ -152,16 +152,16 @@ export const commitList = async (context: CommandContext): Promise<void> => {
 };
 
 export const commit = async (context: CommandContext): Promise<void> => {
-  // `undo` verb: reset HEAD~, or drop a commit / restore a file when given a target
-  if (context.command === "undo") {
-    const target = context.args.find((a) => !a.startsWith("-"));
+  // `commit pop`: reset HEAD~, or drop a commit / restore a file when given a target
+  if (context.command === "commit" && context.args[0] === "pop") {
+    const target = context.args.slice(1).find((a) => !a.startsWith("-"));
     if (target !== undefined) {
       const value = target.trim();
       if (!value) {
-        throw new Error("undo requires a commit hash or file path");
+        throw new Error("commit pop requires a commit hash or file path");
       }
 
-      // --undo=commit-hash: drop that specific commit from history
+      // commit pop <commit-hash>: drop that specific commit from history
       let isValidCommit = false;
       try {
         const revParseResult = await exec(
@@ -205,7 +205,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
         // Not a valid commit, fall through to file path handling
       }
 
-      // --undo=filepath: checkout file from default branch
+      // commit pop <filepath>: checkout file from default branch
       const filepath = value;
       const defaultBranch = await getDefaultBranch(context.directory);
       try {
@@ -264,7 +264,7 @@ export const commit = async (context: CommandContext): Promise<void> => {
         }
       }
     } else {
-      // bare `undo`: reset HEAD~
+      // bare `commit pop`: reset HEAD~
       const currentHashResult = await exec(context, `git rev-parse HEAD`, []);
       const currentHash = currentHashResult.stdout.trim();
 

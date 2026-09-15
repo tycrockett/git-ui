@@ -8,11 +8,15 @@ const CHECK_POLL_MS = 15000;
 
 // The open PR for `branch` in `directory`, or null when there is none.
 // Merged and closed PRs are filtered out — a landed PR isn't worth an icon.
+// A switch keeps the previous PR on screen until the new fetch lands, so the
+// icon doesn't blink; `loading` is how a caller knows it's showing the old one,
+// and `prDirectory` is the workspace `pr` actually came back for.
 export const usePr = (
   directory: string,
   branch?: string
-): { pr: PrInfo | null; loading: boolean } => {
+): { pr: PrInfo | null; loading: boolean; prDirectory: string } => {
   const [pr, setPr] = useState<PrInfo | null>(null);
+  const [prDirectory, setPrDirectory] = useState("");
   const [loading, setLoading] = useState(false);
   const [tick, setTick] = useState(0);
   const [refreshTrigger] = useAtom(gitStatusRefreshTriggerAtom);
@@ -36,7 +40,10 @@ export const usePr = (
     setLoading(true);
     getPrForBranch(directory)
       .then((found) => {
-        if (wanted.current === key) setPr(found?.state === "OPEN" ? found : null);
+        if (wanted.current === key) {
+          setPr(found?.state === "OPEN" ? found : null);
+          setPrDirectory(directory);
+        }
       })
       .finally(() => {
         if (fetching.current === key) fetching.current = "";
@@ -54,11 +61,5 @@ export const usePr = (
     return () => clearInterval(id);
   }, [running]);
 
-  // Drop a stale PR immediately on switch; a plain refresh keeps the old value
-  // visible while refetching so the icon doesn't blink.
-  useEffect(() => {
-    setPr(null);
-  }, [directory, branch]);
-
-  return { pr, loading };
+  return { pr, loading, prDirectory };
 };

@@ -91,7 +91,7 @@ export const helpGroups: HelpGroup[] = [
         flags: [{ flag: "--hash" }],
       },
       {
-        name: "undo",
+        name: "commit pop",
         description: "Undo the last commit, a commit, or a file",
         icon: ArrowCounterClockwiseIcon,
         flags: [],

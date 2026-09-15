@@ -10,7 +10,6 @@ import {
 } from "./commandHandlers/branchCommand";
 import {
   commitCommand,
-  undoCommand,
   amendCommand,
 } from "./commandHandlers/commitCommand";
 import { delCommand } from "./commandHandlers/delCommand";
@@ -139,12 +138,6 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       type: "git",
       execute: async (context) => {
         await resetCommand(context);
-      },
-    },
-    undo: {
-      type: "git",
-      execute: async (context) => {
-        await undoCommand(context);
       },
     },
     open: {
