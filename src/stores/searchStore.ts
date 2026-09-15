@@ -67,14 +67,22 @@ export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
 
 // The group header's click, which ⌘⏎ + the group's digit reaches through the hint
 // overlay. Same reveal rule as ⌘0 above.
-export const toggleGroupCollapsedAtom = atom(null, (get, set, name: string) => {
+export const toggleGroupCollapsedAtom = atom(null, (get, set, name: string, hasChips = false) => {
   const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
   // A hand-toggle abandons the cycle — the next ⌘⇧0 snapshots what's on screen then.
   set(groupsBeforeCycleAtom, null);
   if (onWorkspaces) {
-    set(collapsedGroupsAtom, (prev) =>
-      prev.includes(name) ? prev.filter((g) => g !== name) : [...prev, name]
-    );
+    // Same three steps as ⌘⇧0, for one group. hasChips skips step two for a group
+    // with nothing to fold, or that click is a no-op the user has to press through.
+    if (!get(collapsedGroupsAtom).includes(name)) {
+      set(collapsedGroupsAtom, (prev) => [...prev, name]);
+      set(chippedCollapsedAtom, false);
+    } else if (hasChips && !get(chippedCollapsedAtom)) {
+      set(chippedCollapsedAtom, true);
+    } else {
+      set(collapsedGroupsAtom, (prev) => prev.filter((g) => g !== name));
+      set(chippedCollapsedAtom, false);
+    }
   } else {
     set(sidebarModeAtom, "workspaces");
     set(sidebarVisibleAtom, true);
@@ -97,15 +105,17 @@ export const cycleGroupsCollapsedAtom = atom(null, (get, set) => {
   }
   const groups = get(settingsAtom).groups || [];
   if (groups.length === 0) return;
-  const before = get(groupsBeforeCycleAtom);
-  if (before === null) {
-    set(groupsBeforeCycleAtom, get(collapsedGroupsAtom));
+  const collapsed = get(collapsedGroupsAtom);
+  if (!groups.every((g) => collapsed.includes(g))) {
+    set(groupsBeforeCycleAtom, collapsed);
     set(collapsedGroupsAtom, groups);
     set(chippedCollapsedAtom, false);
   } else if (!get(chippedCollapsedAtom)) {
     set(chippedCollapsedAtom, true);
   } else {
-    set(collapsedGroupsAtom, before);
+    // null when a header click reached this state without the cycle ever starting —
+    // expanding everything is what the cycle's last press means anyway.
+    set(collapsedGroupsAtom, get(groupsBeforeCycleAtom) ?? []);
     set(chippedCollapsedAtom, false);
     set(groupsBeforeCycleAtom, null);
   }

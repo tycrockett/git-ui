@@ -805,7 +805,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               {/* A div, not a button like Pinned — the remove control nests inside it. */}
               <div
                 data-hint-group="workspace-group"
-                onClick={() => toggleGroup(g.name)}
+                onClick={() => toggleGroup(g.name, g.rows.some((t) => chipped.has(t.path)))}
                 onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setOverGroup(g.name); }}
                 // dragleave also fires moving onto the caret/label, so ignore the
                 // ones that never actually left the header.
