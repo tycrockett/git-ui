@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
@@ -348,7 +348,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const activeChip = useAtomValue(activeChipAtom);
   const dotRef = useRef<HTMLSpanElement>(null);
   const dotShown = useRef(false);
-  useLayoutEffect(() => {
+  const place = useCallback(() => {
     const dot = dotRef.current;
     const box = listRef.current;
     if (!dot || !box) return;
@@ -356,9 +356,13 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const chip = box.querySelector<HTMLElement>(
       `[data-tab-path="${CSS.escape(target.dir)}"] [data-chip-id="${CSS.escape(target.id)}"]`
     );
-    // A collapsed pinned row is 0fr tall — position on it and the caret lands nowhere.
+    // A folded section clips its cards instead of unmounting them, so the chip still measures full height.
+    const folded = (el: HTMLElement) => {
+      for (let p = el.parentElement; p && p !== box; p = p.parentElement) if (!p.clientHeight) return true;
+      return false;
+    };
     const r = chip?.getBoundingClientRect();
-    if (!r?.height) {
+    if (!r?.height || folded(chip!)) {
       dot.style.opacity = "0";
       dotShown.current = false;
       return;
@@ -372,7 +376,19 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     dot.style.transform = `translate(${x}px, ${y}px)`;
     dot.style.opacity = "1";
     dotShown.current = true;
-  });
+  }, [activeChip, currentDirectory]);
+  useLayoutEffect(place);
+
+  // Every fold animates grid-template-rows, so the render that starts one measures the old layout.
+  useEffect(() => {
+    const box = listRef.current;
+    if (!box) return;
+    const onEnd = (e: TransitionEvent) => {
+      if (e.propertyName === "grid-template-rows") place();
+    };
+    box.addEventListener("transitionend", onEnd);
+    return () => box.removeEventListener("transitionend", onEnd);
+  }, [place]);
 
   const peersOf = (path: string) => {
     const group = slots.current.find((s) => s.path === path)?.group;
