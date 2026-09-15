@@ -1324,6 +1324,10 @@ export const webTabsByWorkspaceAtom = atom((get) =>
 
 export const panelTabsByWorkspaceAtom = atom((get) => groupByWorkspace(get, collectPanelTabs));
 
+// Paths with an open PR. App owns the fetch (usePr + useTabPrs), and publishes
+// it here so the atom below counts a PR chip like any other.
+export const prPathsAtom = atom<string[]>([]);
+
 // The workspaces drawing a chip list under their card. Both maps above omit
 // empty entries, so their keys are the answer. One source for the panel, the
 // ⌘0 cycle and the ⌘1-9 numbering, or the digits drift off the badges.
@@ -1332,6 +1336,7 @@ export const chippedWorkspacesAtom = atom(
     new Set([
       ...Object.keys(get(terminalsByWorkspaceAtom)),
       ...Object.keys(get(webTabsByWorkspaceAtom)),
+      ...get(prPathsAtom),
     ])
 );
 

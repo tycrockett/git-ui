@@ -39,6 +39,7 @@ import {
   terminalsByWorkspaceAtom,
   terminalStatusAtom,
   pruneDeadTerminalsAtom,
+  prPathsAtom,
 } from "./stores/editorStore";
 import { EditorPanel } from "./components/Editor";
 import { BookmarkView } from "./components/BookmarkView";
@@ -648,6 +649,14 @@ function App() {
     else if (!prLoading) delete next[settings.directory];
     return next;
   }, [tabPrs, pr, prLoading, prDirectory, settings.directory]);
+
+  // Keyed on the paths, not the map — every usePr poll rebuilds prsByPath, and a
+  // fresh array here would re-render the whole FLIP-animated row list for nothing.
+  const setPrPaths = useSetAtom(prPathsAtom);
+  const prPathsKey = Object.keys(prsByPath).sort().join("|");
+  useEffect(() => {
+    setPrPaths(prPathsKey ? prPathsKey.split("|") : []);
+  }, [prPathsKey, setPrPaths]);
 
   return (
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
