@@ -301,7 +301,7 @@ export function createCommandHandlers(deps: {
           settingsRef.current?.groups || []
         ),
         store.get(collapsedGroupsAtom),
-        (t: any) => !deep && chipped.has(t.path)
+        (t: any, g: string) => !deep.includes(g) && chipped.has(t.path)
       );
       if (visible[args.index]) {
         void submit(`cd ${visible[args.index].path} --absolute`, setCmd);

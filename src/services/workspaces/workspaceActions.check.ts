@@ -167,6 +167,13 @@ assert.deepEqual(
   "only the survivors of each collapsed group number"
 );
 
+// Folding the chipped cards away is per-group, so `keep` gets the group name.
+assert.deepEqual(
+  paths(numberedRows(numbering, ["fe", "infra"], (_t, g) => g === "infra")),
+  ["b", "c"],
+  "fe folded its cards away, infra still draws them"
+);
+
 assert.deepEqual(base.tabs.map((t) => t.path), ["a", "b", "c"], "inputs are never mutated");
 
 console.log("ok — workspace actions: cursor, edges, hidden rows, pin xor, group cycle");
