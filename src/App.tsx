@@ -759,7 +759,7 @@ function App() {
       />
       <HintOverlay />
       <PrStatusBox
-        pr={pr}
+        pr={prDirectory === settings.directory ? pr : null}
         loading={prLoading}
         directory={settings.directory}
         onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
