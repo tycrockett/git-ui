@@ -309,11 +309,21 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
 
       {expanded === "comments" && comments.length > 0 && (
         <div
-          className="mt-2.5 pt-2.5 flex flex-col gap-3 overflow-y-auto overscroll-contain"
+          className="mt-2.5 pt-2.5 flex flex-col gap-2 overflow-y-auto overscroll-contain"
           style={{ borderTop: "1px solid var(--theme-border)", maxHeight: "50vh" }}
         >
           {comments.map((c, i) => (
-            <div key={i} className="animate-rise-in" style={{ animationDelay: `calc(${i} * var(--juice-stagger))` }}>
+            <div
+              key={i}
+              className="animate-rise-in rounded-md"
+              style={{
+                animationDelay: `calc(${i} * var(--juice-stagger))`,
+                background: "var(--theme-bg)",
+                border: "1px solid var(--theme-border-subtle)",
+                padding: "8px 10px",
+                opacity: c.resolved ? 0.55 : 1,
+              }}
+            >
               <div className="flex items-baseline gap-2">
                 <span style={{ color: "var(--theme-accent)" }}>{c.author}</span>
                 {c.state === "CHANGES_REQUESTED" && (
@@ -322,10 +332,32 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
                 {c.state === "APPROVED" && (
                   <span style={{ color: "var(--theme-success)", fontSize: 10 }}>approved</span>
                 )}
-                <span className="ml-auto" style={{ color: "var(--theme-fg-faint)", fontSize: 10 }}>
+                {c.resolved !== undefined && (
+                  <span
+                    className="px-1.5 rounded-full"
+                    style={{
+                      fontSize: 10,
+                      color: c.resolved ? "var(--theme-success)" : "var(--theme-warning)",
+                      border: `1px solid ${c.resolved ? "var(--theme-success)" : "var(--theme-warning)"}`,
+                    }}
+                  >
+                    {c.resolved ? "resolved" : "unresolved"}
+                  </span>
+                )}
+                <span className="ml-auto flex-shrink-0" style={{ color: "var(--theme-fg-faint)", fontSize: 10 }}>
                   {commentTime(c.at)}
                 </span>
               </div>
+              {c.path && (
+                <div
+                  className="truncate mt-0.5"
+                  title={c.path}
+                  style={{ color: "var(--theme-fg-faint)", fontSize: 10 }}
+                >
+                  {c.path}
+                  {c.line ? `:${c.line}` : ""}
+                </div>
+              )}
               <div className="mt-1" style={{ overflowWrap: "anywhere" }}>
                 <CommentBody text={c.body} />
               </div>

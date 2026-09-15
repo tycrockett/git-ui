@@ -43,9 +43,15 @@ export interface PrThread {
   body: string;
   at: string;
   state: string;
+  // Only review threads can be resolved; an issue comment or a review body
+  // leaves this undefined, which is how the card knows to show no pill.
+  resolved?: boolean;
+  path?: string;
+  line?: number | null;
 }
 
-// gh's `comments` is issue comments only; a review with a body is a comment too.
+// gh's `comments` is issue comments only; a review with a body is a comment too,
+// and a review thread is the only kind that carries a resolved state.
 export const prComments = (pr: PrInfo): PrThread[] =>
   [
     ...(pr.comments || []).map((c) => ({
@@ -62,7 +68,16 @@ export const prComments = (pr: PrInfo): PrThread[] =>
         at: r.submittedAt,
         state: r.state,
       })),
-  ].sort((a, b) => a.at.localeCompare(b.at));
+    ...(pr.threads || []).map((t) => ({
+      author: t.author,
+      body: t.body,
+      at: t.at,
+      state: "",
+      resolved: t.resolved,
+      path: t.path,
+      line: t.line,
+    })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
 
 export const commentCount = (pr: PrInfo): number => prComments(pr).length;
 

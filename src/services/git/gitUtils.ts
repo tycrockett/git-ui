@@ -91,6 +91,15 @@ export interface PrCheck {
   targetUrl?: string;
 }
 
+export interface PrReviewThread {
+  resolved: boolean;
+  path: string;
+  line: number | null;
+  author: string;
+  body: string;
+  at: string;
+}
+
 export interface PrInfo {
   state: string;
   url: string;
@@ -108,6 +117,7 @@ export interface PrInfo {
     state: string;
     submittedAt: string;
   }[];
+  threads?: PrReviewThread[];
 }
 
 /**
@@ -122,6 +132,37 @@ export const getPrForBranch = async (
     return JSON.parse(res.stdout);
   } catch {
     return null;
+  }
+};
+
+// Resolved/unresolved lives on review threads, which `gh pr view --json` has no
+// field for — only the GraphQL API exposes isResolved. gh substitutes {owner}
+// and {repo} from the directory's remote, so only the number has to be passed.
+const THREADS_Q =
+  "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved path line comments(first:1){nodes{author{login} body createdAt}}}}}}}";
+// jq flattens each thread to its opening comment; indexing null yields null, so
+// a deleted author or an empty thread falls through to the defaults.
+const THREADS_JQ =
+  '[.data.repository.pullRequest.reviewThreads.nodes[] | {resolved:.isResolved, path:.path, line:.line, author:(.comments.nodes[0].author.login // "unknown"), body:(.comments.nodes[0].body // ""), at:(.comments.nodes[0].createdAt // "")}]';
+
+const threadsCmd = (number: number): string =>
+  `gh api graphql -F owner='{owner}' -F repo='{repo}' -F number=${number} -f query='${THREADS_Q}' -q '${THREADS_JQ}'`;
+
+/** Review threads for a PR, newest-comment fields flattened. Empty when gh fails. */
+export const getPrThreads = async (
+  directory: string,
+  number: number
+): Promise<PrReviewThread[]> => {
+  const cmd = threadsCmd(number);
+  try {
+    const res = await window.cli.run(
+      `${cmd} 2>/dev/null || GITHUB_TOKEN= GH_TOKEN= ${cmd}`,
+      [],
+      directory
+    );
+    return JSON.parse(res.stdout);
+  } catch {
+    return [];
   }
 };
 

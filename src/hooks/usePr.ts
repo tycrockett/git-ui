@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAtom } from "jotai";
 import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
-import { getPrForBranch, type PrInfo } from "../services/git/gitUtils";
+import { getPrForBranch, getPrThreads, type PrInfo } from "../services/git/gitUtils";
 import { checkCounts } from "../services/git/prStatus";
 
 const CHECK_POLL_MS = 15000;
@@ -39,9 +39,13 @@ export const usePr = (
     fetching.current = key;
     setLoading(true);
     getPrForBranch(directory)
-      .then((found) => {
+      .then(async (found) => {
+        const open = found?.state === "OPEN" ? found : null;
+        // Second round-trip, and only for the active workspace — useTabPrs needs
+        // prBadge, which doesn't read threads, so its fan-out stays one spawn.
+        const threads = open ? await getPrThreads(directory, open.number) : [];
         if (wanted.current === key) {
-          setPr(found?.state === "OPEN" ? found : null);
+          setPr(open && { ...open, threads });
           setPrDirectory(directory);
         }
       })

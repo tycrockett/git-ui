@@ -71,19 +71,39 @@ const threaded = pr({
   ],
 });
 
+const withThreads = pr({
+  comments: [{ author: { login: "ty" }, body: "issue", createdAt: "2026-09-14T12:00:00Z" }],
+  threads: [
+    { resolved: true, path: "src/a.ts", line: 4, author: "bot", body: "done", at: "2026-09-14T13:00:00Z" },
+    { resolved: false, path: "src/b.ts", line: null, author: "bot", body: "open", at: "2026-09-14T14:00:00Z" },
+  ],
+});
+
 assert.equal(commentCount(pr()), 0);
 assert.equal(commentCount(threaded), 3);
 // An approval with no body is a review, not a comment.
 assert.equal(commentCount(pr({ reviews: [{ body: "", state: "APPROVED", submittedAt: "" }] })), 0);
 
-// Reviews and issue comments interleave by time, not by which array they came from.
+// Reviews and issue comments interleave by time, newest first — not by which array they came from.
 assert.deepEqual(
   prComments(threaded).map((c) => c.body),
-  ["first", "second", "third"]
+  ["third", "second", "first"]
 );
-assert.equal(prComments(threaded)[0].author, "bot");
-assert.equal(prComments(threaded)[0].state, "COMMENTED");
+assert.equal(prComments(threaded)[2].author, "bot");
+assert.equal(prComments(threaded)[2].state, "COMMENTED");
 assert.equal(prComments(pr({ comments: [{ body: "x", createdAt: "" }] }))[0].author, "unknown");
+
+// Review threads join the same time-sorted list and are the only rows with a resolved state.
+assert.deepEqual(
+  prComments(withThreads).map((c) => c.body),
+  ["open", "done", "issue"]
+);
+assert.equal(prComments(withThreads)[0].resolved, false);
+assert.equal(prComments(withThreads)[0].path, "src/b.ts");
+assert.equal(prComments(withThreads)[1].resolved, true);
+// An issue comment has no resolved state at all, so the card shows no pill.
+assert.equal(prComments(withThreads)[2].resolved, undefined);
+assert.equal(commentCount(withThreads), 3);
 
 // 15:10 UTC is 9:10am in Denver (MDT) — never shown as a raw ISO string.
 assert.equal(commentTime("2026-09-14T15:10:29Z"), "Sep 14, 9:10am");
