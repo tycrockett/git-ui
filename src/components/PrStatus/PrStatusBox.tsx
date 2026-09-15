@@ -12,24 +12,39 @@ import {
 } from "@phosphor-icons/react";
 import { useSetAtom } from "jotai";
 import { gitStatusRefreshTriggerAtom } from "../../stores/gitStatusTriggerStore";
+import { openWebAtom } from "../../stores/editorStore";
 import { CommentBody } from "./CommentBody";
 import { mergePr, type PrInfo } from "../../services/git/gitUtils";
 import {
+  approvers,
   canMerge,
   checkCounts,
+  checkName,
+  checkState,
+  checkUrl,
   commentTime,
   mergeBlockedReason,
   prComments,
   reviewLabel,
+  type CheckState,
 } from "../../services/git/prStatus";
 
 interface PrStatusBoxProps {
   pr: PrInfo | null;
+  loading: boolean;
   directory: string;
   onRunCommand: (cmd: string) => void;
 }
 
 const ARM_MS = 3000;
+
+type CheckStyle = { Icon: typeof CheckCircleIcon; color: string; spin?: boolean };
+
+const CHECK_ICON: Record<CheckState, CheckStyle> = {
+  running: { Icon: SpinnerIcon, color: "var(--theme-warning)", spin: true },
+  failed: { Icon: WarningCircleIcon, color: "var(--theme-error)" },
+  passed: { Icon: CheckCircleIcon, color: "var(--theme-success)" },
+};
 
 const REVIEW_COLOR: Record<string, string> = {
   approved: "var(--theme-success)",
@@ -37,19 +52,25 @@ const REVIEW_COLOR: Record<string, string> = {
   "review required": "var(--theme-warning)",
 };
 
-export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCommand }) => {
+export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
+  pr,
+  loading,
+  directory,
+  onRunCommand,
+}) => {
   const [armed, setArmed] = useState(false);
   const [merging, setMerging] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState<"checks" | "comments" | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const bumpRefresh = useSetAtom(gitStatusRefreshTriggerAtom);
+  const openWeb = useSetAtom(openWebAtom);
   const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setArmed(false);
-    setExpanded(false);
+    setExpanded(null);
     setError("");
   }, [pr?.number]);
 
@@ -63,12 +84,31 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
 
   if (!pr) return null;
 
-  const checks = checkCounts(pr.statusCheckRollup);
+  const rollup = pr.statusCheckRollup || [];
+  const checks = checkCounts(rollup);
+  const summary: CheckState | null =
+    checks.running > 0
+      ? "running"
+      : checks.failed > 0
+        ? "failed"
+        : checks.passed > 0
+          ? "passed"
+          : null;
+  const summaryLabel =
+    summary === "running"
+      ? `${checks.running} running`
+      : summary === "failed"
+        ? `${checks.failed} failed`
+        : "checks passed";
+  const SummaryIcon = summary ? CHECK_ICON[summary].Icon : null;
   const comments = prComments(pr);
   const review = reviewLabel(pr);
+  const approvedBy = review === "approved" ? approvers(pr).join(", ") : "";
   const reviewColor = REVIEW_COLOR[review] || "var(--theme-fg-muted)";
-  const mergeable = canMerge(pr);
-  const blocked = mergeBlockedReason(pr);
+  // A switch keeps the old PR on screen while the new one loads, and `directory`
+  // has already moved — merging then would land a PR the card isn't showing.
+  const mergeable = canMerge(pr) && !loading;
+  const blocked = loading ? "Loading this directory's pull request" : mergeBlockedReason(pr);
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(pr.url);
@@ -144,33 +184,49 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
       </div>
 
       <div className="flex items-center flex-wrap gap-x-3 gap-y-1 mt-2.5">
-        {checks.running > 0 ? (
-          <span className="flex items-center gap-1" style={{ color: "var(--theme-warning)" }}>
-            <SpinnerIcon size={12} weight="bold" className="animate-spin" />
-            {checks.running} running
-          </span>
-        ) : checks.failed > 0 ? (
-          <span className="flex items-center gap-1" style={{ color: "var(--theme-error)" }}>
-            <WarningCircleIcon size={12} weight="bold" />
-            {checks.failed} failed
-          </span>
-        ) : checks.passed > 0 ? (
-          <span className="flex items-center gap-1" style={{ color: "var(--theme-success)" }}>
-            <CheckCircleIcon size={12} weight="bold" />
-            checks passed
-          </span>
-        ) : (
-          <span style={{ color: "var(--theme-fg-faint)" }}>no checks</span>
-        )}
-
         <button
-          onClick={() => setExpanded((v) => !v)}
-          disabled={comments.length === 0}
-          title={comments.length === 0 ? "No comments" : expanded ? "Hide comments" : "Show comments"}
+          onClick={() => setExpanded((v) => (v === "checks" ? null : "checks"))}
+          disabled={rollup.length === 0}
+          title={
+            rollup.length === 0 ? "No checks" : expanded === "checks" ? "Hide checks" : "Show checks"
+          }
           className="flex items-center gap-1 cursor-pointer disabled:cursor-default"
           style={{
             background: "transparent",
-            color: expanded ? "var(--theme-fg)" : "var(--theme-fg-muted)",
+            color: summary ? CHECK_ICON[summary].color : "var(--theme-fg-faint)",
+          }}
+        >
+          {SummaryIcon && (
+            <SummaryIcon
+              size={12}
+              weight="bold"
+              className={summary === "running" ? "animate-spin" : ""}
+            />
+          )}
+          {summary ? summaryLabel : "no checks"}
+          {rollup.length > 0 && (
+            <CaretDownIcon
+              size={9}
+              weight="bold"
+              className={`transition-transform ${expanded === "checks" ? "rotate-180" : ""}`}
+            />
+          )}
+        </button>
+
+        <button
+          onClick={() => setExpanded((v) => (v === "comments" ? null : "comments"))}
+          disabled={comments.length === 0}
+          title={
+            comments.length === 0
+              ? "No comments"
+              : expanded === "comments"
+                ? "Hide comments"
+                : "Show comments"
+          }
+          className="flex items-center gap-1 cursor-pointer disabled:cursor-default"
+          style={{
+            background: "transparent",
+            color: expanded === "comments" ? "var(--theme-fg)" : "var(--theme-fg-muted)",
           }}
         >
           <ChatCircleIcon size={12} weight="bold" />
@@ -179,7 +235,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
             <CaretDownIcon
               size={9}
               weight="bold"
-              className={`transition-transform ${expanded ? "rotate-180" : ""}`}
+              className={`transition-transform ${expanded === "comments" ? "rotate-180" : ""}`}
             />
           )}
         </button>
@@ -193,6 +249,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
           }}
         >
           {review}
+          {approvedBy && ` ${approvedBy}`}
         </span>
 
         <button
@@ -216,7 +273,41 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({ pr, directory, onRunCo
         </button>
       </div>
 
-      {expanded && comments.length > 0 && (
+      {expanded === "checks" && (
+        <div
+          className="mt-2.5 pt-2.5 flex flex-col gap-1.5 overflow-y-auto overscroll-contain"
+          style={{ borderTop: "1px solid var(--theme-border)", maxHeight: "50vh" }}
+        >
+          {rollup.map((c, i) => {
+            const { Icon, color, spin } = CHECK_ICON[checkState(c)];
+            const url = checkUrl(c);
+            return (
+              <button
+                key={i}
+                onClick={() => url && openWeb(url)}
+                disabled={!url}
+                title={url || checkName(c)}
+                className="flex items-center gap-2 text-left animate-rise-in cursor-pointer disabled:cursor-default"
+                style={{
+                  animationDelay: `calc(${i} * var(--juice-stagger))`,
+                  background: "transparent",
+                  color: "var(--theme-fg-muted)",
+                }}
+              >
+                <Icon
+                  size={12}
+                  weight="bold"
+                  className={`flex-shrink-0 ${spin ? "animate-spin" : ""}`}
+                  style={{ color }}
+                />
+                <span className="flex-1 min-w-0 truncate">{checkName(c)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {expanded === "comments" && comments.length > 0 && (
         <div
           className="mt-2.5 pt-2.5 flex flex-col gap-3 overflow-y-auto overscroll-contain"
           style={{ borderTop: "1px solid var(--theme-border)", maxHeight: "50vh" }}

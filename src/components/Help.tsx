@@ -168,6 +168,24 @@ Help.commit = helpPage(
       builtIn: true,
       note: "Generates a commit message from the staged changes, then auto-commits and pushes if a remote exists.",
     },
+    {
+      title: "Undo last commit",
+      usage: "commit pop",
+      runs: ["git reset HEAD~"],
+      note: "Resets HEAD to the previous commit, keeping the changes in the working directory.",
+    },
+    {
+      title: "Drop a commit from history",
+      usage: "commit pop <commit-hash>",
+      runs: ["git rebase --onto <hash>~ <hash>"],
+      note: "Removes that commit from history entirely. Pauses and reports if the rebase hits a conflict.",
+    },
+    {
+      title: "Restore file from default branch",
+      usage: "commit pop <filepath>",
+      runs: ["git checkout <default-branch> -- <filepath>"],
+      note: "Restores the file to the version on the default branch. If it doesn't exist there, the file is removed instead.",
+    },
   ],
   <div
     className="flex items-start gap-2 rounded-md px-3 py-2 text-sm"
@@ -200,27 +218,6 @@ Help.commit = helpPage(
     </span>
   </div>
 );
-
-Help.undo = helpPage("Undo", [
-  {
-    title: "Undo last commit",
-    usage: "undo",
-    runs: ["git reset HEAD~"],
-    note: "Resets HEAD to the previous commit, keeping the changes in the working directory.",
-  },
-  {
-    title: "Drop a commit from history",
-    usage: "undo <commit-hash>",
-    runs: ["git rebase --onto <hash>~ <hash>"],
-    note: "Removes that commit from history entirely. Pauses and reports if the rebase hits a conflict.",
-  },
-  {
-    title: "Restore file from default branch",
-    usage: "undo <filepath>",
-    runs: ["git checkout <default-branch> -- <filepath>"],
-    note: "Restores the file to the version on the default branch. If it doesn't exist there, the file is removed instead.",
-  },
-]);
 
 Help.amend = helpPage("Amend", [
   {

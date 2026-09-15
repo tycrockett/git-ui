@@ -87,6 +87,8 @@ export interface PrCheck {
   status?: string;
   conclusion?: string;
   state?: string;
+  detailsUrl?: string;
+  targetUrl?: string;
 }
 
 export interface PrInfo {
@@ -133,6 +135,9 @@ export const mergePr = async (
     await window.cli.run("gh pr merge --squash --delete-branch", [], directory);
     return { ok: true, error: "" };
   } catch (e) {
+    // --delete-branch checks out the base branch, fatal from a worktree, so a merge that landed still exits non-zero.
+    const after = await getPrForBranch(directory);
+    if (after?.state === "MERGED") return { ok: true, error: "" };
     return { ok: false, error: (e as Error).message || "merge failed" };
   }
 };

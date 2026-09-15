@@ -624,21 +624,23 @@ function App() {
   const currentBranchInfo = gitStatus.branches?.list?.find(
     (b: { name: string }) => b.name === gitStatus.branches?.current
   );
-  const { pr, loading: prLoading } = usePr(
+  const { pr, loading: prLoading, prDirectory } = usePr(
     settings.directory,
     gitStatus.branches?.current
   );
 
   // usePr already pays for the active workspace, so useTabPrs skips that path
-  // rather than spawning a second `gh pr view` on the same branch. Authoritative
-  // both ways: a PR that just landed has to clear the chip, not linger from when
-  // the workspace was in the background.
+  // rather than spawning a second `gh pr view` on the same branch. It outranks
+  // the cached chip, but only once it has landed a result for this workspace:
+  // mid-switch `pr` still belongs to the tab you left, and clearing the chip on
+  // that would blank it until the new fetch returns.
   const prsByPath = useMemo(() => {
     const next = { ...tabPrs };
+    if (prDirectory !== settings.directory) return next;
     if (pr) next[settings.directory] = pr;
-    else delete next[settings.directory];
+    else if (!prLoading) delete next[settings.directory];
     return next;
-  }, [tabPrs, pr, settings.directory]);
+  }, [tabPrs, pr, prLoading, prDirectory, settings.directory]);
 
   return (
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
@@ -751,6 +753,7 @@ function App() {
       <HintOverlay />
       <PrStatusBox
         pr={pr}
+        loading={prLoading}
         directory={settings.directory}
         onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
       />

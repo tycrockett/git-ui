@@ -67,9 +67,11 @@ assert.equal(index(ctx("show")), "0", "show defaults to stash 0");
 assert.ok(ctx("reset --hard").args.includes("--hard"), "reset --hard");
 assert.ok(!ctx("reset").args.includes("--hard"), "bare reset is not confirmed");
 
-// commit / undo / amend
-assert.equal(branchArg(ctx("undo abc1234")), "abc1234", "undo <target>");
-assert.equal(branchArg(ctx("undo")), undefined, "bare undo has no target");
+// commit / commit pop / amend
+const popTarget = (c: CommandContext) =>
+  c.args.slice(1).find((a) => !a.startsWith("-"));
+assert.equal(popTarget(ctx("commit pop abc1234")), "abc1234", "commit pop <target>");
+assert.equal(popTarget(ctx("commit pop")), undefined, "bare commit pop has no target");
 const amend = ctx('amend "new message" --hash=abc1234');
 assert.equal(branchArg(amend), "new message", "amend: message is positional");
 assert.equal(getFlag(amend, "--hash").value, "abc1234", "amend --hash=value");
