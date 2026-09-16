@@ -40,6 +40,8 @@ import {
 import { trimSlash } from "../services/ontology/normalize";
 import { flowGaps, type Flow } from "../services/world/flow";
 import { clearSelection, pathOfEditor, reportSelection } from "../services/mcpSelection";
+import { getInspected } from "../services/webviewInspect";
+import { getActiveWebview } from "../services/webviewRegistry";
 import type { Sites } from "../services/world/site";
 import type { Layer } from "../services/ontology/types";
 import {
@@ -52,8 +54,10 @@ import {
 
 const store = getDefaultStore();
 
+type McpContent = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+
 type McpToolResult = {
-  content: Array<{ type: "text"; text: string }>;
+  content: McpContent[];
   isError?: boolean;
 };
 
@@ -106,6 +110,10 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleGetSelection(args);
     case "showInBolt":
       return handleShowInBolt(args);
+    case "getInspectedElement":
+      return handleGetInspectedElement();
+    case "browse":
+      return handleBrowse(args);
     case "runCommand":
       return handleRunCommand(args);
     case "createWorktrees":
@@ -897,6 +905,87 @@ function handleCloseAllDiffTabs(): McpToolResult {
   }
 
   return textResult(`Closed ${closed} diff tab(s)`);
+}
+
+function imageBlock(dataUrl: string): McpContent {
+  return { type: "image", data: dataUrl.replace(/^data:image\/\w+;base64,/, ""), mimeType: "image/png" };
+}
+
+function handleGetInspectedElement(): McpToolResult {
+  const el = getInspected();
+  if (!el) return errorResult("Nothing inspected yet. Ask the user to hold shift and click the element in a Bolt web tab.");
+  const { image, ...rest } = el;
+  const content: McpContent[] = [{ type: "text", text: JSON.stringify(rest, null, 2) }];
+  if (image) content.push(imageBlock(image));
+  return { content };
+}
+
+// Electron's <webview>, as much of it as driving one needs.
+type WebviewEl = HTMLElement & {
+  src: string;
+  getURL: () => string;
+  getWebContentsId: () => number;
+  executeJavaScript: (code: string) => Promise<unknown>;
+};
+
+const MAX_READ = 20000;
+
+async function handleBrowse(args: any): Promise<McpToolResult> {
+  const active = getActiveWebview();
+  if (!active) return errorResult("No web tab is showing in Bolt. Ask the user to open one with `web <url>`.");
+  const el = active.el as WebviewEl;
+  const { action, url, selector, text } = args || {};
+  const sel = JSON.stringify(selector || "");
+
+  if ((action === "navigate" || action === "click" || action === "type") && !active.armed)
+    return errorResult(
+      `This web tab is not armed, so ${action} is refused. Ask the user to click the robot button in the web tab's toolbar, then try again.`
+    );
+
+  switch (action) {
+    case "navigate": {
+      if (!url) return errorResult("navigate needs a url.");
+      el.src = url;
+      return textResult(`Navigating to ${url}`);
+    }
+    case "click": {
+      if (!selector) return errorResult("click needs a selector.");
+      // ponytail: a synthetic click is isTrusted:false, which a few sites ignore.
+      // Swap in webContents.sendInputEvent from main if one of them matters.
+      const hit = await el.executeJavaScript(
+        `(()=>{const n=document.querySelector(${sel});if(!n)return false;n.click();return true})()`
+      );
+      return hit ? textResult(`Clicked ${selector}`) : errorResult(`No element matches ${selector}`);
+    }
+    case "type": {
+      if (!selector) return errorResult("type needs a selector.");
+      // React overwrites the input's own value property, so the value has to go in
+      // through the prototype's native setter or the page never sees it.
+      const hit = await el.executeJavaScript(
+        `(()=>{const n=document.querySelector(${sel});if(!n)return false;n.focus();` +
+          `const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(n),"value");` +
+          `if(d&&d.set)d.set.call(n,${JSON.stringify(text ?? "")});else n.value=${JSON.stringify(text ?? "")};` +
+          `n.dispatchEvent(new Event("input",{bubbles:true}));n.dispatchEvent(new Event("change",{bubbles:true}));return true})()`
+      );
+      return hit ? textResult(`Typed into ${selector}`) : errorResult(`No element matches ${selector}`);
+    }
+    case "read": {
+      const read = await el.executeJavaScript(
+        selector
+          ? `(()=>{const n=document.querySelector(${sel});return n?n.innerText:null})()`
+          : `document.body.innerText`
+      );
+      if (read === null) return errorResult(`No element matches ${selector}`);
+      return textResult(`${el.getURL()}\n\n${String(read).slice(0, MAX_READ)}`);
+    }
+    case "screenshot": {
+      const image = await window.webview.screenshot(el.getWebContentsId());
+      if (!image) return errorResult("Screenshot failed — the page may still be loading.");
+      return { content: [{ type: "text", text: el.getURL() }, imageBlock(image)] };
+    }
+    default:
+      return errorResult(`Unknown browse action: ${action}`);
+  }
 }
 
 export function useMcpBridge(run: Runner) {

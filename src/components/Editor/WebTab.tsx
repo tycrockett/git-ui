@@ -1,8 +1,12 @@
 import { createElement, useEffect, useRef, useState } from "react";
-import { useSetAtom } from "jotai";
-import { ArrowLeft, ArrowRight, ArrowClockwise, CircleNotch, Camera, Copy, Check } from "@phosphor-icons/react";
+import { getDefaultStore, useSetAtom } from "jotai";
+import { ArrowLeft, ArrowRight, ArrowClockwise, CircleNotch, Camera, Copy, Check, Robot, Crosshair } from "@phosphor-icons/react";
 import { updateTabUrlAtom } from "../../stores/editorStore";
+import { settingsAtom } from "../../stores/directoryStore";
 import { getWebviewScroll, setWebviewScroll } from "../../services/webviewScroll";
+import { setInspected, type InspectedElement } from "../../services/webviewInspect";
+import { setActiveWebview, setArmed } from "../../services/webviewRegistry";
+import { trimSlash } from "../../services/ontology/normalize";
 import { toUrl } from "../../utils";
 import type { Tab } from "../../stores/editorStore";
 
@@ -28,6 +32,8 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
   const [loading, setLoading] = useState(Boolean(tab.url));
   const [copied, setCopied] = useState(false);
   const [shot, setShot] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [armed, setArmedState] = useState(false);
   const setTabUrl = useSetAtom(updateTabUrlAtom);
   // Read once — rebinding src on every url change would fight the guest's own
   // navigation and loop.
@@ -87,6 +93,35 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
         .catch(() => {});
     }, 1500);
 
+    // Shift+click inside the guest, reported by webviewPreload.js. Cropped to the
+    // element so Claude gets a picture of the thing, not the whole page.
+    const onInspect = async (e: Event) => {
+      const msg = e as Event & { channel: string; args: unknown[] };
+      if (msg.channel !== "bolt:inspect") return;
+      const payload = msg.args[0] as InspectedElement;
+      const r = payload.rect;
+      const rect = {
+        x: Math.max(0, Math.floor(r.x)),
+        y: Math.max(0, Math.floor(r.y)),
+        width: Math.ceil(r.width),
+        height: Math.ceil(r.height),
+      };
+      const image = rect.width && rect.height ? await window.webview.screenshot(el.getWebContentsId(), rect) : null;
+      setInspected({ ...payload, image });
+      setSent(true);
+      setTimeout(() => setSent(false), 1500);
+      // Lands in the session unprompted; getInspectedElement is the reliable path.
+      // Sent straight to the bridge, not through reportSelection, whose dedupe
+      // would swallow the next real editor selection.
+      void window.mcp.selection({
+        filePath: payload.url,
+        selection: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+        text: payload.outerHTML,
+        cwd: trimSlash(getDefaultStore().get(settingsAtom).directory),
+      });
+    };
+
+    el.addEventListener("ipc-message", onInspect);
     el.addEventListener("did-navigate", sync);
     el.addEventListener("did-navigate-in-page", sync);
     el.addEventListener("did-start-navigation", onStart);
@@ -94,12 +129,21 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
     return () => {
       if (focusBar) clearTimeout(focusBar);
       clearInterval(sampler);
+      el.removeEventListener("ipc-message", onInspect);
       el.removeEventListener("did-navigate", sync);
       el.removeEventListener("did-navigate-in-page", sync);
       el.removeEventListener("did-start-navigation", onStart);
       el.removeEventListener("did-stop-loading", onStop);
     };
   }, [tab.id, setTabUrl]);
+
+  // The `browse` MCP tool acts on whichever web tab is showing, and only writes
+  // to it while that tab is armed.
+  useEffect(() => {
+    if (!visible || !ref.current) return;
+    setActiveWebview(tab.id, ref.current);
+    setArmed(tab.id, armed);
+  }, [visible, tab.id, armed]);
 
   const btn = "p-1 rounded transition-colors disabled:opacity-30 disabled:cursor-default cursor-pointer hover:bg-[var(--theme-bg-hover)]";
 
@@ -155,6 +199,15 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
             }
           }}
         />
+        {sent && <Crosshair size={13} style={{ color: "var(--theme-fg)" }} />}
+        <button
+          className={btn}
+          onClick={() => setArmedState((a) => !a)}
+          title={armed ? "Claude can drive this tab — click to disarm" : "Let Claude drive this tab"}
+          style={armed ? { color: "var(--theme-fg)", background: "var(--theme-bg-hover)" } : undefined}
+        >
+          <Robot size={13} weight={armed ? "fill" : "regular"} />
+        </button>
         <button
           className={btn}
           onClick={async () => {
@@ -186,6 +239,9 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
           // the web-contents-created handler in main.js; without this they'd be
           // dropped silently.
           allowpopups: "true",
+          // Set as a prop, not in the ref effect — it has to be on the element
+          // before el.src is assigned or the guest loads without it.
+          preload: window.webview.preloadPath || undefined,
           style: { position: "absolute", inset: 0, width: "100%", height: "100%" },
         })}
         {loading && (

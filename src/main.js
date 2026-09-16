@@ -33,6 +33,7 @@ const fsSync = require("fs");
 if (process.env.BOLT_USER_DATA_DIR) app.setPath("userData", process.env.BOLT_USER_DATA_DIR);
 const DATA_DIR = app.getPath("userData");
 const os = require("os");
+const { pathToFileURL } = require("url");
 
 import { LspManager } from "./lspManager.js";
 import { DapManager } from "./dapManager.js";
@@ -496,6 +497,15 @@ ipcMain.handle("webview:capture", async (_event, id) => {
   if (!guest) return false;
   clipboard.writeImage(await guest.capturePage());
   return true;
+});
+
+// Same capture, handed back as base64 instead of to the clipboard, so an MCP
+// tool result can carry it. A rect crops to one element.
+ipcMain.handle("webview:screenshot", async (_event, { id, rect }) => {
+  const guest = webContents.fromId(id);
+  if (!guest) return null;
+  const image = await guest.capturePage(rect || undefined);
+  return image.isEmpty() ? null : image.toDataURL();
 });
 
 // ---- Permissions ------------------------------------------------
@@ -1636,6 +1646,12 @@ function createWindow() {
 
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
+      // The renderer sets the <webview>'s own preload, but only main knows
+      // __dirname; argv survives into the sandboxed preload, an IPC round-trip
+      // would land too late to be a prop on the element.
+      additionalArguments: [
+        "--webview-preload=" + pathToFileURL(path.join(__dirname, "webviewPreload.js")).href,
+      ],
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,

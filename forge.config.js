@@ -46,6 +46,11 @@ module.exports = {
             config: 'vite.preload.config.mjs',
             target: 'preload',
           },
+          {
+            entry: 'src/webviewPreload.js',
+            config: 'vite.preload.config.mjs',
+            target: 'preload',
+          },
         ],
         renderer: [
           {
