@@ -841,16 +841,21 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                     rail on the caret's bottom vertex: px-2 (6px at the 75% root
                     font-size) + half of StackCaret size={11}, less half the rail.
                     pl = that ml + px-1 + the rail's width, less the card's mx-1,
-                    so the rail's right gutter matches its left. */}
+                    so the rail's right gutter matches its left, and py is that
+                    same 12.5px. */}
                 <div
-                  className={`relative min-w-0 ml-[9.5px] pl-[13.5px] [&>*:last-child]:mb-0 ${animateGroups || shown.length === 0 ? "overflow-hidden" : ""}`}
+                  className={`relative min-w-0 ml-[9.5px] ${animateGroups || shown.length === 0 ? "overflow-hidden" : ""}`}
                 >
                   <span
                     aria-hidden
                     className="absolute inset-y-0 left-0 w-[4px] rounded-full"
                     style={{ background: color ? withAlpha(color, 0.5) : "var(--theme-border)" }}
                   />
-                  {shown.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), false))}
+                  {/* Padding here, not on the grid item: border-box floors that box at
+                      its padding, so the 0fr collapse would leave 25px behind. */}
+                  <div className="pl-[13.5px] py-[12.5px] [&>*:last-child]:mb-0">
+                    {shown.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), false))}
+                  </div>
                 </div>
               </div>
             </React.Fragment>
