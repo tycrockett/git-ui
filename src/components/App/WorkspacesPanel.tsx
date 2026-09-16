@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
@@ -8,7 +8,7 @@ import { prBadge, type PrBadge } from "../../services/git/prStatus";
 import type { PrInfo } from "../../services/git/gitUtils";
 import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
-import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, toggleGroupCollapsedAtom } from "../../stores/searchStore";
+import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, togglePinnedCollapsedAtom, toggleGroupCollapsedAtom, collapseTickAtom } from "../../stores/searchStore";
 import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
@@ -218,33 +218,26 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const colorMenuRef = useRef<HTMLDivElement>(null);
   const [portMenu, setPortMenu] = useState<{ x: number; y: number; ports: string[] } | null>(null);
   const portMenuRef = useRef<HTMLDivElement>(null);
-  const [pinnedCollapsed, setPinnedCollapsed] = useAtom(pinnedCollapsedAtom);
-
-  // The grid-rows transition below is only meant to animate the collapse toggle.
-  // Left on permanently it also animates incidental height changes (switching
-  // tabs momentarily scrambles terminal counts, add/remove a terminal), so only
-  // arm it briefly around an actual pinnedCollapsed change.
-  const [animatePinned, setAnimatePinned] = useState(false);
-  const pinnedMounted = useRef(false);
-  useEffect(() => {
-    if (!pinnedMounted.current) { pinnedMounted.current = true; return; }
-    setAnimatePinned(true);
-    const id = setTimeout(() => setAnimatePinned(false), 250);
-    return () => clearTimeout(id);
-  }, [pinnedCollapsed]);
-
-  // One flag for every group section, armed the same way and for the same reason.
+  const pinnedCollapsed = useAtomValue(pinnedCollapsedAtom);
+  const togglePinned = useSetAtom(togglePinnedCollapsedAtom);
   const collapsedGroups = useAtomValue(collapsedGroupsAtom);
   const chippedCollapsed = useAtomValue(chippedCollapsedAtom);
   const chipped = useAtomValue(chippedWorkspacesAtom);
-  const [animateGroups, setAnimateGroups] = useState(false);
-  const groupsMounted = useRef(false);
+
+  // The grid-rows transitions below are only meant to animate the collapse
+  // toggles. Left on permanently they also animate incidental height changes
+  // (switching tabs momentarily scrambles terminal counts, add/remove a
+  // terminal), so arm them only for the toggle. The tick rides in with the
+  // collapse itself, so the class is there for the same style change that moves
+  // the row — one render later and the height has already snapped.
+  const collapseTick = useAtomValue(collapseTickAtom);
+  const [settledTick, setSettledTick] = useState(collapseTick);
+  const animate = collapseTick !== settledTick;
   useEffect(() => {
-    if (!groupsMounted.current) { groupsMounted.current = true; return; }
-    setAnimateGroups(true);
-    const id = setTimeout(() => setAnimateGroups(false), 250);
+    if (!animate) return;
+    const id = setTimeout(() => setSettledTick(collapseTick), 250);
     return () => clearTimeout(id);
-  }, [collapsedGroups, chippedCollapsed]);
+  }, [animate, collapseTick]);
 
   const toggleGroup = useSetAtom(toggleGroupCollapsedAtom);
 
@@ -770,7 +763,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <>
             <button
               data-hint-group="sidebar-chrome"
-              onClick={() => setPinnedCollapsed((v) => !v)}
+              onClick={() => togglePinned()}
               title="Toggle pinned (⌘0)"
               className="flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
               style={{ color: "var(--theme-fg-faint)" }}
@@ -781,12 +774,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               {pinnedCollapsed && <StatusBadge summary={pinnedSummary} where="pinned workspaces" />}
             </button>
             <div
-              className={`grid ${animatePinned ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${pinnedCollapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+              className={`grid ${animate ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${pinnedCollapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
             >
               {/* Only clip while the collapse runs, or while collapsed. At rest the
                   active card's outline draws outside its box, and clipping crops
                   it off the first row (same reason as AnimatedChipList). */}
-              <div className={`min-w-0 ${animatePinned || pinnedCollapsed ? "overflow-hidden" : ""}`}>
+              <div className={`min-w-0 ${animate || pinnedCollapsed ? "overflow-hidden" : ""}`}>
                 {previewPinned.map((tab, i) => renderWorkspace(tab, i, true))}
               </div>
             </div>
@@ -866,7 +859,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               {/* 0fr only when nothing survived: a group still drawing a chipped card
                   has to stay measured, or the rail collapses out from under it. */}
               <div
-                className={`grid mb-2 ${animateGroups ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${shown.length === 0 ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+                className={`grid mb-2 ${animate ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${shown.length === 0 ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
               >
                 {/* The rail is what says these rows belong to the header — ungrouped
                     rows below start at the panel edge. last-child:mb-0 keeps it from
@@ -877,7 +870,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                     so the rail's right gutter matches its left, and py is that
                     same 12.5px. */}
                 <div
-                  className={`relative min-w-0 ml-[9.5px] ${animateGroups || shown.length === 0 ? "overflow-hidden" : ""}`}
+                  className={`relative min-w-0 ml-[9.5px] ${animate || shown.length === 0 ? "overflow-hidden" : ""}`}
                 >
                   <span
                     aria-hidden
