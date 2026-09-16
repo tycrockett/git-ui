@@ -48,6 +48,11 @@ export const collapsedGroupsAtom = atom<string[]>([]);
 // finally folds them away. Per group: a click folds one, ⌘⇧0 folds them all.
 export const chippedCollapsedAtom = atom<string[]>([]);
 
+// Bumped by every writer below, so the panel can arm its grid-rows transition in
+// the SAME render that collapses. Armed a render later — an effect watching the
+// collapse state — the height has already snapped and nothing is left to animate.
+export const collapseTickAtom = atom(0);
+
 // What was collapsed before the cycle started, so the last press re-opens only
 // the groups the cycle itself closed. null = no cycle in flight.
 const groupsBeforeCycleAtom = atom<string[] | null>(null);
@@ -57,6 +62,7 @@ const groupsBeforeCycleAtom = atom<string[] | null>(null);
 // instead of toggling a section the user can't see.
 export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
   const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
+  set(collapseTickAtom, (n) => n + 1);
   if (onWorkspaces) {
     set(pinnedCollapsedAtom, (v) => !v);
   } else {
@@ -72,6 +78,7 @@ export const toggleGroupCollapsedAtom = atom(null, (get, set, name: string, hasC
   const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
   // A hand-toggle abandons the cycle — the next ⌘⇧0 snapshots what's on screen then.
   set(groupsBeforeCycleAtom, null);
+  set(collapseTickAtom, (n) => n + 1);
   if (onWorkspaces) {
     // Same three steps as ⌘⇧0, for one group. hasChips skips step two for a group
     // with nothing to fold, or that click is a no-op the user has to press through.
@@ -107,6 +114,7 @@ export const cycleGroupsCollapsedAtom = atom(null, (get, set) => {
   }
   const groups = get(settingsAtom).groups || [];
   if (groups.length === 0) return;
+  set(collapseTickAtom, (n) => n + 1);
   const collapsed = get(collapsedGroupsAtom);
   const folded = get(chippedCollapsedAtom);
   if (!groups.every((g) => collapsed.includes(g))) {
