@@ -154,6 +154,43 @@ const AnimatedChipList: React.FC<{
   );
 };
 
+// A collapsing group unmounts its rows, and a grid row with nothing left to clip
+// has no height to transition — so the rows exit the same way the chips do, each
+// on its own 0fr. Rendered from `rows` by path, never from the snapshot, or a
+// card would freeze its color and chips until the group's row set changed.
+const GroupRows: React.FC<{
+  rows: Tab[];
+  members: Tab[];
+  render: (tab: Tab) => React.ReactNode;
+}> = ({ rows, members, render }) => {
+  const { entries, animating, remove } = useAnimatedList(
+    rows.map((tab) => ({ id: tab.path, tab }))
+  );
+  const live = new Map(rows.map((t) => [t.path, t]));
+  // Only a collapse animates out. A card that left the group entirely — dragged
+  // to another one, closed, pinned — is already drawn somewhere else, and a ghost
+  // of it here would hold the FLIP registration its live copy needs.
+  const inGroup = new Set(members.map((t) => t.path));
+  return (
+    <>
+      {entries.filter((e) => e.phase !== "exit" || inGroup.has(e.item.id)).map((e) => (
+        <div
+          key={e.item.id}
+          className="grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-200 ease-out"
+          style={{ gridTemplateRows: e.phase === "shown" ? "1fr" : "0fr" }}
+          onTransitionEnd={(ev) => {
+            if (ev.propertyName === "grid-template-rows" && e.phase === "exit") remove(e.item.id);
+          }}
+        >
+          <div className={animating ? "overflow-hidden" : ""}>
+            {render(live.get(e.item.id) ?? e.item.tab)}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+};
+
 // One menu for a card and for a group header: the swatches write every path in
 // it, and only a card gets the pin/hide rows.
 type ColorMenu = { x: number; y: number; paths: string[]; color?: string } & (
@@ -846,8 +883,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                   />
                   {/* Padding here, not on the grid item: border-box floors that box at
                       its padding, so the 0fr collapse would leave 25px behind. */}
-                  <div className="pl-[13.5px] py-[12.5px] [&>*:last-child]:mb-0">
-                    {shown.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), false))}
+                  <div className="pl-[13.5px] py-[12.5px] [&>*:last-child>*>*]:mb-0">
+                    <GroupRows
+                      rows={shown}
+                      members={g.rows}
+                      render={(tab) => renderWorkspace(tab, numbered.indexOf(tab), false)}
+                    />
                   </div>
                 </div>
               </div>
