@@ -167,13 +167,19 @@ const GroupRows: React.FC<{
     rows.map((tab) => ({ id: tab.path, tab }))
   );
   const live = new Map(rows.map((t) => [t.path, t]));
-  // Only a collapse animates out. A card that left the group entirely — dragged
-  // to another one, closed, pinned — is already drawn somewhere else, and a ghost
-  // of it here would hold the FLIP registration its live copy needs.
-  const inGroup = new Set(members.map((t) => t.path));
+  // `members` is the group's own order, drag preview included, and it drives the
+  // render: useAnimatedList keeps entries in the order they first arrived, so
+  // reading the order off the hook would freeze every reorder. It also decides
+  // what may animate out — a card that left the group entirely (dragged to
+  // another, closed, pinned) is drawn elsewhere already, and a ghost of it here
+  // would hold the FLIP registration its live copy needs.
+  const order = new Map(members.map((t, i) => [t.path, i]));
+  const visible = entries
+    .filter((e) => e.phase !== "exit" || order.has(e.item.id))
+    .sort((a, b) => order.get(a.item.id)! - order.get(b.item.id)!);
   return (
     <>
-      {entries.filter((e) => e.phase !== "exit" || inGroup.has(e.item.id)).map((e) => (
+      {visible.map((e) => (
         <div
           key={e.item.id}
           className="grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-200 ease-out"
