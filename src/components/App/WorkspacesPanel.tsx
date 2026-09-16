@@ -839,9 +839,11 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                     rows below start at the panel edge. last-child:mb-0 keeps it from
                     overshooting into the next section's header. ml centers the
                     rail on the caret's bottom vertex: px-2 (6px at the 75% root
-                    font-size) + half of StackCaret size={11}, less half the rail. */}
+                    font-size) + half of StackCaret size={11}, less half the rail.
+                    pl = that ml + px-1 + the rail's width, less the card's mx-1,
+                    so the rail's right gutter matches its left. */}
                 <div
-                  className={`relative min-w-0 ml-[9.5px] pl-1 [&>*:last-child]:mb-0 ${animateGroups || shown.length === 0 ? "overflow-hidden" : ""}`}
+                  className={`relative min-w-0 ml-[9.5px] pl-[13.5px] [&>*:last-child]:mb-0 ${animateGroups || shown.length === 0 ? "overflow-hidden" : ""}`}
                 >
                   <span
                     aria-hidden
