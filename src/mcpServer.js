@@ -441,6 +441,34 @@ class McpServer {
           inputSchema: { type: "object", properties: {} },
         },
         {
+          name: "getInspectedElement",
+          description:
+            "Get the element the user last shift+clicked in one of Bolt's web tabs: its css selector, tag, id, classes, visible text, data-* attributes, bounding box, page url, outer HTML, and a screenshot cropped to the element itself.\n\nThis is how the user points at something in a running page and says \"this one\" — reach for it whenever they refer to a thing on screen rather than a thing in a file. It holds only the most recent click, so read it when they mention one.",
+          inputSchema: { type: "object", properties: {} },
+        },
+        {
+          name: "browse",
+          description:
+            "Drive the web tab the user currently has showing in Bolt.\n\n`read` (page or one selector's text) and `screenshot` always work. `navigate`, `click` and `type` only work while the user has armed that tab with the robot button in its toolbar, and are refused otherwise — so ask them to arm it rather than retrying.\n\nOnly do this when the user has asked you to; it acts on a real browser in front of them, and a click here can submit a form or spend money exactly as theirs would.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              action: {
+                type: "string",
+                enum: ["navigate", "click", "type", "read", "screenshot"],
+                description: "What to do with the tab.",
+              },
+              url: { type: "string", description: "For navigate: where to go." },
+              selector: {
+                type: "string",
+                description: "For click and type: the css selector of the target. For read: limits it to that element.",
+              },
+              text: { type: "string", description: "For type: what to put in the field." },
+            },
+            required: ["action"],
+          },
+        },
+        {
           name: "runCommand",
           description:
             "Run a command in Bolt's command palette, exactly as the user would type it, so the work lands in their window instead of only in this chat.\n\nOnly four verbs are reachable, and anything else is refused rather than run: `new` (create a branch and/or worktree, which also adds the workspace tab and moves Bolt into it), `go` (switch branch), `tab` (workspace tabs) and `edit` (open a file). `del`, `commit`, `merge`, `stash` and `push` are deliberately not on this list — say what you would run and let the user run it.\n\nFlags are the palette's own, not git's: `new my-branch -b` makes the branch, `-w` makes a worktree, `-bw` does both.\n\nPass a list, in order: one call runs them one after another in the same window, so a branch and the files to open inside it are a single call instead of four. Each command sees what the one before it did. A failure stops the batch there and tells you what ran and what did not, and a verb that is not on the list refuses the whole batch before any of it runs.\n\ncwd must be the workspace Bolt currently has open, because a command acts on that window. If it names a different repo the call is refused and tells you which one is open.",

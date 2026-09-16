@@ -255,6 +255,7 @@ interface Window {
     selection: (params: {
       filePath?: string;
       text?: string;
+      cwd?: string;
       selection: {
         start: { line: number; character: number };
         end: { line: number; character: number };
@@ -274,7 +275,12 @@ interface Window {
     onPick: (callback: (url: string) => void) => () => void;
   };
   webview: {
+    preloadPath: string;
     capture: (id: number) => Promise<boolean>;
+    screenshot: (
+      id: number,
+      rect?: { x: number; y: number; width: number; height: number }
+    ) => Promise<string | null>;
     onKey: (
       callback: (input: {
         key: string;
