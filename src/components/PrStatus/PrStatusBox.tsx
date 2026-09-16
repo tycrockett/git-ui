@@ -330,9 +330,10 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
           style={{ borderTop: "1px solid var(--theme-border)", maxHeight: "50vh" }}
         >
           {comments.map((c, i) => (
-            <div
+            <details
               key={i}
-              className="animate-rise-in rounded-md"
+              open={!c.resolved}
+              className="group animate-rise-in rounded-md"
               style={{
                 animationDelay: `calc(${i} * var(--juice-stagger))`,
                 background: "var(--theme-bg)",
@@ -341,7 +342,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
                 opacity: c.resolved ? 0.55 : 1,
               }}
             >
-              <div className="flex items-baseline gap-2">
+              <summary className="flex items-baseline gap-2 list-none cursor-pointer">
                 <span style={{ color: "var(--theme-accent)" }}>{c.author}</span>
                 {c.state === "CHANGES_REQUESTED" && (
                   <span style={{ color: "var(--theme-error)", fontSize: 10 }}>changes requested</span>
@@ -361,10 +362,17 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
                     {c.resolved ? "resolved" : "unresolved"}
                   </span>
                 )}
+                {c.resolved !== undefined && (
+                  <CaretDownIcon
+                    size={9}
+                    weight="bold"
+                    className="transition-transform group-open:rotate-180"
+                  />
+                )}
                 <span className="ml-auto flex-shrink-0" style={{ color: "var(--theme-fg-faint)", fontSize: 10 }}>
                   {commentTime(c.at)}
                 </span>
-              </div>
+              </summary>
               {c.path && (
                 <div
                   className="truncate mt-0.5"
@@ -378,7 +386,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
               <div className="mt-1" style={{ overflowWrap: "anywhere" }}>
                 <CommentBody text={c.body} />
               </div>
-            </div>
+            </details>
           ))}
         </div>
       )}
