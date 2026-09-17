@@ -12,7 +12,6 @@ import {
 import {
   toggleSearchPanelAtom,
   togglePinnedCollapsedAtom,
-  cycleGroupsCollapsedAtom,
   collapsedGroupsAtom,
   chippedCollapsedAtom,
 } from "../../stores/searchStore";
@@ -147,8 +146,6 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+enter", command: "hints.activate" },
   { key: "cmd+0", command: "pinned.toggle" },
   { key: "ctrl+0", command: "pinned.toggle" },
-  { key: "cmd+shift+0", command: "groups.cycle" },
-  { key: "ctrl+shift+0", command: "groups.cycle" },
   { key: "cmd+shift+x", command: "workspace.closeTab" },
   { key: "ctrl+shift+x", command: "workspace.closeTab" },
   { key: "escape", command: "input.clear" },
@@ -262,9 +259,6 @@ export function createCommandHandlers(deps: {
     },
     "pinned.toggle": () => {
       store.set(togglePinnedCollapsedAtom);
-    },
-    "groups.cycle": () => {
-      store.set(cycleGroupsCollapsedAtom);
     },
     "branch.openRemote": () => {
       void submit("open", setCmd);

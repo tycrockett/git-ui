@@ -43,7 +43,7 @@ export const pinnedCollapsedAtom = atom(false);
 export const collapsedGroupsAtom = atom<string[]>([]);
 
 // Whether a collapsed group also hides the cards drawing a chip list — step two
-// of the ⌘⇧0 cycle. Those rows are the only live state in the panel, so a plain
+// of the ⌘0 cycle. Those rows are the only live state in the panel, so a plain
 // collapse leaves them showing and this is what finally folds them away.
 export const chippedCollapsedAtom = atom(false);
 
@@ -54,10 +54,8 @@ const groupsBeforeCycleAtom = atom<string[] | null>(null);
 // Pinned's own step two of the ⌘0 cycle — same job as chippedCollapsedAtom above.
 export const pinnedChippedCollapsedAtom = atom(false);
 
-// ⌘0 walks pinned the way ⌘⇧0 walks the groups: collapse keeping the chipped
-// cards, then fold those away too, then expand. If the workspaces aren't on
-// screen (sidebar hidden or another tab active), reveal them expanded instead
-// of cycling a section the user can't see.
+// ⌘0 cycles pinned and the groups: collapse keeping chipped cards, fold those, restore.
+// Off screen it only reveals — groups untouched, so it can't reopen ones closed by hand.
 export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
   const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
   if (!onWorkspaces) {
@@ -65,7 +63,9 @@ export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
     set(sidebarVisibleAtom, true);
     set(pinnedCollapsedAtom, false);
     set(pinnedChippedCollapsedAtom, false);
-  } else if (!get(pinnedCollapsedAtom)) {
+    return;
+  }
+  if (!get(pinnedCollapsedAtom)) {
     set(pinnedCollapsedAtom, true);
     set(pinnedChippedCollapsedAtom, false);
   } else if (!get(pinnedChippedCollapsedAtom)) {
@@ -73,38 +73,6 @@ export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
   } else {
     set(pinnedCollapsedAtom, false);
     set(pinnedChippedCollapsedAtom, false);
-  }
-});
-
-// The group header's click, which ⌘⏎ + the group's digit reaches through the hint
-// overlay. Same reveal rule as ⌘0 above.
-export const toggleGroupCollapsedAtom = atom(null, (get, set, name: string) => {
-  const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
-  // A hand-toggle abandons the cycle — the next ⌘⇧0 snapshots what's on screen then.
-  set(groupsBeforeCycleAtom, null);
-  if (onWorkspaces) {
-    set(collapsedGroupsAtom, (prev) =>
-      prev.includes(name) ? prev.filter((g) => g !== name) : [...prev, name]
-    );
-  } else {
-    set(sidebarModeAtom, "workspaces");
-    set(sidebarVisibleAtom, true);
-    set(collapsedGroupsAtom, (prev) => prev.filter((g) => g !== name));
-  }
-});
-
-// ⌘⇧0 walks the groups down and back: collapse them keeping the chipped cards,
-// then fold those away too, then restore. Derived from the state itself rather
-// than a counter, so hand-collapsing a group can't desync it.
-export const cycleGroupsCollapsedAtom = atom(null, (get, set) => {
-  const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
-  if (!onWorkspaces) {
-    // Same reason as ⌘0 above: don't cycle a panel the user can't see. Unlike ⌘0
-    // this leaves the collapse state alone — reopening groups the user closed by
-    // hand is exactly what the cycle's last press avoids.
-    set(sidebarModeAtom, "workspaces");
-    set(sidebarVisibleAtom, true);
-    return;
   }
   const groups = get(settingsAtom).groups || [];
   if (groups.length === 0) return;
@@ -119,6 +87,23 @@ export const cycleGroupsCollapsedAtom = atom(null, (get, set) => {
     set(collapsedGroupsAtom, before);
     set(chippedCollapsedAtom, false);
     set(groupsBeforeCycleAtom, null);
+  }
+});
+
+// The group header's click, which ⌘⏎ + the group's digit reaches through the hint
+// overlay. Same reveal rule as ⌘0 above.
+export const toggleGroupCollapsedAtom = atom(null, (get, set, name: string) => {
+  const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
+  // A hand-toggle abandons the cycle — the next ⌘0 snapshots what's on screen then.
+  set(groupsBeforeCycleAtom, null);
+  if (onWorkspaces) {
+    set(collapsedGroupsAtom, (prev) =>
+      prev.includes(name) ? prev.filter((g) => g !== name) : [...prev, name]
+    );
+  } else {
+    set(sidebarModeAtom, "workspaces");
+    set(sidebarVisibleAtom, true);
+    set(collapsedGroupsAtom, (prev) => prev.filter((g) => g !== name));
   }
 });
 

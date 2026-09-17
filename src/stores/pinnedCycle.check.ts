@@ -3,33 +3,46 @@
 import assert from "node:assert";
 import { createStore } from "jotai";
 import {
+  chippedCollapsedAtom,
+  collapsedGroupsAtom,
   pinnedChippedCollapsedAtom,
   pinnedCollapsedAtom,
   sidebarModeAtom,
   togglePinnedCollapsedAtom,
 } from "./searchStore";
 import { sidebarVisibleAtom } from "./editorStore";
+import { settingsAtom } from "./directoryStore";
+
+(globalThis as any).document = { documentElement: { toggleAttribute() {} } };
+(window as any).store = { write: async () => {} };
 
 const store = createStore();
-const state = () => [store.get(pinnedCollapsedAtom), store.get(pinnedChippedCollapsedAtom)];
+const state = () => [
+  store.get(pinnedCollapsedAtom),
+  store.get(pinnedChippedCollapsedAtom),
+  store.get(collapsedGroupsAtom),
+  store.get(chippedCollapsedAtom),
+];
 const press = () => store.set(togglePinnedCollapsedAtom);
 
 store.set(sidebarVisibleAtom, true);
 store.set(sidebarModeAtom, "workspaces");
+store.set(settingsAtom, { ...store.get(settingsAtom), groups: ["a", "b"] });
+store.set(collapsedGroupsAtom, ["b"]);
 
 press();
-assert.deepEqual(state(), [true, false]);
+assert.deepEqual(state(), [true, false, ["a", "b"], false]);
 press();
-assert.deepEqual(state(), [true, true]);
+assert.deepEqual(state(), [true, true, ["a", "b"], true]);
 press();
-assert.deepEqual(state(), [false, false]);
+assert.deepEqual(state(), [false, false, ["b"], false]);
 press();
-assert.deepEqual(state(), [true, false]);
+assert.deepEqual(state(), [true, false, ["a", "b"], false]);
 
 press();
 store.set(sidebarModeAtom, "files");
 press();
-assert.deepEqual(state(), [false, false]);
+assert.deepEqual(state(), [false, false, ["a", "b"], true]);
 assert.equal(store.get(sidebarModeAtom), "workspaces");
 
 console.log("pinnedCycle ok");
