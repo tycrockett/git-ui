@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
@@ -8,7 +8,7 @@ import { prBadge, type PrBadge } from "../../services/git/prStatus";
 import type { PrInfo } from "../../services/git/gitUtils";
 import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
-import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, togglePinnedCollapsedAtom, toggleGroupCollapsedAtom, collapseTickAtom } from "../../stores/searchStore";
+import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, pinnedChippedCollapsedAtom, toggleGroupCollapsedAtom, collapseTickAtom } from "../../stores/searchStore";
 import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
@@ -261,8 +261,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const colorMenuRef = useRef<HTMLDivElement>(null);
   const [portMenu, setPortMenu] = useState<{ x: number; y: number; ports: string[] } | null>(null);
   const portMenuRef = useRef<HTMLDivElement>(null);
-  const pinnedCollapsed = useAtomValue(pinnedCollapsedAtom);
-  const togglePinned = useSetAtom(togglePinnedCollapsedAtom);
+  const [pinnedCollapsed, setPinnedCollapsed] = useAtom(pinnedCollapsedAtom);
+  const [pinnedChippedCollapsed, setPinnedChippedCollapsed] = useAtom(pinnedChippedCollapsedAtom);
   const collapsedGroups = useAtomValue(collapsedGroupsAtom);
   const chippedCollapsed = useAtomValue(chippedCollapsedAtom);
   const chipped = useAtomValue(chippedWorkspacesAtom);
@@ -273,7 +273,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   // terminal), so arm them only for the toggle. The tick rides in with the
   // collapse itself, so the class is there for the same style change that moves
   // the row — one render later and the height has already snapped.
-  const collapseTick = useAtomValue(collapseTickAtom);
+  const [collapseTick, setCollapseTick] = useAtom(collapseTickAtom);
   const [settledTick, setSettledTick] = useState(collapseTick);
   const animate = collapseTick !== settledTick;
   useEffect(() => {
@@ -306,7 +306,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       needsInput: terms.some((t) => termStatus[t.sessionId]?.needsInput),
     };
   };
-  const pinnedSummary = termSummary(pinned.map((p) => p.path));
 
   useEffect(() => {
     if (!colorMenu && !portMenu) return;
@@ -480,6 +479,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     !chippedCollapsed.includes(group) && chipped.has(tab.path);
   const shownRows = (name: string, rows: Tab[]) =>
     collapsedGroups.includes(name) ? rows.filter((t) => survives(t, name)) : rows;
+  const shownPinned = pinnedCollapsed
+    ? previewPinned.filter((t) => !pinnedChippedCollapsed && chipped.has(t.path))
+    : previewPinned;
+  const pinnedPartial = shownPinned.length > 0 && shownPinned.length < pinned.length;
   const numbered = numberedRows(
     { groups: previewGroups, ungrouped: previewUngrouped },
     collapsedGroups,
@@ -806,24 +809,38 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <>
             <button
               data-hint-group="sidebar-chrome"
-              onClick={() => togglePinned()}
+              onClick={() => {
+                setCollapseTick((n) => n + 1);
+                setPinnedCollapsed((v) => !v);
+                setPinnedChippedCollapsed(false);
+              }}
               title="Toggle pinned (⌘0)"
               className="flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
               style={{ color: "var(--theme-fg-faint)" }}
             >
               <StackCaret open={!pinnedCollapsed} size={11} />
               <span className="text-[10px] font-medium uppercase tracking-wide">Pinned</span>
-              <CountBadge count={pinned.length} />
-              {pinnedCollapsed && <StatusBadge summary={pinnedSummary} where="pinned workspaces" />}
+              <CountBadge
+                count={pinnedPartial ? shownPinned.length : pinned.length}
+                of={pinnedPartial ? pinned.length : undefined}
+              />
+              {pinnedCollapsed && (
+                <StatusBadge
+                  summary={termSummary(
+                    previewPinned.filter((t) => !shownPinned.includes(t)).map((t) => t.path)
+                  )}
+                  where="pinned workspaces"
+                />
+              )}
             </button>
             <div
-              className={`grid ${animate ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${pinnedCollapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+              className={`grid ${animate ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${shownPinned.length === 0 ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
             >
               {/* Only clip while the collapse runs, or while collapsed. At rest the
                   active card's outline draws outside its box, and clipping crops
                   it off the first row (same reason as AnimatedChipList). */}
-              <div className={`min-w-0 ${animate || pinnedCollapsed ? "overflow-hidden" : ""}`}>
-                {previewPinned.map((tab, i) => renderWorkspace(tab, i, true))}
+              <div className={`min-w-0 ${animate || shownPinned.length === 0 ? "overflow-hidden" : ""}`}>
+                {shownPinned.map((tab, i) => renderWorkspace(tab, i, true))}
               </div>
             </div>
           </>

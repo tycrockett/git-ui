@@ -9,6 +9,7 @@ import {
   openDiffAtom,
   closeTabAtom,
   saveFileAtom,
+  openWorkspaceTerminalAtom,
 } from "../stores/editorStore";
 import {
   applyComponentsAtom,
@@ -38,6 +39,7 @@ import {
   getWorktreeForBranch,
 } from "../services/git/gitWorktreeOperations";
 import { trimSlash } from "../services/ontology/normalize";
+import { shellQuote } from "../services/ontology/prompt";
 import { buildRoles, type Role } from "../services/ontology/role";
 import { flowGaps, type Flow } from "../services/world/flow";
 import { clearSelection, pathOfEditor, reportSelection } from "../services/mcpSelection";
@@ -119,6 +121,8 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleRunCommand(args);
     case "createWorktrees":
       return handleCreateWorktrees(args);
+    case "startAgents":
+      return handleStartAgents(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
@@ -663,6 +667,38 @@ async function handleCreateWorktrees(args: any): Promise<McpToolResult> {
       failure + (cuts.length ? ` Made: ${cuts.map((c) => c.branch).join(", ")}.` : ""),
     );
   return textResult(JSON.stringify({ directory, group, created: cuts }));
+}
+
+// Typed into a shell rather than spawned: the default `c` is a shell function, not a binary.
+async function handleStartAgents(args: any): Promise<McpToolResult> {
+  const paths: string[] = (Array.isArray(args?.paths) ? args.paths : []).map(trimSlash).filter(Boolean);
+  if (!paths.length) return errorResult("paths is required: the workspace tab paths to start agents in.");
+
+  const settings = store.get(settingsAtom);
+  const known = new Set(
+    [...(settings.tabs || []), ...(settings.pinned || [])].map((t) => normalizeTab(t).path),
+  );
+  const unknown = paths.filter((p) => !known.has(p));
+  if (unknown.length)
+    return errorResult(`Not workspace tabs: ${unknown.join(", ")}. Nothing was started.`);
+
+  const prompt = typeof args?.prompt === "string" ? args.prompt.trim() : "";
+  const command = (settings.agentCommand || "c") + (prompt ? ` ${shellQuote(prompt)}` : "");
+
+  const started: Array<{ path: string; sessionId: string }> = [];
+  for (const path of [...new Set(paths)]) {
+    try {
+      const sessionId = await store.set(openWorkspaceTerminalAtom, path);
+      await window.pty.write(sessionId, command + "\r");
+      started.push({ path, sessionId });
+    } catch (err: any) {
+      return errorResult(
+        `'${path}' failed: ${err?.message || "unknown error"}.` +
+          (started.length ? ` Started: ${started.map((s) => s.path).join(", ")}.` : ""),
+      );
+    }
+  }
+  return textResult(JSON.stringify({ command, started }));
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {

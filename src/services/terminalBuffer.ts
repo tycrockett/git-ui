@@ -42,3 +42,6 @@ export function getTerminalBuffer(sessionId: string, maxLines = 100): string[] {
  * Populated by loadSessionAtom, consumed once by TerminalTab on mount.
  */
 export const pendingScrollback = new Map<string, string>();
+
+// Spawned into a background workspace: output printed before the tab mounts was never rendered.
+export const replayOnMount = new Set<string>();

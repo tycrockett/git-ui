@@ -2,7 +2,7 @@ import { atom, getDefaultStore } from "jotai";
 import type { Getter, Setter } from "jotai";
 import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
-import { getTerminalBuffer, pendingScrollback } from "../services/terminalBuffer";
+import { getTerminalBuffer, pendingScrollback, replayOnMount } from "../services/terminalBuffer";
 import { getWebviewScroll, setWebviewScroll } from "../services/webviewScroll";
 import { addToMruAtom } from "./mruStore";
 import { gitStatusRefreshTriggerAtom } from "./gitStatusTriggerStore";
@@ -474,9 +474,7 @@ export const updateTabUrlAtom = atom(null, (get, set, payload: { id: string; url
   );
 });
 
-export const openTerminalAtom = atom(null, async (get, set, cwd: string): Promise<string> => {
-  const { sessionId } = await window.pty.spawn(cwd);
-  const state = get(columnsStateAtom);
+function withTerminalTab(state: EditorColumns, sessionId: string, cwd: string): EditorColumns {
   const newTab: Tab = {
     id: `terminal:${sessionId}`,
     mode: "terminal",
@@ -487,16 +485,32 @@ export const openTerminalAtom = atom(null, async (get, set, cwd: string): Promis
     diff: null,
     terminalSessionId: sessionId,
   };
-
   const { state: ensured, groupId } = ensureGroup(state);
-  set(
-    columnsStateAtom,
-    updateGroup(ensured, groupId, (g) => ({
-      ...g,
-      tabs: [...g.tabs, newTab],
-      activeIndex: g.tabs.length,
-    }))
-  );
+  return updateGroup(ensured, groupId, (g) => ({
+    ...g,
+    tabs: [...g.tabs, newTab],
+    activeIndex: g.tabs.length,
+  }));
+}
+
+export const openTerminalAtom = atom(null, async (get, set, cwd: string): Promise<string> => {
+  const { sessionId } = await window.pty.spawn(cwd);
+  set(columnsStateAtom, withTerminalTab(get(columnsStateAtom), sessionId, cwd));
+  return sessionId;
+});
+
+// Unlike openTerminalAtom, the terminal lands in `dir`'s own workspace even when that
+// workspace isn't the one on screen, and the user stays where they are.
+export const openWorkspaceTerminalAtom = atom(null, async (get, set, dir: string): Promise<string> => {
+  const { sessionId } = await window.pty.spawn(dir);
+  if (dir === (get(liveColumnsDirAtom) || get(settingsAtom).directory)) {
+    set(columnsStateAtom, withTerminalTab(get(columnsStateAtom), sessionId, dir));
+    return sessionId;
+  }
+  replayOnMount.add(sessionId);
+  const workspaces = get(workspacesAtom);
+  const saved = workspaces[dir] || { groups: [], activeGroupId: "" };
+  set(workspacesAtom, { ...workspaces, [dir]: withTerminalTab(saved, sessionId, dir) });
   return sessionId;
 });
 

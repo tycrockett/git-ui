@@ -7,7 +7,7 @@ import { themeAtom } from "../../stores/themeStore";
 import { focusedTerminalAtom } from "../../stores/editorStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
 import { monacoToXtermTheme } from "../../services/monaco/xtermTheme";
-import { registerTerminal, unregisterTerminal, pendingScrollback } from "../../services/terminalBuffer";
+import { registerTerminal, unregisterTerminal, pendingScrollback, replayOnMount } from "../../services/terminalBuffer";
 import { attachClipboardKeys } from "../../services/terminalClipboard";
 import { createTerminalLinkProvider } from "../../services/terminalLinkProvider";
 
@@ -194,6 +194,17 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
           term.write(data);
         }
       });
+
+      // The replay already holds whatever onData wrote before attach answered, so reset first.
+      if (replayOnMount.delete(sessionId)) {
+        window.pty
+          .attach(sessionId)
+          .then(({ replay }) => {
+            term.reset();
+            term.write(replay);
+          })
+          .catch(() => {});
+      }
 
       // Handle PTY exit (global — cleans up cache entry, or ignores stale exits after sleep respawn)
       const unsubExit = window.pty.onExit(({ sessionId: sid }) => {
