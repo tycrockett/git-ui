@@ -117,6 +117,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
     .filter((r) => r.state === card.reviewDecision)
     .map((r) => r.login)
     .join(", ");
+  const reviewText = reviewNames || (review === "approved" ? "" : review);
   const { Icon: ReviewIcon, color: reviewColor } = REVIEW_ICON[review];
   // A switch keeps the old PR on screen while the new one loads, and `directory`
   // has already moved — merging then would land a PR the card isn't showing.
@@ -213,7 +214,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
             className="flex-shrink-0"
             style={{ color: reviewColor }}
           />
-          {reviewNames && <span className="truncate">{reviewNames}</span>}
+          {reviewText && <span className="truncate">{reviewText}</span>}
         </span>
 
         <button
