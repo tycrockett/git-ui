@@ -8,7 +8,7 @@ import { prBadge, type PrBadge } from "../../services/git/prStatus";
 import type { PrInfo } from "../../services/git/gitUtils";
 import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
-import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, toggleGroupCollapsedAtom } from "../../stores/searchStore";
+import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, pinnedChippedCollapsedAtom, toggleGroupCollapsedAtom } from "../../stores/searchStore";
 import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
@@ -219,6 +219,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [portMenu, setPortMenu] = useState<{ x: number; y: number; ports: string[] } | null>(null);
   const portMenuRef = useRef<HTMLDivElement>(null);
   const [pinnedCollapsed, setPinnedCollapsed] = useAtom(pinnedCollapsedAtom);
+  const [pinnedChippedCollapsed, setPinnedChippedCollapsed] = useAtom(pinnedChippedCollapsedAtom);
 
   // The grid-rows transition below is only meant to animate the collapse toggle.
   // Left on permanently it also animates incidental height changes (switching
@@ -231,7 +232,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     setAnimatePinned(true);
     const id = setTimeout(() => setAnimatePinned(false), 250);
     return () => clearTimeout(id);
-  }, [pinnedCollapsed]);
+  }, [pinnedCollapsed, pinnedChippedCollapsed]);
 
   // One flag for every group section, armed the same way and for the same reason.
   const collapsedGroups = useAtomValue(collapsedGroupsAtom);
@@ -270,7 +271,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       needsInput: terms.some((t) => termStatus[t.sessionId]?.needsInput),
     };
   };
-  const pinnedSummary = termSummary(pinned.map((p) => p.path));
 
   useEffect(() => {
     if (!colorMenu && !portMenu) return;
@@ -427,6 +427,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const survives = (tab: Tab) => !chippedCollapsed && chipped.has(tab.path);
   const shownRows = (name: string, rows: Tab[]) =>
     collapsedGroups.includes(name) ? rows.filter(survives) : rows;
+  const shownPinned = pinnedCollapsed
+    ? previewPinned.filter((t) => !pinnedChippedCollapsed && chipped.has(t.path))
+    : previewPinned;
+  const pinnedPartial = shownPinned.length > 0 && shownPinned.length < pinned.length;
   const numbered = numberedRows(
     { groups: previewGroups, ungrouped: previewUngrouped },
     collapsedGroups,
@@ -753,24 +757,37 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <>
             <button
               data-hint-group="sidebar-chrome"
-              onClick={() => setPinnedCollapsed((v) => !v)}
+              onClick={() => {
+                setPinnedCollapsed((v) => !v);
+                setPinnedChippedCollapsed(false);
+              }}
               title="Toggle pinned (⌘0)"
               className="flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
               style={{ color: "var(--theme-fg-faint)" }}
             >
               <StackCaret open={!pinnedCollapsed} size={11} />
               <span className="text-[10px] font-medium uppercase tracking-wide">Pinned</span>
-              <CountBadge count={pinned.length} />
-              {pinnedCollapsed && <StatusBadge summary={pinnedSummary} where="pinned workspaces" />}
+              <CountBadge
+                count={pinnedPartial ? shownPinned.length : pinned.length}
+                of={pinnedPartial ? pinned.length : undefined}
+              />
+              {pinnedCollapsed && (
+                <StatusBadge
+                  summary={termSummary(
+                    previewPinned.filter((t) => !shownPinned.includes(t)).map((t) => t.path)
+                  )}
+                  where="pinned workspaces"
+                />
+              )}
             </button>
             <div
-              className={`grid ${animatePinned ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${pinnedCollapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+              className={`grid ${animatePinned ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${shownPinned.length === 0 ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
             >
               {/* Only clip while the collapse runs, or while collapsed. At rest the
                   active card's outline draws outside its box, and clipping crops
                   it off the first row (same reason as AnimatedChipList). */}
-              <div className={`min-w-0 ${animatePinned || pinnedCollapsed ? "overflow-hidden" : ""}`}>
-                {previewPinned.map((tab, i) => renderWorkspace(tab, i, true))}
+              <div className={`min-w-0 ${animatePinned || shownPinned.length === 0 ? "overflow-hidden" : ""}`}>
+                {shownPinned.map((tab, i) => renderWorkspace(tab, i, true))}
               </div>
             </div>
           </>

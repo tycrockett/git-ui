@@ -51,17 +51,28 @@ export const chippedCollapsedAtom = atom(false);
 // the groups the cycle itself closed. null = no cycle in flight.
 const groupsBeforeCycleAtom = atom<string[] | null>(null);
 
-// ⌘0 collapses/expands the pinned-workspaces section. If the workspaces aren't
-// on screen (sidebar hidden or another tab active), reveal them expanded
-// instead of toggling a section the user can't see.
+// Pinned's own step two of the ⌘0 cycle — same job as chippedCollapsedAtom above.
+export const pinnedChippedCollapsedAtom = atom(false);
+
+// ⌘0 walks pinned the way ⌘⇧0 walks the groups: collapse keeping the chipped
+// cards, then fold those away too, then expand. If the workspaces aren't on
+// screen (sidebar hidden or another tab active), reveal them expanded instead
+// of cycling a section the user can't see.
 export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
   const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
-  if (onWorkspaces) {
-    set(pinnedCollapsedAtom, (v) => !v);
-  } else {
+  if (!onWorkspaces) {
     set(sidebarModeAtom, "workspaces");
     set(sidebarVisibleAtom, true);
     set(pinnedCollapsedAtom, false);
+    set(pinnedChippedCollapsedAtom, false);
+  } else if (!get(pinnedCollapsedAtom)) {
+    set(pinnedCollapsedAtom, true);
+    set(pinnedChippedCollapsedAtom, false);
+  } else if (!get(pinnedChippedCollapsedAtom)) {
+    set(pinnedChippedCollapsedAtom, true);
+  } else {
+    set(pinnedCollapsedAtom, false);
+    set(pinnedChippedCollapsedAtom, false);
   }
 });
 
