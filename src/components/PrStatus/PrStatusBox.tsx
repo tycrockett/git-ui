@@ -109,7 +109,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
       ? `${checks.running} running`
       : summary === "failed"
         ? `${checks.failed} failed`
-        : "checks passed";
+        : "Jobs complete";
   const SummaryIcon = summary ? CHECK_ICON[summary].Icon : null;
   const comments = prComments(card);
   const review = reviewLabel(card);
@@ -249,7 +249,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
           onClick={() => setExpanded((v) => (v === "checks" ? null : "checks"))}
           disabled={rollup.length === 0}
           title={
-            rollup.length === 0 ? "No checks" : expanded === "checks" ? "Hide checks" : "Show checks"
+            rollup.length === 0 ? "No Jobs" : expanded === "checks" ? "Hide Jobs" : "Show Jobs"
           }
           className="flex items-center gap-1 cursor-pointer disabled:cursor-default"
           style={{
@@ -264,7 +264,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
               className={summary === "running" ? "animate-spin" : ""}
             />
           )}
-          {summary ? summaryLabel : "no checks"}
+          {summary ? summaryLabel : "no Jobs"}
           {rollup.length > 0 && (
             <CaretDownIcon
               size={9}
