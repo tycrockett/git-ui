@@ -39,29 +39,6 @@ const safeShortstat = async (
   }
 };
 
-// Summed per-commit numstat, not `git diff baseRef...HEAD` — the net diff cancels
-// lines the branch added then deleted, so the count drops when you commit a deletion.
-const safeChurn = async (
-  baseRef: string,
-  dir: string
-): Promise<{ add: number; del: number }> => {
-  try {
-    // Trailing `--`: a repo with both a `main` ref and a `main` path is ambiguous.
-    const res = await window.cli.run(
-      `git log --numstat --format="" ${baseRef}..HEAD -- | awk '$1 ~ /^[0-9]+$/ {a+=$1; d+=$2} END {print a+0, d+0}'`,
-      [],
-      dir
-    );
-    const [add, del] = (res.stdout || "")
-      .trim()
-      .split(/\s+/)
-      .map((n) => parseInt(n, 10) || 0);
-    return { add: add || 0, del: del || 0 };
-  } catch {
-    return { add: 0, del: 0 };
-  }
-};
-
 const countUntrackedLines = async (dir: string): Promise<number> => {
   try {
     const res = await window.cli.run(
@@ -155,7 +132,7 @@ export const useGitStatus = (directory: string) => {
         baseRef = defaultBranch;
       }
       const committedTask = baseRef
-        ? safeChurn(baseRef, dir)
+        ? safeShortstat(`git diff --shortstat ${baseRef}...HEAD`, dir)
         : Promise.resolve({ add: 0, del: 0 });
       const trackedTask = safeShortstat("git diff --shortstat HEAD", dir);
       const untrackedLinesTask = countUntrackedLines(dir);
