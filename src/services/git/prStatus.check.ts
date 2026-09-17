@@ -7,7 +7,6 @@
 import assert from "node:assert";
 import type { PrInfo } from "./gitUtils";
 import {
-  approvers,
   canMerge,
   checkCounts,
   checkName,
@@ -19,6 +18,7 @@ import {
   prBadge,
   prComments,
   reviewLabel,
+  reviewers,
 } from "./prStatus";
 
 const pr = (over: Partial<PrInfo> = {}): PrInfo =>
@@ -173,22 +173,27 @@ const review = (login: string, state: string, submittedAt: string) => ({
   submittedAt,
 });
 
-assert.deepEqual(approvers(pr()), []);
-assert.deepEqual(approvers(pr({ reviews: [review("4dex", "APPROVED", "1")] })), ["4dex"]);
+assert.deepEqual(reviewers(pr()), []);
+assert.deepEqual(reviewers(pr({ reviews: [review("4dex", "APPROVED", "1")] })), [
+  { login: "4dex", state: "APPROVED" },
+]);
 assert.deepEqual(
-  approvers(pr({ reviews: [review("4dex", "APPROVED", "1"), review("ty", "APPROVED", "2")] })),
-  ["4dex", "ty"]
+  reviewers(pr({ reviews: [review("4dex", "APPROVED", "1"), review("ty", "APPROVED", "2")] })),
+  [
+    { login: "4dex", state: "APPROVED" },
+    { login: "ty", state: "APPROVED" },
+  ]
 );
 // A later COMMENTED review leaves the approval standing; CHANGES_REQUESTED takes it away.
 assert.deepEqual(
-  approvers(pr({ reviews: [review("4dex", "APPROVED", "1"), review("4dex", "COMMENTED", "2")] })),
-  ["4dex"]
+  reviewers(pr({ reviews: [review("4dex", "APPROVED", "1"), review("4dex", "COMMENTED", "2")] })),
+  [{ login: "4dex", state: "APPROVED" }]
 );
 assert.deepEqual(
-  approvers(
+  reviewers(
     pr({ reviews: [review("4dex", "APPROVED", "1"), review("4dex", "CHANGES_REQUESTED", "2")] })
   ),
-  []
+  [{ login: "4dex", state: "CHANGES_REQUESTED" }]
 );
 
 console.log("prStatus check passed");
