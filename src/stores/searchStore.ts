@@ -60,37 +60,54 @@ const groupsBeforeCycleAtom = atom<string[] | null>(null);
 // Pinned's own step two of the ⌘0 cycle — same job as chippedCollapsedAtom above.
 export const pinnedChippedCollapsedAtom = atom(false);
 
-// ⌘0 cycles pinned and the groups: collapse keeping chipped cards, fold those, restore.
-// Off screen it only reveals — groups untouched, so it can't reopen ones closed by hand.
+// The one step both halves of the cycle ride on: 0 open, 1 collapsed, 2 folded.
+// Least-collapsed wins, so a hand toggle that pulled them apart can't cost a press
+// that moves nothing — one ⌘0 always lands both on the same step.
+export const cycleStepAtom = atom((get) => {
+  const pin = get(pinnedCollapsedAtom) ? (get(pinnedChippedCollapsedAtom) ? 2 : 1) : 0;
+  const groups = get(settingsAtom).groups || [];
+  if (groups.length === 0) return pin;
+  const collapsed = get(collapsedGroupsAtom);
+  const folded = get(chippedCollapsedAtom);
+  const grp = !groups.every((g) => collapsed.includes(g))
+    ? 0
+    : !groups.every((g) => folded.includes(g))
+      ? 1
+      : 2;
+  return Math.min(pin, grp);
+});
+
+type Setter = (a: any, v?: any) => void;
+const setPinnedStep = (set: Setter, step: number) => {
+  set(pinnedCollapsedAtom, step > 0);
+  set(pinnedChippedCollapsedAtom, step === 2);
+};
+
+// ⌘0 cycles pinned and the groups together: collapse keeping chipped cards, fold
+// those, restore. Off screen it only reveals — groups untouched, so it can't reopen
+// ones closed by hand.
 export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
   const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
   set(collapseTickAtom, (n) => n + 1);
   if (!onWorkspaces) {
     set(sidebarModeAtom, "workspaces");
     set(sidebarVisibleAtom, true);
-    set(pinnedCollapsedAtom, false);
-    set(pinnedChippedCollapsedAtom, false);
+    setPinnedStep(set, 0);
     return;
   }
-  if (!get(pinnedCollapsedAtom)) {
-    set(pinnedCollapsedAtom, true);
-    set(pinnedChippedCollapsedAtom, false);
-  } else if (!get(pinnedChippedCollapsedAtom)) {
-    set(pinnedChippedCollapsedAtom, true);
-  } else {
-    set(pinnedCollapsedAtom, false);
-    set(pinnedChippedCollapsedAtom, false);
-  }
+  const next = (get(cycleStepAtom) + 1) % 3;
+  setPinnedStep(set, next);
   const groups = get(settingsAtom).groups || [];
   if (groups.length === 0) return;
-  // Derived from the state itself rather than a counter, so hand-collapsing a group can't desync it.
   const collapsed = get(collapsedGroupsAtom);
-  const folded = get(chippedCollapsedAtom);
-  if (!groups.every((g) => collapsed.includes(g))) {
-    set(groupsBeforeCycleAtom, collapsed);
+  if (next === 1) {
+    // Already all-collapsed means there is nothing to restore to, and step 0 has to
+    // expand everything rather than snap back to the same closed panel.
+    if (!groups.every((g) => collapsed.includes(g))) set(groupsBeforeCycleAtom, collapsed);
     set(collapsedGroupsAtom, groups);
     set(chippedCollapsedAtom, []);
-  } else if (!groups.every((g) => folded.includes(g))) {
+  } else if (next === 2) {
+    set(collapsedGroupsAtom, groups);
     set(chippedCollapsedAtom, groups);
   } else {
     // null when header clicks reached this state without the cycle ever starting —
@@ -99,6 +116,25 @@ export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
     set(chippedCollapsedAtom, []);
     set(groupsBeforeCycleAtom, null);
   }
+});
+
+// The Pinned header's click. Same three steps as ⌘0, for pinned alone. hasChips
+// skips step two for a pinned list with nothing to fold, or that click is a no-op
+// the user has to press through.
+export const togglePinnedSectionAtom = atom(null, (get, set, hasChips = false) => {
+  const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
+  // A hand-toggle abandons the cycle — the next ⌘0 snapshots what's on screen then.
+  set(groupsBeforeCycleAtom, null);
+  set(collapseTickAtom, (n) => n + 1);
+  if (!onWorkspaces) {
+    set(sidebarModeAtom, "workspaces");
+    set(sidebarVisibleAtom, true);
+    setPinnedStep(set, 0);
+    return;
+  }
+  if (!get(pinnedCollapsedAtom)) setPinnedStep(set, 1);
+  else if (hasChips && !get(pinnedChippedCollapsedAtom)) setPinnedStep(set, 2);
+  else setPinnedStep(set, 0);
 });
 
 // The group header's click, which ⌘⏎ + the group's digit reaches through the hint

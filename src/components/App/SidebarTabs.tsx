@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { FolderIcon, StackIcon, MagnifyingGlassIcon, TreeStructureIcon } from "@phosphor-icons/react";
-import { sidebarModeAtom } from "../../stores/searchStore";
+import { sidebarModeAtom, cycleStepAtom, collapseTickAtom } from "../../stores/searchStore";
 import { sidebarVisibleAtom } from "../../stores/editorStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
@@ -21,6 +21,23 @@ const TABS: { mode: Mode; Icon: React.ComponentType<any>; label: string }[] = [
   { mode: "search", Icon: MagnifyingGlassIcon, label: "Search (⌘⇧F)" },
 ];
 
+const CYCLE_STEPS = [0, 1, 2];
+
+const CycleDots: React.FC<{ step: number }> = ({ step }) => (
+  <span
+    className="flex-shrink-0 flex items-center gap-1 rounded-full px-1.5 py-1"
+    style={{ background: "var(--theme-bg-surface)" }}
+  >
+    {CYCLE_STEPS.map((i) => (
+      <span
+        key={i}
+        className="w-1 h-1 rounded-full"
+        style={{ background: i === step ? "var(--theme-accent)" : "var(--theme-fg-faint)" }}
+      />
+    ))}
+  </span>
+);
+
 // The frameless window has no native title bar, so this bar doubles as the
 // window drag handle ([-webkit-app-region:drag]); the buttons opt out.
 export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorktree }) => {
@@ -29,6 +46,16 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
   const settings = useAtomValue(settingsAtom);
 
   const directory = settings.directory || "";
+
+  const cycleStep = useAtomValue(cycleStepAtom);
+  const collapseTick = useAtomValue(collapseTickAtom);
+  const [showCycle, setShowCycle] = useState(false);
+  useEffect(() => {
+    if (!collapseTick) return;
+    setShowCycle(true);
+    const id = setTimeout(() => setShowCycle(false), 4000);
+    return () => clearTimeout(id);
+  }, [collapseTick]);
 
   // Same fetch-and-cancel shape as FileTree's header. `getRepoName` resolves a
   // worktree to its shared main repo, so this stays put while cd'ing around.
@@ -71,11 +98,12 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
         );
       })}
 
-      {(currentBranch || repoName) && (
+      {(showCycle || currentBranch || repoName) && (
         <div
           className="flex items-center gap-1.5 min-w-0 overflow-hidden ml-auto text-xs"
           title={directory}
         >
+          {showCycle && <CycleDots step={cycleStep} />}
           {currentBranch && (
             <>
               {isWorktree && (

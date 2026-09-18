@@ -5,6 +5,7 @@ import { createStore } from "jotai";
 import {
   chippedCollapsedAtom,
   collapsedGroupsAtom,
+  cycleStepAtom,
   pinnedChippedCollapsedAtom,
   pinnedCollapsedAtom,
   sidebarModeAtom,
@@ -44,5 +45,16 @@ store.set(sidebarModeAtom, "files");
 press();
 assert.deepEqual(state(), [false, false, ["a", "b"], ["a", "b"]]);
 assert.equal(store.get(sidebarModeAtom), "workspaces");
+
+// Desync: pinned collapsed by hand while the groups sit open. One press has to
+// land both on the same step rather than push them further apart.
+store.set(pinnedCollapsedAtom, true);
+store.set(pinnedChippedCollapsedAtom, false);
+store.set(collapsedGroupsAtom, []);
+store.set(chippedCollapsedAtom, []);
+store.set(sidebarModeAtom, "workspaces");
+press();
+assert.deepEqual(state(), [true, false, ["a", "b"], []]);
+assert.equal(store.get(cycleStepAtom), 1);
 
 console.log("pinnedCycle ok");
