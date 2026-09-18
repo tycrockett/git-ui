@@ -181,12 +181,14 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
         className="w-7 flex flex-col items-center gap-2 pt-3 cursor-pointer"
         style={{
           position: "fixed",
-          top: 0,
+          top: 10,
           right: 0,
-          bottom: 0,
+          bottom: 10,
           zIndex: 40,
           background: "var(--theme-bg-widget)",
-          borderLeft: "1px solid var(--theme-border)",
+          border: "1px solid var(--theme-border)",
+          borderRight: "none",
+          borderRadius: "10px 0 0 10px",
           boxShadow: "-8px 0 24px rgba(0,0,0,0.35)",
           color: "var(--theme-fg-muted)",
         }}
@@ -204,13 +206,15 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
       className="animate-hint-pop flex flex-col overflow-hidden"
       style={{
         position: "fixed",
-        top: 0,
+        top: 10,
         right: 0,
-        bottom: 0,
+        bottom: 10,
         width,
         zIndex: 40,
         background: "var(--theme-bg-widget)",
-        borderLeft: "1px solid var(--theme-border)",
+        border: "1px solid var(--theme-border)",
+        borderRight: "none",
+        borderRadius: "10px 0 0 10px",
         boxShadow: "-12px 0 40px rgba(0,0,0,0.45)",
         padding: "12px 14px",
         fontFamily: "monospace",
