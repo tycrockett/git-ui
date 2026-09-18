@@ -43,9 +43,9 @@ export const pinnedCollapsedAtom = atom(false);
 export const collapsedGroupsAtom = atom<string[]>([]);
 
 // The collapsed groups that also hide the cards drawing a chip list — step two of
-// the ⌘⇧0 cycle, and the header click's own middle step. Those rows are the only
+// the ⌘0 cycle, and the header click's own middle step. Those rows are the only
 // live state in the panel, so a plain collapse leaves them showing and this is what
-// finally folds them away. Per group: a click folds one, ⌘⇧0 folds them all.
+// finally folds them away. Per group: a click folds one, ⌘0 folds them all.
 export const chippedCollapsedAtom = atom<string[]>([]);
 
 // Bumped by every writer below, so the panel can arm its grid-rows transition in
@@ -60,10 +60,8 @@ const groupsBeforeCycleAtom = atom<string[] | null>(null);
 // Pinned's own step two of the ⌘0 cycle — same job as chippedCollapsedAtom above.
 export const pinnedChippedCollapsedAtom = atom(false);
 
-// ⌘0 walks pinned the way ⌘⇧0 walks the groups: collapse keeping the chipped
-// cards, then fold those away too, then expand. If the workspaces aren't on
-// screen (sidebar hidden or another tab active), reveal them expanded instead
-// of cycling a section the user can't see.
+// ⌘0 cycles pinned and the groups: collapse keeping chipped cards, fold those, restore.
+// Off screen it only reveals — groups untouched, so it can't reopen ones closed by hand.
 export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
   const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
   set(collapseTickAtom, (n) => n + 1);
@@ -72,7 +70,9 @@ export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
     set(sidebarVisibleAtom, true);
     set(pinnedCollapsedAtom, false);
     set(pinnedChippedCollapsedAtom, false);
-  } else if (!get(pinnedCollapsedAtom)) {
+    return;
+  }
+  if (!get(pinnedCollapsedAtom)) {
     set(pinnedCollapsedAtom, true);
     set(pinnedChippedCollapsedAtom, false);
   } else if (!get(pinnedChippedCollapsedAtom)) {
@@ -81,17 +81,35 @@ export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
     set(pinnedCollapsedAtom, false);
     set(pinnedChippedCollapsedAtom, false);
   }
+  const groups = get(settingsAtom).groups || [];
+  if (groups.length === 0) return;
+  // Derived from the state itself rather than a counter, so hand-collapsing a group can't desync it.
+  const collapsed = get(collapsedGroupsAtom);
+  const folded = get(chippedCollapsedAtom);
+  if (!groups.every((g) => collapsed.includes(g))) {
+    set(groupsBeforeCycleAtom, collapsed);
+    set(collapsedGroupsAtom, groups);
+    set(chippedCollapsedAtom, []);
+  } else if (!groups.every((g) => folded.includes(g))) {
+    set(chippedCollapsedAtom, groups);
+  } else {
+    // null when header clicks reached this state without the cycle ever starting —
+    // expanding everything is what the cycle's last press means anyway.
+    set(collapsedGroupsAtom, get(groupsBeforeCycleAtom) ?? []);
+    set(chippedCollapsedAtom, []);
+    set(groupsBeforeCycleAtom, null);
+  }
 });
 
 // The group header's click, which ⌘⏎ + the group's digit reaches through the hint
 // overlay. Same reveal rule as ⌘0 above.
 export const toggleGroupCollapsedAtom = atom(null, (get, set, name: string, hasChips = false) => {
   const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
-  // A hand-toggle abandons the cycle — the next ⌘⇧0 snapshots what's on screen then.
+  // A hand-toggle abandons the cycle — the next ⌘0 snapshots what's on screen then.
   set(groupsBeforeCycleAtom, null);
   set(collapseTickAtom, (n) => n + 1);
   if (onWorkspaces) {
-    // Same three steps as ⌘⇧0, for one group. hasChips skips step two for a group
+    // Same three steps as ⌘0, for one group. hasChips skips step two for a group
     // with nothing to fold, or that click is a no-op the user has to press through.
     if (!get(collapsedGroupsAtom).includes(name)) {
       set(collapsedGroupsAtom, (prev) => [...prev, name]);
@@ -107,39 +125,6 @@ export const toggleGroupCollapsedAtom = atom(null, (get, set, name: string, hasC
     set(sidebarVisibleAtom, true);
     set(collapsedGroupsAtom, (prev) => prev.filter((g) => g !== name));
     set(chippedCollapsedAtom, (prev) => prev.filter((g) => g !== name));
-  }
-});
-
-// ⌘⇧0 walks the groups down and back: collapse them keeping the chipped cards,
-// then fold those away too, then restore. Derived from the state itself rather
-// than a counter, so hand-collapsing a group can't desync it.
-export const cycleGroupsCollapsedAtom = atom(null, (get, set) => {
-  const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
-  if (!onWorkspaces) {
-    // Same reason as ⌘0 above: don't cycle a panel the user can't see. Unlike ⌘0
-    // this leaves the collapse state alone — reopening groups the user closed by
-    // hand is exactly what the cycle's last press avoids.
-    set(sidebarModeAtom, "workspaces");
-    set(sidebarVisibleAtom, true);
-    return;
-  }
-  const groups = get(settingsAtom).groups || [];
-  if (groups.length === 0) return;
-  set(collapseTickAtom, (n) => n + 1);
-  const collapsed = get(collapsedGroupsAtom);
-  const folded = get(chippedCollapsedAtom);
-  if (!groups.every((g) => collapsed.includes(g))) {
-    set(groupsBeforeCycleAtom, collapsed);
-    set(collapsedGroupsAtom, groups);
-    set(chippedCollapsedAtom, []);
-  } else if (!groups.every((g) => folded.includes(g))) {
-    set(chippedCollapsedAtom, groups);
-  } else {
-    // null when header clicks reached this state without the cycle ever starting —
-    // expanding everything is what the cycle's last press means anyway.
-    set(collapsedGroupsAtom, get(groupsBeforeCycleAtom) ?? []);
-    set(chippedCollapsedAtom, []);
-    set(groupsBeforeCycleAtom, null);
   }
 });
 
