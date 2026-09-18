@@ -443,7 +443,7 @@ class McpServer {
         {
           name: "getInspectedElement",
           description:
-            "Get the element the user last shift+clicked in one of Bolt's web tabs: its css selector, tag, id, classes, visible text, data-* attributes, bounding box, page url, outer HTML, and a screenshot cropped to the element itself.\n\nThis is how the user points at something in a running page and says \"this one\" — reach for it whenever they refer to a thing on screen rather than a thing in a file. It holds only the most recent click, so read it when they mention one.\n\n`path` also writes that cropped screenshot to disk as a PNG. The image comes back inline either way.",
+            "Get the element the user last shift+clicked in one of Bolt's web tabs: its css selector, tag, id, classes, visible text, data-* attributes, bounding box, page url, outer HTML, and a screenshot cropped to the element itself.\n\nThis is how the user points at something in a running page and says \"this one\" — reach for it whenever they refer to a thing on screen rather than a thing in a file. It holds only the most recent click, so read it when they mention one.\n\n`path` writes that cropped screenshot to disk as a PNG as well as returning it inline. Pass it whenever the user wants the image kept rather than just looked at — saved, attached to something, compared against a later run, or handed to another tool. If they want it kept and named no path, ask where to put it.",
           inputSchema: {
             type: "object",
             properties: {
@@ -458,7 +458,7 @@ class McpServer {
         {
           name: "browse",
           description:
-            "Drive the web tab the user currently has showing in Bolt.\n\n`read` (page or one selector's text) and `screenshot` always work. `navigate`, `click` and `type` only work while the user has armed that tab with the robot button in its toolbar, and are refused otherwise — so ask them to arm it rather than retrying.\n\nOnly do this when the user has asked you to; it acts on a real browser in front of them, and a click here can submit a form or spend money exactly as theirs would.\n\nFor `screenshot`, `path` also writes the PNG to disk. The image comes back inline either way.",
+            "Drive the web tab the user currently has showing in Bolt.\n\n`read` (page or one selector's text) and `screenshot` always work. `navigate`, `click` and `type` only work while the user has armed that tab with the robot button in its toolbar, and are refused otherwise — so ask them to arm it rather than retrying.\n\nOnly do this when the user has asked you to; it acts on a real browser in front of them, and a click here can submit a form or spend money exactly as theirs would.\n\nFor `screenshot`, `path` writes the PNG to disk as well as returning it inline. Pass it whenever the user wants the image kept rather than just looked at — saved, attached to something, compared against a later run, or handed to another tool. If they want it kept and named no path, ask where to put it.",
           inputSchema: {
             type: "object",
             properties: {
