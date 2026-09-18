@@ -178,10 +178,16 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
       <button
         onClick={() => setCollapsed(false)}
         title={`${card.title} #${card.number}`}
-        className="w-7 h-full flex-shrink-0 flex flex-col items-center gap-2 pt-3 cursor-pointer"
+        className="w-7 flex flex-col items-center gap-2 pt-3 cursor-pointer"
         style={{
+          position: "fixed",
+          top: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 40,
           background: "var(--theme-bg-widget)",
           borderLeft: "1px solid var(--theme-border)",
+          boxShadow: "-8px 0 24px rgba(0,0,0,0.35)",
           color: "var(--theme-fg-muted)",
         }}
       >
@@ -195,11 +201,17 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
 
   return (
     <div
-      className="animate-hint-pop relative h-full flex flex-col flex-shrink-0 overflow-hidden"
+      className="animate-hint-pop flex flex-col overflow-hidden"
       style={{
+        position: "fixed",
+        top: 0,
+        right: 0,
+        bottom: 0,
         width,
+        zIndex: 40,
         background: "var(--theme-bg-widget)",
         borderLeft: "1px solid var(--theme-border)",
+        boxShadow: "-12px 0 40px rgba(0,0,0,0.45)",
         padding: "12px 14px",
         fontFamily: "monospace",
         fontSize: 12,

@@ -744,12 +744,6 @@ function App() {
             </div>
           </>
         )}
-        <PrStatusBox
-          pr={prDirectory === settings.directory ? pr : null}
-          loading={prLoading}
-          directory={settings.directory}
-          onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
-        />
       </div>
       <ResultsDropdown
         open={resultsOpen}
@@ -773,6 +767,12 @@ function App() {
         onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
       />
       <HintOverlay />
+      <PrStatusBox
+        pr={prDirectory === settings.directory ? pr : null}
+        loading={prLoading}
+        directory={settings.directory}
+        onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
+      />
       <PaneOverlay />
       <WorkspaceOverlay
         onSwitch={(path) => void wrappedSubmit(`cd ${path} --absolute`, setCmd)}
