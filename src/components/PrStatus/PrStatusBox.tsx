@@ -78,7 +78,6 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
 }) => {
   const [armed, setArmed] = useState(false);
   const [merging, setMerging] = useState(false);
-  const [expanded, setExpanded] = useState<"checks" | "comments" | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const [mergedPr, setMergedPr] = useState<PrInfo | null>(null);
@@ -94,7 +93,6 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
 
   useEffect(() => {
     setArmed(false);
-    setExpanded(null);
     setError("");
   }, [pr?.number]);
 
@@ -226,7 +224,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
         className="absolute left-0 top-0 h-full w-1 -ml-0.5 z-10 cursor-col-resize"
         onMouseDown={handleDividerMouseDown}
       />
-      <div className="flex items-start gap-2">
+      <div className="flex-shrink-0 flex items-start gap-2">
         <button
           onClick={() => onRunCommand("open")}
           className="flex-1 min-w-0 flex items-start gap-2 text-left cursor-pointer"
@@ -265,7 +263,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
         </button>
       </div>
 
-      <div className="flex items-center gap-2 mt-2.5">
+      <div className="flex-shrink-0 flex items-center gap-2 mt-2.5">
         <span
           className="flex items-center gap-1.5 min-w-0"
           title={review}
@@ -338,18 +336,10 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
         )}
       </div>
 
-      <div className="flex items-center gap-3 mt-2">
-        <button
-          onClick={() => setExpanded((v) => (v === "checks" ? null : "checks"))}
-          disabled={rollup.length === 0}
-          title={
-            rollup.length === 0 ? "No Jobs" : expanded === "checks" ? "Hide Jobs" : "Show Jobs"
-          }
-          className="flex items-center gap-1 cursor-pointer disabled:cursor-default"
-          style={{
-            background: "transparent",
-            color: summary ? CHECK_ICON[summary].color : "var(--theme-fg-faint)",
-          }}
+      <div className="flex-shrink-0 flex items-center gap-3 mt-2">
+        <span
+          className="flex items-center gap-1"
+          style={{ color: summary ? CHECK_ICON[summary].color : "var(--theme-fg-faint)" }}
         >
           {SummaryIcon && (
             <SummaryIcon
@@ -359,47 +349,18 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
             />
           )}
           {summary ? summaryLabel : "no Jobs"}
-          {rollup.length > 0 && (
-            <CaretDownIcon
-              size={9}
-              weight="bold"
-              className={`transition-transform ${expanded === "checks" ? "rotate-180" : ""}`}
-            />
-          )}
-        </button>
+        </span>
 
-        <button
-          onClick={() => setExpanded((v) => (v === "comments" ? null : "comments"))}
-          disabled={comments.length === 0}
-          title={
-            comments.length === 0
-              ? "No comments"
-              : expanded === "comments"
-                ? "Hide comments"
-                : "Show comments"
-          }
-          className="flex items-center gap-1 cursor-pointer disabled:cursor-default"
-          style={{
-            background: "transparent",
-            color: expanded === "comments" ? "var(--theme-fg)" : "var(--theme-fg-muted)",
-          }}
-        >
+        <span className="flex items-center gap-1" style={{ color: "var(--theme-fg-muted)" }}>
           <ChatCircleIcon size={12} weight="bold" />
           {comments.length}
-          {comments.length > 0 && (
-            <CaretDownIcon
-              size={9}
-              weight="bold"
-              className={`transition-transform ${expanded === "comments" ? "rotate-180" : ""}`}
-            />
-          )}
-        </button>
+        </span>
       </div>
 
-      {expanded === "checks" && (
+      {rollup.length > 0 && (
         <div
-          className="mt-2.5 pt-2.5 flex-1 min-h-0 flex flex-col gap-1.5 overflow-y-auto overscroll-contain"
-          style={{ borderTop: "1px solid var(--theme-border)" }}
+          className="mt-2.5 pt-2.5 flex-shrink-0 flex flex-col gap-1.5 overflow-y-auto overscroll-contain"
+          style={{ borderTop: "1px solid var(--theme-border)", maxHeight: "33%" }}
         >
           {rollup.map((c, i) => {
             const { Icon, color, spin } = CHECK_ICON[checkState(c)];
@@ -430,7 +391,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
         </div>
       )}
 
-      {expanded === "comments" && comments.length > 0 && (
+      {comments.length > 0 && (
         <div
           className="mt-2.5 pt-2.5 flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto overscroll-contain"
           style={{ borderTop: "1px solid var(--theme-border)" }}
@@ -498,7 +459,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
       )}
 
       {error && (
-        <div className="mt-2 leading-snug" style={{ color: "var(--theme-error)" }}>
+        <div className="flex-shrink-0 mt-2 leading-snug" style={{ color: "var(--theme-error)" }}>
           {failure.message}
         </div>
       )}
