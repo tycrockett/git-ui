@@ -79,7 +79,7 @@ const onFill = (hex: string): React.CSSProperties =>
     "--row-fg": onColor(hex),
     "--row-fg-faint": withAlpha(onColor(hex), 0.62),
     "--chip-scrim": "rgba(0, 0, 0, 0.35)",
-    "--chip-fg": "rgba(255, 255, 255, 0.92)",
+    "--chip-fg": "rgba(255, 255, 255, 0.72)",
   }) as React.CSSProperties;
 
 // A group has no color of its own — it shows the one its rows agree on, so
@@ -152,7 +152,7 @@ const AnimatedChipList: React.FC<{
     >
       <div className={animating ? "overflow-hidden" : ""}>
         {/* One scrim for the whole column, insetteed 4px so the chips still start in the caret's column. */}
-        <div className="flex flex-col gap-0.5 ml-3 mr-2 mt-0.5 mb-1.5 px-1 py-0.5 rounded bg-[var(--chip-scrim,transparent)]">
+        <div className="flex flex-col gap-0.5 ml-3 mr-2 mt-0.5 mb-1.5 px-1 py-1.5 rounded bg-[var(--chip-scrim,transparent)]">
           {items.map((it) => (
             <div
               key={it.item.id}
