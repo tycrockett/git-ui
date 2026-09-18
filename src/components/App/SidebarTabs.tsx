@@ -22,20 +22,45 @@ const TABS: { mode: Mode; Icon: React.ComponentType<any>; label: string }[] = [
 ];
 
 const CYCLE_STEPS = [0, 1, 2];
+// Explicit px, not Tailwind spacing: :root sets font-size 75%, so w-1/gap-1 are 3px
+// not 4 and every rem-derived guess at the pitch lands the slider off its dot.
+const DOT = 6;
+const GAP = 7;
 
 const CycleDots: React.FC<{ step: number; fading: boolean }> = ({ step, fading }) => (
   <span
     className={`flex-shrink-0 rounded-full px-1.5 py-1 transition-opacity duration-300 ${fading ? "opacity-0" : "opacity-100"}`}
     style={{ background: "var(--theme-bg-surface)" }}
   >
-    <span className="relative flex items-center gap-1">
+    <svg width="0" height="0" className="absolute">
+      <filter id="cycle-goo" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="blur" />
+        <feColorMatrix
+          in="blur"
+          values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9"
+        />
+      </filter>
+    </svg>
+    <span
+      className="relative flex items-center"
+      style={{ gap: GAP, height: DOT, filter: "url(#cycle-goo)" }}
+    >
       {CYCLE_STEPS.map((i) => (
-        <span key={i} className="w-1 h-1 rounded-full" style={{ background: "var(--theme-fg-faint)" }} />
+        <span
+          key={i}
+          className="rounded-full"
+          style={{ width: DOT, height: DOT, background: "var(--theme-fg-faint)" }}
+        />
       ))}
-      {/* w-1 + gap-1 = an 8px pitch; the track is exactly h-1 so top-0 needs no vertical centering to fight the slide. */}
       <span
-        className="absolute top-0 left-0 w-1 h-1 rounded-full transition-transform duration-200 ease-out"
-        style={{ background: "var(--theme-accent)", transform: `translateX(${step * 8}px)` }}
+        className="absolute top-0 left-0 rounded-full"
+        style={{
+          width: DOT,
+          height: DOT,
+          background: "var(--theme-accent)",
+          transform: `translateX(${step * (DOT + GAP)}px)`,
+          transition: "transform 300ms var(--ease-spring-soft)",
+        }}
       />
     </span>
   </span>
@@ -109,12 +134,13 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
         );
       })}
 
-      {(cycleShown || currentBranch || repoName) && (
+      {cycleShown && <CycleDots step={cycleStep} fading={cycleFading} />}
+
+      {(currentBranch || repoName) && (
         <div
           className="flex items-center gap-1.5 min-w-0 overflow-hidden ml-auto text-xs"
           title={directory}
         >
-          {cycleShown && <CycleDots step={cycleStep} fading={cycleFading} />}
           {currentBranch && (
             <>
               {isWorktree && (
