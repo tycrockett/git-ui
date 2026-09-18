@@ -91,8 +91,16 @@ class McpServer {
   _startHttp() {
     this._http = http.createServer((req, res) => {
       if (req.method !== "POST") {
-        // Spec: 405 when the server offers no server-to-client SSE stream.
-        res.writeHead(req.method === "DELETE" ? 204 : 405).end();
+        if (req.method === "DELETE") {
+          res.writeHead(204).end();
+          return;
+        }
+        // Spec: 405 on /mcp when the server offers no server-to-client SSE stream,
+        // 404 elsewhere so OAuth discovery reads "no auth here" -- it JSON.parses the
+        // body, and an empty one surfaced as "Unexpected end of JSON input" instead.
+        const mcpPath = req.url.split("?")[0] === "/mcp";
+        res.writeHead(mcpPath ? 405 : 404, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: mcpPath ? "method_not_allowed" : "not_found" }));
         return;
       }
       let body = "";
