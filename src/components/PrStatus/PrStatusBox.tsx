@@ -26,6 +26,8 @@ import {
   checkUrl,
   commentTime,
   mergeBlockedReason,
+  mergeError,
+  needsAdmin,
   prComments,
   reviewLabel,
   reviewers,
@@ -123,6 +125,8 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
   // has already moved — merging then would land a PR the card isn't showing.
   const mergeable = canMerge(card) && !loading;
   const blocked = loading ? "Loading this directory's pull request" : mergeBlockedReason(card);
+  const failure = mergeError(error);
+  const admin = !loading && (needsAdmin(card) || failure.adminRequired);
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(card.url);
@@ -141,13 +145,13 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
     setArmed(false);
     setMerging(true);
     setError("");
-    const res = await mergePr(directory);
+    const res = await mergePr(directory, admin);
     setMerging(false);
     if (res.ok) {
       setMergedPr(card);
       bumpRefresh((n) => n + 1);
     }
-    else setError(res.error.split("\n").filter(Boolean).pop() || "merge failed");
+    else setError(res.error || "merge failed");
   };
 
   const done = !!mergedPr;
@@ -223,7 +227,12 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
           title={
             done
               ? "Dismiss"
-              : blocked || (armed ? "Click again to merge" : "Squash merge and delete the branch")
+              : blocked ||
+                (armed
+                  ? "Click again to merge"
+                  : admin
+                    ? "Squash merge with admin privileges, bypassing branch protection"
+                    : "Squash merge and delete the branch")
           }
           className="ml-auto flex-shrink-0 flex items-center gap-1 px-2 py-1 rounded-md transition-colors cursor-pointer disabled:cursor-not-allowed"
           style={{
@@ -240,7 +249,17 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
           ) : (
             <GitMergeIcon size={12} weight="bold" />
           )}
-          {merging ? "merging" : done ? "close" : armed ? "confirm" : "merge"}
+          {merging
+            ? "merging"
+            : done
+              ? "close"
+              : armed
+                ? admin
+                  ? "confirm admin"
+                  : "confirm"
+                : admin
+                  ? "admin merge"
+                  : "merge"}
         </button>
       </div>
 
@@ -405,7 +424,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
 
       {error && (
         <div className="mt-2 leading-snug" style={{ color: "var(--theme-error)" }}>
-          {error}
+          {failure.message}
         </div>
       )}
     </div>
