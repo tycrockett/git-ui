@@ -151,8 +151,8 @@ const AnimatedChipList: React.FC<{
       style={{ gridTemplateRows: hasLive ? "1fr" : "0fr" }}
     >
       <div className={animating ? "overflow-hidden" : ""}>
-        {/* One scrim for the whole column, insetteed 4px so the chips still start in the caret's column. */}
-        <div className="flex flex-col gap-0.5 ml-3 mr-2 mt-0.5 mb-1.5 px-1 py-1.5 rounded bg-[var(--chip-scrim,transparent)]">
+        {/* Margin + padding sum to 16px so the chips still start in the caret's column. */}
+        <div className="flex flex-col gap-0.5 ml-1 mr-1 mt-1 mb-1.5 px-3 py-2.5 rounded bg-[var(--chip-scrim,transparent)]">
           {items.map((it) => (
             <div
               key={it.item.id}
