@@ -64,6 +64,23 @@ const withAlpha = (hex: string, alpha: number): string => {
   return `${hex}${a}`;
 };
 
+// WCAG relative luminance, not a channel average — #fbbf24 and #2dd4bf read far brighter than the other swatches and white on them fails.
+const onColor = (hex: string): string => {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return "#ffffff";
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const [r, g, b] = [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? "#101010" : "#ffffff";
+};
+
+// Chips keep a black scrim of their own, so their label stays white even on a fill light enough to need dark text.
+const onFill = (hex: string): React.CSSProperties =>
+  ({
+    "--row-fg": onColor(hex),
+    "--row-fg-faint": withAlpha(onColor(hex), 0.62),
+    "--chip-scrim": "rgba(0, 0, 0, 0.35)",
+    "--chip-fg": "rgba(255, 255, 255, 0.92)",
+  }) as React.CSSProperties;
+
 // A group has no color of its own — it shows the one its rows agree on, so
 // coloring the group is just coloring its tabs.
 const sharedColor = <T extends { color?: string }>(rows: T[]): string | undefined =>
@@ -536,7 +553,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const isWorktree = worktreePaths.has(tab.path);
     const tabColor = tab.color;
     const inactiveColor = tabColor || "var(--theme-fg-muted)";
-    const activeColor = tabColor || "var(--theme-fg)";
+    const activeColor = "var(--row-fg, var(--theme-fg))";
     const showClose = isActive || isGone;
     const repoName = repoNames[tab.path];
     const created = createdAt[tab.path];
@@ -552,7 +569,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             <BranchStatusIndicator status={statuses?.[tab.path]} />
             <span
               className="truncate min-w-0 text-[10px]"
-              style={{ color: "var(--theme-fg-faint)", fontWeight: 400 }}
+              style={{ color: "var(--row-fg-faint, var(--theme-fg-faint))", fontWeight: 400 }}
               title={created ? `Created ${new Date(created).toLocaleString()}` : undefined}
             >
               {[repoName, showBranch && branch, created && formatAge(Date.now() - created)]
@@ -571,7 +588,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               }}
               title={portNums.length > 1 ? `Ports ${portNums.join(", ")}` : undefined}
               className="flex-shrink-0 flex items-center gap-1 rounded-full pl-1 pr-1.5 py-0.5 text-[10px] leading-none tabular-nums cursor-pointer transition-colors hover:brightness-150"
-              style={{ background: "rgba(0, 0, 0, 0.35)", color: "var(--theme-fg-muted)" }}
+              style={{ background: "rgba(0, 0, 0, 0.35)", color: "var(--chip-fg, var(--theme-fg-muted))" }}
             >
               <span className="w-1.5 h-1.5 rounded-full" style={{ background: "#22c55e" }} />
               {portNums[0]}
@@ -579,13 +596,13 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             </button>
           )}
           {isWorktree && (
-            <TreeStructureIcon size={12} className="text-amber-400 flex-shrink-0" />
+            <TreeStructureIcon size={12} className="flex-shrink-0" style={{ color: "var(--row-fg, #fbbf24)" }} />
           )}
           <span className="relative flex-shrink-0 flex items-center justify-center" style={{ width: 18, height: 18 }}>
             {!isPinned && index >= 0 && index < 9 && (
               <span
                 className={`pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] transition-opacity ${showClose ? "opacity-0" : "opacity-50 group-hover:opacity-0"}`}
-                style={{ color: isActive ? "var(--theme-fg)" : "var(--theme-fg-muted)" }}
+                style={{ color: isActive ? "var(--row-fg, var(--theme-fg))" : "var(--theme-fg-muted)" }}
               >
                 {"⌘"}{index + 1}
               </span>
@@ -609,7 +626,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         >
           {/* Inner wrapper, not the padded row: the caret measures from its left
               edge and has to land in the same column as the chips below. */}
-          <div data-chip-id={tab.path} className="flex items-center gap-2 min-w-0">
+          <div data-chip-id={tab.path} className="flex items-center gap-2 min-w-0 -mx-1 px-1">
             {isPinned && (
               <PushPinIcon
                 size={11}
@@ -637,7 +654,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         key={term.sessionId}
         data-chip-id={term.id}
         title={`Terminal ${i + 1} — ${term.cwd} (${label})${info?.needsInput ? " — waiting for you" : ""}`}
-        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
+        className="flex items-center gap-1.5 w-full min-w-0 rounded -mx-1 px-1 py-0.5 bg-[var(--chip-scrim,transparent)] cursor-pointer"
         onClick={(e) => {
           e.stopPropagation();
           onChipClick?.(workspacePath, term.id);
@@ -649,7 +666,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         >
           <TerminalIcon size={9} weight="bold" />
         </span>
-        <span className="truncate text-xs" style={{ color: "var(--theme-fg-muted)" }}>
+        <span className="truncate text-xs" style={{ color: "var(--chip-fg, var(--theme-fg-muted))" }}>
           {label}
         </span>
       </div>
@@ -666,7 +683,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       <div
         data-chip-id={`pr:${pr.number}`}
         title={pr.url}
-        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px]"
+        className="flex items-center gap-1.5 w-full min-w-0 rounded -mx-1 px-1 py-0.5 bg-[var(--chip-scrim,transparent)]"
       >
         <span
           className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${badge === "running" ? "terminal-pulse" : ""}`}
@@ -674,7 +691,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         >
           <GithubLogoIcon size={9} weight="bold" />
         </span>
-        <span className="truncate text-xs" style={{ color: "var(--theme-fg-muted)" }}>
+        <span className="truncate text-xs" style={{ color: "var(--chip-fg, var(--theme-fg-muted))" }}>
           #{pr.number} {pr.title}
         </span>
       </div>
@@ -688,7 +705,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       key={web.id}
       data-chip-id={web.id}
       title={web.url}
-      className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
+      className="flex items-center gap-1.5 w-full min-w-0 rounded -mx-1 px-1 py-0.5 bg-[var(--chip-scrim,transparent)] cursor-pointer"
       onClick={(e) => {
         e.stopPropagation();
         onChipClick?.(workspacePath, web.id);
@@ -700,7 +717,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       >
         <GlobeIcon size={9} weight="bold" />
       </span>
-      <span className="truncate text-xs" style={{ color: "var(--theme-fg-muted)" }}>
+      <span className="truncate text-xs" style={{ color: "var(--chip-fg, var(--theme-fg-muted))" }}>
         {webTabLabel(web.url)}
       </span>
     </div>
@@ -715,7 +732,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         key={panel.id}
         data-chip-id={panel.id}
         title={panel.label}
-        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
+        className="flex items-center gap-1.5 w-full min-w-0 rounded -mx-1 px-1 py-0.5 bg-[var(--chip-scrim,transparent)] cursor-pointer"
         onClick={(e) => {
           e.stopPropagation();
           onChipClick?.(workspacePath, panel.id);
@@ -727,7 +744,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         >
           <Icon size={9} weight="bold" />
         </span>
-        <span className="truncate text-xs" style={{ color: "var(--theme-fg-muted)" }}>
+        <span className="truncate text-xs" style={{ color: "var(--chip-fg, var(--theme-fg-muted))" }}>
           {panel.label}
         </span>
       </div>
@@ -742,7 +759,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const isActive = currentDirectory === tab.path;
     const isDragging = dragPath === tab.path;
     const tabColor = tab.color;
-    const activeBg = tabColor ? withAlpha(tabColor, 0.18) : "var(--theme-bg-surface)";
+    const filled = isActive && !!tabColor;
+    const activeBg = tabColor || "var(--theme-bg-surface)";
     const inactiveBg = "rgba(255, 255, 255, 0.035)";
     return (
       <div
@@ -763,10 +781,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         style={{
           background: isActive ? activeBg : inactiveBg,
           opacity: isDragging ? 0.4 : 1,
-          // Outline, not border — it draws outside the box, so no layout shift
-          // between the active and inactive card. Transparent (not unset) at rest
-          // so transition-colors has an outline-color to interpolate.
-          outline: `1px solid ${isActive && tabColor ? tabColor : "transparent"}`,
+          // Transparent, never unset: transition-colors needs an outline-color to interpolate.
+          outline: "1px solid transparent",
+          boxShadow: filled ? "0 1px 3px rgba(0, 0, 0, 0.35)" : undefined,
+          ...(filled ? onFill(tabColor!) : {}),
         }}
         onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = inactiveBg; }}

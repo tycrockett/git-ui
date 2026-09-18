@@ -57,7 +57,7 @@ export const BranchStatusIndicator: React.FC<{ status?: BranchStatus }> = ({
           // Key change remounts the span, which replays the mount animation.
           key={`${status.ahead}-${status.behind}`}
           className="animate-bump inline-block text-[9px] leading-none"
-          style={{ color: "var(--theme-fg-muted)" }}
+          style={{ color: "var(--row-fg-faint, var(--theme-fg-muted))" }}
         >
           {status.ahead > 0 ? `↑${status.ahead}` : ""}
           {status.behind > 0 ? `↓${status.behind}` : ""}
@@ -71,6 +71,8 @@ export const BranchStatusIndicator: React.FC<{ status?: BranchStatus }> = ({
           boxSizing: "border-box",
           background: filled ? color : "transparent",
           border: `1.5px ${status.hasCommits ? "solid" : "dashed"} ${color}`,
+          // The amber dot sits on an amber tab fill, so it carries its own separation ring.
+          boxShadow: "0 0 0 1px rgba(0, 0, 0, 0.35)",
         }}
       />
     </span>
