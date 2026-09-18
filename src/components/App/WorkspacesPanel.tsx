@@ -10,6 +10,7 @@ import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceA
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
 import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, pinnedChippedCollapsedAtom, toggleGroupCollapsedAtom, togglePinnedSectionAtom, collapseTickAtom } from "../../stores/searchStore";
 import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
+import { darken } from "../../stores/themeStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 import { StackCaret } from "../StackCaret";
@@ -150,7 +151,8 @@ const AnimatedChipList: React.FC<{
       style={{ gridTemplateRows: hasLive ? "1fr" : "0fr" }}
     >
       <div className={animating ? "overflow-hidden" : ""}>
-        <div className="flex flex-col gap-0.5 pl-4 pr-2 pt-0.5 pb-1.5">
+        {/* One scrim for the whole column, insetteed 4px so the chips still start in the caret's column. */}
+        <div className="flex flex-col gap-0.5 ml-3 mr-2 mt-0.5 mb-1.5 px-1 py-0.5 rounded bg-[var(--chip-scrim,transparent)]">
           {items.map((it) => (
             <div
               key={it.item.id}
@@ -626,7 +628,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         >
           {/* Inner wrapper, not the padded row: the caret measures from its left
               edge and has to land in the same column as the chips below. */}
-          <div data-chip-id={tab.path} className="flex items-center gap-2 min-w-0 -mx-1 px-1">
+          <div data-chip-id={tab.path} className="flex items-center gap-2 min-w-0">
             {isPinned && (
               <PushPinIcon
                 size={11}
@@ -654,7 +656,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         key={term.sessionId}
         data-chip-id={term.id}
         title={`Terminal ${i + 1} — ${term.cwd} (${label})${info?.needsInput ? " — waiting for you" : ""}`}
-        className="flex items-center gap-1.5 w-full min-w-0 rounded -mx-1 px-1 py-0.5 bg-[var(--chip-scrim,transparent)] cursor-pointer"
+        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
         onClick={(e) => {
           e.stopPropagation();
           onChipClick?.(workspacePath, term.id);
@@ -683,7 +685,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       <div
         data-chip-id={`pr:${pr.number}`}
         title={pr.url}
-        className="flex items-center gap-1.5 w-full min-w-0 rounded -mx-1 px-1 py-0.5 bg-[var(--chip-scrim,transparent)]"
+        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px]"
       >
         <span
           className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${badge === "running" ? "terminal-pulse" : ""}`}
@@ -705,7 +707,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       key={web.id}
       data-chip-id={web.id}
       title={web.url}
-      className="flex items-center gap-1.5 w-full min-w-0 rounded -mx-1 px-1 py-0.5 bg-[var(--chip-scrim,transparent)] cursor-pointer"
+      className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
       onClick={(e) => {
         e.stopPropagation();
         onChipClick?.(workspacePath, web.id);
@@ -732,7 +734,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         key={panel.id}
         data-chip-id={panel.id}
         title={panel.label}
-        className="flex items-center gap-1.5 w-full min-w-0 rounded -mx-1 px-1 py-0.5 bg-[var(--chip-scrim,transparent)] cursor-pointer"
+        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
         onClick={(e) => {
           e.stopPropagation();
           onChipClick?.(workspacePath, panel.id);
@@ -759,8 +761,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const isActive = currentDirectory === tab.path;
     const isDragging = dragPath === tab.path;
     const tabColor = tab.color;
-    const filled = isActive && !!tabColor;
-    const activeBg = tabColor || "var(--theme-bg-surface)";
+    // The swatch at full strength swamped the card, so the fill is the same hue at half value.
+    const fill = tabColor && darken(tabColor, 0.5);
+    const filled = isActive && !!fill;
+    const activeBg = fill || "var(--theme-bg-surface)";
     const inactiveBg = "rgba(255, 255, 255, 0.035)";
     return (
       <div
@@ -784,7 +788,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           // Transparent, never unset: transition-colors needs an outline-color to interpolate.
           outline: "1px solid transparent",
           boxShadow: filled ? "0 1px 3px rgba(0, 0, 0, 0.35)" : undefined,
-          ...(filled ? onFill(tabColor!) : {}),
+          ...(filled ? onFill(fill!) : {}),
         }}
         onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = inactiveBg; }}

@@ -19,7 +19,7 @@ function lighten(hex: string, amount: number): string {
   return `#${f(r).toString(16).padStart(2, "0")}${f(g).toString(16).padStart(2, "0")}${f(b).toString(16).padStart(2, "0")}`;
 }
 
-function darken(hex: string, amount: number): string {
+export function darken(hex: string, amount: number): string {
   const [r, g, b] = hexToRgb(hex);
   const f = (c: number) => Math.max(0, Math.round(c * (1 - amount)));
   return `#${f(r).toString(16).padStart(2, "0")}${f(g).toString(16).padStart(2, "0")}${f(b).toString(16).padStart(2, "0")}`;
