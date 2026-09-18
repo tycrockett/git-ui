@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getPrForBranch, type PrInfo } from "../services/git/gitUtils";
+import { checkCounts, CHECK_POLL_MS } from "../services/git/prStatus";
 import type { BranchStatus } from "../types/app";
 
 type Entry = { branch: string | null; pr: PrInfo | null };
@@ -100,6 +101,19 @@ export const useTabPrs = (
       return { ...prev, [activePath]: { branch: activeBranch, pr: activePr } };
     });
   }, [activePath, activeBranch, activePr]);
+
+  // A background PR with checks in flight is the one thing that goes stale on
+  // its own clock, so those paths — and only those — stay on a timer.
+  const runningKey = Object.entries(entries)
+    .filter(([, e]) => e.pr && checkCounts(e.pr.statusCheckRollup).running > 0)
+    .map(([path]) => path)
+    .sort()
+    .join("|");
+  useEffect(() => {
+    if (!runningKey) return;
+    const id = setInterval(() => void fetchPaths(runningKey.split("|")), CHECK_POLL_MS);
+    return () => clearInterval(id);
+  }, [runningKey, fetchPaths]);
 
   // Coming back to the app is the one moment a background PR is worth re-asking
   // GitHub about — checks finish and reviews land while you're elsewhere.

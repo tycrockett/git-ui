@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAtom } from "jotai";
 import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
 import { getPrForBranch, getPrThreads, type PrInfo } from "../services/git/gitUtils";
-import { checkCounts } from "../services/git/prStatus";
-
-const CHECK_POLL_MS = 15000;
+import { checkCounts, CHECK_POLL_MS } from "../services/git/prStatus";
 
 // The open PR for `branch` in `directory`, or null when there is none.
 // Merged and closed PRs are filtered out — a landed PR isn't worth an icon.
@@ -55,8 +53,7 @@ export const usePr = (
       });
   }, [directory, branch, refreshTrigger, tick]);
 
-  // Checks finish on GitHub's clock, which nothing local observes. Poll only
-  // while something is actually running, and only this hook — bumping
+  // Poll only while something is actually running, and only here — bumping
   // gitStatusRefreshTriggerAtom would put every git probe in the app on a timer.
   const running = pr ? checkCounts(pr.statusCheckRollup).running : 0;
   useEffect(() => {

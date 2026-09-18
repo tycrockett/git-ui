@@ -32,6 +32,10 @@ export const checkName = (c: PrCheck): string => c.name || c.context || "check";
 
 export const checkUrl = (c: PrCheck): string => c.detailsUrl || c.targetUrl || "";
 
+// Checks finish on GitHub's clock, which nothing local observes — every caller
+// that polls a running PR uses this one interval.
+export const CHECK_POLL_MS = 15000;
+
 export const checkCounts = (rollup?: PrCheck[] | null): CheckCounts => {
   const counts = { running: 0, failed: 0, passed: 0 };
   for (const c of rollup || []) counts[checkState(c)]++;

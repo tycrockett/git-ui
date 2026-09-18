@@ -661,6 +661,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const renderPr = (workspacePath: string) => {
     const pr = prsByPath?.[workspacePath];
     if (!pr) return null;
+    const badge = prBadge(pr);
     return (
       <div
         data-chip-id={`pr:${pr.number}`}
@@ -668,8 +669,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px]"
       >
         <span
-          className="flex items-center justify-center flex-shrink-0 rounded-[3px]"
-          style={{ width: 12, height: 12, background: PR_BADGE_BG[prBadge(pr)], color: "var(--theme-bg)" }}
+          className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${badge === "running" ? "terminal-pulse" : ""}`}
+          style={{ width: 12, height: 12, background: PR_BADGE_BG[badge], color: "var(--theme-bg)", "--pulse-color": PR_BADGE_BG[badge] } as React.CSSProperties}
         >
           <GithubLogoIcon size={9} weight="bold" />
         </span>
