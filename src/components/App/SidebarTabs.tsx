@@ -24,20 +24,20 @@ const TABS: { mode: Mode; Icon: React.ComponentType<any>; label: string }[] = [
 const CYCLE_STEPS = [0, 1, 2];
 // Explicit px, not Tailwind spacing: :root sets font-size 75%, so w-1/gap-1 are 3px
 // not 4 and every rem-derived guess at the pitch lands the slider off its dot.
-const DOT = 6;
-const GAP = 7;
+const DOT = 10;
+const GAP = 6;
 
 const CycleDots: React.FC<{ step: number; fading: boolean }> = ({ step, fading }) => (
   <span
-    className={`flex-shrink-0 rounded-full px-1.5 py-1 transition-opacity duration-300 ${fading ? "opacity-0" : "opacity-100"}`}
+    className={`flex-shrink-0 rounded-full px-1 py-0.5 transition-opacity duration-300 ${fading ? "opacity-0" : "opacity-100"}`}
     style={{ background: "var(--theme-bg-surface)" }}
   >
     <svg width="0" height="0" className="absolute">
-      <filter id="cycle-goo" x="-30%" y="-30%" width="160%" height="160%">
-        <feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="blur" />
+      <filter id="cycle-goo" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur" />
         <feColorMatrix
           in="blur"
-          values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9"
+          values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10"
         />
       </filter>
     </svg>
