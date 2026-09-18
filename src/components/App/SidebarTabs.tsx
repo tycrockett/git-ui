@@ -23,18 +23,21 @@ const TABS: { mode: Mode; Icon: React.ComponentType<any>; label: string }[] = [
 
 const CYCLE_STEPS = [0, 1, 2];
 
-const CycleDots: React.FC<{ step: number }> = ({ step }) => (
+const CycleDots: React.FC<{ step: number; fading: boolean }> = ({ step, fading }) => (
   <span
-    className="flex-shrink-0 flex items-center gap-1 rounded-full px-1.5 py-1"
+    className={`flex-shrink-0 rounded-full px-1.5 py-1 transition-opacity duration-300 ${fading ? "opacity-0" : "opacity-100"}`}
     style={{ background: "var(--theme-bg-surface)" }}
   >
-    {CYCLE_STEPS.map((i) => (
+    <span className="relative flex items-center gap-1">
+      {CYCLE_STEPS.map((i) => (
+        <span key={i} className="w-1 h-1 rounded-full" style={{ background: "var(--theme-fg-faint)" }} />
+      ))}
+      {/* w-1 + gap-1 = an 8px pitch; the track is exactly h-1 so top-0 needs no vertical centering to fight the slide. */}
       <span
-        key={i}
-        className="w-1 h-1 rounded-full"
-        style={{ background: i === step ? "var(--theme-accent)" : "var(--theme-fg-faint)" }}
+        className="absolute top-0 left-0 w-1 h-1 rounded-full transition-transform duration-200 ease-out"
+        style={{ background: "var(--theme-accent)", transform: `translateX(${step * 8}px)` }}
       />
-    ))}
+    </span>
   </span>
 );
 
@@ -49,12 +52,20 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
 
   const cycleStep = useAtomValue(cycleStepAtom);
   const collapseTick = useAtomValue(collapseTickAtom);
-  const [showCycle, setShowCycle] = useState(false);
+  const [cycleShown, setCycleShown] = useState(false);
+  const [cycleFading, setCycleFading] = useState(false);
+  // Unmount trails the fade — it can't fade while gone, and staying mounted would
+  // cost the branch label the pill's width for the whole session.
   useEffect(() => {
     if (!collapseTick) return;
-    setShowCycle(true);
-    const id = setTimeout(() => setShowCycle(false), 4000);
-    return () => clearTimeout(id);
+    setCycleShown(true);
+    setCycleFading(false);
+    const out = setTimeout(() => setCycleFading(true), 1000);
+    const gone = setTimeout(() => setCycleShown(false), 1300);
+    return () => {
+      clearTimeout(out);
+      clearTimeout(gone);
+    };
   }, [collapseTick]);
 
   // Same fetch-and-cancel shape as FileTree's header. `getRepoName` resolves a
@@ -98,12 +109,12 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
         );
       })}
 
-      {(showCycle || currentBranch || repoName) && (
+      {(cycleShown || currentBranch || repoName) && (
         <div
           className="flex items-center gap-1.5 min-w-0 overflow-hidden ml-auto text-xs"
           title={directory}
         >
-          {showCycle && <CycleDots step={cycleStep} />}
+          {cycleShown && <CycleDots step={cycleStep} fading={cycleFading} />}
           {currentBranch && (
             <>
               {isWorktree && (
