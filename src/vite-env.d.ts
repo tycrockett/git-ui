@@ -281,6 +281,7 @@ interface Window {
       id: number,
       rect?: { x: number; y: number; width: number; height: number }
     ) => Promise<string | null>;
+    saveImage: (dataUrl: string, filePath: string) => Promise<string | null>;
     onKey: (
       callback: (input: {
         key: string;
