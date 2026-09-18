@@ -3,6 +3,7 @@ import {
   toggleEditorAtom,
   closeEditorAtom,
   toggleSidebarAtom,
+  togglePrPanelAtom,
   nudgeSidebarWidthAtom,
   openTerminalAtom,
   prevTabAtom,
@@ -126,6 +127,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "cmd+shift+]", command: "editor.nextTab" },
   { key: "cmd+b",  command: "sidebar.toggle" },
   { key: "ctrl+b", command: "sidebar.toggle" },
+  { key: "cmd+shift+p", command: "pr.toggle" },
+  { key: "ctrl+shift+p", command: "pr.toggle" },
   { key: "cmd+shift+f", command: "search.toggle" },
   { key: "ctrl+shift+f", command: "search.toggle" },
   { key: "cmd+t",  command: "input.focus" },
@@ -228,6 +231,9 @@ export function createCommandHandlers(deps: {
     },
     "sidebar.nudgeWidth": () => {
       store.set(nudgeSidebarWidthAtom);
+    },
+    "pr.toggle": () => {
+      store.set(togglePrPanelAtom);
     },
     "search.toggle": () => {
       store.set(toggleSearchPanelAtom);

@@ -2013,3 +2013,11 @@ export const nudgeSidebarWidthAtom = atom(null, (_get, set) => {
   clearTimeout(nudgeTimer);
   nudgeTimer = setTimeout(() => set(sidebarWidthNudgeAtom, 0), 200);
 });
+
+// --- PR panel ---
+
+export const prPanelCollapsedAtom = atom(false);
+
+export const togglePrPanelAtom = atom(null, (get, set) => {
+  set(prPanelCollapsedAtom, !get(prPanelCollapsedAtom));
+});

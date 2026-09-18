@@ -620,7 +620,7 @@ function App() {
     }
     prevDirectoryRef.current = next;
   }, [settings.directory, switchWorkspace]);
-  const { leftPaneWidth, handleDividerMouseDown } = useSplitPane(300);
+  const { width: leftPaneWidth, handleDividerMouseDown } = useSplitPane(300);
   const currentBranchInfo = gitStatus.branches?.list?.find(
     (b: { name: string }) => b.name === gitStatus.branches?.current
   );
@@ -744,6 +744,12 @@ function App() {
             </div>
           </>
         )}
+        <PrStatusBox
+          pr={prDirectory === settings.directory ? pr : null}
+          loading={prLoading}
+          directory={settings.directory}
+          onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
+        />
       </div>
       <ResultsDropdown
         open={resultsOpen}
@@ -767,12 +773,6 @@ function App() {
         onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
       />
       <HintOverlay />
-      <PrStatusBox
-        pr={prDirectory === settings.directory ? pr : null}
-        loading={prLoading}
-        directory={settings.directory}
-        onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
-      />
       <PaneOverlay />
       <WorkspaceOverlay
         onSwitch={(path) => void wrappedSubmit(`cd ${path} --absolute`, setCmd)}

@@ -2,27 +2,31 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import { useAtomValue } from "jotai";
 import { sidebarWidthNudgeAtom } from "../stores/editorStore";
 
-const STORE_KEY = "left-pane-width.json";
+interface SplitPaneOptions {
+  storeKey?: string;
+  fromRight?: boolean;
+}
 
-export function useSplitPane(defaultWidth = 400) {
-  const [leftPaneWidth, setLeftPaneWidth] = useState(defaultWidth);
+export function useSplitPane(defaultWidth = 400, opts: SplitPaneOptions = {}) {
+  const { storeKey = "left-pane-width.json", fromRight = false } = opts;
+  const [paneWidth, setPaneWidth] = useState(defaultWidth);
   const nudge = useAtomValue(sidebarWidthNudgeAtom);
   const dragging = useRef(false);
   const widthRef = useRef(defaultWidth);
 
   const applyWidth = useCallback((w: number) => {
     widthRef.current = w;
-    setLeftPaneWidth(w);
+    setPaneWidth(w);
   }, []);
 
   useEffect(() => {
     window.store
-      .read(STORE_KEY)
+      .read(storeKey)
       .then((stored) => {
         if (stored && typeof stored.width === "number") applyWidth(stored.width);
       })
       .catch(() => {});
-  }, [applyWidth]);
+  }, [applyWidth, storeKey]);
 
   const handleDividerMouseDown = useCallback(
     (e: React.MouseEvent) => {
@@ -31,10 +35,8 @@ export function useSplitPane(defaultWidth = 400) {
 
       const onMouseMove = (ev: MouseEvent) => {
         if (!dragging.current) return;
-        const clamped = Math.max(
-          100,
-          Math.min(ev.clientX, window.innerWidth - 300)
-        );
+        const x = fromRight ? window.innerWidth - ev.clientX : ev.clientX;
+        const clamped = Math.max(100, Math.min(x, window.innerWidth - 300));
         applyWidth(clamped);
       };
 
@@ -44,7 +46,7 @@ export function useSplitPane(defaultWidth = 400) {
         document.removeEventListener("mouseup", onMouseUp);
         document.body.style.cursor = "";
         document.body.classList.remove("dragging");
-        window.store.write(STORE_KEY, { width: widthRef.current }).catch(() => {});
+        window.store.write(storeKey, { width: widthRef.current }).catch(() => {});
       };
 
       document.body.style.cursor = "col-resize";
@@ -52,8 +54,8 @@ export function useSplitPane(defaultWidth = 400) {
       document.addEventListener("mousemove", onMouseMove);
       document.addEventListener("mouseup", onMouseUp);
     },
-    [applyWidth]
+    [applyWidth, fromRight, storeKey]
   );
 
-  return { leftPaneWidth: leftPaneWidth + nudge, handleDividerMouseDown };
+  return { width: paneWidth + (fromRight ? 0 : nudge), handleDividerMouseDown };
 }

@@ -1,21 +1,24 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   CaretDownIcon,
+  CaretRightIcon,
   ChatCircleIcon,
   CheckCircleIcon,
   CheckIcon,
   CopyIcon,
-  GitMergeIcon,
+  GithubLogoIcon,
   GitPullRequestIcon,
   SealCheckIcon,
   SealQuestionIcon,
   SealWarningIcon,
   SpinnerIcon,
+  TrashIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react";
-import { useSetAtom } from "jotai";
+import { useAtom, useSetAtom } from "jotai";
 import { gitStatusRefreshTriggerAtom } from "../../stores/gitStatusTriggerStore";
-import { openWebAtom } from "../../stores/editorStore";
+import { openWebAtom, prPanelCollapsedAtom } from "../../stores/editorStore";
+import { useSplitPane } from "../../hooks/useSplitPane";
 import { CommentBody } from "./CommentBody";
 import { mergePr, type PrInfo } from "../../services/git/gitUtils";
 import {
@@ -28,10 +31,12 @@ import {
   mergeBlockedReason,
   mergeError,
   needsAdmin,
+  prBadge,
   prComments,
   reviewLabel,
   reviewers,
   type CheckState,
+  type PrBadge,
 } from "../../services/git/prStatus";
 
 interface PrStatusBoxProps {
@@ -49,6 +54,13 @@ const CHECK_ICON: Record<CheckState, CheckStyle> = {
   running: { Icon: SpinnerIcon, color: "var(--theme-warning)", spin: true },
   failed: { Icon: WarningCircleIcon, color: "var(--theme-error)" },
   passed: { Icon: CheckCircleIcon, color: "var(--theme-success)" },
+};
+
+const BADGE_COLOR: Record<PrBadge, string> = {
+  failed: "var(--theme-error)",
+  running: "var(--theme-warning)",
+  approved: "var(--theme-success)",
+  idle: "var(--theme-fg-faint)",
 };
 
 const REVIEW_ICON: Record<string, CheckStyle> = {
@@ -72,6 +84,11 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
   const [mergedPr, setMergedPr] = useState<PrInfo | null>(null);
   const bumpRefresh = useSetAtom(gitStatusRefreshTriggerAtom);
   const openWeb = useSetAtom(openWebAtom);
+  const [collapsed, setCollapsed] = useAtom(prPanelCollapsedAtom);
+  const { width, handleDividerMouseDown } = useSplitPane(400, {
+    storeKey: "pr-pane-width.json",
+    fromRight: true,
+  });
   const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -156,25 +173,43 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
 
   const done = !!mergedPr;
 
+  if (collapsed)
+    return (
+      <button
+        onClick={() => setCollapsed(false)}
+        title={`${card.title} #${card.number}`}
+        className="w-7 h-full flex-shrink-0 flex flex-col items-center gap-2 pt-3 cursor-pointer"
+        style={{
+          background: "var(--theme-bg-widget)",
+          borderLeft: "1px solid var(--theme-border)",
+          color: "var(--theme-fg-muted)",
+        }}
+      >
+        <GithubLogoIcon size={15} weight="bold" />
+        <span
+          className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+          style={{ background: BADGE_COLOR[prBadge(card)] }}
+        />
+      </button>
+    );
+
   return (
     <div
-      className="animate-hint-pop"
+      className="animate-hint-pop relative h-full flex flex-col flex-shrink-0 overflow-hidden"
       style={{
-        position: "fixed",
-        top: 10,
-        right: 10,
-        width: 400,
-        zIndex: 40,
+        width,
         background: "var(--theme-bg-widget)",
-        border: "1px solid var(--theme-border)",
-        borderRadius: 10,
+        borderLeft: "1px solid var(--theme-border)",
         padding: "12px 14px",
-        boxShadow: "0 12px 40px rgba(0,0,0,0.45)",
         fontFamily: "monospace",
         fontSize: 12,
         color: "var(--theme-fg)",
       }}
     >
+      <div
+        className="absolute left-0 top-0 h-full w-1 -ml-0.5 z-10 cursor-col-resize"
+        onMouseDown={handleDividerMouseDown}
+      />
       <div className="flex items-start gap-2">
         <button
           onClick={() => onRunCommand("open")}
@@ -203,6 +238,14 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
           }}
         >
           {copied ? <CheckIcon size={13} weight="bold" /> : <CopyIcon size={13} weight="bold" />}
+        </button>
+        <button
+          onClick={() => setCollapsed(true)}
+          className="flex-shrink-0 mt-0.5 cursor-pointer"
+          title="Collapse pull request panel (⌘⇧P)"
+          style={{ background: "transparent", color: "var(--theme-fg-faint)" }}
+        >
+          <CaretRightIcon size={13} weight="bold" />
         </button>
       </div>
 
@@ -247,7 +290,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
           ) : done ? (
             <CheckIcon size={12} weight="bold" style={{ color: "var(--theme-success)" }} />
           ) : (
-            <GitMergeIcon size={12} weight="bold" />
+            <GithubLogoIcon size={12} weight="bold" />
           )}
           {merging
             ? "merging"
@@ -261,6 +304,22 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
                   ? "admin merge"
                   : "merge"}
         </button>
+
+        {done && (
+          <button
+            onClick={() => onRunCommand("del")}
+            title="Remove the worktree, delete the branch and close its workspace tab"
+            className="flex-shrink-0 flex items-center gap-1 px-2 py-1 rounded-md transition-colors cursor-pointer"
+            style={{
+              color: "var(--theme-fg-muted)",
+              background: "var(--theme-bg-surface)",
+              border: "1px solid var(--theme-border)",
+            }}
+          >
+            <TrashIcon size={12} weight="bold" />
+            clean up
+          </button>
+        )}
       </div>
 
       <div className="flex items-center gap-3 mt-2">
@@ -323,8 +382,8 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
 
       {expanded === "checks" && (
         <div
-          className="mt-2.5 pt-2.5 flex flex-col gap-1.5 overflow-y-auto overscroll-contain"
-          style={{ borderTop: "1px solid var(--theme-border)", maxHeight: "50vh" }}
+          className="mt-2.5 pt-2.5 flex-1 min-h-0 flex flex-col gap-1.5 overflow-y-auto overscroll-contain"
+          style={{ borderTop: "1px solid var(--theme-border)" }}
         >
           {rollup.map((c, i) => {
             const { Icon, color, spin } = CHECK_ICON[checkState(c)];
@@ -357,8 +416,8 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
 
       {expanded === "comments" && comments.length > 0 && (
         <div
-          className="mt-2.5 pt-2.5 flex flex-col gap-2 overflow-y-auto overscroll-contain"
-          style={{ borderTop: "1px solid var(--theme-border)", maxHeight: "50vh" }}
+          className="mt-2.5 pt-2.5 flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto overscroll-contain"
+          style={{ borderTop: "1px solid var(--theme-border)" }}
         >
           {comments.map((c, i) => (
             <details
