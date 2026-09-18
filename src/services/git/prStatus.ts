@@ -110,13 +110,13 @@ export const reviewLabel = (pr: PrInfo): string => {
 const DECIDING = ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"];
 
 // A later COMMENTED review doesn't undo an approval — only changes requested or a dismissal does.
-export const approvers = (pr: PrInfo): string[] => {
+export const reviewers = (pr: PrInfo): { login: string; state: string }[] => {
   const latest = new Map<string, string>();
   for (const r of [...(pr.reviews || [])].sort((a, b) =>
     a.submittedAt.localeCompare(b.submittedAt)
   ))
     if (DECIDING.includes(r.state)) latest.set(r.author?.login || "unknown", r.state);
-  return [...latest].filter(([, state]) => state === "APPROVED").map(([login]) => login);
+  return [...latest].map(([login, state]) => ({ login, state }));
 };
 
 export const canMerge = (pr: PrInfo): boolean =>

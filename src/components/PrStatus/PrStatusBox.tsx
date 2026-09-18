@@ -7,6 +7,9 @@ import {
   CopyIcon,
   GitMergeIcon,
   GitPullRequestIcon,
+  SealCheckIcon,
+  SealQuestionIcon,
+  SealWarningIcon,
   SpinnerIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react";
@@ -16,7 +19,6 @@ import { openWebAtom } from "../../stores/editorStore";
 import { CommentBody } from "./CommentBody";
 import { mergePr, type PrInfo } from "../../services/git/gitUtils";
 import {
-  approvers,
   canMerge,
   checkCounts,
   checkName,
@@ -26,6 +28,7 @@ import {
   mergeBlockedReason,
   prComments,
   reviewLabel,
+  reviewers,
   type CheckState,
 } from "../../services/git/prStatus";
 
@@ -46,10 +49,11 @@ const CHECK_ICON: Record<CheckState, CheckStyle> = {
   passed: { Icon: CheckCircleIcon, color: "var(--theme-success)" },
 };
 
-const REVIEW_COLOR: Record<string, string> = {
-  approved: "var(--theme-success)",
-  "changes requested": "var(--theme-error)",
-  "review required": "var(--theme-warning)",
+const REVIEW_ICON: Record<string, CheckStyle> = {
+  approved: { Icon: SealCheckIcon, color: "var(--theme-success)" },
+  "changes requested": { Icon: SealWarningIcon, color: "var(--theme-error)" },
+  "review required": { Icon: SealQuestionIcon, color: "var(--theme-warning)" },
+  "no reviews": { Icon: SealQuestionIcon, color: "var(--theme-fg-faint)" },
 };
 
 export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
@@ -109,8 +113,11 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
   const SummaryIcon = summary ? CHECK_ICON[summary].Icon : null;
   const comments = prComments(card);
   const review = reviewLabel(card);
-  const approvedBy = review === "approved" ? approvers(card).join(", ") : "";
-  const reviewColor = REVIEW_COLOR[review] || "var(--theme-fg-muted)";
+  const reviewNames = reviewers(card)
+    .filter((r) => r.state === card.reviewDecision)
+    .map((r) => r.login)
+    .join(", ");
+  const { Icon: ReviewIcon, color: reviewColor } = REVIEW_ICON[review];
   // A switch keeps the old PR on screen while the new one loads, and `directory`
   // has already moved — merging then would land a PR the card isn't showing.
   const mergeable = canMerge(card) && !loading;
@@ -194,7 +201,49 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
         </button>
       </div>
 
-      <div className="flex items-center flex-wrap gap-x-3 gap-y-1 mt-2.5">
+      <div className="flex items-center gap-2 mt-2.5">
+        <span
+          className="flex items-center gap-1.5 min-w-0"
+          title={review}
+          style={{ color: "var(--theme-fg-muted)" }}
+        >
+          <ReviewIcon
+            size={13}
+            weight="bold"
+            className="flex-shrink-0"
+            style={{ color: reviewColor }}
+          />
+          {reviewNames && <span className="truncate">{reviewNames}</span>}
+        </span>
+
+        <button
+          onClick={done ? () => setMergedPr(null) : handleMerge}
+          disabled={!done && (!mergeable || merging)}
+          title={
+            done
+              ? "Dismiss"
+              : blocked || (armed ? "Click again to merge" : "Squash merge and delete the branch")
+          }
+          className="ml-auto flex-shrink-0 flex items-center gap-1 px-2 py-1 rounded-md transition-colors cursor-pointer disabled:cursor-not-allowed"
+          style={{
+            color: armed ? "var(--theme-bg)" : "var(--theme-fg-muted)",
+            background: armed ? "var(--theme-accent)" : "var(--theme-bg-surface)",
+            border: `1px solid ${armed ? "var(--theme-accent)" : "var(--theme-border)"}`,
+            opacity: done || mergeable ? 1 : 0.4,
+          }}
+        >
+          {merging ? (
+            <SpinnerIcon size={12} weight="bold" className="animate-spin" />
+          ) : done ? (
+            <CheckIcon size={12} weight="bold" style={{ color: "var(--theme-success)" }} />
+          ) : (
+            <GitMergeIcon size={12} weight="bold" />
+          )}
+          {merging ? "merging" : done ? "close" : armed ? "confirm" : "merge"}
+        </button>
+      </div>
+
+      <div className="flex items-center gap-3 mt-2">
         <button
           onClick={() => setExpanded((v) => (v === "checks" ? null : "checks"))}
           disabled={rollup.length === 0}
@@ -249,44 +298,6 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
               className={`transition-transform ${expanded === "comments" ? "rotate-180" : ""}`}
             />
           )}
-        </button>
-
-        <span
-          className="px-1.5 py-0.5 rounded-full"
-          style={{
-            color: reviewColor,
-            border: `1px solid ${reviewColor}`,
-            fontSize: 10,
-          }}
-        >
-          {review}
-          {approvedBy && ` ${approvedBy}`}
-        </span>
-
-        <button
-          onClick={done ? () => setMergedPr(null) : handleMerge}
-          disabled={!done && (!mergeable || merging)}
-          title={
-            done
-              ? "Dismiss"
-              : blocked || (armed ? "Click again to merge" : "Squash merge and delete the branch")
-          }
-          className="ml-auto flex items-center gap-1 px-2 py-1 rounded-md transition-colors cursor-pointer disabled:cursor-not-allowed"
-          style={{
-            color: armed ? "var(--theme-bg)" : "var(--theme-fg-muted)",
-            background: armed ? "var(--theme-accent)" : "var(--theme-bg-surface)",
-            border: `1px solid ${armed ? "var(--theme-accent)" : "var(--theme-border)"}`,
-            opacity: done || mergeable ? 1 : 0.4,
-          }}
-        >
-          {merging ? (
-            <SpinnerIcon size={12} weight="bold" className="animate-spin" />
-          ) : done ? (
-            <CheckIcon size={12} weight="bold" style={{ color: "var(--theme-success)" }} />
-          ) : (
-            <GitMergeIcon size={12} weight="bold" />
-          )}
-          {merging ? "merging" : done ? "close" : armed ? "confirm" : "merge"}
         </button>
       </div>
 
