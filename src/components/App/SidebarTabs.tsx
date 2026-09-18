@@ -25,7 +25,7 @@ const CYCLE_STEPS = [0, 1, 2];
 // Explicit px, not Tailwind spacing: :root sets font-size 75%, so w-1/gap-1 are 3px
 // not 4 and every rem-derived guess at the pitch lands the slider off its dot.
 const DOT = 10;
-const GAP = 6;
+const GAP = 3;
 
 const CycleDots: React.FC<{ step: number; from: number; fading: boolean }> = ({
   step,
@@ -53,8 +53,8 @@ const CycleDots: React.FC<{ step: number; from: number; fading: boolean }> = ({
     >
       <svg width="0" height="0" className="absolute">
         <filter id="cycle-goo" x="-40%" y="-40%" width="180%" height="180%">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur" />
-          <feColorMatrix in="blur" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10" />
+          <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur" />
+          <feColorMatrix in="blur" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 26 -12" />
         </filter>
       </svg>
       <span
