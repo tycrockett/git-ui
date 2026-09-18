@@ -605,6 +605,18 @@ ipcMain.handle("webview:screenshot", async (_event, { id, rect }) => {
   return image.isEmpty() ? null : image.toDataURL();
 });
 
+// Writes a capture the renderer already holds. Returns the error instead of
+// throwing so a failed save doesn't take the captured image down with it.
+ipcMain.handle("webview:saveImage", async (_event, { dataUrl, filePath }) => {
+  try {
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, Buffer.from(dataUrl.replace(/^data:image\/\w+;base64,/, ""), "base64"));
+    return null;
+  } catch (err) {
+    return err.message;
+  }
+});
+
 // ---- Permissions ------------------------------------------------
 
 ipcMain.handle("permissions:list", () => {

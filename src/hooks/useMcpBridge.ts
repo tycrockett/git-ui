@@ -114,7 +114,7 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
     case "showInBolt":
       return handleShowInBolt(args);
     case "getInspectedElement":
-      return handleGetInspectedElement();
+      return handleGetInspectedElement(args);
     case "browse":
       return handleBrowse(args);
     case "runCommand":
@@ -960,11 +960,21 @@ function imageBlock(dataUrl: string): McpContent {
   return { type: "image", data: dataUrl.replace(/^data:image\/\w+;base64,/, ""), mimeType: "image/png" };
 }
 
-function handleGetInspectedElement(): McpToolResult {
+// Relative paths resolve against the open workspace; the renderer has no path module.
+async function saveShot(dataUrl: string, p: string): Promise<string> {
+  const dir = trimSlash(getDefaultStore().get(settingsAtom).directory);
+  const abs = p.startsWith("/") ? p : `${dir}/${p}`;
+  const err = await window.webview.saveImage(dataUrl, abs);
+  return err ? `Save failed: ${err}` : `Saved ${abs}`;
+}
+
+async function handleGetInspectedElement(args: any): Promise<McpToolResult> {
   const el = getInspected();
   if (!el) return errorResult("Nothing inspected yet. Ask the user to hold shift and click the element in a Bolt web tab.");
   const { image, ...rest } = el;
-  const content: McpContent[] = [{ type: "text", text: JSON.stringify(rest, null, 2) }];
+  let text = JSON.stringify(rest, null, 2);
+  if (image && args?.path) text += `\n\n${await saveShot(image, args.path)}`;
+  const content: McpContent[] = [{ type: "text", text }];
   if (image) content.push(imageBlock(image));
   return { content };
 }
@@ -983,7 +993,7 @@ async function handleBrowse(args: any): Promise<McpToolResult> {
   const active = getActiveWebview();
   if (!active) return errorResult("No web tab is showing in Bolt. Ask the user to open one with `web <url>`.");
   const el = active.el as WebviewEl;
-  const { action, url, selector, text } = args || {};
+  const { action, url, selector, text, path } = args || {};
   const sel = JSON.stringify(selector || "");
 
   if ((action === "navigate" || action === "click" || action === "type") && !active.armed)
@@ -1030,7 +1040,8 @@ async function handleBrowse(args: any): Promise<McpToolResult> {
     case "screenshot": {
       const image = await window.webview.screenshot(el.getWebContentsId());
       if (!image) return errorResult("Screenshot failed — the page may still be loading.");
-      return { content: [{ type: "text", text: el.getURL() }, imageBlock(image)] };
+      const head = path ? `${el.getURL()}\n\n${await saveShot(image, path)}` : el.getURL();
+      return { content: [{ type: "text", text: head }, imageBlock(image)] };
     }
     default:
       return errorResult(`Unknown browse action: ${action}`);
