@@ -129,6 +129,20 @@ export const mergeBlockedReason = (pr: PrInfo): string => {
   return "";
 };
 
+// mergeable stays MERGEABLE when branch protection blocks the merge — only
+// mergeStateStatus says so, and gh then refuses without --admin.
+export const needsAdmin = (pr: PrInfo): boolean => pr.mergeStateStatus === "BLOCKED";
+
+export const mergeError = (stderr: string): { adminRequired: boolean; message: string } => {
+  const lines = stderr.split("\n").map((l) => l.trim()).filter(Boolean);
+  const adminRequired = lines.some((l) => l.includes("--admin"));
+  return {
+    adminRequired,
+    // The hint line is dropped: the button carries it, so the card shows the reason instead.
+    message: lines.filter((l) => !l.includes("--admin")).pop() || "",
+  };
+};
+
 export type PrBadge = "failed" | "running" | "approved" | "idle";
 
 // A draft reads as idle whatever its checks say — it isn't asking for anything yet.

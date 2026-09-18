@@ -170,10 +170,12 @@ export const getPrThreads = async (
 // merge whenever the first exits non-zero, including after a merge that landed
 // but failed to delete the branch. One attempt, stderr handed back verbatim.
 export const mergePr = async (
-  directory: string
+  directory: string,
+  admin = false
 ): Promise<{ ok: boolean; error: string }> => {
   try {
-    await window.cli.run("gh pr merge --squash --delete-branch", [], directory);
+    const cmd = `gh pr merge --squash --delete-branch${admin ? " --admin" : ""}`;
+    await window.cli.run(cmd, [], directory);
     return { ok: true, error: "" };
   } catch (e) {
     // --delete-branch checks out the base branch, fatal from a worktree, so a merge that landed still exits non-zero.

@@ -15,6 +15,8 @@ import {
   commentCount,
   commentTime,
   mergeBlockedReason,
+  mergeError,
+  needsAdmin,
   prBadge,
   prComments,
   reviewLabel,
@@ -123,6 +125,18 @@ assert.equal(canMerge(pr({ mergeable: "UNKNOWN" })), false);
 assert.equal(mergeBlockedReason(pr()), "");
 assert.equal(mergeBlockedReason(pr({ isDraft: true })), "Pull request is a draft");
 assert.equal(mergeBlockedReason(pr({ mergeable: "CONFLICTING" })), "Branch has conflicts");
+
+assert.equal(needsAdmin(pr({ mergeStateStatus: "BLOCKED" })), true);
+assert.equal(needsAdmin(pr()), false);
+
+const GH_ADMIN_STDERR = `X Pull request #1 is not mergeable: the base branch policy prohibits the merge.
+To use administrator privileges to immediately merge the pull request, add the \`--admin\` flag.
+`;
+assert.deepEqual(mergeError(GH_ADMIN_STDERR), {
+  adminRequired: true,
+  message: "X Pull request #1 is not mergeable: the base branch policy prohibits the merge.",
+});
+assert.deepEqual(mergeError(""), { adminRequired: false, message: "" });
 
 assert.equal(prBadge(pr()), "idle");
 assert.equal(prBadge(pr({ reviewDecision: "APPROVED" })), "approved");
