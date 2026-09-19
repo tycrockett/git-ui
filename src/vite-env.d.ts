@@ -170,6 +170,7 @@ interface Window {
           label: string;
           needsInput: boolean;
           claudePid: number | null;
+          lastOutputAt: number;
         }
       > | null
     >;

@@ -1251,11 +1251,14 @@ export type TermStatus = "idle" | "working" | "claude";
 // outline over the existing color, not a color of its own.
 // claudePid is the terminal's foreground Claude process, when it has one — the
 // link from a Claude session back to the Bolt terminal hosting it.
+// lastOutputAt is when this terminal last printed anything, 0 if it never has. It is
+// how "the session I'm actually using" is told from the one opened first.
 export type TermInfo = {
   status: TermStatus;
   label: string;
   needsInput: boolean;
   claudePid: number | null;
+  lastOutputAt: number;
 };
 
 // Live per-terminal status/label. Polled once in App (gated on any terminal

@@ -33,7 +33,7 @@ import {
 } from "../stores/ontologyStore";
 import { mcpRefusal } from "../services/commands";
 import { normalizeTab, settingsAtom } from "../stores/directoryStore";
-import { queueWrite } from "../stores/agentsStore";
+import { byRecency, queueWrite } from "../stores/agentsStore";
 import { groupKey } from "../services/workspaces/workspaceActions";
 import { getBranchStatus, getRepoName } from "../services/git";
 import {
@@ -825,7 +825,8 @@ async function handleGetWorkspaceTabs(): Promise<McpToolResult> {
         repoName,
         isWorktree: !!worktree?.isWorktree,
         mainRepoPath: worktree?.mainRepoPath ?? null,
-        terminals: (byWorkspace[tab.path] || []).map((t) => {
+        // Most recently active first, so terminals[0] is the session in use.
+        terminals: byRecency(byWorkspace[tab.path] || [], termStatus).map((t) => {
           const info = termStatus[t.sessionId];
           return {
             sessionId: t.sessionId,

@@ -175,10 +175,28 @@ export function queueWrite(sessionId: string, data: string): Promise<void> {
 export { parseSubmission, resolveMention };
 export type { Mention, Parsed, Target } from "../services/agents/mentions";
 
+// Most recently active first. Tab order is creation order, so the untouched list puts
+// the oldest terminal at index 0 -- which is how a dispatch ended up in a stale session
+// instead of the one being used. A terminal that has never printed has no timestamp, so
+// it falls back to the newer position, the other reading of "the last one I opened".
+export function byRecency<T extends { sessionId: string }>(
+  terms: T[],
+  status: Record<string, { lastOutputAt?: number } | undefined>,
+): T[] {
+  return terms
+    .map((t, i) => ({ t, i }))
+    .sort(
+      (a, b) =>
+        (status[b.t.sessionId]?.lastOutputAt ?? 0) - (status[a.t.sessionId]?.lastOutputAt ?? 0) ||
+        b.i - a.i,
+    )
+    .map((x) => x.t);
+}
+
 // The terminals already running in a workspace, with a label worth choosing between.
 export const terminalsInAtom = atom((get) => (path: string): TerminalChoice[] => {
   const status = get(terminalStatusAtom);
-  return (get(terminalsByWorkspaceAtom)[path] || []).map((t) => {
+  return byRecency(get(terminalsByWorkspaceAtom)[path] || [], status).map((t) => {
     const info = status[t.sessionId];
     return {
       sessionId: t.sessionId,

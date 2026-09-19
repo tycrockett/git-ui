@@ -1007,7 +1007,18 @@ ipcMain.handle("pty:status", async () => {
       const { label, needsInput } = isClaude
         ? await claudeInfo(tpgid)
         : { label: s.lastCommand, needsInput: false };
-      return [s.sessionId, { status, label: label || "", needsInput, claudePid: isClaude ? tpgid : null }];
+      return [
+        s.sessionId,
+        {
+          status,
+          label: label || "",
+          needsInput,
+          claudePid: isClaude ? tpgid : null,
+          // Which terminal is the live one. Already tracked for the pulse; exposed so
+          // callers can order by it instead of by the arbitrary tab creation order.
+          lastOutputAt: lastOutputAt.get(s.sessionId) ?? 0,
+        },
+      ];
     }));
     return Object.fromEntries(entries);
   } catch {

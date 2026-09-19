@@ -7,11 +7,9 @@ import {
   SpinnerIcon,
   TerminalIcon,
   GraphIcon,
-  RobotIcon,
 } from "@phosphor-icons/react";
 import { useSetAtom } from "jotai";
 import { openSettingsAtom } from "../../stores/editorStore";
-import { openAgentsViewAtom } from "../../stores/agentsStore";
 import type { LocStats } from "../../hooks/useGitStatus";
 
 interface BranchInfo {
@@ -80,7 +78,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
   const branchFilterRef = useRef<HTMLInputElement>(null);
 
   const openSettings = useSetAtom(openSettingsAtom);
-  const openAgents = useSetAtom(openAgentsViewAtom);
 
   // Close branch dropdown on outside click (the menu renders detached via fixed
   // positioning, so both it and the trigger must be treated as "inside").
@@ -191,19 +188,6 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
           title="Open Bolt"
         >
           <GraphIcon size={14} weight="bold" />
-        </button>
-        <button
-          onClick={() => openAgents()}
-          className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-          style={{
-            color: "var(--theme-fg-muted)",
-            background: "var(--theme-bg-surface)",
-            border: "1px solid var(--theme-border)",
-            borderRadius: 6,
-          }}
-          title="Agents"
-        >
-          <RobotIcon size={14} weight="bold" />
         </button>
 
         {currentBranch &&

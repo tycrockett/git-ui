@@ -6,6 +6,7 @@ import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
 import { prBadge, type PrBadge } from "../../services/git/prStatus";
 import type { PrInfo } from "../../services/git/gitUtils";
+import { AgentsRow } from "./AgentsRow";
 import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
 import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, pinnedChippedCollapsedAtom, toggleGroupCollapsedAtom, togglePinnedSectionAtom, collapseTickAtom } from "../../stores/searchStore";
@@ -831,6 +832,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         onDragOver={handleDragOver}
         onDrop={handleDrop}
       >
+        <AgentsRow />
+
         {pinned.length > 0 && (
           <>
             <button

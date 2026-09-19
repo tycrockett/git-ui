@@ -9,7 +9,7 @@ import {
   type TermInfo,
   type TermStatus,
 } from "../stores/editorStore";
-import { queueWrite, type Target } from "../stores/agentsStore";
+import { byRecency, queueWrite, type Target } from "../stores/agentsStore";
 import { StackCaret } from "./StackCaret";
 
 // The rollup a workspace's dot shows when it holds more than one terminal.
@@ -43,9 +43,10 @@ export const TerminalSubCard: React.FC<TerminalSubCardProps> = ({ target, onOpen
   const [open, setOpen] = useState(false);
   const [brief, setBrief] = useState<SessionBrief | null>(null);
 
-  const terminals = byWorkspace[target.path] || [];
+  const terminals = byRecency(byWorkspace[target.path] || [], status);
   const infos = terminals.map((t) => status[t.sessionId]).filter(Boolean) as TermInfo[];
-  // The one worth speaking for: whichever is blocked, else whichever is claude.
+  // The one worth speaking for: whichever is blocked, else whichever is claude, else
+  // the most recently active -- `terminals` is already in that order.
   const lead =
     terminals.find((t) => status[t.sessionId]?.needsInput) ??
     terminals.find((t) => status[t.sessionId]?.claudePid) ??
