@@ -650,7 +650,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const isClaude = status === "claude";
     const background = termBg(status);
     const fallback = status === "claude" ? "claude working" : status === "working" ? "working" : "idle";
-    const label = term.name || info?.label?.trim() || fallback;
+    const label = [term.name, info?.label?.trim()].filter(Boolean).join(" · ") || fallback;
     return (
       <div
         key={term.sessionId}

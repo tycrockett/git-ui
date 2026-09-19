@@ -77,7 +77,8 @@ function TerminalTabInfo({
   const renameTerminal = useSetAtom(renameTerminalAtom);
   const [editing, setEditing] = useState(false);
   const status = info?.status ?? "idle";
-  const label = name || info?.label?.trim() || savedLabel?.trim() || `Terminal: ${cwd.split("/").pop() || ""}`;
+  const live = info?.label?.trim() || savedLabel?.trim();
+  const label = [name, live].filter(Boolean).join(" · ") || `Terminal: ${cwd.split("/").pop() || ""}`;
   return (
     <>
       <span
@@ -90,7 +91,7 @@ function TerminalTabInfo({
         <input
           autoFocus
           defaultValue={name ?? ""}
-          placeholder={label}
+          placeholder="Name"
           className="text-sm w-[160px] bg-transparent outline-none"
           onFocus={(e) => e.currentTarget.select()}
           onBlur={(e) => {
