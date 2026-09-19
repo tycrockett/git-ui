@@ -902,7 +902,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                   });
                 }}
                 title={`Toggle ${g.name}`}
-                className="group/hdr flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+                className={`group/hdr flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] ${color ? "" : "bg-black"}`}
                 style={{
                   color: color ?? "var(--theme-fg-faint)",
                   background: overGroup === g.name ? "var(--theme-bg-hover)" : undefined,
