@@ -14,13 +14,19 @@ import {
   draftAtom,
   loadCardsAtom,
   parseSubmission,
+  chooseTerminalAtom,
   runDirectAtom,
   saveCardsAtom,
   selectedCardAtom,
   updateCardAtom,
+  updateTurnAtom,
+  newTurn,
+  lastTurn,
   type Card,
   type CardEntry,
   type Target,
+  type Turn,
+  type TurnStatus,
 } from "../stores/agentsStore";
 import { settingsAtom } from "../stores/directoryStore";
 import { terminalsByWorkspaceAtom } from "../stores/editorStore";
@@ -30,6 +36,7 @@ import { darken } from "../stores/themeStore";
 import { DecisionCards } from "./DecisionCards";
 import { TerminalSubCard } from "./TerminalSubCard";
 import { CommentBody } from "./PrStatus/CommentBody";
+import { StackCaret } from "./StackCaret";
 
 const store = getDefaultStore();
 
@@ -48,7 +55,10 @@ function preamble(settings: any): string {
     .join("\n");
   return (
     "You are Bolt's agents hub. You direct the Claude sessions running in the user's " +
-    "workspace terminals, using the Bolt MCP tools (getWorkspaceTabs, startAgents, runCommand). " +
+    "workspace terminals, using the Bolt MCP tools (getWorkspaceTabs, sendToTerminals, " +
+    "startAgents, runCommand). To run something in the terminals that are already open, read " +
+    "getWorkspaceTabs for their sessionIds and use sendToTerminals -- startAgents opens new " +
+    "ones beside them, which is almost never what was asked. " +
     "Never answer a terminal's own permission or choice dialog — that is the user's.\n\n" +
     "Bolt already draws a live card per terminal beside your answer, with its status and what " +
     "it last said. Do not repeat that: no markdown tables, no per-terminal rundowns, no status " +
@@ -78,8 +88,43 @@ const Tool: React.FC<{ entry: Extract<CardEntry, { kind: "tool" }> }> = ({ entry
   </div>
 );
 
-const Entry: React.FC<{ entry: CardEntry }> = ({ entry }) => {
+const Choose: React.FC<{
+  entry: Extract<CardEntry, { kind: "choose" }>;
+  onPick: (sessionId: string) => void;
+}> = ({ entry, onPick }) => (
+  <div className="py-1">
+    <p className="text-xs" style={{ color: "var(--theme-fg-muted)" }}>
+      {entry.name} has {entry.options.length} terminals — which should run{" "}
+      <code className="font-mono" style={{ color: "var(--theme-fg)" }}>
+        {entry.command}
+      </code>
+      ?
+    </p>
+    <div className="mt-1 flex flex-col gap-1">
+      {entry.options.map((o) => (
+        <button
+          key={o.sessionId}
+          disabled={!!entry.chosen}
+          onClick={() => onPick(o.sessionId)}
+          className="truncate rounded px-1.5 py-1 text-left text-[11px]"
+          style={{
+            border: "1px solid var(--theme-border)",
+            color: entry.chosen === o.sessionId ? "var(--theme-accent)" : "var(--theme-fg)",
+            opacity: entry.chosen && entry.chosen !== o.sessionId ? 0.4 : 1,
+            cursor: entry.chosen ? "default" : "pointer",
+          }}
+        >
+          {o.label}
+          {entry.chosen === o.sessionId && " · sent"}
+        </button>
+      ))}
+    </div>
+  </div>
+);
+
+const Entry: React.FC<{ entry: CardEntry; onPick?: (sessionId: string) => void }> = ({ entry, onPick }) => {
   if (entry.kind === "tool") return <Tool entry={entry} />;
+  if (entry.kind === "choose") return <Choose entry={entry} onPick={onPick ?? (() => {})} />;
   if (entry.kind === "dispatch")
     return (
       <div className="flex items-center gap-2 py-0.5 text-xs">
@@ -99,13 +144,64 @@ const Entry: React.FC<{ entry: CardEntry }> = ({ entry }) => {
 
 // --- Card ------------------------------------------------------------
 
+const TurnBody: React.FC<{ turn: Turn; onPick?: (entryIndex: number, sessionId: string) => void }> = ({
+  turn,
+  onPick,
+}) => (
+  <>
+    {turn.entries.map((e, i) => (
+      <Entry key={i} entry={e} onPick={onPick && ((sessionId) => onPick(i, sessionId))} />
+    ))}
+    {turn.error && (
+      <p className="mt-1 text-xs" style={{ color: "var(--theme-error, #e06c75)" }}>
+        {turn.error}
+      </p>
+    )}
+  </>
+);
+
+const TurnIcon: React.FC<{ status: TurnStatus }> = ({ status }) =>
+  status === "running" ? (
+    <CircleNotchIcon size={14} className="mt-0.5 flex-shrink-0 animate-spin" style={{ color: "var(--theme-accent)" }} />
+  ) : status === "error" ? (
+    <WarningCircleIcon size={14} className="mt-0.5 flex-shrink-0" style={{ color: "var(--theme-error, #e06c75)" }} />
+  ) : (
+    <RobotIcon size={14} className="mt-0.5 flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }} />
+  );
+
+// Everything but the turn in flight, folded to its question so the thread reads back.
+const PastTurn: React.FC<{ turn: Turn }> = ({ turn }) => {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <div className="mb-1.5" onClick={(e) => e.stopPropagation()}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-start gap-1.5 text-left cursor-pointer"
+      >
+        <StackCaret open={open} size={10} className="mt-1 flex-shrink-0" />
+        <span className={`text-xs ${open ? "" : "truncate"}`} style={{ color: "var(--theme-fg-muted)" }}>
+          {turn.prompt}
+        </span>
+      </button>
+      {open && (
+        <div className="mt-1 pl-4">
+          <TurnBody turn={turn} />
+        </div>
+      )}
+    </div>
+  );
+};
+
 const ActionCard: React.FC<{
   card: Card;
   selected: boolean;
   onSelect: () => void;
   onOpenTerminal: (workspacePath: string, tabId: string) => void;
-}> = ({ card, selected, onSelect, onOpenTerminal }) => {
+  onPick: (a: { cardId: string; turnIndex: number; entryIndex: number; sessionId: string }) => void;
+}> = ({ card, selected, onSelect, onOpenTerminal, onPick }) => {
   const tint = card.targets.find((t) => t.color)?.color;
+  const current = lastTurn(card);
+  const past = card.turns.slice(0, -1);
   return (
     <div
       onClick={onSelect}
@@ -115,17 +211,19 @@ const ActionCard: React.FC<{
         border: `1px solid ${selected ? tint || "var(--theme-accent)" : tint ? darken(tint, 0.4) : "var(--theme-border)"}`,
       }}
     >
+      {past.length > 0 && (
+        <div className="mb-2 border-b pb-2" style={{ borderColor: "var(--theme-border)" }}>
+          {past.map((t, i) => (
+            <PastTurn key={i} turn={t} />
+          ))}
+        </div>
+      )}
+
       <div className="flex items-start gap-2">
-        {card.status === "running" ? (
-          <CircleNotchIcon size={14} className="mt-0.5 flex-shrink-0 animate-spin" style={{ color: "var(--theme-accent)" }} />
-        ) : card.status === "error" ? (
-          <WarningCircleIcon size={14} className="mt-0.5 flex-shrink-0" style={{ color: "var(--theme-error, #e06c75)" }} />
-        ) : (
-          <RobotIcon size={14} className="mt-0.5 flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }} />
-        )}
+        <TurnIcon status={current?.status ?? "done"} />
         <div className="min-w-0 flex-1">
           <p className="text-sm" style={{ color: "var(--theme-fg)" }}>
-            {card.prompt}
+            {current?.prompt}
           </p>
         </div>
         {card.direct && (
@@ -135,11 +233,18 @@ const ActionCard: React.FC<{
         )}
       </div>
 
-      {card.entries.length > 0 && (
-        <div className="mt-2 border-t pt-2" style={{ borderColor: "var(--theme-border)" }}>
-          {card.entries.map((e, i) => (
-            <Entry key={i} entry={e} />
-          ))}
+      {current && current.entries.length + (current.error ? 1 : 0) > 0 && (
+        <div
+          className="mt-2 border-t pt-2"
+          style={{ borderColor: "var(--theme-border)" }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <TurnBody
+            turn={current}
+            onPick={(entryIndex, sessionId) =>
+              onPick({ cardId: card.id, turnIndex: card.turns.length - 1, entryIndex, sessionId })
+            }
+          />
         </div>
       )}
 
@@ -154,12 +259,6 @@ const ActionCard: React.FC<{
             <TerminalSubCard key={t.path} target={t} onOpenTerminal={onOpenTerminal} />
           ))}
         </div>
-      )}
-
-      {card.error && (
-        <p className="mt-2 text-xs" style={{ color: "var(--theme-error, #e06c75)" }}>
-          {card.error}
-        </p>
       )}
     </div>
   );
@@ -180,7 +279,9 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
   const selected = useAtomValue(selectedCardAtom);
   const setSelected = useSetAtom(selectedCardAtom);
   const update = useSetAtom(updateCardAtom);
+  const updateTurn = useSetAtom(updateTurnAtom);
   const runDirect = useSetAtom(runDirectAtom);
+  const chooseTerminal = useSetAtom(chooseTerminalAtom);
   const loadCards = useSetAtom(loadCardsAtom);
   const terminalsByWorkspace = useAtomValue(terminalsByWorkspaceAtom);
   const saveCards = useSetAtom(saveCardsAtom);
@@ -243,7 +344,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
         for (const block of event.message?.content || []) {
           if (block.type === "text" && block.text?.trim()) {
             const text = block.text.trim();
-            update({ id: cardId, change: (c) => ({ ...c, entries: [...c.entries, { kind: "text", text }] }) });
+            updateTurn({ id: cardId, change: (t) => ({ ...t, entries: [...t.entries, { kind: "text", text }] }) });
           }
           if (block.type === "tool_use") {
             const entry: CardEntry = {
@@ -252,7 +353,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
               name: String(block.name || "").replace(/^mcp__bolt__/, ""),
               input: summarize(block.input),
             };
-            update({ id: cardId, change: (c) => ({ ...c, entries: [...c.entries, entry] }) });
+            updateTurn({ id: cardId, change: (t) => ({ ...t, entries: [...t.entries, entry] }) });
           }
         }
         return;
@@ -260,11 +361,11 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
       if (event?.type === "user") {
         for (const block of event.message?.content || []) {
           if (block.type !== "tool_result") continue;
-          update({
+          updateTurn({
             id: cardId,
-            change: (c) => ({
-              ...c,
-              entries: c.entries.map((e) =>
+            change: (t) => ({
+              ...t,
+              entries: t.entries.map((e) =>
                 e.kind === "tool" && e.id === block.tool_use_id
                   ? { ...e, result: textOf(block.content), failed: !!block.is_error }
                   : e,
@@ -275,13 +376,13 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
         return;
       }
       if (event?.type === "done") {
-        update({
+        updateTurn({
           id: cardId,
-          change: (c) => ({ ...c, status: event.error ? "error" : "done", error: event.error ?? null }),
+          change: (t) => ({ ...t, status: event.error ? "error" : "done", error: event.error ?? null }),
         });
       }
     });
-  }, [update]);
+  }, [update, updateTurn]);
 
   // This page is rendered instead of the editor, so pointing at a terminal means
   // getting out of the way as well.
@@ -323,14 +424,10 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
       const card: Card = {
         id: newId(),
         directory,
-        prompt: text,
         targets,
         direct: true,
         sessionId: null,
-        entries: [],
-        status: "running",
-        error: null,
-        at: Date.now(),
+        turns: [newTurn(text)],
       };
       store.set(cardsAtom, [...store.get(cardsAtom), card]);
       await runDirect({ cardId: card.id, targets, command: parsed.command });
@@ -338,18 +435,14 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
     }
 
     const card: Card = replyTo
-      ? { ...replyTo, prompt: text, entries: [], status: "running", error: null, at: Date.now() }
+      ? { ...replyTo, turns: [...replyTo.turns, newTurn(text)] }
       : {
           id: newId(),
           directory,
-          prompt: text,
           targets,
           direct: false,
           sessionId: null,
-          entries: [],
-          status: "running",
-          error: null,
-          at: Date.now(),
+          turns: [newTurn(text)],
         };
 
     if (replyTo) update({ id: card.id, change: () => card });
@@ -361,7 +454,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
     const prompt = card.sessionId ? text : preamble(settings) + named + text;
     const res = await window.agents.run(card.id, directory, prompt, card.sessionId);
     if (res?.error)
-      update({ id: card.id, change: (c) => ({ ...c, status: "error", error: res.error ?? null }) });
+      updateTurn({ id: card.id, change: (t) => ({ ...t, status: "error", error: res.error ?? null }) });
   }, [
     cards,
     directory,
@@ -373,6 +466,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
     settings,
     terminalsByWorkspace,
     update,
+    updateTurn,
   ]);
 
   if (!active) return null;
@@ -396,6 +490,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
               selected={card.id === selected}
               onSelect={() => setSelected(card.id === selected ? null : card.id)}
               onOpenTerminal={jumpToTerminal}
+              onPick={chooseTerminal}
             />
           ))}
           <div ref={bottomRef} />
@@ -439,7 +534,11 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
               ref={inputRef}
               rows={1}
               value={input}
-              placeholder={replying ? `Reply to “${replying.prompt.slice(0, 40)}”…` : "Ask the agent, or @workspace /command"}
+              placeholder={
+                replying
+                  ? `Reply to “${(lastTurn(replying)?.prompt ?? "").slice(0, 40)}”…`
+                  : "Ask the agent, or @workspace /command"
+              }
               onChange={(e) => {
                 setInput(e.target.value);
                 e.target.style.height = "auto";

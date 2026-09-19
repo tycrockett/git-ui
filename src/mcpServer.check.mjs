@@ -35,6 +35,10 @@ const tool = (name) => {
 
 // The ontology tools are the whole point of this server, so their names are pinned:
 // a rename that misses useMcpBridge's switch fails here rather than at runtime.
+// sendToTerminals must keep its name: the renderer switch in useMcpBridge is matched
+// on it, and a silent rename would make the agent spawn terminals again.
+tool("sendToTerminals");
+
 for (const name of [
   "upsertContainers",
   "upsertComponents",

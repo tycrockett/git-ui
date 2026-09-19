@@ -10,6 +10,8 @@ import {
   closeTabAtom,
   saveFileAtom,
   openWorkspaceTerminalAtom,
+  terminalStatusAtom,
+  terminalsByWorkspaceAtom,
 } from "../stores/editorStore";
 import {
   applyComponentsAtom,
@@ -31,6 +33,7 @@ import {
 } from "../stores/ontologyStore";
 import { mcpRefusal } from "../services/commands";
 import { normalizeTab, settingsAtom } from "../stores/directoryStore";
+import { queueWrite } from "../stores/agentsStore";
 import { groupKey } from "../services/workspaces/workspaceActions";
 import { getBranchStatus, getRepoName } from "../services/git";
 import {
@@ -123,6 +126,8 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleCreateWorktrees(args);
     case "startAgents":
       return handleStartAgents(args);
+    case "sendToTerminals":
+      return handleSendToTerminals(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
@@ -701,6 +706,41 @@ async function handleStartAgents(args: any): Promise<McpToolResult> {
   return textResult(JSON.stringify({ command, started }));
 }
 
+// Typing into sessions that already exist. startAgents spawns; this one never does,
+// because "run it in each terminal" means the terminals already on screen.
+async function handleSendToTerminals(args: any): Promise<McpToolResult> {
+  const ids: string[] = (Array.isArray(args?.sessionIds) ? args.sessionIds : [])
+    .filter((s: unknown): s is string => typeof s === "string" && s.trim().length > 0);
+  if (!ids.length)
+    return errorResult("sessionIds is required: the terminals to type into, from getWorkspaceTabs.");
+
+  const text = typeof args?.text === "string" ? args.text : "";
+  if (!text.trim()) return errorResult("text is required: what to type.");
+
+  const live = new Set(
+    Object.values(store.get(terminalsByWorkspaceAtom)).flatMap((terms) =>
+      terms.map((t) => t.sessionId),
+    ),
+  );
+  const unknown = ids.filter((id) => !live.has(id));
+  if (unknown.length)
+    return errorResult(`No such terminal: ${unknown.join(", ")}. Nothing was sent.`);
+
+  const sent: string[] = [];
+  for (const sessionId of [...new Set(ids)]) {
+    try {
+      await queueWrite(sessionId, text + "\r");
+      sent.push(sessionId);
+    } catch (err: any) {
+      return errorResult(
+        `'${sessionId}' failed: ${err?.message || "unknown error"}.` +
+          (sent.length ? ` Sent to: ${sent.join(", ")}.` : ""),
+      );
+    }
+  }
+  return textResult(JSON.stringify({ text, sent }));
+}
+
 async function handleOpenFile(args: any): Promise<McpToolResult> {
   const { filePath, startText, endText } = args || {};
   if (!filePath) return errorResult("filePath is required");
@@ -756,6 +796,9 @@ function handleGetOpenEditors(): McpToolResult {
 async function handleGetWorkspaceTabs(): Promise<McpToolResult> {
   const settings = store.get(settingsAtom);
   const groups = settings.groups || [];
+  // Naming a terminal is what lets sendToTerminals reach one rather than spawning.
+  const byWorkspace = store.get(terminalsByWorkspaceAtom);
+  const termStatus = store.get(terminalStatusAtom);
   const rows = [
     ...(settings.pinned || []).map((t) => ({ tab: normalizeTab(t), pinned: true })),
     ...(settings.tabs || []).map((t) => ({ tab: normalizeTab(t), pinned: false })),
@@ -782,6 +825,15 @@ async function handleGetWorkspaceTabs(): Promise<McpToolResult> {
         repoName,
         isWorktree: !!worktree?.isWorktree,
         mainRepoPath: worktree?.mainRepoPath ?? null,
+        terminals: (byWorkspace[tab.path] || []).map((t) => {
+          const info = termStatus[t.sessionId];
+          return {
+            sessionId: t.sessionId,
+            status: info?.status ?? "idle",
+            label: info?.label || "",
+            needsInput: !!info?.needsInput,
+          };
+        }),
         ...status,
       };
     })
