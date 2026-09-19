@@ -1009,24 +1009,26 @@ async function handleBrowse(args: any): Promise<McpToolResult> {
     }
     case "click": {
       if (!selector) return errorResult("click needs a selector.");
-      // ponytail: a synthetic click is isTrusted:false, which a few sites ignore.
-      // Swap in webContents.sendInputEvent from main if one of them matters.
-      const hit = await el.executeJavaScript(
-        `(()=>{const n=document.querySelector(${sel});if(!n)return false;n.click();return true})()`
-      );
-      return hit ? textResult(`Clicked ${selector}`) : errorResult(`No element matches ${selector}`);
+      const at = (await el.executeJavaScript(
+        `(()=>{const n=document.querySelector(${sel});if(!n)return null;` +
+          `n.scrollIntoView({block:"center",inline:"center"});const r=n.getBoundingClientRect();` +
+          `return {x:r.left+r.width/2,y:r.top+r.height/2}})()`
+      )) as { x: number; y: number } | null;
+      if (!at) return errorResult(`No element matches ${selector}`);
+      await window.webview.click(el.getWebContentsId(), at.x, at.y);
+      return textResult(`Clicked ${selector}`);
     }
     case "type": {
       if (!selector) return errorResult("type needs a selector.");
-      // React overwrites the input's own value property, so the value has to go in
-      // through the prototype's native setter or the page never sees it.
+      // Selecting what's there first makes the insert replace it rather than append.
       const hit = await el.executeJavaScript(
         `(()=>{const n=document.querySelector(${sel});if(!n)return false;n.focus();` +
-          `const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(n),"value");` +
-          `if(d&&d.set)d.set.call(n,${JSON.stringify(text ?? "")});else n.value=${JSON.stringify(text ?? "")};` +
-          `n.dispatchEvent(new Event("input",{bubbles:true}));n.dispatchEvent(new Event("change",{bubbles:true}));return true})()`
+          `if(typeof n.select==="function")n.select();else document.execCommand("selectAll");` +
+          `${text ? "" : 'document.execCommand("delete");'}return true})()`
       );
-      return hit ? textResult(`Typed into ${selector}`) : errorResult(`No element matches ${selector}`);
+      if (!hit) return errorResult(`No element matches ${selector}`);
+      if (text) await window.webview.insertText(el.getWebContentsId(), text);
+      return textResult(`Typed into ${selector}`);
     }
     case "read": {
       const read = await el.executeJavaScript(

@@ -605,6 +605,25 @@ ipcMain.handle("webview:screenshot", async (_event, { id, rect }) => {
   return image.isEmpty() ? null : image.toDataURL();
 });
 
+// Input sent from main is isTrusted:true; executeJavaScript clicks aren't, and some sites ignore those.
+ipcMain.handle("webview:click", (_event, { id, x, y }) => {
+  const guest = webContents.fromId(id);
+  if (!guest) return false;
+  const z = guest.getZoomFactor();
+  const at = { x: Math.round(x * z), y: Math.round(y * z) };
+  guest.sendInputEvent({ type: "mouseMove", ...at });
+  guest.sendInputEvent({ type: "mouseDown", ...at, button: "left", clickCount: 1 });
+  guest.sendInputEvent({ type: "mouseUp", ...at, button: "left", clickCount: 1 });
+  return true;
+});
+
+ipcMain.handle("webview:insertText", async (_event, { id, text }) => {
+  const guest = webContents.fromId(id);
+  if (!guest) return false;
+  await guest.insertText(text);
+  return true;
+});
+
 // Writes a capture the renderer already holds. Returns the error instead of
 // throwing so a failed save doesn't take the captured image down with it.
 ipcMain.handle("webview:saveImage", async (_event, { dataUrl, filePath }) => {

@@ -140,6 +140,8 @@ const AnimatedChipList: React.FC<{
   // Claude pulse's box-shadow has to spill past the row, which overflow-hidden
   // would crop to only the right (same brief-arming idea as the pinned section).
   const { entries: items, animating, hasLive, remove } = useAnimatedList(chips);
+  // The hook only refreshes its snapshot when the id set changes, so draw live chips and fall back to the snapshot only while exiting.
+  const live = new Map(chips.map((c) => [c.id, c]));
 
   if (items.length === 0) return null;
 
@@ -164,7 +166,7 @@ const AnimatedChipList: React.FC<{
                 }
               }}
             >
-              <div className={animating ? "overflow-hidden" : ""}>{renderChip(it.item)}</div>
+              <div className={animating ? "overflow-hidden" : ""}>{renderChip(live.get(it.item.id) ?? it.item)}</div>
             </div>
           ))}
         </div>
