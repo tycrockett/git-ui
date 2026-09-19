@@ -879,45 +879,71 @@ function pidAlive(pid) {
 
 // Live claude sessions whose cwd is `directory`, most recently touched first.
 // Powers the flow session picker and the busy gate on its focus tool.
-// The dialog blocking a terminal, read from the transcript rather than the screen.
+// What a terminal's claude is doing, read from the transcript rather than the screen.
 // The tail is a redrawn TUI framebuffer -- regexing options out of it produced
-// "5.Chatabout this Entertoselect" -- but the AskUserQuestion tool_use that put the
-// dialog there is structured json. Pending means no tool_result carries its id.
-ipcMain.handle("claude:pending-question", async (_event, { claudePid }) => {
+// "5.Chatabout this Entertoselect" -- but the transcript behind it is structured json.
+// One pass yields both the unanswered AskUserQuestion (pending = no tool_result carries
+// its id) and the recent exchanges a sub-card expands to show.
+const briefCache = new Map();
+const BRIEF_MESSAGES = 8;
+
+ipcMain.handle("claude:session-brief", async (_event, { claudePid }) => {
   const reg = await claudeRegistry(claudePid);
   if (!reg || !reg.sessionId || !reg.cwd) return null;
   const file = path.join(
     os.homedir(), ".claude", "projects", reg.cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${reg.sessionId}.jsonl`
   );
+
+  // Same mtime gate transcriptLabel uses: polling several sessions is a stat each.
+  let st;
+  try { st = await fs.stat(file); } catch { return null; }
+  const hit = briefCache.get(reg.sessionId);
+  if (hit && hit.mtimeMs === st.mtimeMs) return hit.brief;
+
   let text;
   try { text = await fs.readFile(file, "utf8"); } catch { return null; }
 
   const asked = [];
   const answered = new Set();
+  const messages = [];
   for (const line of text.split("\n")) {
-    if (!line || (!line.includes('"tool_use_id"') && !line.includes("AskUserQuestion"))) continue;
+    if (!line) continue;
     let rec;
     try { rec = JSON.parse(line); } catch { continue; }
+    const role = rec?.message?.role;
     for (const block of rec?.message?.content || []) {
       if (block?.type === "tool_use" && block.name === "AskUserQuestion") asked.push(block);
       if (block?.type === "tool_result" && block.tool_use_id) answered.add(block.tool_use_id);
+      if (block?.type === "text" && typeof block.text === "string" && block.text.trim()) {
+        messages.push({ role: role === "user" ? "user" : "assistant", text: block.text.trim() });
+      }
+    }
+    // A plain string user turn carries no content blocks.
+    if (role === "user" && typeof rec.message.content === "string" && rec.message.content.trim()) {
+      messages.push({ role: "user", text: rec.message.content.trim() });
     }
   }
 
   // Last one wins: an earlier unanswered ask was superseded, not queued.
   const live = asked.filter((b) => !answered.has(b.id)).pop();
   const question = live?.input?.questions?.[0];
-  if (!question) return null;
-  return {
-    toolUseId: live.id,
-    header: question.header || null,
-    question: question.question || "",
-    multiSelect: !!question.multiSelect,
-    options: (question.options || []).map((o) => ({
-      label: o.label || "",
-      description: o.description || "",
-    })),
+  const brief = {
+    pendingQuestion: question
+      ? {
+          toolUseId: live.id,
+          header: question.header || null,
+          question: question.question || "",
+          multiSelect: !!question.multiSelect,
+          options: (question.options || []).map((o) => ({
+            label: o.label || "",
+            description: o.description || "",
+          })),
+        }
+      : null,
+    messages: messages.slice(-BRIEF_MESSAGES),
   };
+  briefCache.set(reg.sessionId, { mtimeMs: st.mtimeMs, brief });
+  return brief;
 });
 
 ipcMain.handle("claude:sessions", async (_event, directory) => {

@@ -38,6 +38,17 @@ export type Card = {
 
 export const cardsAtom = atom<Card[]>([]);
 
+// Which directory the cards currently in memory belong to. null until a load lands.
+// Without it the save races: the page mounts with an empty cardsAtom and fires its
+// save effect before the awaited read returns, blanking the stored record -- and on a
+// workspace switch it would write the outgoing directory's cards under the incoming
+// one. A write only happens once this agrees with the directory being saved.
+export const cardsDirAtom = atom<string | null>(null);
+
+// The unsent message. An atom rather than component state because the page is
+// unmounted outright while it is closed, and a draft should survive looking away.
+export const draftAtom = atom<string>("");
+
 // Which card the input bar is addressing. null = the next submission starts a new one.
 export const selectedCardAtom = atom<string | null>(null);
 
@@ -51,16 +62,21 @@ export const loadCardsAtom = atom(null, async (_get, set, directory: string) => 
   const raw = (await window.store.read(STORE)) as Saved | null;
   saved = raw && typeof raw === "object" ? raw : {};
   set(cardsAtom, saved[directory] || []);
+  set(cardsDirAtom, directory);
 });
 
 // Cards are per directory, so a second project's page never shows this one's threads.
 export const saveCardsAtom = atom(null, (get, _set, directory: string) => {
+  if (get(cardsDirAtom) !== directory) return;
   saved[directory] = get(cardsAtom).map((c) =>
     // A card reloaded from disk is never mid-flight: the process died with the window.
     c.status === "running" ? { ...c, status: "done" as const } : c,
   );
   void window.store.write(STORE, saved);
 });
+
+// What is on disk for a directory, for the check to read back.
+export const storedCards = (directory: string): Card[] | undefined => saved[directory];
 
 export const updateCardAtom = atom(
   null,
@@ -86,10 +102,10 @@ export function queueWrite(sessionId: string, data: string): Promise<void> {
   return next.then(() => {});
 }
 
-// `@target /command` — straight into each target's terminal, no session in between.
 export { parseSubmission, resolveMention };
 export type { Mention, Parsed, Target } from "../services/agents/mentions";
 
+// `@target /command` — straight into each target's terminal, no session in between.
 export const runDirectAtom = atom(
   null,
   async (_get, set, { cardId, targets, command }: { cardId: string; targets: Target[]; command: string }) => {

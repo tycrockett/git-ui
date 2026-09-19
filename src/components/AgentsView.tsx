@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   ArrowUpIcon,
   CircleNotchIcon,
@@ -11,6 +11,7 @@ import {
   agentsViewActiveAtom,
   cardsAtom,
   closeAgentsViewAtom,
+  draftAtom,
   loadCardsAtom,
   parseSubmission,
   runDirectAtom,
@@ -27,6 +28,8 @@ import { bookmarkViewActiveAtom } from "../stores/bookmarkViewStore";
 import { hintModeActiveAtom } from "../stores/hintStore";
 import { darken } from "../stores/themeStore";
 import { DecisionCards } from "./DecisionCards";
+import { TerminalSubCard } from "./TerminalSubCard";
+import { CommentBody } from "./PrStatus/CommentBody";
 
 const store = getDefaultStore();
 
@@ -47,6 +50,9 @@ function preamble(settings: any): string {
     "You are Bolt's agents hub. You direct the Claude sessions running in the user's " +
     "workspace terminals, using the Bolt MCP tools (getWorkspaceTabs, startAgents, runCommand). " +
     "Never answer a terminal's own permission or choice dialog — that is the user's.\n\n" +
+    "Bolt already draws a live card per terminal beside your answer, with its status and what " +
+    "it last said. Do not repeat that: no markdown tables, no per-terminal rundowns, no status " +
+    "lists. Answer the question that was asked, in a couple of short plain sentences.\n\n" +
     `Workspace tabs open right now:\n${rows || "- none"}\n\n`
   );
 }
@@ -85,9 +91,9 @@ const Entry: React.FC<{ entry: CardEntry }> = ({ entry }) => {
       </div>
     );
   return (
-    <p className="whitespace-pre-wrap py-1 text-sm" style={{ color: "var(--theme-fg)" }}>
-      {entry.text}
-    </p>
+    <div className="py-1 text-sm" style={{ color: "var(--theme-fg)" }}>
+      <CommentBody text={entry.text} />
+    </div>
   );
 };
 
@@ -97,7 +103,8 @@ const ActionCard: React.FC<{
   card: Card;
   selected: boolean;
   onSelect: () => void;
-}> = ({ card, selected, onSelect }) => {
+  onOpenTerminal: (workspacePath: string, tabId: string) => void;
+}> = ({ card, selected, onSelect, onOpenTerminal }) => {
   const tint = card.targets.find((t) => t.color)?.color;
   return (
     <div
@@ -120,23 +127,6 @@ const ActionCard: React.FC<{
           <p className="text-sm" style={{ color: "var(--theme-fg)" }}>
             {card.prompt}
           </p>
-          {card.targets.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-1">
-              {card.targets.map((t) => (
-                <span
-                  key={t.path}
-                  className="rounded px-1.5 py-0.5 text-[10px] font-mono"
-                  style={{
-                    background: t.color ? withAlpha(t.color, 0.18) : "var(--theme-bg-hover)",
-                    color: t.color || "var(--theme-fg-muted)",
-                  }}
-                  title={t.path}
-                >
-                  {t.name}
-                </span>
-              ))}
-            </div>
-          )}
         </div>
         {card.direct && (
           <span className="flex-shrink-0 text-[10px] uppercase tracking-wide" style={{ color: "var(--theme-fg-faint)" }}>
@@ -149,6 +139,19 @@ const ActionCard: React.FC<{
         <div className="mt-2 border-t pt-2" style={{ borderColor: "var(--theme-border)" }}>
           {card.entries.map((e, i) => (
             <Entry key={i} entry={e} />
+          ))}
+        </div>
+      )}
+
+      {/* Bolt's own reading of each target, live -- not parsed out of the answer. */}
+      {card.targets.length > 0 && (
+        <div
+          className="mt-2 flex flex-col gap-1.5 border-t pt-2"
+          style={{ borderColor: "var(--theme-border)" }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {card.targets.map((t) => (
+            <TerminalSubCard key={t.path} target={t} onOpenTerminal={onOpenTerminal} />
           ))}
         </div>
       )}
@@ -181,7 +184,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
   const loadCards = useSetAtom(loadCardsAtom);
   const terminalsByWorkspace = useAtomValue(terminalsByWorkspaceAtom);
   const saveCards = useSetAtom(saveCardsAtom);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useAtom(draftAtom);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -292,6 +295,12 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
 
   const parsed = useMemo(() => parseSubmission(input, settings), [input, settings]);
 
+  // Every workspace some card already draws, so a stranded dialog is not shown twice.
+  const covered = useMemo(
+    () => new Set(cards.flatMap((c) => c.targets.map((t) => t.path))),
+    [cards],
+  );
+
   const submit = useCallback(async () => {
     const text = input.trim();
     if (!text) return;
@@ -374,7 +383,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
     <div className="flex h-full flex-col" style={{ background: "var(--theme-bg)" }}>
       <div className="flex-1 overflow-y-auto px-6 pt-6">
         <div className="mx-auto max-w-3xl">
-          <DecisionCards onOpenTerminal={jumpToTerminal} />
+          <DecisionCards covered={covered} onOpenTerminal={jumpToTerminal} />
           {cards.length === 0 && (
             <p className="py-8 text-center text-sm" style={{ color: "var(--theme-fg-faint)" }}>
               Nothing yet — try “@{"<workspace>"} /cut pull”, or just say what you want done.
@@ -386,6 +395,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
               card={card}
               selected={card.id === selected}
               onSelect={() => setSelected(card.id === selected ? null : card.id)}
+              onOpenTerminal={jumpToTerminal}
             />
           ))}
           <div ref={bottomRef} />

@@ -29,6 +29,13 @@ type PendingQuestion = {
   options: Array<{ label: string; description: string }>;
 };
 
+type SessionBrief = {
+  // null unless that claude is blocked on an AskUserQuestion.
+  pendingQuestion: PendingQuestion | null;
+  // The tail of the conversation, oldest first.
+  messages: Array<{ role: "user" | "assistant"; text: string }>;
+};
+
 type ClaudeSession = {
   pid: number;
   sessionId: string;
@@ -255,8 +262,8 @@ interface Window {
   };
   claude: {
     sessions: (directory: string) => Promise<ClaudeSession[]>;
-    // null when that claude isn't blocked on an AskUserQuestion.
-    pendingQuestion: (claudePid: number) => Promise<PendingQuestion | null>;
+    // null when there's no transcript for that pid.
+    sessionBrief: (claudePid: number) => Promise<SessionBrief | null>;
   };
   mcp: {
     onRequest: (
