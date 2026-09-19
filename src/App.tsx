@@ -43,6 +43,8 @@ import {
 } from "./stores/editorStore";
 import { EditorPanel } from "./components/Editor";
 import { BookmarkView } from "./components/BookmarkView";
+import { AgentsView } from "./components/AgentsView";
+import { agentsViewActiveAtom } from "./stores/agentsStore";
 import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "./stores/bookmarkViewStore";
 import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
@@ -602,6 +604,7 @@ function App() {
   const [editorVisible] = useAtom(editorVisibleAtom);
   const bookmarkViewActive = useAtomValue(bookmarkViewActiveAtom);
   const closeBookmarkView = useSetAtom(closeBookmarkViewAtom);
+  const agentsViewActive = useAtomValue(agentsViewActiveAtom);
   const [sidebarVisible] = useAtom(sidebarVisibleAtom);
   const [sidebarMode] = useAtom(sidebarModeAtom);
   const [, switchWorkspace] = useAtom(switchWorkspaceAtom);
@@ -720,7 +723,7 @@ function App() {
         )}
 
         {/* Divider + Editor panel */}
-        {(bookmarkViewActive || editorVisible) && (
+        {(bookmarkViewActive || agentsViewActive || editorVisible) && (
           <>
             {sidebarVisible && (
               <div
@@ -734,7 +737,9 @@ function App() {
               </div>
             )}
             <div className="flex-1 min-w-[300px] overflow-hidden">
-              {bookmarkViewActive ? (
+              {agentsViewActive ? (
+                <AgentsView />
+              ) : bookmarkViewActive ? (
                 <BookmarkView onOpenTab={openOrphanAsTab} />
               ) : (
                 <EditorPanel />

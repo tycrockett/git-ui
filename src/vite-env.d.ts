@@ -158,6 +158,8 @@ interface Window {
         }
       > | null
     >;
+    // null = no buffer for that session. ANSI stripped; the last `lines` lines.
+    tail: (sessionId: string, lines?: number) => Promise<string | null>;
     attach: (sessionId: string) => Promise<{
       sessionId: string;
       replay: string;
@@ -261,6 +263,19 @@ interface Window {
         end: { line: number; character: number };
       };
     }) => Promise<void>;
+  };
+  agents: {
+    run: (
+      cardId: string,
+      cwd: string,
+      prompt: string,
+      resume?: string | null
+    ) => Promise<{ started?: boolean; error?: string }>;
+    cancel: (cardId: string) => Promise<{ stopped: boolean }>;
+    // Raw stream-json records from `claude -p`, plus a synthetic `done`.
+    onEvent: (
+      callback: (data: { cardId: string; event: any }) => void
+    ) => () => void;
   };
   permissions: {
     list: () => Promise<PermissionRow[]>;
