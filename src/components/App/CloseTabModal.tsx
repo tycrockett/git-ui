@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { BroomIcon, DoorOpenIcon, HandPalmIcon, type Icon } from "@phosphor-icons/react";
 import type { Tab } from "../../types/app";
 
 interface CloseTabModalProps {
@@ -12,6 +13,8 @@ interface Action {
   key: string;
   label: string;
   description: string;
+  icon: Icon;
+  color: string;
   run: () => void;
   primary?: boolean;
 }
@@ -23,9 +26,9 @@ export const CloseTabModal: React.FC<CloseTabModalProps> = ({
   onCancel,
 }) => {
   const actions: Action[] = [
-    { key: "a", label: "Close all", description: "Close the tab and all files & terminals in it", run: onCloseAll, primary: true },
-    { key: "s", label: "Close tab", description: "Remove the tab but keep its files & terminals", run: onCloseTab },
-    { key: "d", label: "Cancel", description: "Keep the tab", run: onCancel },
+    { key: "a", label: "Close all", description: "Close the tab and all files & terminals in it", icon: BroomIcon, color: "var(--theme-error)", run: onCloseAll, primary: true },
+    { key: "s", label: "Close tab", description: "Remove the tab but keep its files & terminals", icon: DoorOpenIcon, color: "var(--theme-accent)", run: onCloseTab },
+    { key: "d", label: "Cancel", description: "Keep the tab", icon: HandPalmIcon, color: "var(--theme-fg-muted)", run: onCancel },
   ];
 
   useEffect(() => {
@@ -58,7 +61,7 @@ export const CloseTabModal: React.FC<CloseTabModalProps> = ({
         role="dialog"
         aria-modal="true"
         data-hint-group="overlay"
-        className="w-[420px] max-w-[90vw] rounded-lg shadow-2xl dropdown-animate-in"
+        className="max-w-[90vw] rounded-lg shadow-2xl dropdown-animate-in"
         style={{
           background: "var(--theme-bg-widget)",
           border: "1px solid var(--theme-border)",
@@ -72,33 +75,35 @@ export const CloseTabModal: React.FC<CloseTabModalProps> = ({
             <span className="font-medium" style={{ color: "var(--theme-fg)" }}>{tab.name}</span>
           </p>
         </div>
-        <div className="flex flex-col gap-1 px-2 pb-2">
+        <div className="flex gap-3 px-4 pb-4">
           {actions.map((action) => (
-            <button
-              key={action.key}
-              autoFocus={action.primary}
-              onClick={action.run}
-              className="group flex items-center justify-between gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-[var(--theme-bg-hover)] focus:bg-[var(--theme-bg-hover)] focus:outline-none"
-            >
-              <span className="flex flex-col">
-                <span className="text-sm" style={{ color: action.primary ? "var(--theme-accent)" : "var(--theme-fg)" }}>
+            <div key={action.key} className="flex flex-col items-center gap-2">
+              <button
+                autoFocus={action.primary}
+                onClick={action.run}
+                title={action.description}
+                className="flex h-28 w-28 flex-col items-center justify-center gap-2 rounded-xl [--mix:12%] hover:[--mix:24%] focus:[--mix:24%] focus:outline-none"
+                style={{
+                  background: `color-mix(in srgb, ${action.color} var(--mix), var(--theme-bg-surface))`,
+                  border: `1px solid color-mix(in srgb, ${action.color} 40%, transparent)`,
+                }}
+              >
+                <action.icon size={40} weight="duotone" style={{ color: action.color }} />
+                <span className="text-xs font-semibold" style={{ color: "var(--theme-fg)" }}>
                   {action.label}
                 </span>
-                <span className="text-[11px]" style={{ color: "var(--theme-fg-muted)" }}>
-                  {action.description}
-                </span>
-              </span>
+              </button>
               <kbd
-                className="flex h-5 min-w-5 items-center justify-center rounded px-1.5 text-[11px] font-medium uppercase"
+                className="flex h-6 min-w-6 items-center justify-center rounded-md border border-b-[3px] px-1.5 text-xs font-bold uppercase"
                 style={{
                   background: "var(--theme-bg-surface)",
-                  border: "1px solid var(--theme-border)",
-                  color: "var(--theme-fg-muted)",
+                  borderColor: `color-mix(in srgb, ${action.color} 50%, var(--theme-border))`,
+                  color: action.color,
                 }}
               >
                 {action.key}
               </kbd>
-            </button>
+            </div>
           ))}
         </div>
       </div>
