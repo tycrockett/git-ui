@@ -10,6 +10,7 @@ const {
   clipboard,
   webContents,
   Menu,
+  utilityProcess,
 } = require("electron");
 
 // Enable hardware-accelerated compositing on Linux/Wayland. Without the Ozone
@@ -158,41 +159,49 @@ function createCommandError(fullCommand, code, stderr, spawnErr) {
   return new Error(stderrTrimmed);
 }
 
+let spawner = null;
+let spawnSeq = 0;
+const spawnPending = new Map();
+
+function spawnOff(cmd, args, { cwd, shell }) {
+  if (!spawner) {
+    spawner = utilityProcess.fork(path.join(__dirname, "spawner.js"), [], { serviceName: "Bolt Spawner" });
+    spawner.on("message", ({ id, ...result }) => {
+      spawnPending.get(id)?.(result);
+      spawnPending.delete(id);
+    });
+    spawner.on("exit", () => {
+      spawner = null;
+      for (const done of spawnPending.values()) done({ error: { message: "spawner exited" } });
+      spawnPending.clear();
+    });
+  }
+  const id = ++spawnSeq;
+  return new Promise((resolve) => {
+    spawnPending.set(id, resolve);
+    spawner.postMessage({ id, cmd, args, cwd, shell });
+  });
+}
+
 function runCommand(cmd, args = [], relDir) {
   return new Promise((resolve, reject) => {
     const fullCommand = formatCommand(cmd, args);
-    const opts = {
-      shell: true, // so `ls` resolves via the shell
-      env: process.env, // keep PATH intact
-    };
+    let cwd;
 
     if (relDir) {
-      const cwd = resolveDirectory(relDir);
+      cwd = resolveDirectory(relDir);
       if (!fsSync.existsSync(cwd)) {
         return reject(new Error(`Directory does not exist: ${cwd}`));
       }
-      opts.cwd = cwd;
     }
 
-    const child = spawn(cmd, args, opts);
-
-    let stdout = "";
-    let stderr = "";
-
-    child.stdout.on("data", (data) => {
-      stdout += data;
-    });
-
-    child.stderr.on("data", (data) => {
-      stderr += data;
-    });
-
-    child.on("error", (err) => {
-      console.error("[cli:run] spawn error:", err);
-      reject(createCommandError(fullCommand, null, null, err));
-    });
-
-    child.on("close", (code) => {
+    // shell: true so `ls` resolves via the shell.
+    spawnOff(cmd, args, { cwd, shell: true }).then(({ error, code, stdout, stderr }) => {
+      if (error) {
+        console.error("[cli:run] spawn error:", error);
+        reject(createCommandError(fullCommand, null, null, error));
+        return;
+      }
       if (code === 0) {
         resolve({ stdout, stderr, code });
       } else {
@@ -888,14 +897,10 @@ ipcMain.handle("pty:status", async () => {
     const { sessions } = await daemonClient.list();
     const live = (sessions || []).filter((s) => s.alive && s.pid);
     if (live.length === 0) return {};
-    const { execFile } = require("child_process");
     // `args=` must come last — it can contain spaces. Avoids the unreliable
     // `-p <comma-list>` form across BSD/GNU ps.
-    const stdout = await new Promise((resolve) => {
-      execFile("ps", ["-A", "-o", "pid=", "-o", "tpgid=", "-o", "args="], { maxBuffer: 8 * 1024 * 1024 }, (err, out) => {
-        resolve(err ? "" : out);
-      });
-    });
+    const ps = await spawnOff("ps", ["-A", "-o", "pid=", "-o", "tpgid=", "-o", "args="], { shell: false });
+    const stdout = ps.code === 0 ? ps.stdout : "";
     const procByPid = new Map();
     for (const line of String(stdout).split("\n")) {
       const parts = line.trim().split(/\s+/);
