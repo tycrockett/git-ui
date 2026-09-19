@@ -21,6 +21,14 @@ type BrowserTarget = {
   key: string;
 };
 
+type PendingQuestion = {
+  toolUseId: string;
+  header: string | null;
+  question: string;
+  multiSelect: boolean;
+  options: Array<{ label: string; description: string }>;
+};
+
 type ClaudeSession = {
   pid: number;
   sessionId: string;
@@ -247,6 +255,8 @@ interface Window {
   };
   claude: {
     sessions: (directory: string) => Promise<ClaudeSession[]>;
+    // null when that claude isn't blocked on an AskUserQuestion.
+    pendingQuestion: (claudePid: number) => Promise<PendingQuestion | null>;
   };
   mcp: {
     onRequest: (

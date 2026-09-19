@@ -879,6 +879,47 @@ function pidAlive(pid) {
 
 // Live claude sessions whose cwd is `directory`, most recently touched first.
 // Powers the flow session picker and the busy gate on its focus tool.
+// The dialog blocking a terminal, read from the transcript rather than the screen.
+// The tail is a redrawn TUI framebuffer -- regexing options out of it produced
+// "5.Chatabout this Entertoselect" -- but the AskUserQuestion tool_use that put the
+// dialog there is structured json. Pending means no tool_result carries its id.
+ipcMain.handle("claude:pending-question", async (_event, { claudePid }) => {
+  const reg = await claudeRegistry(claudePid);
+  if (!reg || !reg.sessionId || !reg.cwd) return null;
+  const file = path.join(
+    os.homedir(), ".claude", "projects", reg.cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${reg.sessionId}.jsonl`
+  );
+  let text;
+  try { text = await fs.readFile(file, "utf8"); } catch { return null; }
+
+  const asked = [];
+  const answered = new Set();
+  for (const line of text.split("\n")) {
+    if (!line || (!line.includes('"tool_use_id"') && !line.includes("AskUserQuestion"))) continue;
+    let rec;
+    try { rec = JSON.parse(line); } catch { continue; }
+    for (const block of rec?.message?.content || []) {
+      if (block?.type === "tool_use" && block.name === "AskUserQuestion") asked.push(block);
+      if (block?.type === "tool_result" && block.tool_use_id) answered.add(block.tool_use_id);
+    }
+  }
+
+  // Last one wins: an earlier unanswered ask was superseded, not queued.
+  const live = asked.filter((b) => !answered.has(b.id)).pop();
+  const question = live?.input?.questions?.[0];
+  if (!question) return null;
+  return {
+    toolUseId: live.id,
+    header: question.header || null,
+    question: question.question || "",
+    multiSelect: !!question.multiSelect,
+    options: (question.options || []).map((o) => ({
+      label: o.label || "",
+      description: o.description || "",
+    })),
+  };
+});
+
 ipcMain.handle("claude:sessions", async (_event, directory) => {
   let files;
   try { files = await fs.readdir(CLAUDE_SESSIONS_DIR); } catch { return []; }

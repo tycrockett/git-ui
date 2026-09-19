@@ -55,4 +55,15 @@ const many = parseSubmission("@permits/tra-99 @billing /cut pull", settings);
 assert.deepEqual(many.mentions.map((m) => m.raw), ["permits/tra-99", "billing"]);
 assert.equal(many.command, "/cut pull");
 
+// `@target open` is the escape hatch to the terminal itself, not a dispatch.
+const opened = parseSubmission("@permits/tra-99 open", settings);
+assert.equal(opened.open, true);
+assert.equal(opened.command, null);
+assert.deepEqual(opened.mentions[0].targets.map((t) => t.path), ["/w/permits/tra-99"]);
+
+// Only the bare word counts -- "open the PR" is something to ask the hub, not a jump.
+assert.equal(parseSubmission("@permits open the PR", settings).open, false);
+assert.equal(parseSubmission("open", settings).open, false);
+assert.equal(parseSubmission("@permits OPEN", settings).open, true);
+
 console.log("mentions: ok");

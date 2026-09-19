@@ -738,7 +738,7 @@ function App() {
             )}
             <div className="flex-1 min-w-[300px] overflow-hidden">
               {agentsViewActive ? (
-                <AgentsView />
+                <AgentsView onOpenTerminal={handleChipClick} />
               ) : bookmarkViewActive ? (
                 <BookmarkView onOpenTab={openOrphanAsTab} />
               ) : (

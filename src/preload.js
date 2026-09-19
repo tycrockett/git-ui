@@ -181,6 +181,8 @@ contextBridge.exposeInMainWorld("watch", {
 
 contextBridge.exposeInMainWorld("claude", {
   sessions: (directory) => ipcRenderer.invoke("claude:sessions", directory),
+  pendingQuestion: (claudePid) =>
+    ipcRenderer.invoke("claude:pending-question", { claudePid }),
 });
 
 contextBridge.exposeInMainWorld("mcp", {

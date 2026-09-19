@@ -22,6 +22,7 @@ import {
   type Target,
 } from "../stores/agentsStore";
 import { settingsAtom } from "../stores/directoryStore";
+import { terminalsByWorkspaceAtom } from "../stores/editorStore";
 import { bookmarkViewActiveAtom } from "../stores/bookmarkViewStore";
 import { hintModeActiveAtom } from "../stores/hintStore";
 import { darken } from "../stores/themeStore";
@@ -101,7 +102,7 @@ const ActionCard: React.FC<{
   return (
     <div
       onClick={onSelect}
-      className="mb-3 cursor-pointer rounded-lg p-3"
+      className="mb-3 max-w-[400px] cursor-pointer rounded-lg p-3"
       style={{
         background: tint ? withAlpha(tint, 0.07) : "var(--theme-bg-surface)",
         border: `1px solid ${selected ? tint || "var(--theme-accent)" : tint ? darken(tint, 0.4) : "var(--theme-border)"}`,
@@ -163,7 +164,12 @@ const ActionCard: React.FC<{
 
 // --- Page ------------------------------------------------------------
 
-export const AgentsView: React.FC = () => {
+interface AgentsViewProps {
+  // Same shape as the workspaces panel's terminal chip click: focus the tab, then cd.
+  onOpenTerminal: (workspacePath: string, tabId: string) => void;
+}
+
+export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
   const active = useAtomValue(agentsViewActiveAtom);
   const close = useSetAtom(closeAgentsViewAtom);
   const settings = useAtomValue(settingsAtom);
@@ -173,6 +179,7 @@ export const AgentsView: React.FC = () => {
   const update = useSetAtom(updateCardAtom);
   const runDirect = useSetAtom(runDirectAtom);
   const loadCards = useSetAtom(loadCardsAtom);
+  const terminalsByWorkspace = useAtomValue(terminalsByWorkspaceAtom);
   const saveCards = useSetAtom(saveCardsAtom);
   const [input, setInput] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -273,6 +280,16 @@ export const AgentsView: React.FC = () => {
     });
   }, [update]);
 
+  // This page is rendered instead of the editor, so pointing at a terminal means
+  // getting out of the way as well.
+  const jumpToTerminal = useCallback(
+    (workspacePath: string, tabId: string) => {
+      onOpenTerminal(workspacePath, tabId);
+      close();
+    },
+    [close, onOpenTerminal],
+  );
+
   const parsed = useMemo(() => parseSubmission(input, settings), [input, settings]);
 
   const submit = useCallback(async () => {
@@ -283,6 +300,15 @@ export const AgentsView: React.FC = () => {
     // Replying to a card continues its session rather than opening another.
     const replyTo = selected ? cards.find((c) => c.id === selected) : null;
     const targets: Target[] = parsed.mentions.flatMap((m) => m.targets);
+
+    // `@target open` leaves the page rather than leaving a card behind -- there is
+    // nothing to track, the user is just going to look at the terminal.
+    if (parsed.open && targets.length) {
+      const target = targets[0];
+      const terminal = (terminalsByWorkspace[target.path] || [])[0];
+      jumpToTerminal(target.path, terminal?.id ?? "");
+      return;
+    }
 
     if (parsed.command && targets.length) {
       const card: Card = {
@@ -327,18 +353,28 @@ export const AgentsView: React.FC = () => {
     const res = await window.agents.run(card.id, directory, prompt, card.sessionId);
     if (res?.error)
       update({ id: card.id, change: (c) => ({ ...c, status: "error", error: res.error ?? null }) });
-  }, [cards, directory, input, parsed, runDirect, selected, settings, update]);
+  }, [
+    cards,
+    directory,
+    input,
+    jumpToTerminal,
+    parsed,
+    runDirect,
+    selected,
+    settings,
+    terminalsByWorkspace,
+    update,
+  ]);
 
   if (!active) return null;
 
   const replying = selected ? cards.find((c) => c.id === selected) : null;
-  const tint = replying?.targets.find((t) => t.color)?.color;
 
   return (
     <div className="flex h-full flex-col" style={{ background: "var(--theme-bg)" }}>
       <div className="flex-1 overflow-y-auto px-6 pt-6">
         <div className="mx-auto max-w-3xl">
-          <DecisionCards />
+          <DecisionCards onOpenTerminal={jumpToTerminal} />
           {cards.length === 0 && (
             <p className="py-8 text-center text-sm" style={{ color: "var(--theme-fg-faint)" }}>
               Nothing yet — try “@{"<workspace>"} /cut pull”, or just say what you want done.
@@ -376,17 +412,18 @@ export const AgentsView: React.FC = () => {
                 </span>
               ))}
               <span style={{ color: "var(--theme-fg-faint)" }}>
-                {parsed.command ? "→ straight to the terminals" : "→ agent"}
+                {parsed.open
+                  ? "→ open that terminal"
+                  : parsed.command
+                    ? "→ straight to the terminals"
+                    : "→ agent"}
               </span>
             </div>
           )}
 
           <div
             className="flex items-end gap-2 rounded-xl px-3 py-2"
-            style={{
-              background: "var(--theme-bg-surface)",
-              border: `1px solid ${tint || (replying ? "var(--theme-accent)" : "var(--theme-border)")}`,
-            }}
+            style={{ background: "var(--theme-bg-surface)" }}
           >
             <textarea
               ref={inputRef}

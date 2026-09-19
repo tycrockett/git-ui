@@ -56,6 +56,8 @@ export type Parsed = {
   body: string;
   // A slash command goes straight to the terminals, with no session in between.
   command: string | null;
+  // `@target open` jumps the window to that terminal instead of dispatching anything.
+  open: boolean;
 };
 
 const MENTION = /^@([^\s]+)\s*/;
@@ -70,8 +72,10 @@ export function parseSubmission(input: string, settings: Settings): Parsed {
     rest = rest.slice(hit[0].length);
   }
   const body = rest.trim();
-  // Only a mention makes a slash command direct: a bare "/foo" with no target has
-  // nowhere to land, so it goes to the hub to work out.
-  const command = mentions.length && body.startsWith("/") ? body : null;
-  return { mentions, body, command };
+  // Only a mention makes either verb direct: a bare "/foo" or "open" with no target
+  // has nowhere to land, so it goes to the hub to work out.
+  const targeted = mentions.length > 0;
+  const command = targeted && body.startsWith("/") ? body : null;
+  const open = targeted && /^open$/i.test(body);
+  return { mentions, body, command, open };
 }
