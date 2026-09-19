@@ -128,17 +128,13 @@ export function EditorPanel() {
   // --- File watching for external changes ---
   const refreshFile = useSetAtom(refreshFileAtom);
 
-  const openFilePaths = useMemo(() => {
-    const paths = new Set<string>();
-    for (const group of columns.groups) {
-      for (const tab of group.tabs) {
-        if (tab.mode === "file" && tab.filePath) {
-          paths.add(tab.filePath);
-        }
-      }
-    }
-    return paths;
-  }, [columns.groups]);
+  // Keyed on paths, not groups: groups changes every keystroke, and each re-run re-walks every watched tree on Linux.
+  const openFileKey = columns.groups
+    .flatMap((g) => g.tabs)
+    .filter((t) => t.mode === "file" && t.filePath)
+    .map((t) => t.filePath)
+    .join("\n");
+  const openFilePaths = useMemo(() => new Set(openFileKey ? openFileKey.split("\n") : []), [openFileKey]);
 
   // Collect unique directories to watch
   const watchDirs = useMemo(() => {

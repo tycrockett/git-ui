@@ -1678,6 +1678,7 @@ async function watchDir(root, manager, dir) {
   } catch {
     return;
   }
+  if (entries.some((e) => e.name === "pyvenv.cfg")) return;
   for (const entry of entries) {
     if (manager.closed) return;
     if (!entry.isDirectory()) continue;

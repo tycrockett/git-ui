@@ -44,6 +44,7 @@ export type Tab = {
   diff: { original: string; modified: string; filePath: string; language: string } | null;
   terminalSessionId?: string;
   terminalLabel?: string;
+  terminalName?: string;
   url?: string;
   isVirtual?: boolean;
   externallyChanged?: boolean;
@@ -1227,7 +1228,7 @@ export const orphanedWorkspacesAtom = atom((get) => {
   return orphans;
 });
 
-export type WorkspaceTerminal = { sessionId: string; cwd: string; id: string };
+export type WorkspaceTerminal = { sessionId: string; cwd: string; id: string; name?: string };
 
 // Per-terminal indicator state, as reported by window.pty.status():
 //   idle    — bare shell, nothing in the foreground (amber)
@@ -1319,7 +1320,7 @@ export const terminalsByWorkspaceAtom = atom((get) =>
     cols.groups
       .flatMap((g) => g.tabs)
       .filter((t) => t.mode === "terminal" && t.terminalSessionId)
-      .map((t) => ({ sessionId: t.terminalSessionId as string, cwd: t.filePath, id: t.id }) as WorkspaceTerminal)
+      .map((t) => ({ sessionId: t.terminalSessionId as string, cwd: t.filePath, id: t.id, name: t.terminalName }) as WorkspaceTerminal)
   )
 );
 
@@ -1566,7 +1567,7 @@ export const diffExternalChangeAtom = atom(null, (get, set, tabId: string) => {
 
 type SerializedTab =
   | { mode: "file"; filePath: string }
-  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string; label?: string }
+  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string; label?: string; name?: string }
   | { mode: "web"; url: string; scrollY?: number }
   // The panel carries nothing: what it shows lives in bolt.json.
   | { mode: "bolt" }
@@ -1614,6 +1615,7 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
           : undefined;
         const label = (live || tab.terminalLabel || "").trim();
         if (label) entry.label = label;
+        if (tab.terminalName) entry.name = tab.terminalName;
         if (tab.terminalSessionId) {
           entry.daemonSessionId = tab.terminalSessionId;
           const lines = getTerminalBuffer(tab.terminalSessionId, 100);
@@ -1745,6 +1747,7 @@ async function restoreSession(
             diff: null,
             terminalSessionId: sessionId,
             terminalLabel: st.label,
+            terminalName: st.name,
           });
         } catch {
           // PTY spawn/attach failed — skip
@@ -1994,6 +1997,20 @@ export const renameTabPathAtom = atom(null, (get, set, payload: { oldPath: strin
       }),
     })),
   });
+});
+
+export const renameTerminalAtom = atom(null, (get, set, payload: { tabId: string; name: string }) => {
+  const state = get(columnsStateAtom);
+  const hit = findTabById(state, payload.tabId);
+  if (!hit) return;
+  const terminalName = payload.name.trim() || undefined;
+  set(
+    columnsStateAtom,
+    updateGroup(state, hit.groupId, (g) => ({
+      ...g,
+      tabs: g.tabs.map((t, i) => (i === hit.tabIndex ? { ...t, terminalName } : t)),
+    }))
+  );
 });
 
 // --- Sidebar ---

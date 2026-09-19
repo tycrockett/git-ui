@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   setActiveGroupAtom,
   switchTabAtom,
@@ -12,6 +12,7 @@ import {
   dismissExternalChangeAtom,
   diffExternalChangeAtom,
   terminalStatusAtom,
+  renameTerminalAtom,
   termBg,
   isPanelMode,
   panelTabLabel,
@@ -60,17 +61,23 @@ export const PANEL_ICONS: Record<PanelMode, { Icon: typeof GearSix; color: strin
 // atom itself so the 1.5s poll re-renders only this label, not the whole group
 // (which holds the Monaco editors).
 function TerminalTabInfo({
+  tabId,
   sessionId,
   cwd,
+  name,
   savedLabel,
 }: {
+  tabId: string;
   sessionId: string;
   cwd: string;
+  name?: string;
   savedLabel?: string;
 }) {
   const info = useAtomValue(terminalStatusAtom)[sessionId];
+  const renameTerminal = useSetAtom(renameTerminalAtom);
+  const [editing, setEditing] = useState(false);
   const status = info?.status ?? "idle";
-  const label = info?.label?.trim() || savedLabel?.trim() || `Terminal: ${cwd.split("/").pop() || ""}`;
+  const label = name || info?.label?.trim() || savedLabel?.trim() || `Terminal: ${cwd.split("/").pop() || ""}`;
   return (
     <>
       <span
@@ -79,9 +86,27 @@ function TerminalTabInfo({
       >
         <Terminal size={10} weight="bold" />
       </span>
-      <span className="text-sm truncate max-w-[160px]" title={cwd}>
-        {label}
-      </span>
+      {editing ? (
+        <input
+          autoFocus
+          defaultValue={name ?? ""}
+          placeholder={label}
+          className="text-sm w-[160px] bg-transparent outline-none"
+          onFocus={(e) => e.currentTarget.select()}
+          onBlur={(e) => {
+            renameTerminal({ tabId, name: e.currentTarget.value });
+            setEditing(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") e.currentTarget.value = name ?? "";
+            if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+          }}
+        />
+      ) : (
+        <span className="text-sm truncate max-w-[160px]" title={cwd} onDoubleClick={() => setEditing(true)}>
+          {label}
+        </span>
+      )}
     </>
   );
 }
@@ -300,8 +325,10 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                 >
                   {tab.mode === "terminal" ? (
                     <TerminalTabInfo
+                      tabId={tab.id}
                       sessionId={tab.terminalSessionId || ""}
                       cwd={tab.filePath}
+                      name={tab.terminalName}
                       savedLabel={tab.terminalLabel}
                     />
                   ) : (
