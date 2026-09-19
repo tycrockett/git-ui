@@ -981,7 +981,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           ref={dotRef}
           aria-hidden
           className="pointer-events-none absolute left-0 top-0 flex"
-          style={{ color: "var(--theme-fg-muted)", opacity: 0 }}
+          style={{ color: "#fff", opacity: 0 }}
         >
           <BarbCaret size={11} />
         </span>
