@@ -226,7 +226,6 @@ function App() {
   const {
     status: gitStatus,
     setStatus,
-    getStatus,
     branchesLoading,
   } = useGitStatus(settings.directory);
   // A command reports failure by rendering an error card, so the MCP runner has no
@@ -237,7 +236,6 @@ function App() {
     setSettings,
     ports,
     setStatus,
-    getStatus,
     // Surface command/PTY-spawn failures even for commands that normally keep
     // the results panel closed (terminal, :cmd).
     onError: (message: string) => {

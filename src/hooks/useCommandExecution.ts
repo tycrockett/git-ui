@@ -53,7 +53,6 @@ interface UseCommandExecutionProps {
   setSettings: (settings: any) => void;
   ports: { update: () => void };
   setStatus: (status: any) => void;
-  getStatus: () => Promise<void>;
   onError?: (message: string) => void;
   onEmpty?: () => void;
   requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<boolean>) => void;
@@ -64,7 +63,6 @@ export const useCommandExecution = ({
   setSettings,
   ports,
   setStatus,
-  getStatus,
   onError,
   onEmpty,
   requestCloseTab,
@@ -189,6 +187,13 @@ export const useCommandExecution = ({
       if (!emitted) onEmpty?.();
       const store = getDefaultStore();
       const currentDir = store.get(settingsAtom).directory;
+      // A cd is already refreshed by everything keyed on the directory (useGitStatus, usePr, useTabBranchStatuses); repeating it here cost ~30 spawns.
+      if (currentDir !== settings.directory) {
+        setCmd("");
+        setLoading(false);
+        setUpdatedAt(Date.now());
+        return;
+      }
       const inGit = await isInGit(currentDir);
       if (inGit) {
         try {
@@ -206,7 +211,6 @@ export const useCommandExecution = ({
               gitStatus: gitStatusResult || {},
             }),
           }));
-          await getStatus();
         } catch (error) {
           console.error(error);
           setStatus((prev: any) => ({ ...prev, branches: {}, inGit }));

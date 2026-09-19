@@ -1667,6 +1667,8 @@ const IS_MAC = process.platform === "darwin";
 
 async function watchDir(root, manager, dir) {
   if (manager.closed || manager.watchers.has(dir)) return;
+  // ponytail: flat cap so a home-dir workspace (79k dirs) can't exhaust max_user_watches; add an ignore list if a real repo outgrows it.
+  if (manager.watchers.size >= 5000) return;
 
   let watcher;
   try {
