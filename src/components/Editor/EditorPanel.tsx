@@ -188,7 +188,8 @@ export function EditorPanel() {
       const el = container.querySelector<HTMLElement>(
         `[data-editor-group="${CSS.escape(columns.activeGroupId)}"]`
       );
-      setBar(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
+      const next = el ? { left: el.offsetLeft, width: el.offsetWidth } : null;
+      setBar((prev) => (prev?.left === next?.left && prev?.width === next?.width ? prev : next));
     };
     measure();
     // Observe the active group too — flex reflow can resize it without the
@@ -200,7 +201,7 @@ export function EditorPanel() {
     );
     if (active) ro.observe(active);
     return () => ro.disconnect();
-  }, [columns.activeGroupId, columns.groups, widths]);
+  }, [columns.activeGroupId, columns.groups.length, widths]);
 
   const isSplit = columns.groups.length > 1;
   const hasPixelWidths = isSplit && Object.values(widths).some((v) => v < 0);

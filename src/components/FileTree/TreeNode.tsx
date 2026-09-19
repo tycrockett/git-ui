@@ -1,4 +1,5 @@
-import { useAtom } from "jotai";
+import { useMemo } from "react";
+import { atom, useAtom, useAtomValue } from "jotai";
 import { treeStateAtom, toggleNodeAtom } from "../../stores/fileTreeStore";
 import { editorStateAtom, openFileAtom } from "../../stores/editorStore";
 import {
@@ -81,13 +82,13 @@ export function TreeNode({ name, path, isDirectory, isIgnored, isSymlink, depth,
   const [treeState] = useAtom(treeStateAtom);
   const [, toggle] = useAtom(toggleNodeAtom);
   const [, openFile] = useAtom(openFileAtom);
-  const [editorState] = useAtom(editorStateAtom);
+  const isOpenFile = useAtomValue(useMemo(() => atom((get) => get(editorStateAtom).filePath === path), [path]));
 
   const node = treeState[path];
   const expanded = node?.expanded ?? false;
   const loading = node?.loading ?? false;
   const children = node?.children ?? null;
-  const isActive = !isDirectory && editorState.filePath === path;
+  const isActive = !isDirectory && isOpenFile;
 
   const handleClick = () => {
     if (isDirectory) {

@@ -1,5 +1,6 @@
 import { atom, getDefaultStore } from "jotai";
-import type { Getter, Setter } from "jotai";
+import type { Atom, Getter, Setter } from "jotai";
+import { selectAtom } from "jotai/utils";
 import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
 import { getTerminalBuffer, pendingScrollback, replayOnMount } from "../services/terminalBuffer";
@@ -199,6 +200,9 @@ export const liveColumnsDirAtom = atom<string>("");
 
 // --- Derived atoms ---
 
+// columnsStateAtom gets a new groups array on every keystroke and tab switch; keep the old value when the result is unchanged so subscribers skip the render.
+const sameJson = <T,>(a: Atom<T>) => selectAtom(a, (v) => v, (x, y) => JSON.stringify(x) === JSON.stringify(y));
+
 export const activeGroupAtom = atom((get) => {
   const state = get(columnsStateAtom);
   return getActiveGroup(state) || null;
@@ -208,33 +212,37 @@ export const activeGroupAtom = atom((get) => {
 // draws its single selection dot on that chip. `dir` resolves the same way the
 // grouping atoms below do, or the dot hunts in the wrong card mid-switch.
 // Every mode except the Monaco ones has a chip, so the guard lists what doesn't.
-export const activeChipAtom = atom((get) => {
+export const activeChipAtom = sameJson(atom((get) => {
   const group = get(activeGroupAtom);
   const tab = group?.tabs[group.activeIndex];
   if (!tab || tab.mode === "file" || tab.mode === "diff" || tab.mode === "none") return null;
   return { dir: get(liveColumnsDirAtom) || get(settingsAtom).directory, id: tab.id };
-});
+}));
 
 export const editorVisibleAtom = atom((get) => {
   const state = get(columnsStateAtom);
   return state.groups.length > 0 && state.groups.some((g) => g.tabs.length > 0);
 });
 
-export const editorStateAtom = atom<EditorState>((get) => {
-  const group = get(activeGroupAtom);
-  if (!group || group.activeIndex < 0 || group.activeIndex >= group.tabs.length)
-    return DEFAULT_STATE;
-  const tab = group.tabs[group.activeIndex];
-  return {
-    mode: tab.mode,
-    visible: true,
-    filePath: tab.filePath,
-    content: tab.content,
-    language: tab.language,
-    isDirty: tab.isDirty,
-    diff: tab.diff,
-  };
-});
+export const editorStateAtom = selectAtom(
+  atom<EditorState>((get) => {
+    const group = get(activeGroupAtom);
+    if (!group || group.activeIndex < 0 || group.activeIndex >= group.tabs.length)
+      return DEFAULT_STATE;
+    const tab = group.tabs[group.activeIndex];
+    return {
+      mode: tab.mode,
+      visible: true,
+      filePath: tab.filePath,
+      content: tab.content,
+      language: tab.language,
+      isDirty: tab.isDirty,
+      diff: tab.diff,
+    };
+  }),
+  (v) => v,
+  (a, b) => (Object.keys(a) as (keyof EditorState)[]).every((k) => a[k] === b[k])
+);
 
 // --- Action atoms ---
 
@@ -1315,29 +1323,29 @@ const groupByWorkspace = <T,>(get: Getter, collect: (cols: EditorColumns) => T[]
   return map;
 };
 
-export const terminalsByWorkspaceAtom = atom((get) =>
+export const terminalsByWorkspaceAtom = sameJson(atom((get) =>
   groupByWorkspace(get, (cols) =>
     cols.groups
       .flatMap((g) => g.tabs)
       .filter((t) => t.mode === "terminal" && t.terminalSessionId)
       .map((t) => ({ sessionId: t.terminalSessionId as string, cwd: t.filePath, id: t.id, name: t.terminalName }) as WorkspaceTerminal)
   )
-);
+));
 
 export type WorkspaceWeb = { id: string; url: string };
 
 // A web tab's filePath is its URL, not a cwd, so there is nothing to key on
 // besides which directory's snapshot the tab lives in.
-export const webTabsByWorkspaceAtom = atom((get) =>
+export const webTabsByWorkspaceAtom = sameJson(atom((get) =>
   groupByWorkspace(get, (cols) =>
     cols.groups
       .flatMap((g) => g.tabs)
       .filter((t) => t.mode === "web")
       .map((t) => ({ id: t.id, url: t.url || t.filePath }) as WorkspaceWeb)
   )
-);
+));
 
-export const panelTabsByWorkspaceAtom = atom((get) => groupByWorkspace(get, collectPanelTabs));
+export const panelTabsByWorkspaceAtom = sameJson(atom((get) => groupByWorkspace(get, collectPanelTabs)));
 
 // Paths with an open PR. App owns the fetch (usePr + useTabPrs), and publishes
 // it here so the atom below counts a PR chip like any other.
