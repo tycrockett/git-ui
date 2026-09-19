@@ -336,6 +336,20 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
         )}
       </div>
 
+      {card.mergeable === "CONFLICTING" && (
+        <div
+          className="flex-shrink-0 flex items-center gap-2 mt-2.5 px-2.5 py-2 rounded-md"
+          style={{
+            color: "var(--theme-error)",
+            background: "color-mix(in srgb, var(--theme-error) 12%, transparent)",
+            border: "1px solid color-mix(in srgb, var(--theme-error) 30%, transparent)",
+          }}
+        >
+          <WarningCircleIcon size={13} weight="bold" className="flex-shrink-0" />
+          Fix merge conflicts
+        </div>
+      )}
+
       <div className="flex-shrink-0 flex items-center gap-3 mt-2">
         <span
           className="flex items-center gap-1"
