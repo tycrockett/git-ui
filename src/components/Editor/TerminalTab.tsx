@@ -30,6 +30,9 @@ const exitCallbacks = new Map<string, () => void>();
 const pendingRespawn = new Set<string>();
 const terminalCwds = new Map<string, string>();
 
+// Same-size resize sends no SIGWINCH, so a replayed TUI never repaints unless the size really changes.
+const redrawOnShow = new Set<string>();
+
 /**
  * Refresh or respawn terminal PTYs after waking from sleep.
  * With the daemon, PTYs should almost always survive. We ping to confirm,
@@ -79,6 +82,7 @@ export function disposeTerminalInstance(sessionId: string) {
   }
   exitCallbacks.delete(sessionId);
   terminalCwds.delete(sessionId);
+  redrawOnShow.delete(sessionId);
   unregisterTerminal(sessionId);
 }
 
@@ -179,6 +183,7 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
         pendingScrollback.delete(sessionId);
         term.write(savedScrollback);
         term.write("\r\n\x1b[2m[Reconnected]\x1b[0m\r\n");
+        redrawOnShow.add(sessionId);
       }
 
       attachClipboardKeys(term, (text) => window.pty.write(sessionId, text));
@@ -267,7 +272,10 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
           termRef.current?.refresh(0, termRef.current.rows - 1);
           if (groupActive) termRef.current?.focus();
           const dims = fitAddonRef.current?.proposeDimensions();
-          if (dims) {
+          if (dims && redrawOnShow.delete(sessionId)) {
+            window.pty.resize(sessionId, dims.cols - 1, dims.rows);
+            setTimeout(() => window.pty.resize(sessionId, dims.cols, dims.rows), 100);
+          } else if (dims) {
             window.pty.resize(sessionId, dims.cols, dims.rows);
           }
         } catch {
