@@ -25,7 +25,6 @@ import { StackCaret } from "../StackCaret";
 import { BarbCaret } from "../BarbCaret";
 import { formatAge } from "../../utils/timeUtils";
 import { useAnimatedList } from "../../hooks/useAnimatedList";
-import { useFlipReorder } from "../../hooks/useFlipReorder";
 
 const TAB_COLORS = [
   { name: "Blue", value: "#60a5fa" },
@@ -409,15 +408,11 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   // One caret for the whole strip, moved to whichever chip the editor is showing.
   // Scoped by card, because two workspaces can hold a web tab on the same URL and
   // a web tab's id is its opening URL — [data-chip-id] alone isn't unique.
-  // No dep array, same reason useFlipReorder has none: chip rows change height
-  // without the selection changing, and a stale rect animates a delta the dot
-  // never travelled.
   // With no chip active the name row stands in — it carries a data-chip-id of the
   // workspace directory path. Real chip ids are terminal:/web:/<panel>:panel, or
   // for an image tab a file path, which is never its own directory.
   const activeChip = useAtomValue(activeChipAtom);
   const dotRef = useRef<HTMLSpanElement>(null);
-  const dotShown = useRef(false);
   const place = useCallback(() => {
     const dot = dotRef.current;
     const box = listRef.current;
@@ -434,19 +429,16 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const r = chip?.getBoundingClientRect();
     if (!r?.height || folded(chip!)) {
       dot.style.opacity = "0";
-      dotShown.current = false;
       return;
     }
     const b = box.getBoundingClientRect();
     const x = r.left - b.left - 13;
     const y = r.top - b.top + box.scrollTop + r.height / 2 - 5;
-    dot.style.transition = dotShown.current
-      ? "transform 180ms var(--ease-snap), opacity 120ms ease-out"
-      : "none";
     dot.style.transform = `translate(${x}px, ${y}px)`;
     dot.style.opacity = "1";
-    dotShown.current = true;
   }, [activeChip, currentDirectory]);
+  // No dep array: rows change height and shift when any workspace gains or loses
+  // a chip, with the selection unchanged, and the dot has to follow.
   useLayoutEffect(place);
 
   // Every fold animates grid-template-rows, so the render that starts one measures the old layout.
@@ -522,13 +514,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     { groups: previewGroups, ungrouped: previewUngrouped },
     collapsedGroups,
     survives
-  );
-
-  // One instance for every row, including pinned: useFlipReorder keys its
-  // measurements by the path alone and paths are unique across the lists, so N
-  // groups cost no extra hooks.
-  const register = useFlipReorder(
-    [...previewPinned, ...flatTabs].map((t) => t.path).join("|")
   );
 
   const handleDrop = (e: React.DragEvent) => {
@@ -813,7 +798,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     return (
       <div
         key={tab.path}
-        ref={register(tab.path)}
         data-tab-path={tab.path}
         data-tab-group={isPinned ? "pinned" : (groupKey(tab, groups) ?? "tab")}
         data-hint-primary=""

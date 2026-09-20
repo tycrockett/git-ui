@@ -76,10 +76,23 @@ export const getLogs = async (
   }
 };
 
+// A four-command resolver with two 2s network fallbacks behind it, and the answer
+// never changes for a checkout. Every caller shares one entry; failures are not
+// cached, or a fresh `git init` would stay broken for the life of the window.
+const defaultBranchCache = new Map<string, string>();
+
 /**
  * Gets the default branch name (main/master) using multiple fallback strategies
  */
 export const getDefaultBranch = async (cwd: string): Promise<string> => {
+  const hit = defaultBranchCache.get(cwd);
+  if (hit) return hit;
+  const branch = await resolveDefaultBranch(cwd);
+  defaultBranchCache.set(cwd, branch);
+  return branch;
+};
+
+const resolveDefaultBranch = async (cwd: string): Promise<string> => {
   const clean = (s: string) => s.trim();
 
   // Run fast local checks in parallel first

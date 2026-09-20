@@ -38,6 +38,7 @@ import {
   focusChipAtom,
   terminalsByWorkspaceAtom,
   terminalStatusAtom,
+  termInfoAtom,
   sameTerminalStatus,
   pruneDeadTerminalsAtom,
   prPathsAtom,
@@ -215,7 +216,10 @@ function App() {
         const missing = openIds.filter((id) => !status[id]);
         const dead = new Set(missing.filter((id) => missingRef.current.has(id)));
         missingRef.current = new Set(missing.filter((id) => !dead.has(id)));
-        if (dead.size > 0) pruneDeadTerminals(dead).forEach(disposeTerminalInstance);
+        if (dead.size > 0) {
+          pruneDeadTerminals(dead).forEach(disposeTerminalInstance);
+          dead.forEach((id) => termInfoAtom.remove(id)); // atomFamily holds every key it is asked for
+        }
       } catch {}
     };
     poll();

@@ -84,7 +84,9 @@ const lastOutputAt = new Map();
 // activity window starts a new streak; the pulse only shows once a streak has
 // lasted PULSE_DELAY_MS, so a momentary blip doesn't flash it.
 const claudeActiveSince = new Map();
-const ACTIVITY_WINDOW_MS = 1200;
+// 5s, not 1.2s: a tool call or thinking pause is routinely longer, and the
+// status flapping it caused re-rendered the whole sidebar on every poll.
+const ACTIVITY_WINDOW_MS = 5000;
 const PULSE_DELAY_MS = 1000;
 
 // Forward daemon events to renderer. Chunks are coalesced per session so a
@@ -821,7 +823,11 @@ function promptFromUserRecord(rec) {
   return t;
 }
 
-const claudeLabelCache = new Map(); // sessionId → { mtimeMs, label }
+const claudeLabelCache = new Map(); // sessionId → { mtimeMs, label, at }
+// An active session rewrites its transcript every tick, so the mtime key alone
+// never hits for exactly the sessions being polled — hence a floor as well.
+// ponytail: whole-file read, switch to a positional tail read if 10s feels stale.
+const LABEL_MIN_INTERVAL_MS = 10_000;
 // A claude terminal's label: the AI-generated session title (the human-readable
 // name claude shows in its own session list), with the last prompt appended
 // when it fits — falling back to prompt-only, then null, before a title exists.
@@ -850,7 +856,8 @@ async function transcriptLabel(sessionId, cwd) {
   let st;
   try { st = await fs.stat(file); } catch { return null; }
   const cached = claudeLabelCache.get(sessionId);
-  if (cached && cached.mtimeMs === st.mtimeMs) return cached.label;
+  if (cached && (cached.mtimeMs === st.mtimeMs || Date.now() - cached.at < LABEL_MIN_INTERVAL_MS))
+    return cached.label;
   let title = null, prompt = null;
   try {
     const lines = (await fs.readFile(file, "utf8")).split("\n");
@@ -871,7 +878,7 @@ async function transcriptLabel(sessionId, cwd) {
     }
   } catch {}
   const label = title ? (prompt ? `${title} · ${prompt}` : title) : prompt;
-  claudeLabelCache.set(sessionId, { mtimeMs: st.mtimeMs, label });
+  claudeLabelCache.set(sessionId, { mtimeMs: st.mtimeMs, label, at: Date.now() });
   return label;
 }
 

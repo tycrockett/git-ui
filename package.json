@@ -8,6 +8,7 @@
     "build:daemon": "node -e \"require('fs').mkdirSync('resources',{recursive:true})\" && npx esbuild src/ptyd/daemon.js --bundle --platform=node --external:node-pty --outfile=resources/bolt-ptyd.js",
     "start": "electron-forge start",
     "package": "npm run build:daemon && electron-forge package",
+    "start:prod": "npm run package && ./out/Bolt-linux-x64/Bolt",
     "make": "npm run build:daemon && electron-forge make",
     "publish": "electron-forge publish",
     "lint": "echo \"No linting configured\"",

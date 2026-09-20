@@ -83,10 +83,6 @@ export const getBranchStatus = async (
 
 export type FileChange = "new" | "changed";
 
-// getDefaultBranch is a four-command resolver with network fallbacks, and the
-// answer never changes for a checkout. Held for the life of the window.
-const defaultBranchCache = new Map<string, string>();
-
 /**
  * What this branch does to each file, keyed by repo-relative path. Diffing the
  * merge-base against the worktree (no second ref) folds committed and
@@ -111,11 +107,7 @@ export const getChangedFiles = async (
 
   let base = "";
   try {
-    let branch = defaultBranchCache.get(directory);
-    if (branch === undefined) {
-      branch = await getDefaultBranch(directory);
-      defaultBranchCache.set(directory, branch);
-    }
+    const branch = await getDefaultBranch(directory);
     base = (await read(["merge-base", branch, "HEAD"])).trim();
   } catch {
     base = "";

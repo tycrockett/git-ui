@@ -1,6 +1,6 @@
 import { atom, getDefaultStore } from "jotai";
 import type { Atom, Getter, Setter } from "jotai";
-import { selectAtom } from "jotai/utils";
+import { atomFamily, selectAtom } from "jotai/utils";
 import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
 import { getTerminalBuffer, pendingScrollback, replayOnMount } from "../services/terminalBuffer";
@@ -1266,24 +1266,29 @@ export type TermInfo = {
 export const terminalStatusAtom = atom<Record<string, TermInfo>>({});
 
 /** Everything in TermInfo except lastOutputAt, which the poll bumps every tick. */
+export const sameTermInfo = (x?: TermInfo, y?: TermInfo): boolean =>
+  x === y ||
+  (!!x &&
+    !!y &&
+    x.status === y.status &&
+    x.label === y.label &&
+    x.needsInput === y.needsInput &&
+    x.claudePid === y.claudePid);
+
 export const sameTerminalStatus = (
   a: Record<string, TermInfo>,
   b: Record<string, TermInfo>,
 ): boolean => {
   const keys = Object.keys(a);
   if (keys.length !== Object.keys(b).length) return false;
-  return keys.every((k) => {
-    const x = a[k];
-    const y = b[k];
-    return (
-      !!y &&
-      x.status === y.status &&
-      x.label === y.label &&
-      x.needsInput === y.needsInput &&
-      x.claudePid === y.claudePid
-    );
-  });
+  return keys.every((k) => sameTermInfo(a[k], b[k]));
 };
+
+// One subscription per terminal. Reading the whole map and indexing it made any
+// session's status change re-render every other session's tab.
+export const termInfoAtom = atomFamily((sessionId: string) =>
+  selectAtom(terminalStatusAtom, (m) => m[sessionId], sameTermInfo),
+);
 
 // The terminal the user last put focus in, sticky: clicking a file, the flow
 // canvas or the sidebar leaves it alone, so "the session you are working in"

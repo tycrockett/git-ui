@@ -11,7 +11,7 @@ import {
   reloadExternalChangeAtom,
   dismissExternalChangeAtom,
   diffExternalChangeAtom,
-  terminalStatusAtom,
+  termInfoAtom,
   renameTerminalAtom,
   termBg,
   isPanelMode,
@@ -73,7 +73,7 @@ function TerminalTabInfo({
   name?: string;
   savedLabel?: string;
 }) {
-  const info = useAtomValue(terminalStatusAtom)[sessionId];
+  const info = useAtomValue(termInfoAtom(sessionId));
   const renameTerminal = useSetAtom(renameTerminalAtom);
   const [editing, setEditing] = useState(false);
   const status = info?.status ?? "idle";
