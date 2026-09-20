@@ -7,7 +7,13 @@ import { getRepoName } from "../../services/git/gitRepositoryOperations";
 import { prBadge, type PrBadge } from "../../services/git/prStatus";
 import type { PrInfo } from "../../services/git/gitUtils";
 import { TerminalSendBar } from "./TerminalSendBar";
-import { pendingSendsAtom, selectedTerminalsAtom, toggleTerminalAtom } from "../../stores/terminalSendStore";
+import {
+  pendingSendsAtom,
+  selectedTerminalsAtom,
+  selectedWorkspacesAtom,
+  toggleTerminalAtom,
+  toggleWorkspaceAtom,
+} from "../../stores/terminalSendStore";
 import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
 import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, pinnedChippedCollapsedAtom, toggleGroupCollapsedAtom, togglePinnedSectionAtom, collapseTickAtom } from "../../stores/searchStore";
@@ -314,6 +320,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const termStatus = useAtomValue(terminalStatusAtom);
   const selectedTerminals = useAtomValue(selectedTerminalsAtom);
   const toggleTerminal = useSetAtom(toggleTerminalAtom);
+  const selectedWorkspaces = useAtomValue(selectedWorkspacesAtom);
+  const toggleWorkspace = useSetAtom(toggleWorkspaceAtom);
   const pendingSends = useAtomValue(pendingSendsAtom);
 
   // Aggregate terminal state across a set of workspaces, for the indicator shown
@@ -791,6 +799,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const filled = isActive && !!fill;
     const activeBg = fill || "var(--theme-bg-surface)";
     const inactiveBg = "rgba(255, 255, 255, 0.035)";
+    // Only ever true for a workspace with nothing running -- one with terminals resolves
+    // to its chips instead, and they carry their own ring.
+    const wsSelected = selectedWorkspaces.includes(tab.path);
     return (
       <div
         key={tab.path}
@@ -811,14 +822,22 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           background: isActive ? activeBg : inactiveBg,
           opacity: isDragging ? 0.4 : 1,
           // Transparent, never unset: transition-colors needs an outline-color to interpolate.
-          outline: "1px solid transparent",
+          outline: wsSelected ? "1px solid var(--theme-accent)" : "1px solid transparent",
           boxShadow: filled ? "0 1px 3px rgba(0, 0, 0, 0.35)" : undefined,
           ...(filled ? onFill(fill!) : {}),
         }}
         onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = inactiveBg; }}
-        onClick={() => onTabClick(tab)}
-        title={tab.path}
+        onClick={(e) => {
+          // Chips stopPropagation, so a modifier-click that reaches the row is aimed at
+          // the workspace itself.
+          if (e.metaKey || e.ctrlKey) {
+            toggleWorkspace(tab.path);
+            return;
+          }
+          onTabClick(tab);
+        }}
+        title={`${tab.path}\n⌘-click to select`}
       >
         {isActive && (
           <span

@@ -1,5 +1,10 @@
 import { atom } from "jotai";
-import { terminalStatusAtom, type TermInfo } from "./editorStore";
+import {
+  openWorkspaceTerminalAtom,
+  terminalStatusAtom,
+  terminalsByWorkspaceAtom,
+  type TermInfo,
+} from "./editorStore";
 
 // Two senders aimed at one terminal used to interleave mid-prompt, so writes queue
 // per session rather than racing.
@@ -48,6 +53,10 @@ export const readiness = (info: TermInfo | undefined): Readiness =>
 
 export const selectedTerminalsAtom = atom<string[]>([]);
 
+// Workspaces picked while they had no terminal to pick. A send spawns one and queues
+// behind it, so a tab with nothing running is still reachable by a fan-out.
+export const selectedWorkspacesAtom = atom<string[]>([]);
+
 export const toggleTerminalAtom = atom(null, (get, set, sessionId: string) => {
   const cur = get(selectedTerminalsAtom);
   set(
@@ -56,14 +65,54 @@ export const toggleTerminalAtom = atom(null, (get, set, sessionId: string) => {
   );
 });
 
+// A workspace that has terminals resolves to them rather than standing for itself: the
+// chips light up, so what a send will reach is visible and any one can be dropped first.
+// That is also why there is no "which terminal did you mean" prompt any more.
+export const toggleWorkspaceAtom = atom(null, (get, set, path: string) => {
+  const ids = (get(terminalsByWorkspaceAtom)[path] || []).map((t) => t.sessionId);
+  if (ids.length === 0) {
+    const cur = get(selectedWorkspacesAtom);
+    set(selectedWorkspacesAtom, cur.includes(path) ? cur.filter((p) => p !== path) : [...cur, path]);
+    return;
+  }
+  const cur = get(selectedTerminalsAtom);
+  set(
+    selectedTerminalsAtom,
+    ids.every((id) => cur.includes(id))
+      ? cur.filter((id) => !ids.includes(id))
+      : [...new Set([...cur, ...ids])],
+  );
+});
+
+export const clearSelectionAtom = atom(null, (_get, set) => {
+  set(selectedTerminalsAtom, []);
+  set(selectedWorkspacesAtom, []);
+});
+
 // Text a terminal was not ready for when you sent it. It takes it on reaching a prompt,
 // so one send reaches a fleet in mixed states without you waiting on the slowest.
 export const pendingSendsAtom = atom<Record<string, string[]>>({});
 
-export const sendToSelectedAtom = atom(null, (get, set, text: string) => {
+// What a send would actually reach. A path picked while empty may have gained a terminal
+// since, so the selection is resolved here rather than trusted as it was at click time --
+// and the bar counts off the same answer the send acts on.
+export const sendTargetsAtom = atom((get) => {
+  const byWs = get(terminalsByWorkspaceAtom);
+  const ids = new Set(get(selectedTerminalsAtom));
+  const spawn: string[] = [];
+  for (const p of get(selectedWorkspacesAtom)) {
+    const found = (byWs[p] || []).map((t) => t.sessionId);
+    if (found.length) found.forEach((id) => ids.add(id));
+    else spawn.push(p);
+  }
+  return { ids: [...ids], spawn };
+});
+
+export const sendToSelectedAtom = atom(null, async (get, set, text: string) => {
+  const { ids: targets, spawn: toSpawn } = get(sendTargetsAtom);
   const status = get(terminalStatusAtom);
   const pend = { ...get(pendingSendsAtom) };
-  for (const sessionId of get(selectedTerminalsAtom)) {
+  for (const sessionId of targets) {
     // Anything already queued here goes first, or a second send would jump the line.
     if (readiness(status[sessionId]) === "ready" && !pend[sessionId]?.length) {
       void queueWrite(sessionId, text + "\r");
@@ -72,24 +121,49 @@ export const sendToSelectedAtom = atom(null, (get, set, text: string) => {
     }
   }
   set(pendingSendsAtom, pend);
+
+  for (const p of toSpawn) {
+    let sessionId;
+    try {
+      sessionId = await set(openWorkspaceTerminalAtom, p);
+    } catch {
+      // Left selected and nothing queued, so a failed spawn is visible rather than silent.
+      continue;
+    }
+    // A shell that just started has no prompt yet, so it always goes through the queue.
+    const q = get(pendingSendsAtom);
+    set(pendingSendsAtom, { ...q, [sessionId]: [...(q[sessionId] ?? []), text] });
+    // Address the terminal from now on, or the next send would spawn a second one.
+    set(selectedWorkspacesAtom, get(selectedWorkspacesAtom).filter((x) => x !== p));
+    set(selectedTerminalsAtom, [...new Set([...get(selectedTerminalsAtom), sessionId])]);
+  }
 });
 
 export const clearPendingAtom = atom(null, (_get, set) => set(pendingSendsAtom, {}));
 
 // Driven by the pty:status poll rather than a timer of its own -- readiness only ever
 // changes when that lands.
+const everSeen = new Set<string>();
+
 export const drainPendingAtom = atom(null, (get, set) => {
   const pend = get(pendingSendsAtom);
   const ids = Object.keys(pend);
   if (!ids.length) return;
   const status = get(terminalStatusAtom);
+  for (const id of Object.keys(status)) everSeen.add(id);
   const next: Record<string, string[]> = {};
   let changed = false;
   for (const id of ids) {
     const queue = pend[id];
     const state = readiness(status[id]);
-    if (!queue?.length || state === "gone") {
+    // A session absent from the poll has closed -- unless it has never appeared in one,
+    // which is a terminal still starting up, not a terminal that went away.
+    if (!queue?.length || (state === "gone" && everSeen.has(id))) {
       changed = true;
+      continue;
+    }
+    if (state === "gone") {
+      next[id] = queue;
       continue;
     }
     if (state !== "ready") {
