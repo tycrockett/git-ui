@@ -673,8 +673,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         key={term.sessionId}
         data-chip-id={term.id}
         title={`Terminal ${i + 1} — ${term.cwd} (${label})${info?.needsInput ? " — waiting for you" : ""}${queued ? ` — ${queued} queued` : ""}\n⌘-click to select`}
-        className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
-        style={isSelected ? { boxShadow: "inset 0 0 0 1px var(--theme-accent)" } : undefined}
+        className="relative flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
         onClick={(e) => {
           e.stopPropagation();
           // Plain click still focuses the terminal; selecting is deliberately a modifier
@@ -686,6 +685,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           onChipClick?.(workspacePath, term.id);
         }}
       >
+        {/* In the gutter rather than in the flow: a marker that reserved width would
+            shift every chip out of the caret's column whether selected or not. */}
+        {isSelected && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute rounded-full"
+            style={{ left: -7, top: "50%", marginTop: -2, width: 4, height: 4, background: "var(--theme-accent)" }}
+          />
+        )}
         <span
           className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${isClaude ? "terminal-pulse" : ""} ${info?.needsInput ? "terminal-needs-input" : ""}`}
           style={{ width: 12, height: 12, background, color: "var(--theme-bg)" }}
@@ -822,7 +830,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           background: isActive ? activeBg : inactiveBg,
           opacity: isDragging ? 0.4 : 1,
           // Transparent, never unset: transition-colors needs an outline-color to interpolate.
-          outline: wsSelected ? "1px solid var(--theme-accent)" : "1px solid transparent",
+          outline: "1px solid transparent",
           boxShadow: filled ? "0 1px 3px rgba(0, 0, 0, 0.35)" : undefined,
           ...(filled ? onFill(fill!) : {}),
         }}
@@ -843,6 +851,13 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <span
             aria-hidden
             className="animate-tab-land pointer-events-none absolute inset-0 rounded-md"
+          />
+        )}
+        {wsSelected && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute rounded-full"
+            style={{ left: 3, top: "50%", marginTop: -2, width: 4, height: 4, background: "var(--theme-accent)" }}
           />
         )}
         {renderRow(tab, index, isPinned)}
