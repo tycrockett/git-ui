@@ -3,11 +3,12 @@ import { useAtom, useSetAtom } from "jotai";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
+import { WebglAddon } from "@xterm/addon-webgl";
 import { themeAtom } from "../../stores/themeStore";
 import { focusedTerminalAtom } from "../../stores/editorStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
 import { monacoToXtermTheme } from "../../services/monaco/xtermTheme";
-import { registerTerminal, unregisterTerminal, pendingScrollback, replayOnMount } from "../../services/terminalBuffer";
+import { registerTerminal, unregisterTerminal, getTerminal, pendingScrollback, replayOnMount } from "../../services/terminalBuffer";
 import { attachClipboardKeys } from "../../services/terminalClipboard";
 import { createTerminalLinkProvider } from "../../services/terminalLinkProvider";
 
@@ -22,6 +23,12 @@ type CachedTerminal = {
 };
 
 const terminalInstances = new Map<string, CachedTerminal>();
+
+// One pty:data listener for the whole app. Every cached terminal used to register
+// its own, so each chunk of any session ran N callbacks, N-1 of them no-ops.
+window.pty.onData(({ sessionId, data }) => {
+  getTerminal(sessionId)?.write(data);
+});
 
 // Component-level exit callbacks, kept in sync via a ref
 const exitCallbacks = new Map<string, () => void>();
@@ -169,6 +176,14 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
       term.registerLinkProvider(createTerminalLinkProvider(term, cwd || ""));
 
       term.open(containerRef.current);
+      // ponytail: Chromium caps live WebGL contexts near 16 and terminalInstances caches up to MAX_SESSIONS (64); past the cap the oldest lose their context and onContextLoss drops them back to the DOM renderer.
+      try {
+        const webgl = new WebglAddon();
+        webgl.onContextLoss(() => webgl.dispose());
+        term.loadAddon(webgl);
+      } catch {
+        // No GL context available — xterm stays on the DOM renderer.
+      }
       fitAddon.fit();
       if (groupActive) term.focus();
 
@@ -191,13 +206,6 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
       // Send keystrokes to PTY
       term.onData((data) => {
         window.pty.write(sessionId, data);
-      });
-
-      // Receive PTY output (global — stays alive while cached)
-      const unsubData = window.pty.onData(({ sessionId: sid, data }) => {
-        if (sid === sessionId) {
-          term.write(data);
-        }
       });
 
       // The replay already holds whatever onData wrote before attach answered, so reset first.
@@ -230,7 +238,6 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
         term,
         fitAddon,
         cleanup: () => {
-          unsubData();
           unsubExit();
           term.dispose();
         },

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useAtom } from "jotai";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { WebglAddon } from "@xterm/addon-webgl";
 import { themeAtom } from "../../stores/themeStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
@@ -178,6 +179,13 @@ export function DebugTab() {
       const fitAddon = new FitAddon();
       term.loadAddon(fitAddon);
       term.open(containerRef.current);
+      try {
+        const webgl = new WebglAddon();
+        webgl.onContextLoss(() => webgl.dispose());
+        term.loadAddon(webgl);
+      } catch {
+        // No GL context available — xterm stays on the DOM renderer.
+      }
       fitAddon.fit();
 
       attachClipboardKeys(term, (text) => {

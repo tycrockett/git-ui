@@ -1265,6 +1265,26 @@ export type TermInfo = {
 // existing) and read by both the workspaces sidebar and the editor terminal tabs.
 export const terminalStatusAtom = atom<Record<string, TermInfo>>({});
 
+/** Everything in TermInfo except lastOutputAt, which the poll bumps every tick. */
+export const sameTerminalStatus = (
+  a: Record<string, TermInfo>,
+  b: Record<string, TermInfo>,
+): boolean => {
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((k) => {
+    const x = a[k];
+    const y = b[k];
+    return (
+      !!y &&
+      x.status === y.status &&
+      x.label === y.label &&
+      x.needsInput === y.needsInput &&
+      x.claudePid === y.claudePid
+    );
+  });
+};
+
 // The terminal the user last put focus in, sticky: clicking a file, the flow
 // canvas or the sidebar leaves it alone, so "the session you are working in"
 // survives every gesture except focusing another terminal. A closed terminal

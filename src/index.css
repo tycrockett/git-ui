@@ -250,13 +250,25 @@ body,
   80% { translate: calc(2px * var(--juice-shake)) 0; }
 }
 
+/* opacity + scale on a pseudo-element, not an animated box-shadow: a blurred
+   shadow repaints every frame, and this runs forever once per running chip. */
 @keyframes terminalPulse {
-  0%   { box-shadow: 0 0 2px 1px color-mix(in srgb, var(--pulse-color, var(--theme-success, #98c379)) 70%, transparent); }
-  70%  { box-shadow: 0 0 7px 4px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
+  0%   { opacity: 1; scale: 0.8; }
+  70%  { opacity: 0; scale: 1.15; }
+  100% { opacity: 0; scale: 1.15; }
 }
 
 .terminal-pulse {
+  position: relative;
+}
+
+.terminal-pulse::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 4px 2px color-mix(in srgb, var(--pulse-color, var(--theme-success, #98c379)) 70%, transparent);
   animation: terminalPulse 1.5s ease-out infinite;
 }
 
@@ -265,15 +277,6 @@ body,
 .terminal-needs-input {
   outline: 1px solid var(--theme-success, #98c379);
   outline-offset: 1px;
-}
-
-@keyframes borderPulse {
-  0%, 100% { border-color: var(--theme-border); }
-  50% { border-color: var(--theme-accent); }
-}
-
-.border-pulse {
-  animation: borderPulse 1.4s ease-in-out infinite;
 }
 
 /* Console chrome for the command palette. White/black overlays rather than

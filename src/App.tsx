@@ -38,6 +38,7 @@ import {
   focusChipAtom,
   terminalsByWorkspaceAtom,
   terminalStatusAtom,
+  sameTerminalStatus,
   pruneDeadTerminalsAtom,
   prPathsAtom,
 } from "./stores/editorStore";
@@ -79,7 +80,6 @@ import { PrStatusBox } from "./components/PrStatus/PrStatusBox";
 import { PaneOverlay } from "./components/PaneOverlay/PaneOverlay";
 import { WorkspaceOverlay } from "./components/WorkspaceOverlay/WorkspaceOverlay";
 import { BrowserOverlay } from "./components/BrowserOverlay/BrowserOverlay";
-import { installFocusTrace } from "./debug/focusTrace";
 
 function App() {
   const [settings, setSettings] = useAtom(settingsAtom);
@@ -120,7 +120,6 @@ function App() {
   const [, loadMru] = useAtom(loadMruAtom);
   const [, loadCommandHistory] = useAtom(loadCommandHistoryAtom);
   useEffect(() => {
-    installFocusTrace();
     void loadSettings();
     void loadTheme();
     void loadKeybindings();
@@ -195,10 +194,16 @@ function App() {
     }
     let cancelled = false;
     const poll = async () => {
+      if (document.visibilityState === "hidden") return;
       try {
         const status = await window.pty.status();
         if (cancelled || !status) return; // null = daemon unreachable, not "all gone"
-        setTerminalStatus(status);
+        // lastOutputAt moves every tick by design, so writing the whole map
+        // unconditionally re-rendered the sidebar 40 times a minute.
+        // ponytail: recency ordering in byRecency goes stale while two terminals stream in the same state; split the timestamps into their own atom if that ever shows.
+        if (!sameTerminalStatus(getDefaultStore().get(terminalStatusAtom), status)) {
+          setTerminalStatus(status);
+        }
 
         // Prune only on a second consecutive miss, so the gap while a session is
         // spawning, attaching, or being respawned after wake doesn't look dead.

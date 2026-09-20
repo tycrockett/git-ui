@@ -10,6 +10,11 @@ export function registerTerminal(sessionId: string, term: Terminal) {
   terminals.set(sessionId, term);
 }
 
+/** Look up a live Terminal by session, for the shared pty:data dispatcher. */
+export function getTerminal(sessionId: string) {
+  return terminals.get(sessionId);
+}
+
 /** Remove the Terminal reference and any unconsumed pending scrollback. */
 export function unregisterTerminal(sessionId: string) {
   terminals.delete(sessionId);

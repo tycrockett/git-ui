@@ -87,19 +87,43 @@ const claudeActiveSince = new Map();
 const ACTIVITY_WINDOW_MS = 1200;
 const PULSE_DELAY_MS = 1000;
 
-// Forward daemon events to renderer
+// Forward daemon events to renderer. Chunks are coalesced per session so a
+// firehose costs one structured-clone crossing per frame instead of hundreds.
+// ponytail: 8ms is the knob — raise it if the crossings still cost, lower it if echo feels delayed.
+const PTY_FLUSH_MS = 8;
+const pendingPtyData = new Map();
+let ptyFlushTimer = null;
+
+function flushPtyData() {
+  if (ptyFlushTimer) {
+    clearTimeout(ptyFlushTimer);
+    ptyFlushTimer = null;
+  }
+  if (pendingPtyData.size === 0) return;
+  const live = mainWindow && !mainWindow.isDestroyed();
+  if (live) {
+    for (const [sessionId, chunks] of pendingPtyData) {
+      mainWindow.webContents.send("pty:data", { sessionId, data: chunks.join("") });
+    }
+  }
+  pendingPtyData.clear();
+}
+
 daemonClient.on("data", ({ sessionId, data }) => {
   const now = Date.now();
   if (now - (lastOutputAt.get(sessionId) ?? 0) > ACTIVITY_WINDOW_MS) {
     claudeActiveSince.set(sessionId, now);
   }
   lastOutputAt.set(sessionId, now);
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send("pty:data", { sessionId, data });
-  }
+  const chunks = pendingPtyData.get(sessionId);
+  if (chunks) chunks.push(data);
+  else pendingPtyData.set(sessionId, [data]);
+  if (!ptyFlushTimer) ptyFlushTimer = setTimeout(flushPtyData, PTY_FLUSH_MS);
 });
 
 daemonClient.on("exit", ({ sessionId, exitCode, signal }) => {
+  // The last output has to reach the renderer before the exit that closes the tab.
+  flushPtyData();
   lastOutputAt.delete(sessionId);
   claudeActiveSince.delete(sessionId);
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -950,6 +974,9 @@ ipcMain.handle("pty:status", async () => {
 });
 
 ipcMain.handle("pty:attach", async (_event, { sessionId }) => {
+  // The replay covers whatever is still buffered, and the renderer resets before
+  // writing it, so a late flush would double-print.
+  pendingPtyData.delete(sessionId);
   return daemonClient.attach(sessionId);
 });
 
