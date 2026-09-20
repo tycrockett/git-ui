@@ -81,7 +81,6 @@ contextBridge.exposeInMainWorld("pty", {
   resize: (sessionId, cols, rows) =>
     ipcRenderer.invoke("pty:resize", { sessionId, cols, rows }),
   ping: (sessionId) => ipcRenderer.invoke("pty:ping", { sessionId }),
-  tail: (sessionId, lines) => ipcRenderer.invoke("pty:tail", { sessionId, lines }),
   kill: (sessionId) => ipcRenderer.invoke("pty:kill", { sessionId }),
   list: () => ipcRenderer.invoke("pty:list"),
   status: () => ipcRenderer.invoke("pty:status"),
@@ -181,8 +180,6 @@ contextBridge.exposeInMainWorld("watch", {
 
 contextBridge.exposeInMainWorld("claude", {
   sessions: (directory) => ipcRenderer.invoke("claude:sessions", directory),
-  sessionBrief: (claudePid) =>
-    ipcRenderer.invoke("claude:session-brief", { claudePid }),
 });
 
 contextBridge.exposeInMainWorld("mcp", {
@@ -196,17 +193,6 @@ contextBridge.exposeInMainWorld("mcp", {
   setWorkspace: (folders) =>
     ipcRenderer.invoke("mcp:set-workspace", { folders }),
   selection: (params) => ipcRenderer.invoke("mcp:selection", params),
-});
-
-contextBridge.exposeInMainWorld("agents", {
-  run: (cardId, cwd, prompt, resume) =>
-    ipcRenderer.invoke("agents:run", { cardId, cwd, prompt, resume }),
-  cancel: (cardId) => ipcRenderer.invoke("agents:cancel", { cardId }),
-  onEvent: (callback) => {
-    const handler = (_event, data) => callback(data);
-    ipcRenderer.on("agents:event", handler);
-    return () => ipcRenderer.removeListener("agents:event", handler);
-  },
 });
 
 contextBridge.exposeInMainWorld("lifecycle", {

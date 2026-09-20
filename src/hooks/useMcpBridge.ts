@@ -33,7 +33,7 @@ import {
 } from "../stores/ontologyStore";
 import { mcpRefusal } from "../services/commands";
 import { normalizeTab, settingsAtom } from "../stores/directoryStore";
-import { byRecency, queueWrite } from "../stores/agentsStore";
+import { byRecency, queueWrite } from "../stores/terminalSendStore";
 import { groupKey } from "../services/workspaces/workspaceActions";
 import { getBranchStatus, getRepoName } from "../services/git";
 import {

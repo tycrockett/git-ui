@@ -6,7 +6,8 @@ import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
 import { prBadge, type PrBadge } from "../../services/git/prStatus";
 import type { PrInfo } from "../../services/git/gitUtils";
-import { AgentsRow } from "./AgentsRow";
+import { TerminalSendBar } from "./TerminalSendBar";
+import { pendingSendsAtom, selectedTerminalsAtom, toggleTerminalAtom } from "../../stores/terminalSendStore";
 import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
 import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, pinnedChippedCollapsedAtom, toggleGroupCollapsedAtom, togglePinnedSectionAtom, collapseTickAtom } from "../../stores/searchStore";
@@ -311,6 +312,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const webTabsByWs = useAtomValue(webTabsByWorkspaceAtom);
   const panelTabsByWs = useAtomValue(panelTabsByWorkspaceAtom);
   const termStatus = useAtomValue(terminalStatusAtom);
+  const selectedTerminals = useAtomValue(selectedTerminalsAtom);
+  const toggleTerminal = useSetAtom(toggleTerminalAtom);
+  const pendingSends = useAtomValue(pendingSendsAtom);
 
   // Aggregate terminal state across a set of workspaces, for the indicator shown
   // on a collapsed section's header. Priority: claude > working > idle.
@@ -654,14 +658,23 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const background = termBg(status);
     const fallback = status === "claude" ? "claude working" : status === "working" ? "working" : "idle";
     const label = [term.name, info?.label?.trim()].filter(Boolean).join(" · ") || fallback;
+    const isSelected = selectedTerminals.includes(term.sessionId);
+    const queued = pendingSends[term.sessionId]?.length ?? 0;
     return (
       <div
         key={term.sessionId}
         data-chip-id={term.id}
-        title={`Terminal ${i + 1} — ${term.cwd} (${label})${info?.needsInput ? " — waiting for you" : ""}`}
+        title={`Terminal ${i + 1} — ${term.cwd} (${label})${info?.needsInput ? " — waiting for you" : ""}${queued ? ` — ${queued} queued` : ""}\n⌘-click to select`}
         className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
+        style={isSelected ? { boxShadow: "inset 0 0 0 1px var(--theme-accent)" } : undefined}
         onClick={(e) => {
           e.stopPropagation();
+          // Plain click still focuses the terminal; selecting is deliberately a modifier
+          // so the fleet gesture never costs the single-terminal one.
+          if (e.metaKey || e.ctrlKey) {
+            toggleTerminal(term.sessionId);
+            return;
+          }
           onChipClick?.(workspacePath, term.id);
         }}
       >
@@ -674,6 +687,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         <span className="truncate text-xs" style={{ color: "var(--chip-fg, var(--theme-fg-muted))" }}>
           {label}
         </span>
+        {queued > 0 && (
+          <span
+            className="ml-auto flex-shrink-0 rounded px-1 text-[10px] leading-none tabular-nums"
+            title={`${queued} waiting for this terminal to reach a prompt`}
+            style={{ background: "var(--theme-accent)", color: "var(--theme-bg)" }}
+          >
+            {queued}
+          </span>
+        )}
       </div>
     );
   };
@@ -832,8 +854,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         onDragOver={handleDragOver}
         onDrop={handleDrop}
       >
-        <AgentsRow />
-
         {pinned.length > 0 && (
           <>
             <button
@@ -991,6 +1011,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <BarbCaret size={11} />
         </span>
       </div>
+      <TerminalSendBar />
       {portMenu && (
         <div
           ref={portMenuRef}

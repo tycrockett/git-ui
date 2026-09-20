@@ -43,8 +43,6 @@ import {
 } from "./stores/editorStore";
 import { EditorPanel } from "./components/Editor";
 import { BookmarkView } from "./components/BookmarkView";
-import { AgentsView } from "./components/AgentsView";
-import { agentsViewActiveAtom, closeAgentsViewAtom } from "./stores/agentsStore";
 import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "./stores/bookmarkViewStore";
 import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
@@ -322,10 +320,6 @@ function App() {
   };
 
   const handleTabClick = (tab: { name: string; path: string }) => {
-    // The strip is one selection, so picking a workspace is leaving the Agents page.
-    // Here as well as in the cd effect below, which only fires when the directory
-    // actually changes -- clicking the tab you are already on has to work too.
-    closeAgentsView();
     void wrappedSubmit(`cd ${tab.path} --absolute`, setCmd);
   };
 
@@ -608,8 +602,6 @@ function App() {
   const [editorVisible] = useAtom(editorVisibleAtom);
   const bookmarkViewActive = useAtomValue(bookmarkViewActiveAtom);
   const closeBookmarkView = useSetAtom(closeBookmarkViewAtom);
-  const agentsViewActive = useAtomValue(agentsViewActiveAtom);
-  const closeAgentsView = useSetAtom(closeAgentsViewAtom);
   const [sidebarVisible] = useAtom(sidebarVisibleAtom);
   const [sidebarMode] = useAtom(sidebarModeAtom);
   const [, switchWorkspace] = useAtom(switchWorkspaceAtom);
@@ -621,10 +613,8 @@ function App() {
     if (prev && next && prev !== next) {
       switchWorkspace({ from: prev, to: next });
       // The bm view hides the editor, so leaving it up after a cd would make a
-      // sidebar tab click look like it did nothing. Same for the agents page, which
-      // ⌘1-9 reaches without going through handleTabClick.
+      // sidebar tab click look like it did nothing.
       closeBookmarkView();
-      closeAgentsView();
     }
     prevDirectoryRef.current = next;
   }, [settings.directory, switchWorkspace]);
@@ -730,7 +720,7 @@ function App() {
         )}
 
         {/* Divider + Editor panel */}
-        {(bookmarkViewActive || agentsViewActive || editorVisible) && (
+        {(bookmarkViewActive || editorVisible) && (
           <>
             {sidebarVisible && (
               <div
@@ -744,9 +734,7 @@ function App() {
               </div>
             )}
             <div className="flex-1 min-w-[300px] overflow-hidden">
-              {agentsViewActive ? (
-                <AgentsView onOpenTerminal={handleChipClick} />
-              ) : bookmarkViewActive ? (
+              {bookmarkViewActive ? (
                 <BookmarkView onOpenTab={openOrphanAsTab} />
               ) : (
                 <EditorPanel />
