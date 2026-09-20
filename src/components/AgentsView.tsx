@@ -3,6 +3,7 @@ import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   ArrowUpIcon,
   CircleNotchIcon,
+  XIcon,
   RobotIcon,
   TerminalWindowIcon,
   WarningCircleIcon,
@@ -14,6 +15,7 @@ import {
   draftAtom,
   loadCardsAtom,
   parseSubmission,
+  removeCardAtom,
   chooseTerminalAtom,
   runDirectAtom,
   saveCardsAtom,
@@ -198,14 +200,15 @@ const ActionCard: React.FC<{
   onSelect: () => void;
   onOpenTerminal: (workspacePath: string, tabId: string) => void;
   onPick: (a: { cardId: string; turnIndex: number; entryIndex: number; sessionId: string }) => void;
-}> = ({ card, selected, onSelect, onOpenTerminal, onPick }) => {
+  onDelete: () => void;
+}> = ({ card, selected, onSelect, onOpenTerminal, onPick, onDelete }) => {
   const tint = card.targets.find((t) => t.color)?.color;
   const current = lastTurn(card);
   const past = card.turns.slice(0, -1);
   return (
     <div
       onClick={onSelect}
-      className="mb-3 max-w-[400px] cursor-pointer rounded-lg p-3"
+      className="group/card mb-3 max-w-[400px] cursor-pointer rounded-lg p-3"
       style={{
         background: tint ? withAlpha(tint, 0.07) : "var(--theme-bg-surface)",
         border: `1px solid ${selected ? tint || "var(--theme-accent)" : tint ? darken(tint, 0.4) : "var(--theme-border)"}`,
@@ -231,6 +234,17 @@ const ActionCard: React.FC<{
             direct
           </span>
         )}
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
+          title="Delete this card"
+          className="-mt-0.5 -mr-0.5 flex-shrink-0 rounded p-0.5 opacity-0 transition-opacity cursor-pointer group-hover/card:opacity-100 hover:bg-[var(--theme-bg-hover)]"
+          style={{ color: "var(--theme-fg-faint)" }}
+        >
+          <XIcon size={11} weight="bold" />
+        </button>
       </div>
 
       {current && current.entries.length + (current.error ? 1 : 0) > 0 && (
@@ -283,6 +297,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
   const runDirect = useSetAtom(runDirectAtom);
   const chooseTerminal = useSetAtom(chooseTerminalAtom);
   const loadCards = useSetAtom(loadCardsAtom);
+  const removeCard = useSetAtom(removeCardAtom);
   const terminalsByWorkspace = useAtomValue(terminalsByWorkspaceAtom);
   const saveCards = useSetAtom(saveCardsAtom);
   const [input, setInput] = useAtom(draftAtom);
@@ -292,12 +307,12 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
   const directory = settings.directory;
 
   useEffect(() => {
-    if (directory) void loadCards(directory);
-  }, [directory, loadCards]);
+    void loadCards();
+  }, [loadCards]);
 
   useEffect(() => {
-    if (directory) saveCards(directory);
-  }, [cards, directory, saveCards]);
+    saveCards();
+  }, [cards, saveCards]);
 
   useEffect(() => {
     if (!active) return;
@@ -430,6 +445,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
         turns: [newTurn(text)],
       };
       store.set(cardsAtom, [...store.get(cardsAtom), card]);
+      setSelected(card.id);
       await runDirect({ cardId: card.id, targets, command: parsed.command });
       return;
     }
@@ -446,7 +462,11 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
         };
 
     if (replyTo) update({ id: card.id, change: () => card });
-    else store.set(cardsAtom, [...store.get(cardsAtom), card]);
+    else {
+      store.set(cardsAtom, [...store.get(cardsAtom), card]);
+      // Selected straight away, so the next thing typed continues this thread.
+      setSelected(card.id);
+    }
 
     const named = targets.length
       ? `The user is pointing at these workspaces:\n${targets.map((t) => `- ${t.name} — ${t.path}`).join("\n")}\n\n`
@@ -463,6 +483,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
     parsed,
     runDirect,
     selected,
+    setSelected,
     settings,
     terminalsByWorkspace,
     update,
@@ -491,6 +512,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({ onOpenTerminal }) => {
               onSelect={() => setSelected(card.id === selected ? null : card.id)}
               onOpenTerminal={jumpToTerminal}
               onPick={chooseTerminal}
+              onDelete={() => removeCard(card.id)}
             />
           ))}
           <div ref={bottomRef} />

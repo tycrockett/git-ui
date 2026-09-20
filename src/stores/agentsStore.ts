@@ -72,12 +72,9 @@ export const lastTurn = (card: Card): Turn | undefined => card.turns[card.turns.
 
 export const cardsAtom = atom<Card[]>([]);
 
-// Which directory the cards currently in memory belong to. null until a load lands.
-// Without it the save races: the page mounts with an empty cardsAtom and fires its
-// save effect before the awaited read returns, blanking the stored record -- and on a
-// workspace switch it would write the outgoing directory's cards under the incoming
-// one. A write only happens once this agrees with the directory being saved.
-export const cardsDirAtom = atom<string | null>(null);
+// False until the read lands. The mount-time save effect fires before the awaited
+// read returns, and without this it writes an empty list over the stored one.
+export const cardsLoadedAtom = atom(false);
 
 // The unsent message. An atom rather than component state because the page is
 // unmounted outright while it is closed, and a draft should survive looking away.
@@ -87,10 +84,6 @@ export const draftAtom = atom<string>("");
 export const selectedCardAtom = atom<string | null>(null);
 
 const STORE = "agents.json";
-
-type Saved = Record<string, Card[]>;
-
-let saved: Saved = {};
 
 // Cards written before a card became a thread carry prompt/entries and no turns.
 const asThread = (c: any): Card =>
@@ -113,26 +106,41 @@ const asThread = (c: any): Card =>
         ],
       };
 
-export const loadCardsAtom = atom(null, async (_get, set, directory: string) => {
-  const raw = (await window.store.read(STORE)) as Saved | null;
-  saved = raw && typeof raw === "object" ? raw : {};
-  set(cardsAtom, (saved[directory] || []).map(asThread));
-  set(cardsDirAtom, directory);
+// The hub spans workspaces -- it exists to reach *other* worktrees -- so its history is
+// one list. It used to be keyed by settings.directory, which meant leaving the page and
+// coming back under another workspace showed that workspace's empty list and read as
+// everything having been thrown away. Records in the old shape are flattened, not lost.
+const asList = (raw: unknown): Card[] => {
+  if (Array.isArray(raw)) return raw.map(asThread);
+  if (!raw || typeof raw !== "object") return [];
+  return Object.values(raw as Record<string, any[]>)
+    .flatMap((cards) => (Array.isArray(cards) ? cards : []))
+    .map(asThread)
+    .sort((a, b) => (a.turns[0]?.at ?? 0) - (b.turns[0]?.at ?? 0));
+};
+
+export const loadCardsAtom = atom(null, async (_get, set) => {
+  set(cardsAtom, asList(await window.store.read(STORE)));
+  set(cardsLoadedAtom, true);
 });
 
-// Cards are per directory, so a second project's page never shows this one's threads.
-export const saveCardsAtom = atom(null, (get, _set, directory: string) => {
-  if (get(cardsDirAtom) !== directory) return;
-  saved[directory] = get(cardsAtom).map((c) => ({
-    ...c,
-    // A turn reloaded from disk is never mid-flight: the process died with the window.
-    turns: c.turns.map((t) => (t.status === "running" ? { ...t, status: "done" as const } : t)),
-  }));
-  void window.store.write(STORE, saved);
+export const saveCardsAtom = atom(null, (get) => {
+  if (!get(cardsLoadedAtom)) return;
+  void window.store.write(
+    STORE,
+    get(cardsAtom).map((c) => ({
+      ...c,
+      // A turn reloaded from disk is never mid-flight: the process died with the window.
+      turns: c.turns.map((t) => (t.status === "running" ? { ...t, status: "done" as const } : t)),
+    })),
+  );
 });
 
-// What is on disk for a directory, for the check to read back.
-export const storedCards = (directory: string): Card[] | undefined => saved[directory];
+export const removeCardAtom = atom(null, (get, set, id: string) => {
+  set(cardsAtom, get(cardsAtom).filter((c) => c.id !== id));
+  // The bar would otherwise be addressing a card that is gone.
+  if (get(selectedCardAtom) === id) set(selectedCardAtom, null);
+});
 
 export const updateCardAtom = atom(
   null,
