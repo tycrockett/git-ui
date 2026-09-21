@@ -11,7 +11,7 @@ import {
   sidebarModeAtom,
   togglePinnedCollapsedAtom,
 } from "./searchStore";
-import { sidebarVisibleAtom } from "./editorStore";
+import { prPathsAtom, sidebarVisibleAtom } from "./editorStore";
 import { settingsAtom } from "./directoryStore";
 
 (globalThis as any).document = { documentElement: { toggleAttribute() {} } };
@@ -28,7 +28,12 @@ const press = () => store.set(togglePinnedCollapsedAtom);
 
 store.set(sidebarVisibleAtom, true);
 store.set(sidebarModeAtom, "workspaces");
-store.set(settingsAtom, { ...store.get(settingsAtom), groups: ["a", "b"] });
+store.set(settingsAtom, {
+  ...store.get(settingsAtom),
+  groups: ["a", "b"],
+  pinned: [{ name: "p", path: "/p" }],
+});
+store.set(prPathsAtom, ["/p"]);
 store.set(collapsedGroupsAtom, ["b"]);
 
 press();
@@ -56,5 +61,26 @@ store.set(sidebarModeAtom, "workspaces");
 press();
 assert.deepEqual(state(), [true, false, ["a", "b"], []]);
 assert.equal(store.get(cycleStepAtom), 1);
+
+// No chipped row anywhere: step two would collapse nothing, so the cycle is two
+// presses and every one of them moves both halves.
+store.set(prPathsAtom, []);
+store.set(pinnedCollapsedAtom, false);
+store.set(pinnedChippedCollapsedAtom, false);
+store.set(collapsedGroupsAtom, []);
+store.set(chippedCollapsedAtom, []);
+press();
+assert.deepEqual(state(), [true, false, ["a", "b"], []]);
+press();
+assert.deepEqual(state(), [false, false, [], []]);
+
+// Stranded at step two when the last chip closes — one press still reaches open.
+store.set(prPathsAtom, ["/p"]);
+press();
+press();
+assert.equal(store.get(cycleStepAtom), 2);
+store.set(prPathsAtom, []);
+press();
+assert.deepEqual(state(), [false, false, [], []]);
 
 console.log("pinnedCycle ok");
