@@ -147,31 +147,48 @@ const numbering = bucketByGroup(
   [{ path: "a", group: "fe" }, { path: "b", group: "infra" }, { path: "c" }],
   ["fe", "infra"]
 );
-assert.deepEqual(paths(numberedRows(numbering, [])), ["a", "b", "c"]);
-assert.deepEqual(paths(numberedRows(numbering, ["fe"])), ["b", "c"]);
+assert.deepEqual(paths(numberedRows([], numbering, [])), ["a", "b", "c"]);
+assert.deepEqual(paths(numberedRows([], numbering, ["fe"])), ["b", "c"]);
 assert.deepEqual(
-  paths(numberedRows(numbering, ["fe", "infra"])),
+  paths(numberedRows([], numbering, ["fe", "infra"])),
   ["c"],
   "ungrouped rows are never collapsible, so they always number"
 );
 
 // ...unless the card survives the collapse, which keeps its slot with it.
 assert.deepEqual(
-  paths(numberedRows(numbering, ["fe"], (t) => t.path === "a")),
+  paths(numberedRows([], numbering, ["fe"], (t) => t.path === "a")),
   ["a", "b", "c"],
   "a surviving row numbers from inside its collapsed group"
 );
 assert.deepEqual(
-  paths(numberedRows(numbering, ["fe", "infra"], (t) => t.path === "b")),
+  paths(numberedRows([], numbering, ["fe", "infra"], (t) => t.path === "b")),
   ["b", "c"],
   "only the survivors of each collapsed group number"
 );
 
 // Folding the chipped cards away is per-group, so `keep` gets the group name.
 assert.deepEqual(
-  paths(numberedRows(numbering, ["fe", "infra"], (_t, g) => g === "infra")),
+  paths(numberedRows([], numbering, ["fe", "infra"], (_t, g) => g === "infra")),
   ["b", "c"],
   "fe folded its cards away, infra still draws them"
+);
+
+// Pinned rows number ahead of everything, because the panel paints them first.
+assert.deepEqual(
+  paths(numberedRows([{ path: "p" }], numbering, [])),
+  ["p", "a", "b", "c"],
+  "⌘1 is the first pinned row"
+);
+assert.deepEqual(
+  paths(numberedRows([], numbering, [])),
+  ["a", "b", "c"],
+  "a collapsed pinned section gives up its slots, so ⌘1 walks to the first group row"
+);
+assert.deepEqual(
+  paths(numberedRows([{ path: "p" }], numbering, ["fe", "infra"], (t) => t.path === "b")),
+  ["p", "b", "c"],
+  "pinned and the group survivors number off the same list"
 );
 
 assert.deepEqual(base.tabs.map((t) => t.path), ["a", "b", "c"], "inputs are never mutated");

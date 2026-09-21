@@ -515,6 +515,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     : previewPinned;
   const pinnedPartial = shownPinned.length > 0 && shownPinned.length < pinned.length;
   const numbered = numberedRows(
+    shownPinned,
     { groups: previewGroups, ungrouped: previewUngrouped },
     collapsedGroups,
     survives
@@ -605,7 +606,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             <TreeStructureIcon size={12} className="flex-shrink-0" style={{ color: "var(--row-fg, #fbbf24)" }} />
           )}
           <span className="relative flex-shrink-0 flex items-center justify-center" style={{ width: 18, height: 18 }}>
-            {!isPinned && index >= 0 && index < 9 && (
+            {index >= 0 && index < 9 && (
               <span
                 className={`pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] transition-opacity ${showClose ? "opacity-0" : "opacity-50 group-hover:opacity-0"}`}
                 style={{ color: isActive ? "var(--row-fg, var(--theme-fg))" : "var(--theme-fg-muted)" }}
@@ -907,7 +908,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                   active card's outline draws outside its box, and clipping crops
                   it off the first row (same reason as AnimatedChipList). */}
               <div className={`min-w-0 ${animate || shownPinned.length === 0 ? "overflow-hidden" : ""}`}>
-                {shownPinned.map((tab, i) => renderWorkspace(tab, i, true))}
+                {shownPinned.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), true))}
               </div>
             </div>
           </>

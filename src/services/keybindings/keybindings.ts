@@ -15,6 +15,8 @@ import {
   togglePinnedCollapsedAtom,
   collapsedGroupsAtom,
   chippedCollapsedAtom,
+  pinnedCollapsedAtom,
+  pinnedChippedCollapsedAtom,
 } from "../../stores/searchStore";
 import { bucketByGroup, numberedRows } from "../workspaces/workspaceActions";
 import { activateHintsAtom } from "../../stores/hintStore";
@@ -283,17 +285,21 @@ export function createCommandHandlers(deps: {
       if (args === undefined) return;
       const norm = (t: any) =>
         typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
-      // ⌘1–9 number the unpinned tabs only, so the digits don't shift when pinned
-      // is collapsed. Hidden tabs leave the strip, so they leave the numbering too.
-      // A collapsed group's rows leave it the same way, minus the chipped cards it
-      // still draws — same ordinal the panel paints, so ⌘1 is the top visible row.
+      // ⌘1–9 number every row on screen, pinned first — same ordinal the panel
+      // paints. Hidden tabs leave the strip, so they leave the numbering too, and a
+      // collapsed section gives up its slots minus the chipped cards it still draws.
       const tabs = (settingsRef.current?.tabs || []).map(norm).filter((t: any) => !t.hidden);
-      const pinnedPaths = new Set(
-        (settingsRef.current?.pinned || []).map(norm).map((p: any) => p.path)
-      );
+      const pinnedTabs = (settingsRef.current?.pinned || []).map(norm).filter((t: any) => !t.hidden);
+      const pinnedPaths = new Set(pinnedTabs.map((p: any) => p.path));
       const chipped = store.get(chippedWorkspacesAtom);
       const deep = store.get(chippedCollapsedAtom);
+      const pinnedShown = store.get(pinnedCollapsedAtom)
+        ? pinnedTabs.filter(
+            (t: any) => !store.get(pinnedChippedCollapsedAtom) && chipped.has(t.path)
+          )
+        : pinnedTabs;
       const visible = numberedRows(
+        pinnedShown,
         bucketByGroup(
           tabs.filter((t: any) => !pinnedPaths.has(t.path)),
           settingsRef.current?.groups || []
