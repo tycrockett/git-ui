@@ -886,7 +886,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               className="flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
               style={{ color: "var(--theme-fg-faint)" }}
             >
-              <StackCaret open={!pinnedCollapsed} folded={pinnedChippedCollapsed} size={11} />
+              <StackCaret open={!pinnedCollapsed} chips={pinnedCollapsed && !pinnedChippedCollapsed} size={11} />
               <span className="text-[10px] font-medium uppercase tracking-wide">Pinned</span>
               <CountBadge
                 count={pinnedPartial ? shownPinned.length : pinned.length}
@@ -954,7 +954,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                   background: overGroup === g.name ? "var(--theme-bg-hover)" : undefined,
                 }}
               >
-                <StackCaret open={!collapsed} folded={chippedCollapsed.includes(g.name)} size={11} />
+                <StackCaret open={!collapsed} chips={collapsed && !chippedCollapsed.includes(g.name)} size={11} />
                 <span className="text-[10px] font-medium uppercase tracking-wide truncate">{g.name}</span>
                 <CountBadge
                   count={partial ? shown.length : g.rows.length}
