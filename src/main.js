@@ -11,6 +11,7 @@ const {
   webContents,
   Menu,
   utilityProcess,
+  Notification,
 } = require("electron");
 
 // Enable hardware-accelerated compositing on Linux/Wayland. Without the Ozone
@@ -89,6 +90,16 @@ const claudeActiveSince = new Map();
 const ACTIVITY_WINDOW_MS = 5000;
 const PULSE_DELAY_MS = 1000;
 
+// What each terminal last printed, so a headless session with no screen attached can
+// still be asked what happened in one. Bounded: this is a tail, not a transcript.
+const TAIL_LIMIT = 48000;
+const tails = new Map();
+
+function appendTail(sessionId, data) {
+  const grown = (tails.get(sessionId) ?? "") + data;
+  tails.set(sessionId, grown.length > TAIL_LIMIT ? grown.slice(-TAIL_LIMIT) : grown);
+}
+
 // Forward daemon events to renderer. Chunks are coalesced per session so a
 // firehose costs one structured-clone crossing per frame instead of hundreds.
 // ponytail: 8ms is the knob — raise it if the crossings still cost, lower it if echo feels delayed.
@@ -117,6 +128,7 @@ daemonClient.on("data", ({ sessionId, data }) => {
     claudeActiveSince.set(sessionId, now);
   }
   lastOutputAt.set(sessionId, now);
+  appendTail(sessionId, data);
   const chunks = pendingPtyData.get(sessionId);
   if (chunks) chunks.push(data);
   else pendingPtyData.set(sessionId, [data]);
@@ -128,6 +140,7 @@ daemonClient.on("exit", ({ sessionId, exitCode, signal }) => {
   flushPtyData();
   lastOutputAt.delete(sessionId);
   claudeActiveSince.delete(sessionId);
+  tails.delete(sessionId);
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send("pty:exit", { sessionId, exitCode, signal });
   }
@@ -923,6 +936,73 @@ ipcMain.handle("claude:sessions", async (_event, directory) => {
   return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
 });
 
+// What a terminal's claude is doing, read from the transcript rather than the screen.
+// The tail is a redrawn TUI framebuffer -- regexing options out of it produced
+// "5.Chatabout this Entertoselect" -- but the transcript behind it is structured json.
+// One pass yields both the unanswered AskUserQuestion (pending = no tool_result carries
+// its id) and the recent exchanges a caller expands to show.
+const briefCache = new Map();
+const BRIEF_MESSAGES = 8;
+
+ipcMain.handle("claude:session-brief", async (_event, { claudePid }) => {
+  const reg = await claudeRegistry(claudePid);
+  if (!reg || !reg.sessionId || !reg.cwd) return null;
+  const file = path.join(
+    os.homedir(), ".claude", "projects", reg.cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${reg.sessionId}.jsonl`
+  );
+
+  // Same mtime gate transcriptLabel uses: polling several sessions is a stat each.
+  let st;
+  try { st = await fs.stat(file); } catch { return null; }
+  const hit = briefCache.get(reg.sessionId);
+  if (hit && hit.mtimeMs === st.mtimeMs) return hit.brief;
+
+  let text;
+  try { text = await fs.readFile(file, "utf8"); } catch { return null; }
+
+  const asked = [];
+  const answered = new Set();
+  const messages = [];
+  for (const line of text.split("\n")) {
+    if (!line) continue;
+    let rec;
+    try { rec = JSON.parse(line); } catch { continue; }
+    const role = rec?.message?.role;
+    for (const block of rec?.message?.content || []) {
+      if (block?.type === "tool_use" && block.name === "AskUserQuestion") asked.push(block);
+      if (block?.type === "tool_result" && block.tool_use_id) answered.add(block.tool_use_id);
+      if (block?.type === "text" && typeof block.text === "string" && block.text.trim()) {
+        messages.push({ role: role === "user" ? "user" : "assistant", text: block.text.trim() });
+      }
+    }
+    // A plain string user turn carries no content blocks.
+    if (role === "user" && typeof rec.message.content === "string" && rec.message.content.trim()) {
+      messages.push({ role: "user", text: rec.message.content.trim() });
+    }
+  }
+
+  // Last one wins: an earlier unanswered ask was superseded, not queued.
+  const live = asked.filter((b) => !answered.has(b.id)).pop();
+  const question = live?.input?.questions?.[0];
+  const brief = {
+    pendingQuestion: question
+      ? {
+          toolUseId: live.id,
+          header: question.header || null,
+          question: question.question || "",
+          multiSelect: !!question.multiSelect,
+          options: (question.options || []).map((o) => ({
+            label: o.label || "",
+            description: o.description || "",
+          })),
+        }
+      : null,
+    messages: messages.slice(-BRIEF_MESSAGES),
+  };
+  briefCache.set(reg.sessionId, { mtimeMs: st.mtimeMs, brief });
+  return brief;
+});
+
 ipcMain.handle("pty:status", async () => {
   try {
     const { sessions } = await daemonClient.list();
@@ -985,6 +1065,20 @@ ipcMain.handle("pty:attach", async (_event, { sessionId }) => {
   // writing it, so a late flush would double-print.
   pendingPtyData.delete(sessionId);
   return daemonClient.attach(sessionId);
+});
+
+// Escape sequences are the screen's business, not the reader's: a headless session
+// asked what a terminal said wants the words.
+// ponytail: regex strip, not an emulator -- redrawn TUI frames still read as repeats.
+// Run the tail through a headless xterm if that ever matters.
+const ANSI = /[\u001b\u009b][[\]()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-PR-TZcf-nqry=><]/g;
+
+ipcMain.handle("pty:tail", async (_event, { sessionId, lines }) => {
+  const raw = tails.get(sessionId);
+  if (raw === undefined) return null;
+  const clean = raw.replace(ANSI, "").replace(/\r(?!\n)/g, "\n").replace(/\n{3,}/g, "\n\n");
+  const wanted = Number.isFinite(lines) && lines > 0 ? Number(lines) : 200;
+  return clean.split("\n").slice(-wanted).join("\n").trim();
 });
 
 ipcMain.handle("pty:reconcile", async (_event, { keep }) => {
@@ -1355,6 +1449,81 @@ ipcMain.handle("dap:stop", async (_event, { sessionId }) => {
 });
 
 // ---- MCP handlers -----------------------------------------------
+
+// ---- Headless judge -------------------------------------------------
+// One headless claude per invocation, not a resident process: continuity is the
+// transcript on disk, reached with --resume, so nothing has to survive a restart.
+// The session inherits the user's own MCP config, which is how it reaches Bolt.
+
+const hubRuns = new Map();
+
+ipcMain.handle("agents:run", async (_event, { jobId, cwd, prompt, resume }) => {
+  if (hubRuns.has(jobId)) return { error: "That job is already running." };
+
+  const args = [
+    "-p", prompt,
+    "--output-format", "stream-json",
+    // stream-json refuses to start without it.
+    "--verbose",
+    "--permission-mode", "bypassPermissions",
+  ];
+  if (resume) args.push("--resume", resume);
+
+  let child;
+  try {
+    child = spawn("claude", args, { cwd, shell: false, env: { ...process.env, ...(ideEnv() || {}) } });
+  } catch (err) {
+    return { error: err?.message || "Could not start claude." };
+  }
+  hubRuns.set(jobId, child);
+
+  const emit = (event) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("agents:event", { jobId, event });
+    }
+  };
+
+  // stream-json is NDJSON, and a chunk boundary lands mid-line often enough that
+  // parsing per chunk drops events.
+  let pending = "";
+  child.stdout.on("data", (chunk) => {
+    pending += chunk.toString();
+    const lines = pending.split("\n");
+    pending = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      try {
+        emit(JSON.parse(line));
+      } catch {
+        // A line that is not json is claude talking to a human; pass it through.
+        emit({ type: "stderr", text: line });
+      }
+    }
+  });
+
+  let stderr = "";
+  child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
+
+  child.on("error", (err) => {
+    hubRuns.delete(jobId);
+    emit({ type: "done", error: err?.message || "claude could not be started." });
+  });
+
+  child.on("close", (code) => {
+    hubRuns.delete(jobId);
+    emit({ type: "done", code, error: code === 0 ? null : stderr.trim() || `claude exited ${code}` });
+  });
+
+  return { started: true };
+});
+
+ipcMain.handle("agents:cancel", async (_event, { jobId }) => {
+  const child = hubRuns.get(jobId);
+  if (!child) return { stopped: false };
+  child.kill();
+  hubRuns.delete(jobId);
+  return { stopped: true };
+});
 
 ipcMain.handle("mcp:response", async (_event, { requestId, result, error }) => {
   mcpServer.handleRendererResponse(requestId, result, error);
@@ -1902,6 +2071,15 @@ ipcMain.handle("app:relaunch", () => {
 
 ipcMain.handle("app:quit", () => {
   app.quit();
+});
+
+// Only when the window is not the one being looked at -- a lane that stops while the
+// panel is on screen is already saying so there.
+ipcMain.handle("app:notify", (_event, { title, body }) => {
+  if (!Notification.isSupported()) return false;
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()) return false;
+  new Notification({ title: String(title || "Bolt"), body: String(body || "") }).show();
+  return true;
 });
 
 // setWindowOpenHandler on the main window doesn't reach <webview> contents, so a

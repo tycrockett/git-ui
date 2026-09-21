@@ -21,6 +21,21 @@ type BrowserTarget = {
   key: string;
 };
 
+type PendingQuestion = {
+  toolUseId: string;
+  header: string | null;
+  question: string;
+  multiSelect: boolean;
+  options: Array<{ label: string; description: string }>;
+};
+
+type SessionBrief = {
+  // null unless that claude is blocked on an AskUserQuestion.
+  pendingQuestion: PendingQuestion | null;
+  // The tail of the conversation, oldest first.
+  messages: Array<{ role: "user" | "assistant"; text: string }>;
+};
+
 type ClaudeSession = {
   pid: number;
   sessionId: string;
@@ -165,6 +180,8 @@ interface Window {
       pid: number;
     }>;
     reconcile: (keep: string[]) => Promise<{ killed: number; remaining?: number }>;
+    // null = no buffer for that session. ANSI stripped; the last `lines` lines.
+    tail: (sessionId: string, lines?: number) => Promise<string | null>;
     respawn: (
       sessionId: string,
       cwd: string,
@@ -246,6 +263,21 @@ interface Window {
   };
   claude: {
     sessions: (directory: string) => Promise<ClaudeSession[]>;
+    // null when there's no transcript for that pid.
+    sessionBrief: (claudePid: number) => Promise<SessionBrief | null>;
+  };
+  agents: {
+    run: (
+      jobId: string,
+      cwd: string,
+      prompt: string,
+      resume?: string | null
+    ) => Promise<{ started?: boolean; error?: string }>;
+    cancel: (jobId: string) => Promise<{ stopped: boolean }>;
+    // Raw stream-json records from `claude -p`, plus a synthetic `done`.
+    onEvent: (
+      callback: (data: { jobId: string; event: any }) => void
+    ) => () => void;
   };
   mcp: {
     onRequest: (
@@ -301,5 +333,7 @@ interface Window {
     onResume: (callback: () => void) => () => void;
     relaunch: () => Promise<void>;
     quit: () => Promise<void>;
+    // false when the window is focused, or notifications are unavailable.
+    notify: (title: string, body: string) => Promise<boolean>;
   };
 }

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, FlowArrowIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
@@ -14,7 +14,8 @@ import {
   toggleTerminalAtom,
   toggleWorkspaceAtom,
 } from "../../stores/terminalSendStore";
-import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
+import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, openAgentsAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
+import { agentsGroupAtom, liveRunAtom } from "../../stores/workflowStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
 import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, pinnedChippedCollapsedAtom, toggleGroupCollapsedAtom, togglePinnedSectionAtom, collapseTickAtom } from "../../stores/searchStore";
 import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
@@ -286,6 +287,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [repoNames, setRepoNames] = useState<Record<string, string>>({});
   const [createdAt, setCreatedAt] = useState<Record<string, number>>({});
   const [colorMenu, setColorMenu] = useState<ColorMenu | null>(null);
+  const run = useAtomValue(liveRunAtom);
+  const openAgents = useSetAtom(openAgentsAtom);
+  const setAgentsGroup = useSetAtom(agentsGroupAtom);
   const colorMenuRef = useRef<HTMLDivElement>(null);
   const [portMenu, setPortMenu] = useState<{ x: number; y: number; ports: string[] } | null>(null);
   const portMenuRef = useRef<HTMLDivElement>(null);
@@ -959,6 +963,23 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                 {/* Wrapper owns the right-alignment, so the ✕ stays put whether or
                     not the badge is there to push it. */}
                 <span className="ml-auto flex items-center gap-1 flex-shrink-0">
+                  {run?.group === g.name && (
+                    <span
+                      title={
+                        run.alerts.length
+                          ? `${run.alerts.length} lane${run.alerts.length > 1 ? "s" : ""} waiting on you`
+                          : `${Object.values(run.lanes).filter((l) => l.state === "running").length} lanes running`
+                      }
+                      onClick={(e) => { e.stopPropagation(); setAgentsGroup(g.name); openAgents(); }}
+                      className={`px-1 rounded text-[9px] cursor-pointer ${run.alerts.length ? "" : "terminal-pulse"}`}
+                      style={{
+                        background: run.alerts.length ? "var(--theme-warning, #e5c07b)" : "var(--theme-success, #98c379)",
+                        color: "var(--theme-bg)",
+                      }}
+                    >
+                      {run.alerts.length || Object.values(run.lanes).filter((l) => l.state === "running").length}
+                    </span>
+                  )}
                   {/* Only what the collapse actually hid — a surviving card shows
                       its own chips, so summarizing it here would double up. */}
                   {collapsed && (
@@ -1077,6 +1098,23 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             border: "1px solid var(--theme-border)",
           }}
         >
+          {"group" in colorMenu && (
+            <>
+              <button
+                onClick={() => {
+                  setAgentsGroup(colorMenu.group);
+                  openAgents();
+                  setColorMenu(null);
+                }}
+                className="w-full px-3 py-1.5 text-left text-xs flex items-center gap-2 hover:bg-[var(--theme-bg-hover)]"
+                style={{ color: "var(--theme-fg)" }}
+              >
+                <FlowArrowIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+                <span>Agent manager</span>
+              </button>
+              <div className="my-1" style={{ borderTop: "1px solid var(--theme-border)" }} />
+            </>
+          )}
           {"tab" in colorMenu && (
             <>
               <button

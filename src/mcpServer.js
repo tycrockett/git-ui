@@ -582,6 +582,44 @@ class McpServer {
           },
         },
         {
+          name: "readTerminals",
+          description:
+            "What terminals have actually said, so a decision about them rests on their words rather than a guess. For a terminal running claude this is its transcript -- the last exchanges, and the question it is blocked on when it is blocked -- read from the session file, not the screen. For a plain shell it is the ANSI-stripped tail of what scrolled past.\n\nsessionIds come from getWorkspaceTabs. Read this before sendToTerminals when the next line depends on what the last one did, and before telling the user a session is stuck: `needsInput` says one is waiting, this says what for. A terminal whose pendingQuestion is set is waiting on the user -- report it, never answer it.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              sessionIds: {
+                type: "array",
+                items: { type: "string" },
+                description: "The terminals to read, exactly as getWorkspaceTabs reports them.",
+              },
+              lines: {
+                type: "number",
+                description: "How many lines of shell scrollback to return when a terminal has no claude in it. Default 60.",
+              },
+            },
+            required: ["sessionIds"],
+          },
+        },
+        {
+          name: "runWorkflow",
+          description:
+            "Bolt's Agents panel runs a saved workflow across a group's worktrees: it spawns the terminals, types each step when the one before it settles, and stops a lane rather than talking over a blocked one. This starts, pauses, stops or reports one.\n\n`status` (the default) is the one to reach for: it names every lane, the step it sits on and its state, so \"where is the project\" is answered without reading a single terminal. `start` needs the workflow by name and the repo as cwd; `group` is the Bolt tab group holding the worktrees, as /bolt setup deps named it.\n\nThe runner never merges and never answers a dialog. A lane that needs the user stops and waits for them.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              action: {
+                type: "string",
+                enum: ["start", "pause", "stop", "status"],
+                description: "What to do. Default `status`.",
+              },
+              workflow: { type: "string", description: "The workflow's name, for `start`." },
+              cwd: { type: "string", description: "The repo the hub session runs in, for `start`." },
+              group: { type: "string", description: "The tab group holding the worktrees. Defaults to the repo itself." },
+            },
+          },
+        },
+        {
           name: "upsertContainers",
           description:
             "Create or update Containers in Bolt's model of this repo, so the user can see the shape of the system they are working on. Bolt does not draw a file tree or a call graph: it draws an AI-maintained semantic model made of Containers (units of responsibility), Components (typed ontology objects), Ports (a container's semantic boundary) and typed Relationships. Draw when the user asks, or when this repo has no model yet for the area you are working in. Otherwise leave the model standing: reading more code, tracing something or answering a question is not a reason to redraw. A question about a container is a question — answer it and call showInBolt to point at it.\n\nWHAT A CONTAINER IS. An AI-defined cohesive unit of software responsibility: the components an engineer would want to understand, discuss, plan against or change together. A container is NOT required to correspond to a directory, file, class, package, service or deployment boundary, and you must not recreate the repository's directory structure through containers. Ask: which pieces of this software work together to accomplish one recognisable responsibility, and would likely need to be reasoned about together when that responsibility changes?\n\nBOUNDARY SIGNALS, in descending importance. 1. Shared responsibility — they collectively accomplish one recognisable behaviour or outcome. 2. Shared change surface — a feature or a bug would commonly require reasoning about them together. 3. Shared business concept — they operate around the same business concept. 4. Execution relationship — they call, trigger, send to, receive from or otherwise execute together. 5. Shared state — they read or write the same important state. 6. Structural proximity — they sit in the same module or directory. Treat proximity as supporting evidence only, never as the primary reason for clustering.\n\nHIERARCHY. Prefer a shallow hierarchy: Domain, then Container, then an optional sub-container, then Components. Avoid arbitrary nesting. Use a sub-container only when it materially improves understanding — 'Carrier Submission' splitting into 'Standard Carrier Integration' and 'Progressive Integration' because Progressive genuinely behaves differently, not because two folders exist.\n\nPORTS ARE THE BOUNDARY. inputPorts and outputPorts name the meaningful information, events, resources or control entering and leaving the responsibility — 'Quote Request' in, 'Quote Received' and 'Submission Failed' out. Name each port's componentIds: the internals that consume an input or produce an output. Bolt stands each port on the container's own border as a gate — ways in on the north side, ways out on the south — and routes every relationship crossing that border through the gate whose componentIds name the internal it touches. Crossings sharing a gate bundle into one road, so a boundary reads as one visible thing instead of a fan of wires; a crossing no port names goes over the line unremarked. A container with no ports is a black box the user cannot read from the outside, so give every container the ports it actually has.\n\nreasoning IS NOT DECORATION. One sentence on why these components belong together, in terms of the signals above. It is what lets you, or the next session, decide later whether the cluster still holds.\n\nRE-CLUSTERING. Container boundaries are interpretations, not facts. Split, merge, rename or reorganise them as your understanding improves — but because the semantic understanding changed, never because the repository structure changed. Components and their code references survive it: move a component by naming it in the new container's componentIds and Bolt takes it out of the old one and tells you it did.\n\nPLANNING USES THE SAME MODEL. A plan does not create plan nodes. It creates proposed Containers, Components, Ports and Relationships with state 'proposed', beside the discovered ones, and they transition through 'hardened', 'implementing' and 'implemented' as the work lands. Never build a second representation of planned work.\n\nPATCH SEMANTICS. Send only what changes. A field you omit is left alone; a field you send replaces what was there; an empty string clears prose and an empty array clears a list. A container you name by an id that does not exist yet is created, and then it needs a name.\n\nBUDGET. name 2-5 words, and it names the responsibility, not the mechanism: 'Carrier Submission', never 'submitQuote() and friends'. purpose one sentence. description 1-3 sentences. reasoning one sentence. Nothing here reproduces the source.",

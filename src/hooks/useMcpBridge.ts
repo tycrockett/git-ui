@@ -34,6 +34,7 @@ import {
 import { mcpRefusal } from "../services/commands";
 import { normalizeTab, settingsAtom } from "../stores/directoryStore";
 import { byRecency, queueWrite } from "../stores/terminalSendStore";
+import { runsAtom, setRunStatusAtom, startRunAtom, workflowsAtom } from "../stores/workflowStore";
 import { groupKey } from "../services/workspaces/workspaceActions";
 import { getBranchStatus, getRepoName } from "../services/git";
 import {
@@ -128,6 +129,10 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleStartAgents(args);
     case "sendToTerminals":
       return handleSendToTerminals(args);
+    case "readTerminals":
+      return handleReadTerminals(args);
+    case "runWorkflow":
+      return handleRunWorkflow(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
@@ -739,6 +744,79 @@ async function handleSendToTerminals(args: any): Promise<McpToolResult> {
     }
   }
   return textResult(JSON.stringify({ text, sent }));
+}
+
+// What a terminal said, not what it drew: the transcript first, the scrollback only as
+// the fallback for a shell that has no claude in it.
+async function handleReadTerminals(args: any): Promise<McpToolResult> {
+  const ids: string[] = (Array.isArray(args?.sessionIds) ? args.sessionIds : [])
+    .filter((s: unknown): s is string => typeof s === "string" && s.trim().length > 0);
+  if (!ids.length)
+    return errorResult("sessionIds is required: the terminals to read, from getWorkspaceTabs.");
+  const lines = Number.isFinite(args?.lines) ? Number(args.lines) : 60;
+
+  const status = store.get(terminalStatusAtom);
+  const out = [];
+  for (const sessionId of [...new Set(ids)]) {
+    const info = status[sessionId];
+    if (!info) {
+      out.push({ sessionId, gone: true });
+      continue;
+    }
+    const brief = info.claudePid ? await window.claude.sessionBrief(info.claudePid) : null;
+    out.push({
+      sessionId,
+      status: info.status,
+      label: info.label,
+      needsInput: info.needsInput,
+      pendingQuestion: brief?.pendingQuestion ?? null,
+      messages: brief?.messages ?? [],
+      tail: brief ? undefined : await window.pty.tail(sessionId, lines),
+    });
+  }
+  return textResult(JSON.stringify(out));
+}
+
+async function handleRunWorkflow(args: any): Promise<McpToolResult> {
+  const action = typeof args?.action === "string" ? args.action.trim() : "status";
+  const runs = store.get(runsAtom);
+  const live = runs.find((r) => r.status !== "done") ?? null;
+
+  if (action === "status") {
+    if (!live) return textResult(JSON.stringify({ running: null }));
+    return textResult(
+      JSON.stringify({
+        workflow: live.workflowId,
+        group: live.group,
+        status: live.status,
+        vars: live.vars,
+        alerts: live.alerts,
+        lanes: Object.values(live.lanes).map((l) => ({ branch: l.branch, step: l.cursor, state: l.state })),
+      }),
+    );
+  }
+
+  if (action === "pause" || action === "stop") {
+    if (!live) return errorResult("No run is going.");
+    store.set(setRunStatusAtom, { runId: live.id, status: action === "stop" ? "done" : "paused" });
+    return textResult(JSON.stringify({ [action === "stop" ? "stopped" : "paused"]: live.id }));
+  }
+
+  if (action !== "start") return errorResult(`Unknown action '${action}': start, pause, stop or status.`);
+
+  const wanted = typeof args?.workflow === "string" ? args.workflow.trim() : "";
+  const workflows = store.get(workflowsAtom);
+  const wf = workflows.find((w) => w.id === wanted) || workflows.find((w) => w.name === wanted);
+  if (!wf)
+    return errorResult(
+      `No workflow '${wanted}'. The library holds: ${workflows.map((w) => w.name).join(", ") || "nothing"}.`,
+    );
+  const repoPath = cwdOf(args);
+  if (!repoPath) return errorResult("cwd is required: the repo the hub session runs in.");
+  const group = typeof args?.group === "string" && args.group.trim() ? args.group.trim() : repoPath;
+  const runId = store.set(startRunAtom, { workflowId: wf.id, repoPath, group });
+  if (!runId) return errorResult(`'${wf.name}' has no steps.`);
+  return textResult(JSON.stringify({ started: runId, workflow: wf.name, group }));
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {

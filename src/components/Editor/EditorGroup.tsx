@@ -25,10 +25,11 @@ import { DebugTab } from "./DebugTab";
 import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
 import { BoltTab } from "./BoltTab";
+import { AgentsTab } from "./AgentsTab";
 import { WebTab } from "./WebTab";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { ErrorBoundary } from "../ErrorBoundary";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Hammer as HammerIcon, Globe } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, FlowArrow as FlowArrowIcon, Globe } from "@phosphor-icons/react";
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
 export const webTabLabel = (url: string) => {
@@ -53,7 +54,7 @@ export const PANEL_ICONS: Record<PanelMode, { Icon: typeof GearSix; color: strin
   debug: { Icon: Bug, color: "#fb7185" },
   changes: { Icon: GitDiffIcon, color: "#c084fc" },
   bolt: { Icon: GraphIcon, color: "#2dd4bf" },
-  buildsdk: { Icon: HammerIcon, color: "#fb923c" },
+  agents: { Icon: FlowArrowIcon, color: "#fb923c" },
   image: { Icon: FileImage, color: "#f472b6" },
 };
 
@@ -512,6 +513,11 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
             .filter((tab) => tab.mode === "bolt")
             .map((tab) => (
               <BoltTab key={tab.id} visible={activeTab?.id === tab.id} groupActive={isActive} />
+            ))}
+          {group.tabs
+            .filter((tab) => tab.mode === "agents")
+            .map((tab) => (
+              <AgentsTab key={tab.id} visible={activeTab?.id === tab.id} />
             ))}
           {group.tabs
             .filter((tab) => tab.mode === "web")

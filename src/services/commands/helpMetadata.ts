@@ -21,6 +21,7 @@ import {
   Cube as CubeIcon,
   GitDiffIcon,
   GraphIcon,
+  FlowArrowIcon,
   PlusIcon,
   ListBulletsIcon,
   TrashIcon,
@@ -284,6 +285,12 @@ export const helpGroups: HelpGroup[] = [
         name: "bolt",
         description: "The model of this repo: responsibilities, what they hold, how they interact",
         icon: GraphIcon,
+        flags: [],
+      },
+      {
+        name: "agents",
+        description: "Run a workflow across a group's worktrees, and watch where every terminal is",
+        icon: FlowArrowIcon,
         flags: [],
       },
       {

@@ -86,6 +86,7 @@ contextBridge.exposeInMainWorld("pty", {
   status: () => ipcRenderer.invoke("pty:status"),
   attach: (sessionId) => ipcRenderer.invoke("pty:attach", { sessionId }),
   reconcile: (keep) => ipcRenderer.invoke("pty:reconcile", { keep }),
+  tail: (sessionId, lines) => ipcRenderer.invoke("pty:tail", { sessionId, lines }),
   respawn: (sessionId, cwd, cols, rows) =>
     ipcRenderer.invoke("pty:respawn", { sessionId, cwd, cols, rows }),
   onData: (callback) => {
@@ -180,6 +181,19 @@ contextBridge.exposeInMainWorld("watch", {
 
 contextBridge.exposeInMainWorld("claude", {
   sessions: (directory) => ipcRenderer.invoke("claude:sessions", directory),
+  sessionBrief: (claudePid) =>
+    ipcRenderer.invoke("claude:session-brief", { claudePid }),
+});
+
+contextBridge.exposeInMainWorld("agents", {
+  run: (jobId, cwd, prompt, resume) =>
+    ipcRenderer.invoke("agents:run", { jobId, cwd, prompt, resume }),
+  cancel: (jobId) => ipcRenderer.invoke("agents:cancel", { jobId }),
+  onEvent: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on("agents:event", handler);
+    return () => ipcRenderer.removeListener("agents:event", handler);
+  },
 });
 
 contextBridge.exposeInMainWorld("mcp", {
@@ -208,6 +222,7 @@ contextBridge.exposeInMainWorld("lifecycle", {
   },
   relaunch: () => ipcRenderer.invoke("app:relaunch"),
   quit: () => ipcRenderer.invoke("app:quit"),
+  notify: (title, body) => ipcRenderer.invoke("app:notify", { title, body }),
 });
 
 contextBridge.exposeInMainWorld("permissions", {
