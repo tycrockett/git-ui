@@ -6,13 +6,19 @@ const EASE = "200ms var(--ease-snap)";
 // top of a stack and slides the lower plates out from behind it.
 const LINES = ["M3 12.5 12 17 21 12.5", "M3 17 12 21.5 21 17"];
 
+// Folded keeps one plate, tucked up-right instead of stacked below. Scaled so the
+// far arm clears the diamond's vertex without running past the 24-unit viewBox.
+const FOLDED = "translate(3px, -2.5px) scale(0.85)";
+
 export function StackCaret({
   open,
+  folded = false,
   size = 12,
   className = "",
   style,
 }: {
   open: boolean;
+  folded?: boolean;
   size?: number;
   className?: string;
   style?: React.CSSProperties;
@@ -36,23 +42,28 @@ export function StackCaret({
           transition: `transform ${EASE}`,
         }}
       />
-      {LINES.map((d, i) => (
-        <path
-          key={d}
-          d={d}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          style={{
-            opacity: open ? 1 : 0,
-            transform: open ? "none" : "translateY(-5px)",
-            transition: `opacity ${EASE}, transform ${EASE}`,
-            transitionDelay: open ? `calc(var(--juice-stagger) * ${i + 1})` : "0ms",
-          }}
-        />
-      ))}
+      {LINES.map((d, i) => {
+        const tucked = folded && i === 0;
+        return (
+          <path
+            key={d}
+            d={d}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{
+              transformBox: "fill-box",
+              transformOrigin: "center",
+              opacity: open || tucked ? 1 : 0,
+              transform: open ? "none" : tucked ? FOLDED : "translateY(-5px)",
+              transition: `opacity ${EASE}, transform ${EASE}`,
+              transitionDelay: open ? `calc(var(--juice-stagger) * ${i + 1})` : "0ms",
+            }}
+          />
+        );
+      })}
     </svg>
   );
 }
