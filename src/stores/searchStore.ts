@@ -1,6 +1,6 @@
 import { atom, getDefaultStore } from "jotai";
 import { useEffect } from "react";
-import { sidebarVisibleAtom } from "./editorStore";
+import { chippedWorkspacesAtom, sidebarVisibleAtom } from "./editorStore";
 import { settingsAtom } from "./directoryStore";
 
 // --- Types ---
@@ -77,6 +77,18 @@ export const cycleStepAtom = atom((get) => {
   return Math.min(pin, grp);
 });
 
+// Step two only exists for rows drawing a chip list. Nothing chipped on screen and
+// it is a two-step cycle, or ⌘0 spends a press on a fold that shows nothing.
+const cycleStepsAtom = atom((get) => {
+  const chips = get(chippedWorkspacesAtom);
+  const s = get(settingsAtom);
+  const rows = [...(s.pinned || []), ...(s.tabs || [])];
+  const chipped = rows.some((t: any) =>
+    typeof t === "string" ? chips.has(t) : !t.hidden && chips.has(t.path)
+  );
+  return chipped ? 3 : 2;
+});
+
 type Setter = (a: any, v?: any) => void;
 const setPinnedStep = (set: Setter, step: number) => {
   set(pinnedCollapsedAtom, step > 0);
@@ -95,7 +107,10 @@ export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
     setPinnedStep(set, 0);
     return;
   }
-  const next = (get(cycleStepAtom) + 1) % 3;
+  const steps = get(cycleStepsAtom);
+  // Clamp: the last chip can close while the panel sits at step 2, and (2+1)%2
+  // would strand it on collapsed forever.
+  const next = (Math.min(get(cycleStepAtom), steps - 1) + 1) % steps;
   setPinnedStep(set, next);
   const groups = get(settingsAtom).groups || [];
   if (groups.length === 0) return;
