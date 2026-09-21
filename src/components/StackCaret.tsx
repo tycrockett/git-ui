@@ -6,19 +6,20 @@ const EASE = "200ms var(--ease-snap)";
 // top of a stack and slides the lower plates out from behind it.
 const LINES = ["M3 12.5 12 17 21 12.5", "M3 17 12 21.5 21 17"];
 
-// Folded keeps one plate, tucked up-right instead of stacked below. Scaled so the
-// far arm clears the diamond's vertex without running past the 24-unit viewBox.
-const FOLDED = "translate(3px, -2.5px) scale(0.85)";
+// The chips state's single plate: the diamond's own right edge, drawn behind it and
+// slid out sideways, so only the crescent that clears the face reads.
+const SHELF = "M12 3 21 12 12 21";
+const SHIFT = 2;
 
 export function StackCaret({
   open,
-  folded = false,
+  chips = false,
   size = 12,
   className = "",
   style,
 }: {
   open: boolean;
-  folded?: boolean;
+  chips?: boolean;
   size?: number;
   className?: string;
   style?: React.CSSProperties;
@@ -33,37 +34,49 @@ export function StackCaret({
       style={style}
     >
       <path
+        d={SHELF}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        style={{
+          opacity: chips ? 1 : 0,
+          transform: chips ? `translateX(${SHIFT}px)` : "none",
+          transition: `opacity ${EASE}, transform ${EASE}`,
+        }}
+      />
+      <path
         fill="currentColor"
         d="M12 3 21 12 12 21 3 12Z"
         style={{
           transformBox: "fill-box",
           transformOrigin: "center",
-          transform: open ? "translateY(-4px) scaleY(0.52)" : "none",
+          transform: open
+            ? "translateY(-4px) scaleY(0.52)"
+            : chips
+              ? `translateX(${-SHIFT}px)`
+              : "none",
           transition: `transform ${EASE}`,
         }}
       />
-      {LINES.map((d, i) => {
-        const tucked = folded && i === 0;
-        return (
-          <path
-            key={d}
-            d={d}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{
-              transformBox: "fill-box",
-              transformOrigin: "center",
-              opacity: open || tucked ? 1 : 0,
-              transform: open ? "none" : tucked ? FOLDED : "translateY(-5px)",
-              transition: `opacity ${EASE}, transform ${EASE}`,
-              transitionDelay: open ? `calc(var(--juice-stagger) * ${i + 1})` : "0ms",
-            }}
-          />
-        );
-      })}
+      {LINES.map((d, i) => (
+        <path
+          key={d}
+          d={d}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{
+            opacity: open ? 1 : 0,
+            transform: open ? "none" : "translateY(-5px)",
+            transition: `opacity ${EASE}, transform ${EASE}`,
+            transitionDelay: open ? `calc(var(--juice-stagger) * ${i + 1})` : "0ms",
+          }}
+        />
+      ))}
     </svg>
   );
 }
