@@ -314,7 +314,7 @@ interface Window {
       id: number,
       rect?: { x: number; y: number; width: number; height: number }
     ) => Promise<string | null>;
-    saveImage: (dataUrl: string, filePath: string) => Promise<string | null>;
+    saveImage: (dataUrl: string, filePath: string) => Promise<{ path: string } | { error: string }>;
     click: (id: number, x: number, y: number) => Promise<boolean>;
     insertText: (id: number, text: string) => Promise<boolean>;
     onKey: (

@@ -1117,8 +1117,8 @@ function imageBlock(dataUrl: string): McpContent {
 async function saveShot(dataUrl: string, p: string): Promise<string> {
   const dir = trimSlash(getDefaultStore().get(settingsAtom).directory);
   const abs = p.startsWith("/") ? p : `${dir}/${p}`;
-  const err = await window.webview.saveImage(dataUrl, abs);
-  return err ? `Save failed: ${err}` : `Saved ${abs}`;
+  const res = await window.webview.saveImage(dataUrl, abs);
+  return "error" in res ? `Save failed: ${res.error}` : `Saved ${res.path}`;
 }
 
 async function handleGetInspectedElement(args: any): Promise<McpToolResult> {
