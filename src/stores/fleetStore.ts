@@ -3,6 +3,7 @@ import {
   columnsStateAtom,
   ensureGroup,
   liveColumnsDirAtom,
+  focusChipAtom,
   openWorkspaceTerminalAtom,
   switchWorkspaceAtom,
   terminalStatusAtom,
@@ -26,6 +27,7 @@ export type HubStep = {
 export type HubEntry =
   | { id: string; kind: "say"; from: string; text: string }
   | { id: string; kind: "ask"; from: string; text: string; question: string }
+  | { id: string; kind: "spawn"; handle: string; cwd: string; sessionId: string }
   | {
       id: string;
       kind: "job";
@@ -224,13 +226,19 @@ async function forkFrom(
 const patch = (get: Getter, set: (a: typeof hubThreadAtom, v: HubEntry[]) => void, id: string, fn: (e: HubEntry) => HubEntry) =>
   set(hubThreadAtom, get(hubThreadAtom).map((e) => (e.id === id ? fn(e) : e)));
 
-const ASK_FIRST =
-  "Do not make any changes. Answer with only the question you need answered, as one line.";
-const ANSWER =
-  "Answer from what this repo actually shows. Be brief and concrete.";
+const ANSWER = "Answer from what this repo actually shows. Be brief and concrete.";
 
-// A post with no reference is a plain send; one that names another member becomes a job:
-// ask the addressee what to ask, put that to the reference, hand the answer back.
+// The addressee does the work in its own session and asks for itself, as many times as it
+// turns out to need -- a hub that asked one question up front decided in advance that there
+// would be exactly one, and that the work could wait for it.
+export function fleetBriefing(self: string, refs: string[], cwd: string) {
+  if (refs.length === 0) return "";
+  const names = refs.map((r) => `@${r}`).join(", ");
+  return ` [fleet: you are @${self}. Reach ${names} with the askFleet tool (cwd: ${cwd}) whenever you need them, and keep going.]`;
+}
+
+// Named references make it a briefing, not an errand: the post goes to the live session so
+// the work is visible and resumable, and every round-trip shows up in this thread by itself.
 export const submitPostAtom = atom(null, async (get, set, text: string) => {
   const targets = get(hubTargetsAtom);
   const byHandle = new Map(targets.map((t) => [t.handle, t]));
@@ -245,67 +253,13 @@ export const submitPostAtom = atom(null, async (get, set, text: string) => {
     return;
   }
 
-  // A group is told, not asked: orchestration carries one answer back to one addressee.
-  if (refs.length === 0 || target.kind === "group") {
-    if (refs.length > 0) {
-      set(postAtom, say(ME, `@${target.handle} is a group, so this went out as-is. Address one workspace to have the hub ask ${refs.map((r) => `@${r}`).join(", ")}.`));
-    }
-    for (const member of target.members) await set(deliverAtom, { member, text: body });
-    return;
+  const reachable = refs.filter((r) => byHandle.get(r));
+  for (const member of target.members) {
+    await set(deliverAtom, {
+      member,
+      text: body + fleetBriefing(target.handle, reachable, member.cwd),
+    });
   }
-
-  const addressee = target.members[0];
-  const entry: HubEntry = {
-    id: nextId(),
-    kind: "job",
-    ask: text,
-    to: target.handle,
-    status: "running",
-    steps: [
-      { handle: target.handle, prompt: body, status: "pending", reply: "" },
-      ...refs.map((h) => ({ handle: h, prompt: "", status: "pending" as const, reply: "" })),
-    ],
-  };
-  set(postAtom, entry);
-
-  const status = get(terminalStatusAtom);
-  const advance = (i: number, p: Partial<HubStep>) =>
-    patch(get, set as never, entry.id, (e) =>
-      e.kind === "job" ? { ...e, steps: e.steps.map((s, n) => (n === i ? { ...s, ...p } : s)) } : e,
-    );
-  const fail = (i: number, why: string) => {
-    advance(i, { status: "failed", reply: why });
-    patch(get, set as never, entry.id, (e) => (e.kind === "job" ? { ...e, status: "failed", error: why } : e));
-  };
-
-  // Hop 1 forks the addressee so it can form the question from what it already knows.
-  advance(0, { status: "running" });
-  const resume = await forkFrom(addressee, status, "addressee");
-  const first = await runHop(addressee.cwd, `${body}\n\n${ASK_FIRST}`, resume);
-  if (first.error || !first.text) {
-    fail(0, first.error || "no answer");
-    return;
-  }
-  advance(0, { status: "done", reply: first.text });
-
-  let carried = first.text;
-  for (let i = 0; i < refs.length; i++) {
-    const ref = byHandle.get(refs[i])!;
-    advance(i + 1, { status: "running", prompt: carried });
-    // A referenced group is asked at its first workspace; every one of them would be N answers.
-    const member = ref.members[0];
-    const hop = await runHop(member.cwd, `${carried}\n\n${ANSWER}`, await forkFrom(member, status, "consulted"));
-    if (hop.error || !hop.text) {
-      fail(i + 1, hop.error || "no answer");
-      return;
-    }
-    advance(i + 1, { status: "done", reply: hop.text });
-    carried = hop.text;
-  }
-
-  patch(get, set as never, entry.id, (e) => (e.kind === "job" ? { ...e, status: "done" } : e));
-  // Back to the real session, not the fork: this is the part the addressee has to act on.
-  await set(deliverAtom, { member: addressee, text: `@${refs[refs.length - 1]} says: ${carried}` });
 });
 
 // Typed into the member's own terminal, spawning one if the workspace has none. A fresh
@@ -319,8 +273,23 @@ export const deliverAtom = atom(null, async (get, set, p: { member: HubMember; t
       set(postAtom, say(ME, `Could not start a terminal in ${p.member.name}.`));
       return;
     }
+    // A real terminal in the real directory, so it can be opened and watched.
+    set(postAtom, { id: nextId(), kind: "spawn", handle: p.member.handle, cwd: p.member.cwd, sessionId });
   }
   dispatchToTerminals(get, set, [sessionId], p.text);
+});
+
+// Leave the hub and watch that terminal work. settings.directory is what App's switch effect
+// listens to, but it never moved while the fleet was up, so a target it already names needs
+// the switch done here instead.
+export const revealMemberAtom = atom(null, (get, set, p: { cwd: string; sessionId: string | null }) => {
+  if (p.sessionId) set(focusChipAtom, { dir: p.cwd, tabId: `terminal:${p.sessionId}` });
+  const settings = get(settingsAtom);
+  if (settings.directory === p.cwd) {
+    if (get(liveColumnsDirAtom) === FLEET_DIR) set(switchWorkspaceAtom, { from: FLEET_DIR, to: p.cwd });
+    return;
+  }
+  set(settingsAtom, { ...settings, directory: p.cwd });
 });
 
 // There is no per-caller identity on an MCP connection, so a child names its own cwd and the

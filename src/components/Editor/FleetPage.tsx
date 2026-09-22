@@ -5,11 +5,12 @@ import {
   hubThreadAtom,
   ME,
   parsePost,
+  revealMemberAtom,
   submitPostAtom,
   type HubEntry,
   type HubTarget,
 } from "../../stores/fleetStore";
-import { focusChipAtom, terminalStatusAtom, termBg } from "../../stores/editorStore";
+import { terminalStatusAtom, termBg } from "../../stores/editorStore";
 
 interface FleetPageProps {
   visible: boolean;
@@ -24,14 +25,13 @@ const KIND_MARK: Record<HubTarget["kind"], string> = {
 const TargetRow: React.FC<{ target: HubTarget }> = ({ target }) => {
   const member = target.members[0];
   const info = useAtomValue(terminalStatusAtom)[member?.sessionId ?? ""];
-  const focusChip = useSetAtom(focusChipAtom);
+  const reveal = useSetAtom(revealMemberAtom);
+  const openable = target.kind !== "group" && !!member;
   return (
     <div
-      className={`flex items-center gap-1.5 min-w-0 py-0.5 rounded-[3px] ${target.kind === "terminal" ? "pl-4 pr-1" : "px-1"}`}
-      title={`${target.label} — ${target.detail}`}
-      onDoubleClick={() =>
-        member?.sessionId && focusChip({ dir: member.cwd, tabId: `terminal:${member.sessionId}` })
-      }
+      className={`flex items-center gap-1.5 min-w-0 py-0.5 rounded-[3px] ${target.kind === "terminal" ? "pl-4 pr-1" : "px-1"} ${openable ? "cursor-pointer hover:bg-[var(--theme-bg-hover)]" : ""}`}
+      title={openable ? `Open ${target.label} — ${target.detail}` : `${target.label} — ${target.detail}`}
+      onClick={() => openable && reveal({ cwd: member.cwd, sessionId: member.sessionId })}
     >
       {target.kind === "group" ? (
         <span className="flex-shrink-0 text-[9px]" style={{ color: "var(--theme-fg-faint)" }}>
@@ -107,6 +107,7 @@ export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
   const thread = useAtomValue(hubThreadAtom);
   const targets = useAtomValue(hubTargetsAtom);
   const submit = useSetAtom(submitPostAtom);
+  const reveal = useSetAtom(revealMemberAtom);
   const [text, setText] = useState("");
   const [caret, setCaret] = useState(0);
   const [sel, setSel] = useState(0);
@@ -176,6 +177,15 @@ export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
             {thread.map((e) =>
               e.kind === "job" ? (
                 <JobCard key={e.id} entry={e} />
+              ) : e.kind === "spawn" ? (
+                <button
+                  key={e.id}
+                  onClick={() => reveal({ cwd: e.cwd, sessionId: e.sessionId })}
+                  className="self-start rounded-md px-2.5 py-1 text-[11px] cursor-pointer text-left"
+                  style={{ border: "1px dashed var(--theme-border)", color: "var(--theme-fg-faint)" }}
+                >
+                  started a terminal in <span style={{ color: "var(--theme-accent)" }}>@{e.handle}</span> — open it
+                </button>
               ) : (
                 <div key={e.id} className="flex flex-col gap-0.5">
                   {e.from !== ME && (
