@@ -28,7 +28,6 @@ import { BoltTab } from "./BoltTab";
 import { AgentsTab } from "./AgentsTab";
 import { WebTab } from "./WebTab";
 import { FleetPage } from "./FleetPage";
-import { fleetPagesAtom } from "../../stores/fleetStore";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { ErrorBoundary } from "../ErrorBoundary";
 import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, FlowArrow as FlowArrowIcon, Globe } from "@phosphor-icons/react";
@@ -131,11 +130,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
   const [, reloadExternalChange] = useAtom(reloadExternalChangeAtom);
   const [, dismissExternalChange] = useAtom(dismissExternalChangeAtom);
   const [, diffExternalChange] = useAtom(diffExternalChangeAtom);
-  const fleetPages = useAtomValue(fleetPagesAtom);
-  const fleetTabLabel = (id: string) => {
-    const prompt = fleetPages[id]?.prompt.trim().replace(/\s+/g, " ") || "Fleet";
-    return prompt.length > 28 ? `${prompt.slice(0, 28)}…` : prompt;
-  };
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [contentDragOver, setContentDragOver] = useState(false);
   const tabRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -303,7 +297,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                 : tab.mode === "terminal"
                   ? `Terminal: ${fileName}`
                   : tab.mode === "fleet"
-                    ? fleetTabLabel(tab.id)
+                    ? "Fleet"
                     : tab.mode === "web"
                       ? webTabLabel(tab.url || "")
                       : isPanelMode(tab.mode)
@@ -532,12 +526,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
           {group.tabs
             .filter((tab) => tab.mode === "fleet")
             .map((tab) => (
-              <FleetPage
-                key={tab.id}
-                pageId={tab.id}
-                visible={activeTab?.id === tab.id}
-                groupActive={isActive}
-              />
+              <FleetPage key={tab.id} visible={activeTab?.id === tab.id} />
             ))}
           {group.tabs
             .filter((tab) => tab.mode === "web")

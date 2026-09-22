@@ -58,6 +58,7 @@ import {
 import { EditorPanel } from "./components/Editor";
 import { BookmarkView } from "./components/BookmarkView";
 import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "./stores/bookmarkViewStore";
+import { ingestAsksAtom } from "./stores/fleetStore";
 import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
@@ -206,6 +207,7 @@ function App() {
   const setTerminalStatus = useSetAtom(terminalStatusAtom);
   const pruneDeadTerminals = useSetAtom(pruneDeadTerminalsAtom);
   const advanceRuns = useSetAtom(advanceRunsAtom);
+  const ingestAsks = useSetAtom(ingestAsksAtom);
   // A run with no terminal yet still needs the clock that spawns its first one.
   const hasRun = useAtomValue(liveRunAtom) !== null;
   const hasTerminals = Object.keys(terminalsByWs).length > 0;
@@ -232,6 +234,10 @@ function App() {
         // Same clock as drainPendingAtom: readiness only changes when the poll lands.
         advanceRuns();
 
+        // Here rather than in FleetPage: a terminal blocking while another workspace is up
+        // still has to reach the hub.
+        void ingestAsks();
+
         // Prune only on a second consecutive miss, so the gap while a session is
         // spawning, attaching, or being respawned after wake doesn't look dead.
         // Terminal ids are read from the store, not from a dep, to keep tab
@@ -251,7 +257,7 @@ function App() {
     poll();
     const id = setInterval(poll, 1500);
     return () => { cancelled = true; clearInterval(id); };
-  }, [hasTerminals, hasRun, setTerminalStatus, pruneDeadTerminals, advanceRuns]);
+  }, [hasTerminals, hasRun, setTerminalStatus, pruneDeadTerminals, advanceRuns, ingestAsks]);
 
   const ports = usePorts(settings.directory);
   const closePort = async (port: string) => {

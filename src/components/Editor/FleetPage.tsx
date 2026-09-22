@@ -1,82 +1,112 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { fleetPagesAtom, mentionHandles, parseMentions, sendToPageAtom } from "../../stores/fleetStore";
 import {
-  terminalsByWorkspaceAtom,
-  terminalStatusAtom,
-  termBg,
-  type WorkspaceTerminal,
-} from "../../stores/editorStore";
-import { getRepoName } from "../../services/git/gitRepositoryOperations";
-import { TerminalChip } from "../App/TerminalChip";
-import { TerminalTab } from "./TerminalTab";
+  hubTargetsAtom,
+  hubThreadAtom,
+  ME,
+  parsePost,
+  submitPostAtom,
+  type HubEntry,
+  type HubTarget,
+} from "../../stores/fleetStore";
+import { focusChipAtom, terminalStatusAtom, termBg } from "../../stores/editorStore";
 
 interface FleetPageProps {
-  pageId: string;
   visible: boolean;
-  groupActive: boolean;
 }
 
-// Shared across pages and remounts: the repo of a directory does not change while the app runs.
-const repoCache = new Map<string, string>();
+const KIND_MARK: Record<HubTarget["kind"], string> = {
+  group: "▣",
+  workspace: "▪",
+  terminal: "›",
+};
 
-function useRepoNames(cwds: string[]) {
-  const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(repoCache));
-  const key = cwds.join("|");
-  useEffect(() => {
-    const missing = [...new Set(key.split("|"))].filter((c) => c && !repoCache.has(c));
-    if (!missing.length) return;
-    let cancelled = false;
-    void Promise.all(
-      missing.map(async (c) => {
-        const name = await getRepoName(c).catch(() => null);
-        if (name) repoCache.set(c, name);
-      }),
-    ).then(() => {
-      if (!cancelled) setNames(Object.fromEntries(repoCache));
-    });
-    return () => { cancelled = true; };
-  }, [key]);
-  return names;
-}
-
-const TerminalHeader: React.FC<{ term: WorkspaceTerminal; repo?: string; handle: string }> = ({
-  term,
-  repo,
-  handle,
-}) => {
-  const info = useAtomValue(terminalStatusAtom)[term.sessionId];
-  const live = info?.label?.trim();
-  // Same two-part label the editor tab shows, so a terminal reads the same in both places.
-  const name = [term.name, live].filter(Boolean).join(" · ");
+const TargetRow: React.FC<{ target: HubTarget }> = ({ target }) => {
+  const member = target.members[0];
+  const info = useAtomValue(terminalStatusAtom)[member?.sessionId ?? ""];
+  const focusChip = useSetAtom(focusChipAtom);
   return (
     <div
-      className="flex-shrink-0 flex items-center gap-1.5 px-2 py-1 min-w-0"
-      style={{ borderBottom: "1px solid var(--theme-border)" }}
+      className={`flex items-center gap-1.5 min-w-0 py-0.5 rounded-[3px] ${target.kind === "terminal" ? "pl-4 pr-1" : "px-1"}`}
+      title={`${target.label} — ${target.detail}`}
+      onDoubleClick={() =>
+        member?.sessionId && focusChip({ dir: member.cwd, tabId: `terminal:${member.sessionId}` })
+      }
     >
-      <span
-        className="flex-shrink-0 rounded-full"
-        style={{ width: 6, height: 6, background: termBg(info?.status ?? "idle") }}
-      />
-      <span className="text-[11px] font-medium truncate" style={{ color: "var(--theme-fg)" }}>
-        {repo || term.cwd.split("/").filter(Boolean).pop()}
-      </span>
-      {name && (
-        <span className="text-[11px] truncate min-w-0" style={{ color: "var(--theme-fg-muted)" }}>
-          · {name}
+      {target.kind === "group" ? (
+        <span className="flex-shrink-0 text-[9px]" style={{ color: "var(--theme-fg-faint)" }}>
+          {KIND_MARK.group}
         </span>
+      ) : (
+        <span
+          className={`flex-shrink-0 rounded-full ${info?.needsInput ? "terminal-needs-input" : ""}`}
+          style={{
+            width: 6,
+            height: 6,
+            background: member?.sessionId ? termBg(info?.status ?? "idle") : "transparent",
+            border: member?.sessionId ? undefined : "1px dashed var(--theme-fg-faint)",
+          }}
+        />
       )}
-      <span className="ml-auto flex-shrink-0 text-[10px] tabular-nums" style={{ color: "var(--theme-fg-faint)" }}>
-        @{handle}
+      <span className="text-[11px] truncate" style={{ color: "var(--theme-accent)" }}>
+        @{target.handle}
+      </span>
+      <span className="text-[10px] truncate min-w-0" style={{ color: "var(--theme-fg-faint)" }}>
+        {target.detail}
       </span>
     </div>
   );
 };
 
-export const FleetPage: React.FC<FleetPageProps> = ({ pageId, visible, groupActive }) => {
-  const page = useAtomValue(fleetPagesAtom)[pageId];
-  const byWs = useAtomValue(terminalsByWorkspaceAtom);
-  const send = useSetAtom(sendToPageAtom);
+const JobCard: React.FC<{ entry: Extract<HubEntry, { kind: "job" }> }> = ({ entry }) => (
+  <div
+    className="rounded-md text-xs overflow-hidden"
+    style={{ border: "1px solid var(--theme-border)" }}
+  >
+    <div
+      className="px-2.5 py-1.5 flex items-center gap-1.5"
+      style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)" }}
+    >
+      <span className="text-[10px] uppercase tracking-wide">
+        {entry.status === "running" ? "orchestrating" : entry.status === "failed" ? "failed" : "done"}
+      </span>
+      <span className="truncate min-w-0" style={{ color: "var(--theme-fg-faint)" }}>
+        → @{entry.to}
+      </span>
+    </div>
+    {entry.steps.map((s, i) => (
+      <div key={i} className="px-2.5 py-1.5 flex flex-col gap-1" style={{ borderTop: "1px solid var(--theme-border)" }}>
+        <div className="flex items-center gap-1.5">
+          <span
+            className="flex-shrink-0 rounded-full"
+            style={{
+              width: 6,
+              height: 6,
+              background:
+                s.status === "done" ? "#22c55e" : s.status === "failed" ? "#fb7185" : s.status === "running" ? "var(--theme-accent)" : "var(--theme-fg-faint)",
+            }}
+          />
+          <span style={{ color: "var(--theme-accent)" }}>@{s.handle}</span>
+        </div>
+        {s.reply && (
+          <div className="whitespace-pre-wrap break-words pl-3" style={{ color: "var(--theme-fg-muted)" }}>
+            {s.reply}
+          </div>
+        )}
+      </div>
+    ))}
+    {entry.error && (
+      <div className="px-2.5 py-1.5 text-[11px]" style={{ borderTop: "1px solid var(--theme-border)", color: "#fb7185" }}>
+        {entry.error}
+      </div>
+    )}
+  </div>
+);
+
+export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
+  const thread = useAtomValue(hubThreadAtom);
+  const targets = useAtomValue(hubTargetsAtom);
+  const submit = useSetAtom(submitPostAtom);
   const [text, setText] = useState("");
   const [caret, setCaret] = useState(0);
   const [sel, setSel] = useState(0);
@@ -84,39 +114,34 @@ export const FleetPage: React.FC<FleetPageProps> = ({ pageId, visible, groupActi
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  const all: WorkspaceTerminal[] = useMemo(() => Object.values(byWs).flat(), [byWs]);
-  const terms = useMemo(
-    () =>
-      (page?.sessionIds ?? [])
-        .map((id) => all.find((t) => t.sessionId === id))
-        .filter((t): t is WorkspaceTerminal => !!t),
-    [page?.sessionIds, all],
-  );
-
-  const repoNames = useRepoNames(terms.map((t) => t.cwd));
-  const handles = useMemo(() => mentionHandles(terms, repoNames), [terms, repoNames]);
+  const handles = useMemo(() => targets.map((t) => t.handle), [targets]);
+  const byHandle = useMemo(() => new Map(targets.map((t) => [t.handle, t])), [targets]);
 
   // The @word the caret sits in, which is what the picker completes.
-  const fragment = /@([a-z0-9-]*)$/i.exec(text.slice(0, caret))?.[1];
+  const fragment = /@([a-z0-9/-]*)$/i.exec(text.slice(0, caret))?.[1];
+  // Substring, not prefix: `api` has to find @backend/api without typing the tab first.
   const matches =
     fragment === undefined || dismissed
       ? []
-      : terms.filter((t) => handles[t.sessionId]?.startsWith(fragment.toLowerCase()));
+      : targets
+          .filter((t) => {
+            const f = fragment.toLowerCase();
+            return t.handle.includes(f) || t.label.toLowerCase().includes(f);
+          })
+          .slice(0, 8);
+
+  const plan = parsePost(text, handles);
 
   useEffect(() => {
     const el = logRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [page?.messages.length]);
+  }, [thread.length]);
 
   // Typing past a dismissal is a new mention, so Escape holds only for this fragment.
   useEffect(() => { setSel(0); setDismissed(false); }, [fragment]);
 
-  // No record means the tab was closed and this render is on its way out.
-  if (!page) return null;
-
-  const accept = (term: WorkspaceTerminal) => {
-    const handle = handles[term.sessionId];
-    const before = text.slice(0, caret).replace(/@([a-z0-9-]*)$/i, `@${handle} `);
+  const accept = (target: HubTarget) => {
+    const before = text.slice(0, caret).replace(/@([a-z0-9/-]*)$/i, `@${target.handle} `);
     const next = before + text.slice(caret);
     setText(next);
     setCaret(before.length);
@@ -126,12 +151,12 @@ export const FleetPage: React.FC<FleetPageProps> = ({ pageId, visible, groupActi
     });
   };
 
-  const submit = () => {
-    const { sessionIds, body } = parseMentions(text, handles);
+  const post = () => {
+    const body = text.trim();
     if (!body) return;
-    send({ pageId, text: body, sessionIds });
     setText("");
     setCaret(0);
+    void submit(body);
   };
 
   return (
@@ -139,101 +164,107 @@ export const FleetPage: React.FC<FleetPageProps> = ({ pageId, visible, groupActi
       className="absolute inset-0 flex"
       style={{ display: visible ? "flex" : "none", background: "var(--theme-bg)" }}
     >
-      <div
-        className="flex flex-col flex-shrink-0 h-full"
-        style={{ width: 300, maxWidth: 300, borderRight: "1px solid var(--theme-border)" }}
-      >
-        <div ref={logRef} className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-2">
-          {page.messages.map((m, i) => (
-            <div
-              key={i}
-              className="rounded-md px-2.5 py-2 text-xs whitespace-pre-wrap break-words"
-              style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
-            >
-              {m}
-            </div>
-          ))}
-        </div>
-
-        <div className="flex-shrink-0 px-3 py-2 flex flex-col gap-1.5" style={{ borderTop: "1px solid var(--theme-border)" }}>
-          <span className="text-[10px] uppercase tracking-wide" style={{ color: "var(--theme-fg-faint)" }}>
-            {terms.length} of {page.sessionIds.length}
-          </span>
-          {terms.map((t, i) => (
-            <TerminalChip key={t.sessionId} term={t} index={i} />
-          ))}
-        </div>
-
-        <div className="relative flex-shrink-0 p-2">
-          {matches.length > 0 && (
-            <div
-              className="absolute left-2 right-2 bottom-full mb-1 rounded-md overflow-hidden z-10"
-              style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border)" }}
-            >
-              {matches.map((t, i) => (
-                <div
-                  key={t.sessionId}
-                  onMouseDown={(e) => { e.preventDefault(); accept(t); }}
-                  onMouseEnter={() => setSel(i)}
-                  className="flex items-center gap-1.5 px-2 py-1 text-xs cursor-pointer"
-                  style={{ background: i === sel ? "var(--theme-bg-hover)" : undefined }}
-                >
-                  <span style={{ color: "var(--theme-accent)" }}>@{handles[t.sessionId]}</span>
-                  <span className="truncate" style={{ color: "var(--theme-fg-faint)" }}>
-                    {repoNames[t.cwd] || t.cwd.split("/").filter(Boolean).pop()}
-                  </span>
+      <div className="flex-1 flex flex-col min-w-0 items-center">
+        <div ref={logRef} className="flex-1 min-h-0 w-full overflow-y-auto">
+          <div className="mx-auto w-full max-w-[720px] px-4 py-4 flex flex-col gap-3">
+            {thread.length === 0 && (
+              <div className="text-xs" style={{ color: "var(--theme-fg-faint)" }}>
+                Address a group, a workspace or one terminal with @handle. Name a second one in
+                the same post and the hub asks it for you.
+              </div>
+            )}
+            {thread.map((e) =>
+              e.kind === "job" ? (
+                <JobCard key={e.id} entry={e} />
+              ) : (
+                <div key={e.id} className="flex flex-col gap-0.5">
+                  {e.from !== ME && (
+                    <span className="text-[10px]" style={{ color: e.kind === "ask" ? "#fbbf24" : "var(--theme-accent)" }}>
+                      {e.kind === "ask" ? "needs direction" : "reply"}
+                    </span>
+                  )}
+                  <div
+                    className="rounded-md px-3 py-2 text-xs whitespace-pre-wrap break-words"
+                    style={{
+                      background: e.from === ME ? "var(--theme-bg-surface)" : "transparent",
+                      border: e.from === ME ? undefined : "1px solid var(--theme-border)",
+                      color: e.from === ME ? "var(--theme-fg)" : "var(--theme-fg-muted)",
+                    }}
+                  >
+                    {e.text}
+                  </div>
                 </div>
-              ))}
-            </div>
-          )}
-          <textarea
-            ref={inputRef}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              setCaret(e.target.selectionStart);
-            }}
-            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-            onKeyDown={(e) => {
-              if (matches.length > 0) {
-                if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => (s + 1) % matches.length); return; }
-                if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => (s - 1 + matches.length) % matches.length); return; }
-                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); accept(matches[sel]); return; }
-                if (e.key === "Escape") { e.preventDefault(); setDismissed(true); return; }
-              }
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-            rows={2}
-            placeholder="Send to these terminals… @ to pick one"
-            className="w-full resize-none rounded-md px-2.5 py-2 text-xs outline-none"
-            style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
-          />
+              ),
+            )}
+          </div>
+        </div>
+
+        <div className="w-full flex-shrink-0" style={{ borderTop: "1px solid var(--theme-border)" }}>
+          <div className="relative mx-auto w-full max-w-[720px] px-4 py-3">
+            {matches.length > 0 && (
+              <div
+                className="absolute left-4 right-4 bottom-full mb-1 rounded-md overflow-hidden z-10"
+                style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border)" }}
+              >
+                {matches.map((t, i) => (
+                  <div
+                    key={t.handle}
+                    onMouseDown={(ev) => { ev.preventDefault(); accept(t); }}
+                    onMouseEnter={() => setSel(i)}
+                    className="flex items-center gap-1.5 px-2 py-1 text-xs cursor-pointer"
+                    style={{ background: i === sel ? "var(--theme-bg-hover)" : undefined }}
+                  >
+                    <span className="flex-shrink-0 text-[9px] w-3" style={{ color: "var(--theme-fg-faint)" }}>
+                      {KIND_MARK[t.kind]}
+                    </span>
+                    <span style={{ color: "var(--theme-accent)" }}>@{t.handle}</span>
+                    <span className="truncate min-w-0" style={{ color: "var(--theme-fg-faint)" }}>
+                      {t.label} · {t.detail}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <textarea
+              ref={inputRef}
+              value={text}
+              onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); }}
+              onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+              onKeyDown={(e) => {
+                if (matches.length > 0) {
+                  if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => (s + 1) % matches.length); return; }
+                  if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => (s - 1 + matches.length) % matches.length); return; }
+                  if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); accept(matches[sel]); return; }
+                  if (e.key === "Escape") { e.preventDefault(); setDismissed(true); return; }
+                }
+                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); }
+              }}
+              rows={2}
+              placeholder="@handle …"
+              className="w-full resize-none rounded-md px-3 py-2 text-xs outline-none"
+              style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
+            />
+            {plan.to && (
+              <div className="pt-1 text-[10px]" style={{ color: "var(--theme-fg-faint)" }}>
+                to @{plan.to}
+                {plan.refs.length > 0 && ` · hub asks ${plan.refs.map((r) => `@${r}`).join(", ")}`}
+                {!byHandle.get(plan.to)?.members[0]?.sessionId && " · starts a terminal"}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* One xterm per session, re-parented on mount, so only the active group may draw them. */}
-      <div className="flex-1 flex min-w-0">
-        {groupActive ? (
-          terms.map((t) => (
-            <div
-              key={t.sessionId}
-              className="flex-1 min-w-0 h-full flex flex-col"
-              style={{ borderLeft: "1px solid var(--theme-border)" }}
-            >
-              <TerminalHeader term={t} repo={repoNames[t.cwd]} handle={handles[t.sessionId]} />
-              <div className="relative flex-1 min-h-0">
-                <TerminalTab sessionId={t.sessionId} visible={visible} groupActive={groupActive} cwd={t.cwd} />
-              </div>
-            </div>
-          ))
-        ) : (
-          <div className="flex-1 flex items-center justify-center text-xs" style={{ color: "var(--theme-fg-faint)" }}>
-            Focus this page to show its terminals
-          </div>
-        )}
+      <div
+        className="flex-shrink-0 flex flex-col gap-0.5 overflow-y-auto py-3 px-2"
+        style={{ width: 200, borderLeft: "1px solid var(--theme-border)" }}
+      >
+        <span className="px-1 pb-1 text-[10px] uppercase tracking-wide" style={{ color: "var(--theme-fg-faint)" }}>
+          {targets.length} addressable
+        </span>
+        {targets.map((t) => (
+          <TargetRow key={t.handle} target={t} />
+        ))}
       </div>
     </div>
   );

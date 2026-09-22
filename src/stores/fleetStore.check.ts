@@ -1,14 +1,8 @@
 // npx esbuild src/stores/fleetStore.check.ts --bundle --platform=node --banner:js="globalThis.window={};" --outfile=/tmp/fleet.cjs && node /tmp/fleet.cjs
 import { createStore } from "jotai";
-import { columnsStateAtom, liveColumnsDirAtom, terminalStatusAtom, FLEET_DIR, type TermInfo } from "./editorStore";
-import { pendingSendsAtom } from "./terminalSendStore";
-import { fleetPagesAtom, mentionHandles, openFleetPageAtom, parseMentions, sendToPageAtom } from "./fleetStore";
-
-const writes: Array<[string, string]> = [];
-(globalThis as any).window = {
-  pty: { write: (id: string, data: string) => { writes.push([id, data]); return Promise.resolve(); } },
-  store: { write: () => Promise.resolve() },
-};
+import { settingsAtom } from "./directoryStore";
+import { columnsStateAtom, workspacesAtom, type TermInfo } from "./editorStore";
+import { hubMembersAtom, hubTargetsAtom, memberForCwd, parsePost, shouldFork } from "./fleetStore";
 
 const info = (o: Partial<TermInfo>): TermInfo => ({
   status: "idle",
@@ -27,81 +21,91 @@ const is = (what: string, got: unknown, want: unknown) => {
   }
 };
 
+// --- who is addressable ---
+
 const store = createStore();
-store.set(liveColumnsDirAtom, "/repo/a");
-store.set(terminalStatusAtom, { ready: info({ status: "idle" }), busy: info({ status: "claude" }) });
+store.set(settingsAtom, {
+  directory: "/src/backend",
+  home: "/home",
+  groups: ["launch"],
+  tabs: [
+    { name: "backend", path: "/src/backend" },
+    { name: "07-pending-and-resume", path: "/wt/07-pending-and-resume", group: "launch" },
+    { name: "member-portal", path: "/src/member-portal", group: "launch" },
+  ],
+} as never);
+const term = (id: string, cwd: string, sessionId: string) =>
+  ({ id, mode: "terminal", filePath: cwd, terminalSessionId: sessionId, content: "", language: "", isDirty: false, diff: null });
+const cols = (tabs: unknown[]) => ({ groups: [{ id: `g${tabs.length}`, activeIndex: 0, tabs }], activeGroupId: `g${tabs.length}` });
 
-const first = store.set(openFleetPageAtom, { prompt: "run the tests", sessionIds: ["ready", "busy"] });
+// Only the active directory's columns are live; every other workspace is a parked snapshot.
+store.set(columnsStateAtom, cols([term("t1", "/src/backend", "be"), term("t3", "/src/backend", "be2")]) as never);
+store.set(workspacesAtom, {
+  "/wt/07-pending-and-resume": cols([term("t2", "/wt/07-pending-and-resume", "wt")]),
+} as never);
 
-is("opening a page takes over the columns", store.get(liveColumnsDirAtom), FLEET_DIR);
-is("the page is one tab", store.get(columnsStateAtom).groups[0].tabs.length, 1);
-is("the tab is the page", store.get(columnsStateAtom).groups[0].tabs[0].id, first);
-is("the prompt is the first message", store.get(fleetPagesAtom)[first].messages.join(), "run the tests");
+const members = store.get(hubMembersAtom);
+const targets = store.get(hubTargetsAtom);
+const handle = (h: string) => members.find((m) => m.handle === h);
+const target = (h: string) => targets.find((t) => t.handle === h);
 
-// Every submit is its own page -- unlike the panel modes, there is no singleton to reveal.
-const second = store.set(openFleetPageAtom, { prompt: "and again", sessionIds: ["ready"] });
-is("a second submit adds a second page", store.get(columnsStateAtom).groups[0].tabs.length, 2);
-is("the first page is untouched", store.get(fleetPagesAtom)[first].sessionIds.length, 2);
-is("a second switch does not re-park the fleet", store.get(liveColumnsDirAtom), FLEET_DIR);
+// A worktree answers to its own name: getRepoName would call it "backend" like the main repo.
+is("the worktree is its own member", handle("07-pending-and-resume")?.cwd, "/wt/07-pending-and-resume");
+is("...with its own session", handle("07-pending-and-resume")?.sessionId, "wt");
+is("a live terminal carries its session", handle("backend")?.sessionId, "be2");
+// A workspace with nothing running is still addressable -- it gets asked headlessly.
+is("a workspace with no terminal still joins", handle("member-portal")?.sessionId, null);
+// A tab, each of its terminals once there is more than one, and every group.
+is("the tab itself is addressable", target("backend")?.kind, "workspace");
+is("so is a terminal inside it", target("backend/1")?.members[0].sessionId, "be");
+// Numbering is tab order, so a handle keeps pointing at the same session.
+is("...numbered in tab order, not recency", target("backend/2")?.members[0].sessionId, "be2");
+// Addressing the tab means the most recently active terminal, not tab order.
+is("the tab resolves to its newest terminal", target("backend")?.members[0].sessionId, "be2");
+is("a lone terminal gets no second handle", target("07-pending-and-resume/1"), undefined);
+is("the group is addressable", target("launch")?.kind, "group");
+is("...and fans out to its tabs", target("launch")?.members.length, 2);
 
-// --- @mentions ---
+// --- addressee vs referent ---
 
-const terms = [
-  { sessionId: "ready", cwd: "/src/bolt" },
-  { sessionId: "busy", cwd: "/src/bolt" },
-  { sessionId: "third", cwd: "/src/api", name: "Deploy Box" },
-];
-const handles = mentionHandles(terms, { "/src/bolt": "bolt", "/src/api": "api" });
+const hs = members.map((m) => m.handle);
+const post = parsePost("@07-pending-and-resume ask the @backend if it has a staging env", hs);
 
-is("the repo names the terminal", handles.ready, "bolt");
-// Two terminals in one repo would otherwise share a handle and become unaddressable.
-is("a second in the same repo is numbered", handles.busy, "bolt-2");
-is("a given name wins over the repo", handles.third, "deploy-box");
+is("the leading @ addresses", post.to, "07-pending-and-resume");
+// The hub consults this one itself rather than leaving a name the addressee cannot reach.
+is("a later @ is a reference", post.refs.join(), "backend");
+is("the address is stripped, the reference is not", post.body, "ask the @backend if it has a staging env");
 
-is("a mention picks its terminal", parseMentions("@bolt-2 ls", handles).sessionIds.join(), "busy");
-is("...and comes back out of the text", parseMentions("@bolt-2 ls", handles).body, "ls");
-is("two mentions pick two", parseMentions("@bolt @deploy-box hi", handles).sessionIds.join(), "ready,third");
-is("...leaving just the message", parseMentions("@bolt @deploy-box hi", handles).body, "hi");
-is("no mention means no narrowing", parseMentions("ls -la", handles).sessionIds.length, 0);
-// Prose and email addresses have to survive: only a known handle is addressing.
-is("an unknown @word is content", parseMentions("mail @nobody now", handles).body, "mail @nobody now");
-is("...and narrows nothing", parseMentions("mail @nobody now", handles).sessionIds.length, 0);
-is("a mention mid-sentence still counts", parseMentions("run @bolt now", handles).body, "run now");
-is("newlines survive the strip", parseMentions("@bolt one\ntwo", handles).body, "one\ntwo");
+is("no leading @ addresses nobody", parsePost("who has port 3001", hs).to, null);
+is("an unknown handle is prose", parsePost("@nobody hello", hs).to, null);
+is("...and stays in the body", parsePost("@nobody hello", hs).body, "@nobody hello");
+is("the addressee is not also its own reference", parsePost("@backend fix @backend", hs).refs.length, 0);
 
-// --- sending ---
+// --- when a hop forks ---
 
-writes.length = 0;
-store.set(sendToPageAtom, { pageId: first, text: "status?" });
+// Forking replays a transcript and drags in whatever that session was arguing about.
+is("the addressee forks, it was named", shouldFork(info({ claudePid: 1, status: "idle" }), "addressee"), true);
+is("a consulted idle session answers fresh", shouldFork(info({ claudePid: 1, status: "idle" }), "consulted"), false);
+// Mid-task, the question is probably about what it is doing right now.
+is("a consulted working session forks", shouldFork(info({ claudePid: 1, status: "working" }), "consulted"), true);
+is("a consulted streaming session forks", shouldFork(info({ claudePid: 1, status: "claude" }), "consulted"), true);
+// A plain shell has no transcript to resume at all.
+is("no claude means no fork", shouldFork(info({ claudePid: null, status: "working" }), "addressee"), false);
+is("no terminal means no fork", shouldFork(undefined, "addressee"), false);
 
-// queueWrite chains onto a promise per session, so the write lands a microtask later.
-const settled = () => new Promise((r) => setTimeout(r, 0));
+// --- who is calling ---
 
-void (async () => {
-  await settled();
+// An MCP connection carries no caller identity, so a child names its own cwd.
+is("an exact cwd resolves", memberForCwd(targets, "/src/backend")?.handle, "backend");
+// A claude started in a subdirectory is still that workspace's terminal.
+is("a subdirectory resolves to its workspace", memberForCwd(targets, "/src/backend/api/v2")?.handle, "backend");
+is("the worktree does not answer for the main repo", memberForCwd(targets, "/wt/07-pending-and-resume")?.handle, "07-pending-and-resume");
+// A prefix that is not a path boundary is a different directory entirely.
+is("a sibling with a shared prefix does not match", memberForCwd(targets, "/src/backend-old"), null);
+// A terminal is never the answer: a directory cannot say which of its sessions is calling.
+is("identity resolves to the workspace, not a terminal", memberForCwd(targets, "/src/backend")?.handle, "backend");
+is("a trailing slash is the same directory", memberForCwd(targets, "/src/backend/")?.handle, "backend");
+is("an unknown directory is nobody", memberForCwd(targets, "/tmp/scratch"), null);
 
-  is("a follow-up reaches the ready terminal now", writes.length, 1);
-  is("...as a line", writes[0]?.join(" "), "ready status?\r");
-  is("the busy one queues instead", store.get(pendingSendsAtom).busy?.join(), "status?");
-  is("the follow-up joins the page log", store.get(fleetPagesAtom)[first].messages.length, 2);
-
-  // A mention narrows the send to one terminal instead of the whole page.
-  writes.length = 0;
-  store.set(pendingSendsAtom, {});
-  store.set(sendToPageAtom, { pageId: first, text: "just you", sessionIds: ["ready"] });
-  await settled();
-  is("a mentioned send reaches only that terminal", writes.length, 1);
-  is("...the mentioned one", writes[0]?.[0], "ready");
-  is("the unmentioned one queues nothing", store.get(pendingSendsAtom).busy, undefined);
-
-  // A page whose tab was closed keeps no record, and a send to it must not throw.
-  writes.length = 0;
-  store.set(sendToPageAtom, { pageId: "fleet:gone", text: "nobody" });
-  await settled();
-  is("a send to a dead page writes nothing", writes.length, 0);
-
-  is("the other page stayed out of it", store.get(fleetPagesAtom)[second].messages.length, 1);
-
-  console.log(failed === 0 ? "PASS" : `${failed} FAILED`);
-  process.exit(failed === 0 ? 0 : 1);
-})();
+console.log(failed === 0 ? "PASS" : `${failed} FAILED`);
+process.exit(failed === 0 ? 0 : 1);

@@ -13,6 +13,7 @@ import {
   terminalStatusAtom,
   terminalsByWorkspaceAtom,
 } from "../stores/editorStore";
+import { askFleetAtom, hubTargetsAtom, memberForCwd } from "../stores/fleetStore";
 import {
   applyComponentsAtom,
   applyContainersAtom,
@@ -131,6 +132,8 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleSendToTerminals(args);
     case "readTerminals":
       return handleReadTerminals(args);
+    case "askFleet":
+      return handleAskFleet(args);
     case "runWorkflow":
       return handleRunWorkflow(args);
     default:
@@ -775,6 +778,25 @@ async function handleReadTerminals(args: any): Promise<McpToolResult> {
     });
   }
   return textResult(JSON.stringify(out));
+}
+
+async function handleAskFleet(args: any): Promise<McpToolResult> {
+  const cwd = typeof args?.cwd === "string" ? args.cwd.trim() : "";
+  if (!cwd) return errorResult("cwd is required: your own working directory, so the fleet knows who is speaking.");
+  const text = typeof args?.text === "string" ? args.text : "";
+  if (!text.trim()) return errorResult("text is required: what to ask, or the notice to post.");
+  const to = typeof args?.to === "string" && args.to.trim() ? args.to.trim() : undefined;
+
+  const targets = store.get(hubTargetsAtom);
+  if (!memberForCwd(targets, cwd)) {
+    // Posting anyway would put an unattributable line in the user's thread.
+    return errorResult(
+      `No Bolt workspace holds ${cwd}. Open it as a tab first; members are ${targets.map((t) => `@${t.handle}`).join(", ") || "none"}.`,
+    );
+  }
+
+  const answer = await store.set(askFleetAtom, { cwd, text, to });
+  return textResult(answer);
 }
 
 async function handleRunWorkflow(args: any): Promise<McpToolResult> {
