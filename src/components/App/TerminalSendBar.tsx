@@ -10,7 +10,6 @@ import {
   sendTargetsAtom,
   sendToSelectedAtom,
 } from "../../stores/terminalSendStore";
-import { openFleetPageAtom } from "../../stores/fleetStore";
 
 // Not the theme's blue: --theme-info is overridable per theme and several themes set it
 // pale enough that white text on it fails to read.
@@ -52,7 +51,6 @@ export const TerminalSendBar: React.FC = () => {
   const send = useSetAtom(sendToSelectedAtom);
   const drain = useSetAtom(drainPendingAtom);
   const clear = useSetAtom(clearSelectionAtom);
-  const openPage = useSetAtom(openFleetPageAtom);
   const [text, setText] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -89,9 +87,8 @@ export const TerminalSendBar: React.FC = () => {
   const submit = () => {
     const body = text.trim();
     if (!body || count === 0) return;
+    void send(body);
     setText("");
-    // Await it: a workspace with nothing running spawns its terminal inside the send.
-    void send(body).then((reached) => openPage({ prompt: body, sessionIds: reached }));
   };
 
   return (
