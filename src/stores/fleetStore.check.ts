@@ -2,7 +2,7 @@
 import { createStore } from "jotai";
 import { settingsAtom } from "./directoryStore";
 import { columnsStateAtom, workspacesAtom, type TermInfo } from "./editorStore";
-import { hubMembersAtom, hubTargetsAtom, memberForCwd, parsePost, shouldFork } from "./fleetStore";
+import { fleetBriefing, hubMembersAtom, hubTargetsAtom, memberForCwd, parsePost, shouldFork } from "./fleetStore";
 
 const info = (o: Partial<TermInfo>): TermInfo => ({
   status: "idle",
@@ -80,6 +80,19 @@ is("no leading @ addresses nobody", parsePost("who has port 3001", hs).to, null)
 is("an unknown handle is prose", parsePost("@nobody hello", hs).to, null);
 is("...and stays in the body", parsePost("@nobody hello", hs).body, "@nobody hello");
 is("the addressee is not also its own reference", parsePost("@backend fix @backend", hs).refs.length, 0);
+
+// --- the briefing ---
+
+// Named references are reachable, so the addressee asks for itself, as often as it needs.
+const brief = fleetBriefing("member-portal", ["backend"], "/src/member-portal");
+is("the briefing names the tool", brief.includes("askFleet"), true);
+is("...the caller's own handle", brief.includes("@member-portal"), true);
+is("...who it can reach", brief.includes("@backend"), true);
+is("...and the cwd the tool demands", brief.includes("/src/member-portal"), true);
+// Typed into a pty and followed by Enter, so a newline would submit half of it.
+is("the briefing is one line", brief.includes("\n"), false);
+// No reference means no errand: a plain post goes as typed.
+is("nothing to reach, nothing appended", fleetBriefing("backend", [], "/src/backend"), "");
 
 // --- when a hop forks ---
 
