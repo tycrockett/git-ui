@@ -1,12 +1,11 @@
 import { createElement, useEffect, useRef, useState } from "react";
-import { getDefaultStore, useSetAtom } from "jotai";
+import { useSetAtom } from "jotai";
 import { ArrowLeft, ArrowRight, ArrowClockwise, CircleNotch, Camera, Copy, Check, Robot, Crosshair } from "@phosphor-icons/react";
 import { updateTabUrlAtom } from "../../stores/editorStore";
-import { settingsAtom } from "../../stores/directoryStore";
 import { getWebviewScroll, setWebviewScroll } from "../../services/webviewScroll";
 import { setInspected, type InspectedElement } from "../../services/webviewInspect";
 import { setActiveWebview, setArmed } from "../../services/webviewRegistry";
-import { trimSlash } from "../../services/ontology/normalize";
+import { WebNote } from "./WebNote";
 import { toUrl } from "../../utils";
 import type { Tab } from "../../stores/editorStore";
 
@@ -34,6 +33,7 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
   const [shot, setShot] = useState(false);
   const [sent, setSent] = useState(false);
   const [armed, setArmedState] = useState(false);
+  const [note, setNote] = useState<InspectedElement | null>(null);
   const setTabUrl = useSetAtom(updateTabUrlAtom);
   // Read once — rebinding src on every url change would fight the guest's own
   // navigation and loop.
@@ -94,7 +94,7 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
     }, 1500);
 
     // Shift+click inside the guest, reported by webviewPreload.js. Cropped to the
-    // element so Claude gets a picture of the thing, not the whole page.
+    // element so the note carries a picture of the thing, not the whole page.
     const onInspect = async (e: Event) => {
       const msg = e as Event & { channel: string; args: unknown[] };
       if (msg.channel !== "bolt:inspect") return;
@@ -108,17 +108,7 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
       };
       const image = rect.width && rect.height ? await window.webview.screenshot(el.getWebContentsId(), rect) : null;
       setInspected({ ...payload, image });
-      setSent(true);
-      setTimeout(() => setSent(false), 1500);
-      // Lands in the session unprompted; getInspectedElement is the reliable path.
-      // Sent straight to the bridge, not through reportSelection, whose dedupe
-      // would swallow the next real editor selection.
-      void window.mcp.selection({
-        filePath: payload.url,
-        selection: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
-        text: payload.outerHTML,
-        cwd: trimSlash(getDefaultStore().get(settingsAtom).directory),
-      });
+      setNote({ ...payload, image });
     };
 
     el.addEventListener("ipc-message", onInspect);
@@ -244,6 +234,18 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
           preload: window.webview.preloadPath || undefined,
           style: { position: "absolute", inset: 0, width: "100%", height: "100%" },
         })}
+        {note && (
+          <WebNote
+            key={note.selector + note.url}
+            el={note}
+            onClose={(ok) => {
+              setNote(null);
+              if (!ok) return;
+              setSent(true);
+              setTimeout(() => setSent(false), 1500);
+            }}
+          />
+        )}
         {loading && (
           <div
             className="absolute inset-0 flex items-center justify-center pointer-events-none"

@@ -674,13 +674,15 @@ ipcMain.handle("webview:insertText", async (_event, { id, text }) => {
 
 // Writes a capture the renderer already holds. Returns the error instead of
 // throwing so a failed save doesn't take the captured image down with it.
+// The renderer can't see home, so a leading ~/ is expanded here.
 ipcMain.handle("webview:saveImage", async (_event, { dataUrl, filePath }) => {
+  const abs = filePath.startsWith("~/") ? path.join(os.homedir(), filePath.slice(2)) : filePath;
   try {
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
-    await fs.writeFile(filePath, Buffer.from(dataUrl.replace(/^data:image\/\w+;base64,/, ""), "base64"));
-    return null;
+    await fs.mkdir(path.dirname(abs), { recursive: true });
+    await fs.writeFile(abs, Buffer.from(dataUrl.replace(/^data:image\/\w+;base64,/, ""), "base64"));
+    return { path: abs };
   } catch (err) {
-    return err.message;
+    return { error: err.message };
   }
 });
 
