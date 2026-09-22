@@ -2,7 +2,7 @@
 import { createStore } from "jotai";
 import { settingsAtom } from "./directoryStore";
 import { columnsStateAtom, workspacesAtom, type TermInfo } from "./editorStore";
-import { fleetBriefing, hubMembersAtom, hubTargetsAtom, memberForCwd, parsePost, shouldFork } from "./fleetStore";
+import { fleetBriefing, freshReplies, hubMembersAtom, hubTargetsAtom, memberForCwd, parsePost, shouldFork } from "./fleetStore";
 
 const info = (o: Partial<TermInfo>): TermInfo => ({
   status: "idle",
@@ -80,6 +80,33 @@ is("no leading @ addresses nobody", parsePost("who has port 3001", hs).to, null)
 is("an unknown handle is prose", parsePost("@nobody hello", hs).to, null);
 is("...and stays in the body", parsePost("@nobody hello", hs).body, "@nobody hello");
 is("the addressee is not also its own reference", parsePost("@backend fix @backend", hs).refs.length, 0);
+
+// --- what comes back ---
+
+const turn = (role: string, text: string) => ({ role, text });
+
+// Asked just now, the window still holds turns from before the question.
+const atAsk = freshReplies([turn("assistant", "old news"), turn("user", "what do you need?")], undefined);
+is("being asked appends nothing", atAsk.replies.length, 0);
+is("...it only anchors", atAsk.anchor, "what do you need?");
+
+const answered = freshReplies(
+  [turn("assistant", "old news"), turn("user", "what do you need?"), turn("assistant", "the mutation shape")],
+  "what do you need?",
+);
+is("the answer after the anchor comes back", answered.replies.join(), "the mutation shape");
+
+// The poll runs every 1.5s; the same window must not say it twice.
+is(
+  "polling again repeats nothing",
+  freshReplies([turn("user", "q"), turn("assistant", "a")], "a").replies.length,
+  0,
+);
+// Our own line is not an answer.
+is("a user turn is not a reply", freshReplies([turn("assistant", "a"), turn("user", "b")], "a").replies.length, 0);
+is("...but still moves the anchor", freshReplies([turn("assistant", "a"), turn("user", "b")], "a").anchor, "b");
+// An anchor aged out of the 8-turn window falls back to the newest, never the backlog.
+is("a lost anchor takes only the last", freshReplies([turn("assistant", "a"), turn("assistant", "b")], "gone").replies.join(), "b");
 
 // --- the briefing ---
 
