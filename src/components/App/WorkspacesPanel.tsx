@@ -7,14 +7,13 @@ import { getRepoName } from "../../services/git/gitRepositoryOperations";
 import { prBadge, type PrBadge } from "../../services/git/prStatus";
 import type { PrInfo } from "../../services/git/gitUtils";
 import { TerminalSendBar } from "./TerminalSendBar";
+import { TerminalChip } from "./TerminalChip";
+import { FleetRow } from "./FleetRow";
 import {
-  pendingSendsAtom,
-  selectedTerminalsAtom,
   selectedWorkspacesAtom,
-  toggleTerminalAtom,
   toggleWorkspaceAtom,
 } from "../../stores/terminalSendStore";
-import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, openAgentsAtom, termBg, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
+import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, openAgentsAtom, termBg, liveColumnsDirAtom, FLEET_DIR, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
 import { agentsGroupAtom, liveRunAtom } from "../../stores/workflowStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
 import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, pinnedChippedCollapsedAtom, toggleGroupCollapsedAtom, togglePinnedSectionAtom, collapseTickAtom } from "../../stores/searchStore";
@@ -321,11 +320,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const webTabsByWs = useAtomValue(webTabsByWorkspaceAtom);
   const panelTabsByWs = useAtomValue(panelTabsByWorkspaceAtom);
   const termStatus = useAtomValue(terminalStatusAtom);
-  const selectedTerminals = useAtomValue(selectedTerminalsAtom);
-  const toggleTerminal = useSetAtom(toggleTerminalAtom);
+  // settings.directory does not move for the fleet, so the workspace it came from stays lit.
+  const onFleet = useAtomValue(liveColumnsDirAtom) === FLEET_DIR;
   const selectedWorkspaces = useAtomValue(selectedWorkspacesAtom);
   const toggleWorkspace = useSetAtom(toggleWorkspaceAtom);
-  const pendingSends = useAtomValue(pendingSendsAtom);
 
   // Aggregate terminal state across a set of workspaces, for the indicator shown
   // on a collapsed section's header. Priority: claude > working > idle.
@@ -553,7 +551,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   };
 
   const renderRow = (tab: Tab, index: number, isPinned: boolean) => {
-    const isActive = currentDirectory === tab.path;
+    const isActive = currentDirectory === tab.path && !onFleet;
     // lsof lists IPv4 and IPv6 rows separately, so the same port shows up twice.
     const portNums = [...new Set((portsByPath?.[tab.path] ?? []).map((p) => p.port.replace(/^:/, "")))];
     const isGone = statuses?.[tab.path]?.exists === false;
@@ -649,62 +647,14 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     );
   };
 
-  const renderTerminal = (workspacePath: string, term: WorkspaceTerminal, i: number) => {
-    const info = termStatus[term.sessionId];
-    const status = info?.status ?? "idle";
-    const isClaude = status === "claude";
-    const background = termBg(status);
-    const fallback = status === "claude" ? "claude working" : status === "working" ? "working" : "idle";
-    const label = [term.name, info?.label?.trim()].filter(Boolean).join(" · ") || fallback;
-    const isSelected = selectedTerminals.includes(term.sessionId);
-    const queued = pendingSends[term.sessionId]?.length ?? 0;
-    return (
-      <div
-        key={term.sessionId}
-        data-chip-id={term.id}
-        title={`Terminal ${i + 1} — ${term.cwd} (${label})${info?.needsInput ? " — waiting for you" : ""}${queued ? ` — ${queued} queued` : ""}\n⌘-click to select`}
-        className="relative flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
-        onClick={(e) => {
-          e.stopPropagation();
-          // Plain click still focuses the terminal; selecting is deliberately a modifier
-          // so the fleet gesture never costs the single-terminal one.
-          if (e.metaKey || e.ctrlKey) {
-            toggleTerminal(term.sessionId);
-            return;
-          }
-          onChipClick?.(workspacePath, term.id);
-        }}
-      >
-        {/* In the gutter rather than in the flow: a marker that reserved width would
-            shift every chip out of the caret's column whether selected or not. */}
-        {isSelected && (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute rounded-full"
-            style={{ left: -7, top: "50%", marginTop: -2, width: 4, height: 4, background: "var(--theme-accent)" }}
-          />
-        )}
-        <span
-          className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${isClaude ? "terminal-pulse" : ""} ${info?.needsInput ? "terminal-needs-input" : ""}`}
-          style={{ width: 12, height: 12, background, color: "var(--theme-bg)" }}
-        >
-          <TerminalIcon size={9} weight="bold" />
-        </span>
-        <span className="truncate text-xs" style={{ color: "var(--chip-fg, var(--theme-fg-muted))" }}>
-          {label}
-        </span>
-        {queued > 0 && (
-          <span
-            className="ml-auto flex-shrink-0 rounded px-1 text-[10px] leading-none tabular-nums"
-            title={`${queued} waiting for this terminal to reach a prompt`}
-            style={{ background: "var(--theme-accent)", color: "var(--theme-bg)" }}
-          >
-            {queued}
-          </span>
-        )}
-      </div>
-    );
-  };
+  const renderTerminal = (workspacePath: string, term: WorkspaceTerminal, i: number) => (
+    <TerminalChip
+      key={term.sessionId}
+      term={term}
+      index={i}
+      onOpen={() => onChipClick?.(workspacePath, term.id)}
+    />
+  );
 
   // Display-only, unlike every other chip: a PR has no tab to focus. Null while
   // the row plays its exit transition, after the PR itself is already gone.
@@ -789,7 +739,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const webs = webTabsByWs[tab.path] || [];
     const panels = panelTabsByWs[tab.path] || [];
     const pr = prsByPath?.[tab.path];
-    const isActive = currentDirectory === tab.path;
+    const isActive = currentDirectory === tab.path && !onFleet;
     const isDragging = dragPath === tab.path;
     const tabColor = tab.color;
     // The swatch at full strength swamped the card, so the fill is the same hue at half value.
@@ -868,6 +818,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
 
   return (
     <div className="flex flex-col h-full" data-hint-group="workspaces">
+      {/* Outside the scroll container, like TerminalSendBar below it, or it scrolls away. */}
+      <FleetRow />
       <div
         ref={listRef}
         className="relative flex-1 overflow-y-auto px-1 py-1"

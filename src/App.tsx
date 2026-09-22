@@ -43,6 +43,8 @@ import {
   initSessionListeners,
   sidebarVisibleAtom,
   switchWorkspaceAtom,
+  liveColumnsDirAtom,
+  FLEET_DIR,
   closeWorkspaceAtom,
   orphanedWorkspacesAtom,
   focusChipAtom,
@@ -361,7 +363,9 @@ function App() {
   // snapshot, so the switch restores it already pointing at the right tab.
   const handleChipClick = (workspacePath: string, tabId: string) => {
     getDefaultStore().set(focusChipAtom, { dir: workspacePath, tabId });
-    if (workspacePath !== settings.directory) {
+    // On the fleet, `cd` is the only path that switches, even to the directory already named.
+    const onFleet = getDefaultStore().get(liveColumnsDirAtom) === FLEET_DIR;
+    if (onFleet || workspacePath !== settings.directory) {
       void wrappedSubmit(`cd ${workspacePath} --absolute`, setCmd);
     }
   };
@@ -641,7 +645,8 @@ function App() {
 
   const prevDirectoryRef = useRef(settings.directory);
   useLayoutEffect(() => {
-    const prev = prevDirectoryRef.current;
+    // What columnsStateAtom holds: parking the fleet's pages under prevDirectoryRef would overwrite that workspace.
+    const prev = getDefaultStore().get(liveColumnsDirAtom) || prevDirectoryRef.current;
     const next = settings.directory;
     if (prev && next && prev !== next) {
       switchWorkspace({ from: prev, to: next });

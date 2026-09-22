@@ -18,7 +18,7 @@ import {
   type PaneAction,
 } from "../services/panes/paneActions";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "bolt" | "agents" | "web" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "bolt" | "agents" | "web" | "fleet" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -139,7 +139,7 @@ function getActiveGroup(state: EditorColumns): EditorGroup | undefined {
   return state.groups.find((g) => g.id === state.activeGroupId);
 }
 
-function updateGroup(
+export function updateGroup(
   state: EditorColumns,
   groupId: string,
   updater: (group: EditorGroup) => EditorGroup
@@ -158,7 +158,7 @@ function findTabById(state: EditorColumns, tabId: string): { groupId: string; ta
   return null;
 }
 
-function ensureGroup(state: EditorColumns): { state: EditorColumns; groupId: string } {
+export function ensureGroup(state: EditorColumns): { state: EditorColumns; groupId: string } {
   if (state.groups.length > 0 && state.activeGroupId) {
     return { state, groupId: state.activeGroupId };
   }
@@ -197,6 +197,9 @@ export const columnsStateAtom = atom<EditorColumns>({
 // off this keeps the outgoing dir's terminals from being attributed to the
 // incoming dir mid-switch.
 export const liveColumnsDirAtom = atom<string>("");
+
+// Not a path: switchWorkspaceAtom keys columnsStateAtom by any string, so a workspace can have no directory.
+export const FLEET_DIR = "fleet://";
 
 // --- Derived atoms ---
 
@@ -1752,14 +1755,21 @@ export function flushSessionSave() {
   saveTimer = null;
   if (!sessionReady) return;
   const store = getDefaultStore();
-  const state = store.get(columnsStateAtom);
-  const session = serializeSession(state);
-
   const settings = store.get(settingsAtom);
   const allWorkspaces = store.get(workspacesAtom);
 
+  // On the fleet, columnsStateAtom holds pages -- saving it as `active` would file an empty session under the real directory.
+  const live = store.get(liveColumnsDirAtom);
+  const state =
+    live === FLEET_DIR
+      ? (allWorkspaces[settings.directory] ?? { groups: [], activeGroupId: "" })
+      : store.get(columnsStateAtom);
+  const session = serializeSession(state);
+
   const serializedWorkspaces: Record<string, SerializedSession> = {};
   for (const [dir, ws] of Object.entries(allWorkspaces)) {
+    // Already went out as `active`: writing it twice restores its terminals under two keys.
+    if (live === FLEET_DIR && dir === settings.directory) continue;
     const s = serializeSession(ws);
     if (s) serializedWorkspaces[dir] = s;
   }

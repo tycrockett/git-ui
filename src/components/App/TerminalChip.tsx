@@ -1,0 +1,74 @@
+import React from "react";
+import { useAtomValue, useSetAtom } from "jotai";
+import { TerminalIcon } from "@phosphor-icons/react";
+import { terminalStatusAtom, termBg, type WorkspaceTerminal } from "../../stores/editorStore";
+import {
+  pendingSendsAtom,
+  selectedTerminalsAtom,
+  toggleTerminalAtom,
+} from "../../stores/terminalSendStore";
+
+interface TerminalChipProps {
+  term: WorkspaceTerminal;
+  index: number;
+  onOpen?: () => void;
+}
+
+export const TerminalChip: React.FC<TerminalChipProps> = ({ term, index, onOpen }) => {
+  const info = useAtomValue(terminalStatusAtom)[term.sessionId];
+  const selected = useAtomValue(selectedTerminalsAtom).includes(term.sessionId);
+  const queued = useAtomValue(pendingSendsAtom)[term.sessionId]?.length ?? 0;
+  const toggleTerminal = useSetAtom(toggleTerminalAtom);
+
+  const status = info?.status ?? "idle";
+  const isClaude = status === "claude";
+  const background = termBg(status);
+  const fallback = status === "claude" ? "claude working" : status === "working" ? "working" : "idle";
+  const label = [term.name, info?.label?.trim()].filter(Boolean).join(" · ") || fallback;
+
+  return (
+    <div
+      data-chip-id={term.id}
+      title={`Terminal ${index + 1} — ${term.cwd} (${label})${info?.needsInput ? " — waiting for you" : ""}${queued ? ` — ${queued} queued` : ""}\n⌘-click to select`}
+      className="relative flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
+      onClick={(e) => {
+        e.stopPropagation();
+        // Plain click still focuses the terminal; selecting is deliberately a modifier
+        // so the fleet gesture never costs the single-terminal one.
+        if (e.metaKey || e.ctrlKey) {
+          toggleTerminal(term.sessionId);
+          return;
+        }
+        onOpen?.();
+      }}
+    >
+      {/* In the gutter rather than in the flow: a marker that reserved width would
+          shift every chip out of the caret's column whether selected or not. */}
+      {selected && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute rounded-full"
+          style={{ left: -7, top: "50%", marginTop: -2, width: 4, height: 4, background: "var(--theme-accent)" }}
+        />
+      )}
+      <span
+        className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${isClaude ? "terminal-pulse" : ""} ${info?.needsInput ? "terminal-needs-input" : ""}`}
+        style={{ width: 12, height: 12, background, color: "var(--theme-bg)" }}
+      >
+        <TerminalIcon size={9} weight="bold" />
+      </span>
+      <span className="truncate text-xs" style={{ color: "var(--chip-fg, var(--theme-fg-muted))" }}>
+        {label}
+      </span>
+      {queued > 0 && (
+        <span
+          className="ml-auto flex-shrink-0 rounded px-1 text-[10px] leading-none tabular-nums"
+          title={`${queued} waiting for this terminal to reach a prompt`}
+          style={{ background: "var(--theme-accent)", color: "var(--theme-bg)" }}
+        >
+          {queued}
+        </span>
+      )}
+    </div>
+  );
+};

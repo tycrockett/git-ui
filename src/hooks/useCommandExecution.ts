@@ -8,7 +8,7 @@ import {
 import { isInGit, getBranches, gitStatus } from "../services/git";
 import { getDefaultStore } from "jotai";
 import { settingsAtom } from "../stores/directoryStore";
-import { openTerminalAtom } from "../stores/editorStore";
+import { openTerminalAtom, liveColumnsDirAtom, switchWorkspaceAtom, FLEET_DIR } from "../stores/editorStore";
 import { refreshChangesAtom } from "../stores/changesStore";
 import { refreshExpandedAtom } from "../stores/fileTreeStore";
 import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
@@ -93,9 +93,14 @@ export const useCommandExecution = ({
     const _setDirectory = (newDirectory: string) => {
       dir = newDirectory;
       if (isStale()) return;
+      const store = getDefaultStore();
+      // The fleet never moved settings.directory, so a cd back to it writes the same value and App's switch effect never fires.
+      if (store.get(liveColumnsDirAtom) === FLEET_DIR) {
+        store.set(switchWorkspaceAtom, { from: FLEET_DIR, to: newDirectory });
+      }
       // Read the store, not the captured `settings`: a command can run in the
       // same tick as another settings write (the optimistic tab close).
-      setSettings({ ...getDefaultStore().get(settingsAtom), directory: newDirectory });
+      setSettings({ ...store.get(settingsAtom), directory: newDirectory });
     };
 
     const _setResults = (item: any) => {
