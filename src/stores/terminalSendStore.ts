@@ -1,4 +1,4 @@
-import { atom } from "jotai";
+import { atom, type Getter, type Setter } from "jotai";
 import {
   openWorkspaceTerminalAtom,
   terminalStatusAtom,
@@ -108,11 +108,11 @@ export const sendTargetsAtom = atom((get) => {
   return { ids: [...ids], spawn };
 });
 
-export const sendToSelectedAtom = atom(null, async (get, set, text: string) => {
-  const { ids: targets, spawn: toSpawn } = get(sendTargetsAtom);
+// One place decides write-now vs queue, for both the fan-out bar and a page's own input.
+export function dispatchToTerminals(get: Getter, set: Setter, ids: string[], text: string) {
   const status = get(terminalStatusAtom);
   const pend = { ...get(pendingSendsAtom) };
-  for (const sessionId of targets) {
+  for (const sessionId of ids) {
     // Anything already queued here goes first, or a second send would jump the line.
     if (readiness(status[sessionId]) === "ready" && !pend[sessionId]?.length) {
       void queueWrite(sessionId, text + "\r");
@@ -121,6 +121,13 @@ export const sendToSelectedAtom = atom(null, async (get, set, text: string) => {
     }
   }
   set(pendingSendsAtom, pend);
+}
+
+// Returns every session reached, spawned ones included -- a fleet page freezes that list.
+export const sendToSelectedAtom = atom(null, async (get, set, text: string): Promise<string[]> => {
+  const { ids: targets, spawn: toSpawn } = get(sendTargetsAtom);
+  dispatchToTerminals(get, set, targets, text);
+  const reached = [...targets];
 
   for (const p of toSpawn) {
     let sessionId;
@@ -136,7 +143,9 @@ export const sendToSelectedAtom = atom(null, async (get, set, text: string) => {
     // Address the terminal from now on, or the next send would spawn a second one.
     set(selectedWorkspacesAtom, get(selectedWorkspacesAtom).filter((x) => x !== p));
     set(selectedTerminalsAtom, [...new Set([...get(selectedTerminalsAtom), sessionId])]);
+    reached.push(sessionId);
   }
+  return reached;
 });
 
 export const clearPendingAtom = atom(null, (_get, set) => set(pendingSendsAtom, {}));
