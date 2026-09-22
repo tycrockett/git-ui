@@ -116,6 +116,11 @@ export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const handles = useMemo(() => targets.map((t) => t.handle), [targets]);
+  const handleOf = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const t of targets) for (const mem of t.members) if (mem.sessionId) m.set(mem.sessionId, t.handle);
+    return m;
+  }, [targets]);
   const byHandle = useMemo(() => new Map(targets.map((t) => [t.handle, t])), [targets]);
 
   // The @word the caret sits in, which is what the picker completes.
@@ -190,7 +195,8 @@ export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
                 <div key={e.id} className="flex flex-col gap-0.5">
                   {e.from !== ME && (
                     <span className="text-[10px]" style={{ color: e.kind === "ask" ? "#fbbf24" : "var(--theme-accent)" }}>
-                      {e.kind === "ask" ? "needs direction" : "reply"}
+                      @{handleOf.get(e.from) ?? "terminal"}
+                      {e.kind === "ask" && " · needs direction"}
                     </span>
                   )}
                   <div

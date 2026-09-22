@@ -276,6 +276,8 @@ export const deliverAtom = atom(null, async (get, set, p: { member: HubMember; t
     // A real terminal in the real directory, so it can be opened and watched.
     set(postAtom, { id: nextId(), kind: "spawn", handle: p.member.handle, cwd: p.member.cwd, sessionId });
   }
+  // Addressed, so it owes one answer back. Watched from here until it gives one.
+  awaiting.set(sessionId, {});
   dispatchToTerminals(get, set, [sessionId], p.text);
 });
 
@@ -384,35 +386,80 @@ export const enterFleetAtom = atom(null, (get, set) => {
   );
 });
 
-// --- what needs you ---
+// --- what comes back ---
 
-// Only a terminal blocked on its own AskUserQuestion posts: a finished turn is not
-// something to read, and every assistant turn would be a firehose.
-const askedAt = new Map<string, number>();
+// A session the hub spoke to owes exactly one answer, so it is watched from the moment it was
+// asked until it gives one -- never past that, or every terminal's every turn would land here.
+const awaiting = new Map<string, { anchor?: string }>();
+
+// sessionBrief hands back only the last 8 turns, so the cursor is the text of the turn last
+// read rather than an index into a window that slides out from under it.
+export function freshReplies(
+  messages: Array<{ role: string; text: string }>,
+  seen: string | undefined,
+): { replies: string[]; anchor: string | undefined } {
+  // The first look anchors without appending: the window still holds turns from before the
+  // question, and they are not answers to it.
+  if (seen === undefined) return { replies: [], anchor: messages[messages.length - 1]?.text };
+  const i = messages.map((m) => m.text).lastIndexOf(seen);
+  // ponytail: an anchor that aged out of the window costs the turns before the last one.
+  const after = i >= 0 ? messages.slice(i + 1) : messages.slice(-1);
+  return {
+    replies: after.filter((m) => m.role === "assistant").map((m) => m.text),
+    anchor: after.length ? after[after.length - 1].text : seen,
+  };
+}
+
+// Reading a transcript parses a file, so only a terminal that has printed since the last read
+// is worth asking about.
+const readAt = new Map<string, number>();
 
 export const ingestAsksAtom = atom(null, async (get, set) => {
   const status = get(terminalStatusAtom);
-  const members = get(hubMembersAtom);
+  const live = new Set(
+    get(hubMembersAtom).map((m) => m.sessionId).filter((id): id is string => !!id),
+  );
 
-  for (const member of members) {
-    const info = member.sessionId ? status[member.sessionId] : null;
-    if (!info?.claudePid || !info.needsInput) continue;
+  for (const sessionId of live) {
+    const info = status[sessionId];
+    const watched = awaiting.has(sessionId);
+    // Blocked is always worth surfacing; anything else only while an answer is owed.
+    if (!info?.claudePid || (!info.needsInput && !watched)) continue;
+    if (readAt.get(sessionId) === info.lastOutputAt) continue;
+    readAt.set(sessionId, info.lastOutputAt);
+
     let brief;
     try {
       brief = await window.claude.sessionBrief(info.claudePid);
     } catch {
       continue;
     }
-    const q = brief?.pendingQuestion;
-    // toolUseId is stable while it waits and gone once answered, so it dedupes by itself.
-    if (!q || askedAt.get(member.sessionId!) === Number(q.toolUseId)) continue;
-    if (get(hubThreadAtom).some((e) => e.kind === "ask" && e.id === `ask:${q.toolUseId}`)) continue;
-    set(postAtom, {
-      id: `ask:${q.toolUseId}`,
-      kind: "ask",
-      from: member.sessionId!,
-      text: [q.header, q.question].filter(Boolean).join(" — "),
-      question: q.question,
-    });
+    if (!brief) continue;
+
+    const q = brief.pendingQuestion;
+    if (q) {
+      // toolUseId is stable while it waits and gone once answered, so it dedupes by itself.
+      const id = `ask:${q.toolUseId}`;
+      if (!get(hubThreadAtom).some((e) => e.id === id)) {
+        set(postAtom, {
+          id,
+          kind: "ask",
+          from: sessionId,
+          text: [q.header, q.question].filter(Boolean).join(" — "),
+          question: q.question,
+        });
+      }
+      // A question is not the answer it owes, so it stays watched.
+      continue;
+    }
+
+    if (!watched) continue;
+    const seat = awaiting.get(sessionId)!;
+    const { replies, anchor } = freshReplies(brief.messages || [], seat.anchor);
+    if (anchor !== undefined) seat.anchor = anchor;
+    if (replies.length === 0) continue;
+    for (const text of replies) set(postAtom, say(sessionId, text));
+    // It answered. Back to silence until it is addressed again.
+    awaiting.delete(sessionId);
   }
 });
