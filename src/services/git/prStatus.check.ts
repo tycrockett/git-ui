@@ -19,6 +19,7 @@ import {
   needsAdmin,
   prBadge,
   prComments,
+  prUrlIn,
   reviewLabel,
   reviewers,
 } from "./prStatus";
@@ -209,5 +210,9 @@ assert.deepEqual(
   ),
   [{ login: "4dex", state: "CHANGES_REQUESTED" }]
 );
+
+assert.equal(prUrlIn("https://github.com/o/r/pull/12"), "https://github.com/o/r/pull/12");
+assert.equal(prUrlIn("Created https://github.com/my-org/git.ui/pull/7 done"), "https://github.com/my-org/git.ui/pull/7");
+assert.equal(prUrlIn("https://github.com/o/r/issues/1"), "");
 
 console.log("prStatus check passed");

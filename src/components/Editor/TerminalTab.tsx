@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useAtom, useSetAtom } from "jotai";
+import { getDefaultStore, useAtom, useSetAtom } from "jotai";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
@@ -12,6 +12,8 @@ import { monacoToXtermTheme } from "../../services/monaco/xtermTheme";
 import { registerTerminal, unregisterTerminal, getTerminal, pendingScrollback, replayOnMount } from "../../services/terminalBuffer";
 import { attachClipboardKeys } from "../../services/terminalClipboard";
 import { createTerminalLinkProvider } from "../../services/terminalLinkProvider";
+import { prUrlIn } from "../../services/git/prStatus";
+import { prRefreshTriggerAtom } from "../../stores/gitStatusTriggerStore";
 
 // --- Global terminal instance cache ---
 // Keeps xterm Terminal instances alive across component remounts (e.g. workspace switches)
@@ -27,8 +29,16 @@ const terminalInstances = new Map<string, CachedTerminal>();
 
 // One pty:data listener for the whole app. Every cached terminal used to register
 // its own, so each chunk of any session ran N callbacks, N-1 of them no-ops.
+// `gh pr create` only changes GitHub, so the printed link is the one local sign a PR now exists.
+const lastPrUrl = new Map<string, string>();
+
 window.pty.onData(({ sessionId, data }) => {
   getTerminal(sessionId)?.write(data);
+  const url = prUrlIn(data);
+  if (url && lastPrUrl.get(sessionId) !== url) {
+    lastPrUrl.set(sessionId, url);
+    getDefaultStore().set(prRefreshTriggerAtom, (n) => n + 1);
+  }
 });
 
 // Component-level exit callbacks, kept in sync via a ref
