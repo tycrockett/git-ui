@@ -55,7 +55,7 @@ import {
   pruneDeadTerminalsAtom,
   prPathsAtom,
 } from "./stores/editorStore";
-import { EditorPanel } from "./components/Editor";
+import { EditorPanel, EmptyState } from "./components/Editor";
 import { BookmarkView } from "./components/BookmarkView";
 import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "./stores/bookmarkViewStore";
 import { ingestAsksAtom } from "./stores/fleetStore";
@@ -765,28 +765,26 @@ function App() {
         )}
 
         {/* Divider + Editor panel */}
-        {(bookmarkViewActive || editorVisible) && (
-          <>
-            {sidebarVisible && (
-              <div
-                className="w-1 -mx-0.5 z-10 cursor-col-resize flex-shrink-0"
-                onMouseDown={handleDividerMouseDown}
-              >
-                <div
-                  className="h-full w-px mx-auto"
-                  style={{ background: "var(--theme-border)" }}
-                />
-              </div>
-            )}
-            <div className="flex-1 min-w-[300px] overflow-hidden">
-              {bookmarkViewActive ? (
-                <BookmarkView onOpenTab={openOrphanAsTab} />
-              ) : (
-                <EditorPanel />
-              )}
-            </div>
-          </>
+        {sidebarVisible && (
+          <div
+            className="w-1 -mx-0.5 z-10 cursor-col-resize flex-shrink-0"
+            onMouseDown={handleDividerMouseDown}
+          >
+            <div
+              className="h-full w-px mx-auto"
+              style={{ background: "var(--theme-border)" }}
+            />
+          </div>
         )}
+        <div className="flex-1 min-w-[300px] overflow-hidden">
+          {bookmarkViewActive ? (
+            <BookmarkView onOpenTab={openOrphanAsTab} />
+          ) : editorVisible ? (
+            <EditorPanel />
+          ) : (
+            <EmptyState onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)} />
+          )}
+        </div>
       </div>
       <ResultsDropdown
         open={resultsOpen}
