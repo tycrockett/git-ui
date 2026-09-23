@@ -2027,6 +2027,8 @@ function createWindow() {
       ...(isEditable ? [{ role: "paste", enabled: editFlags.canPaste }] : []),
       { type: "separator" },
       { role: "selectAll" },
+      { type: "separator" },
+      { label: "Bolt", click: () => mainWindow.webContents.send("bolt:compose") },
     ]).popup({ window: mainWindow });
   });
 

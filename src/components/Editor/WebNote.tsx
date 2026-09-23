@@ -60,6 +60,12 @@ export function WebNote({ el, onClose }: { el: InspectedElement; onClose: (sent:
     onClose(true);
   };
 
+  const send = () =>
+    submit().catch((err) => {
+      setBusy(false);
+      setError(err?.message || String(err));
+    });
+
   return (
     <div
       className="absolute z-10 flex flex-col gap-2 p-2 rounded text-xs shadow-lg"
@@ -88,7 +94,7 @@ export function WebNote({ el, onClose }: { el: InspectedElement; onClose: (sent:
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
-            void submit();
+            void send();
           }
           if (e.key === "Escape") onClose(false);
         }}
@@ -112,7 +118,7 @@ export function WebNote({ el, onClose }: { el: InspectedElement; onClose: (sent:
           className="px-2 py-0.5 rounded cursor-pointer disabled:opacity-50"
           style={{ background: "var(--theme-bg-hover)" }}
           disabled={busy}
-          onClick={() => void submit()}
+          onClick={() => void send()}
         >
           Submit
         </button>

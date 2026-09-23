@@ -33,6 +33,8 @@ export type HubEntry =
       kind: "job";
       ask: string;
       to: string;
+      from: string | null;
+      delivered?: boolean;
       steps: HubStep[];
       status: "running" | "done" | "failed";
       error?: string;
@@ -310,6 +312,27 @@ export function memberForCwd(targets: HubTarget[], cwd: string): HubMember | nul
   return best;
 }
 
+// askFleet carries only a cwd, and a workspace can hold several sessions; the one the hub
+// addressed is the one mid-turn and asking.
+function askerOf(get: Getter, cwd: string, fallback: HubMember | null): string | null {
+  const path = cwd.replace(/\/+$/, "");
+  const addressed = get(hubMembersAtom).find(
+    (m) => m.sessionId && awaiting.has(m.sessionId) && (path === m.cwd.replace(/\/+$/, "") || path.startsWith(`${m.cwd.replace(/\/+$/, "")}/`)),
+  );
+  return addressed?.sessionId ?? fallback?.sessionId ?? null;
+}
+
+// Bracketed paste, so a multi-line reply lands as one message instead of submitting per line.
+export const deliverJobAtom = atom(null, (get, set, id: string) => {
+  const e = get(hubThreadAtom).find((x) => x.id === id);
+  if (e?.kind !== "job" || !e.from || e.delivered) return;
+  const reply = e.steps[0]?.reply ?? "";
+  dispatchToTerminals(get, set, [e.from], `\x1b[200~[@${e.to} replied] ${reply}\x1b[201~`);
+  patch(get, set as never, id, (x) => (x.kind === "job" ? { ...x, delivered: true } : x));
+});
+
+export const boltComposeTargetAtom = atom<string | null>(null);
+
 // What a terminal calls to reach the fleet. The answer goes back as the tool's result rather
 // than into its screen, so asking costs the caller nothing but the wait.
 export const askFleetAtom = atom(
@@ -329,6 +352,7 @@ export const askFleetAtom = atom(
       kind: "job",
       ask: p.text,
       to: to.handle,
+      from: askerOf(get, p.cwd, from),
       status: "running",
       steps: [{ handle: to.handle, prompt: p.text, status: "running", reply: "" }],
     };

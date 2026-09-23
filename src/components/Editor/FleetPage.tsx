@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   hubTargetsAtom,
@@ -11,16 +11,11 @@ import {
   type HubTarget,
 } from "../../stores/fleetStore";
 import { terminalStatusAtom, termBg } from "../../stores/editorStore";
+import { KIND_MARK, MentionMenu, useMentionPicker } from "./useMentionPicker";
 
 interface FleetPageProps {
   visible: boolean;
 }
-
-const KIND_MARK: Record<HubTarget["kind"], string> = {
-  group: "▣",
-  workspace: "▪",
-  terminal: "›",
-};
 
 const TargetRow: React.FC<{ target: HubTarget }> = ({ target }) => {
   const member = target.members[0];
@@ -108,12 +103,8 @@ export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
   const targets = useAtomValue(hubTargetsAtom);
   const submit = useSetAtom(submitPostAtom);
   const reveal = useSetAtom(revealMemberAtom);
-  const [text, setText] = useState("");
-  const [caret, setCaret] = useState(0);
-  const [sel, setSel] = useState(0);
-  const [dismissed, setDismissed] = useState(false);
+  const { text, reset, matches, sel, setSel, accept, onPickerKey, inputProps } = useMentionPicker(targets);
   const logRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const handles = useMemo(() => targets.map((t) => t.handle), [targets]);
   const handleOf = useMemo(() => {
@@ -123,19 +114,6 @@ export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
   }, [targets]);
   const byHandle = useMemo(() => new Map(targets.map((t) => [t.handle, t])), [targets]);
 
-  // The @word the caret sits in, which is what the picker completes.
-  const fragment = /@([a-z0-9/-]*)$/i.exec(text.slice(0, caret))?.[1];
-  // Substring, not prefix: `api` has to find @backend/api without typing the tab first.
-  const matches =
-    fragment === undefined || dismissed
-      ? []
-      : targets
-          .filter((t) => {
-            const f = fragment.toLowerCase();
-            return t.handle.includes(f) || t.label.toLowerCase().includes(f);
-          })
-          .slice(0, 8);
-
   const plan = parsePost(text, handles);
 
   useEffect(() => {
@@ -143,25 +121,10 @@ export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
     if (el) el.scrollTop = el.scrollHeight;
   }, [thread.length]);
 
-  // Typing past a dismissal is a new mention, so Escape holds only for this fragment.
-  useEffect(() => { setSel(0); setDismissed(false); }, [fragment]);
-
-  const accept = (target: HubTarget) => {
-    const before = text.slice(0, caret).replace(/@([a-z0-9/-]*)$/i, `@${target.handle} `);
-    const next = before + text.slice(caret);
-    setText(next);
-    setCaret(before.length);
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-      inputRef.current?.setSelectionRange(before.length, before.length);
-    });
-  };
-
   const post = () => {
     const body = text.trim();
     if (!body) return;
-    setText("");
-    setCaret(0);
+    reset("");
     void submit(body);
   };
 
@@ -217,42 +180,11 @@ export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
 
         <div className="w-full flex-shrink-0" style={{ borderTop: "1px solid var(--theme-border)" }}>
           <div className="relative mx-auto w-full max-w-[720px] px-4 py-3">
-            {matches.length > 0 && (
-              <div
-                className="absolute left-4 right-4 bottom-full mb-1 rounded-md overflow-hidden z-10"
-                style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border)" }}
-              >
-                {matches.map((t, i) => (
-                  <div
-                    key={t.handle}
-                    onMouseDown={(ev) => { ev.preventDefault(); accept(t); }}
-                    onMouseEnter={() => setSel(i)}
-                    className="flex items-center gap-1.5 px-2 py-1 text-xs cursor-pointer"
-                    style={{ background: i === sel ? "var(--theme-bg-hover)" : undefined }}
-                  >
-                    <span className="flex-shrink-0 text-[9px] w-3" style={{ color: "var(--theme-fg-faint)" }}>
-                      {KIND_MARK[t.kind]}
-                    </span>
-                    <span style={{ color: "var(--theme-accent)" }}>@{t.handle}</span>
-                    <span className="truncate min-w-0" style={{ color: "var(--theme-fg-faint)" }}>
-                      {t.label} · {t.detail}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
+            <MentionMenu matches={matches} sel={sel} setSel={setSel} accept={accept} />
             <textarea
-              ref={inputRef}
-              value={text}
-              onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); }}
-              onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+              {...inputProps}
               onKeyDown={(e) => {
-                if (matches.length > 0) {
-                  if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => (s + 1) % matches.length); return; }
-                  if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => (s - 1 + matches.length) % matches.length); return; }
-                  if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); accept(matches[sel]); return; }
-                  if (e.key === "Escape") { e.preventDefault(); setDismissed(true); return; }
-                }
+                if (onPickerKey(e)) return;
                 if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); }
               }}
               rows={2}
