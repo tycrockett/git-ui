@@ -158,3 +158,7 @@ export const prBadge = (pr: PrInfo): PrBadge => {
   if (pr.reviewDecision === "APPROVED") return "approved";
   return "idle";
 };
+
+const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/;
+
+export const prUrlIn = (data: string): string => data.match(PR_URL)?.[0] || "";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useAtom } from "jotai";
-import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
+import { useAtom, useAtomValue } from "jotai";
+import { gitStatusRefreshTriggerAtom, prRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
 import { getPrForBranch, getPrThreads, type PrInfo } from "../services/git/gitUtils";
 import { checkCounts, CHECK_POLL_MS } from "../services/git/prStatus";
 
@@ -18,6 +18,7 @@ export const usePr = (
   const [loading, setLoading] = useState(false);
   const [tick, setTick] = useState(0);
   const [refreshTrigger] = useAtom(gitStatusRefreshTriggerAtom);
+  const prRefreshTrigger = useAtomValue(prRefreshTriggerAtom);
   const wanted = useRef("");
   const fetching = useRef("");
 
@@ -51,7 +52,7 @@ export const usePr = (
         if (fetching.current === key) fetching.current = "";
         if (wanted.current === key) setLoading(false);
       });
-  }, [directory, branch, refreshTrigger, tick]);
+  }, [directory, branch, refreshTrigger, prRefreshTrigger, tick]);
 
   // Poll only while something is actually running, and only here — bumping
   // gitStatusRefreshTriggerAtom would put every git probe in the app on a timer.
