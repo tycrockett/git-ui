@@ -10,6 +10,8 @@ const REQUEST_TIMEOUT = 10000;
 // `new <branch> -bw` adds a worktree and then refreshes git state with ~30 spawns, so
 // the default would report a timeout for a command that is still succeeding.
 const RUN_COMMAND_TIMEOUT = 120000;
+// An ask runs a whole headless claude on the other side before it can answer.
+const ASK_FLEET_TIMEOUT = 600000;
 // The CLI only surfaces its own allowlist of tools from an `ide` websocket, so
 // Bolt's own tools are reachable only over an ordinary MCP transport. Fixed port
 // because `claude mcp add` stores a literal URL; a second instance loses it.
@@ -1139,7 +1141,7 @@ class McpServer {
     return this._requestRenderer(
       "mcp:tool-call",
       { name, arguments: args },
-      slow ? RUN_COMMAND_TIMEOUT * batch : REQUEST_TIMEOUT,
+      name === "askFleet" ? ASK_FLEET_TIMEOUT : slow ? RUN_COMMAND_TIMEOUT * batch : REQUEST_TIMEOUT,
     );
   }
 
