@@ -90,6 +90,7 @@ import { useSplitPane } from "./hooks/useSplitPane";
 import { useWebviewKeys } from "./hooks/useWebviewKeys";
 import { getDefaultStore } from "jotai";
 import { HintOverlay } from "./components/HintOverlay/HintOverlay";
+import { BoltCompose } from "./components/BoltCompose/BoltCompose";
 import { PrStatusBox } from "./components/PrStatus/PrStatusBox";
 import { PaneOverlay } from "./components/PaneOverlay/PaneOverlay";
 import { WorkspaceOverlay } from "./components/WorkspaceOverlay/WorkspaceOverlay";
@@ -809,6 +810,7 @@ function App() {
         onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
       />
       <HintOverlay />
+      <BoltCompose />
       <PrStatusBox
         pr={prDirectory === settings.directory ? pr : null}
         loading={prLoading}

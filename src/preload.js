@@ -220,6 +220,11 @@ contextBridge.exposeInMainWorld("lifecycle", {
     ipcRenderer.on("app:resume", handler);
     return () => ipcRenderer.removeListener("app:resume", handler);
   },
+  onBoltCompose: (callback) => {
+    const handler = () => callback();
+    ipcRenderer.on("bolt:compose", handler);
+    return () => ipcRenderer.removeListener("bolt:compose", handler);
+  },
   relaunch: () => ipcRenderer.invoke("app:relaunch"),
   quit: () => ipcRenderer.invoke("app:quit"),
   notify: (title, body) => ipcRenderer.invoke("app:notify", { title, body }),

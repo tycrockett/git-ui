@@ -1,12 +1,13 @@
 import React from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { TerminalIcon } from "@phosphor-icons/react";
+import { LightningIcon, TerminalIcon } from "@phosphor-icons/react";
 import { terminalStatusAtom, termBg, type WorkspaceTerminal } from "../../stores/editorStore";
 import {
   pendingSendsAtom,
   selectedTerminalsAtom,
   toggleTerminalAtom,
 } from "../../stores/terminalSendStore";
+import { deliverJobAtom, hubThreadAtom, type HubEntry } from "../../stores/fleetStore";
 
 interface TerminalChipProps {
   term: WorkspaceTerminal;
@@ -19,6 +20,10 @@ export const TerminalChip: React.FC<TerminalChipProps> = ({ term, index, onOpen 
   const selected = useAtomValue(selectedTerminalsAtom).includes(term.sessionId);
   const queued = useAtomValue(pendingSendsAtom)[term.sessionId]?.length ?? 0;
   const toggleTerminal = useSetAtom(toggleTerminalAtom);
+  const deliverJob = useSetAtom(deliverJobAtom);
+  const replies = useAtomValue(hubThreadAtom).filter(
+    (e): e is Extract<HubEntry, { kind: "job" }> => e.kind === "job" && e.from === term.sessionId && e.status === "done" && !e.delivered,
+  );
 
   const status = info?.status ?? "idle";
   const isClaude = status === "claude";
@@ -60,9 +65,23 @@ export const TerminalChip: React.FC<TerminalChipProps> = ({ term, index, onOpen 
       <span className="truncate text-xs" style={{ color: "var(--chip-fg, var(--theme-fg-muted))" }}>
         {label}
       </span>
+      {replies.length > 0 && (
+        <span
+          className="ml-auto flex-shrink-0 flex items-center gap-0.5 rounded px-1 text-[10px] leading-none cursor-pointer"
+          title={`${replies.map((e) => `@${e.to}`).join(", ")} replied — click to send to this session`}
+          style={{ background: "var(--theme-accent)", color: "var(--theme-bg)" }}
+          onClick={(e) => {
+            e.stopPropagation();
+            replies.forEach((r) => deliverJob(r.id));
+          }}
+        >
+          <LightningIcon size={9} weight="fill" />
+          {replies.length > 1 && replies.length}
+        </span>
+      )}
       {queued > 0 && (
         <span
-          className="ml-auto flex-shrink-0 rounded px-1 text-[10px] leading-none tabular-nums"
+          className={`${replies.length ? "" : "ml-auto "}flex-shrink-0 rounded px-1 text-[10px] leading-none tabular-nums`}
           title={`${queued} waiting for this terminal to reach a prompt`}
           style={{ background: "var(--theme-accent)", color: "var(--theme-bg)" }}
         >

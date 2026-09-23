@@ -6,6 +6,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { themeAtom } from "../../stores/themeStore";
 import { focusedTerminalAtom } from "../../stores/editorStore";
+import { boltComposeTargetAtom } from "../../stores/fleetStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
 import { monacoToXtermTheme } from "../../services/monaco/xtermTheme";
 import { registerTerminal, unregisterTerminal, getTerminal, pendingScrollback, replayOnMount } from "../../services/terminalBuffer";
@@ -109,6 +110,7 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
   const fitAddonRef = useRef<FitAddon | null>(null);
   const [theme] = useAtom(themeAtom);
   const setFocusedTerminal = useSetAtom(focusedTerminalAtom);
+  const setBoltTarget = useSetAtom(boltComposeTargetAtom);
 
   // Keep exit callback current without re-running effects
   const onExitRef = useRef(onExit);
@@ -301,6 +303,7 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
   return (
     <div
       ref={containerRef}
+      onContextMenu={() => setBoltTarget(sessionId)}
       className="absolute inset-0"
       style={{
         display: visible ? "block" : "none",

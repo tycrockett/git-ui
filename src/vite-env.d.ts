@@ -331,6 +331,7 @@ interface Window {
   lifecycle: {
     onSuspend: (callback: () => void) => () => void;
     onResume: (callback: () => void) => () => void;
+    onBoltCompose: (callback: () => void) => () => void;
     relaunch: () => Promise<void>;
     quit: () => Promise<void>;
     // false when the window is focused, or notifications are unavailable.
