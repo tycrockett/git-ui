@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { boltComposeTargetAtom, hubTargetsAtom, parsePost, submitPostAtom, type HubTarget } from "../../stores/fleetStore";
+import { ArrowUpIcon } from "@phosphor-icons/react";
+import { boltComposeTargetAtom, boltForkAtom, hubTargetsAtom, parsePost, submitPostAtom, type HubTarget } from "../../stores/fleetStore";
 import { MentionMenu, useMentionPicker } from "../Editor/useMentionPicker";
 
 // A tab with one terminal answers only to the workspace handle; with several, each has its own.
@@ -12,8 +13,11 @@ const handleFor = (targets: HubTarget[], sessionId: string | null) => {
 
 const Composer: React.FC<{ targets: HubTarget[]; initial: string; onClose: () => void }> = ({ targets, initial, onClose }) => {
   const submit = useSetAtom(submitPostAtom);
+  const fork = useSetAtom(boltForkAtom);
   const { text, matches, sel, setSel, accept, onPickerKey, inputProps, inputRef } = useMentionPicker(targets, initial);
   const plan = parsePost(text, targets.map((t) => t.handle));
+  const addressed = targets.find((t) => t.handle === plan.to);
+  const forkable = addressed?.members.length === 1 ? addressed.members[0].sessionId : null;
 
   useEffect(() => {
     const el = inputRef.current;
@@ -21,35 +25,50 @@ const Composer: React.FC<{ targets: HubTarget[]; initial: string; onClose: () =>
     el?.setSelectionRange(initial.length, initial.length);
   }, [inputRef, initial]);
 
+  const send = () => {
+    const body = text.trim();
+    if (!body) return;
+    if (forkable) void fork({ sessionId: forkable, text: body });
+    else void submit(body);
+    onClose();
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[20vh]" style={{ background: "rgba(0,0,0,0.35)" }} onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[20vh] px-4" style={{ background: "rgba(0,0,0,0.35)" }} onMouseDown={onClose}>
       <div
-        className="relative w-full max-w-[560px] px-4 py-3 rounded-md"
-        style={{ background: "var(--theme-bg)", border: "1px solid var(--theme-border)" }}
+        className="w-full max-w-[400px] p-3 rounded-3xl shadow-2xl"
+        style={{ background: "var(--theme-info)", color: "#fff" }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <MentionMenu matches={matches} sel={sel} setSel={setSel} accept={accept} />
-        <textarea
-          {...inputProps}
-          onKeyDown={(e) => {
-            if (onPickerKey(e)) return;
-            if (e.key === "Escape") { e.preventDefault(); onClose(); return; }
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              const body = text.trim();
-              if (!body) return;
-              void submit(body);
-              onClose();
-            }
-          }}
-          rows={3}
-          placeholder="@handle …"
-          className="w-full resize-none rounded-md px-3 py-2 text-xs outline-none"
-          style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
-        />
-        <div className="pt-1 text-[10px]" style={{ color: "var(--theme-fg-faint)" }}>
-          {plan.to ? `to @${plan.to}` : "address it with @handle"}
-          {plan.refs.length > 0 && ` · briefed on ${plan.refs.map((r) => `@${r}`).join(", ")}`}
+        <div className="relative flex flex-col gap-2 rounded-2xl px-4 pt-3.5 pb-2.5" style={{ background: "rgba(0,0,0,0.35)" }}>
+          <MentionMenu matches={matches} sel={sel} setSel={setSel} accept={accept} />
+          <textarea
+            {...inputProps}
+            onKeyDown={(e) => {
+              if (onPickerKey(e)) return;
+              if (e.key === "Escape") { e.preventDefault(); onClose(); return; }
+              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+            }}
+            rows={3}
+            placeholder="@handle …"
+            className="w-full resize-none bg-transparent text-sm leading-relaxed outline-none placeholder:text-white/50"
+            style={{ color: "#fff" }}
+          />
+          <div className="flex items-center gap-2">
+            <span className="flex-1 min-w-0 truncate text-[11px] text-white/70">
+              {plan.to ? `to @${plan.to}${forkable ? " · runs as a fork" : ""}` : "address it with @handle"}
+              {plan.refs.length > 0 && ` · briefed on ${plan.refs.map((r) => `@${r}`).join(", ")}`}
+            </span>
+            <button
+              onClick={send}
+              disabled={!text.trim()}
+              className="flex-shrink-0 flex items-center justify-center w-8 h-8 rounded-full cursor-pointer disabled:opacity-40 disabled:cursor-default"
+              style={{ background: "#fff", color: "var(--theme-info)" }}
+              aria-label="Send"
+            >
+              <ArrowUpIcon size={16} weight="bold" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

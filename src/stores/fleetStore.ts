@@ -314,13 +314,59 @@ export function memberForCwd(targets: HubTarget[], cwd: string): HubMember | nul
 
 // askFleet carries only a cwd, and a workspace can hold several sessions; the one the hub
 // addressed is the one mid-turn and asking.
-function askerOf(get: Getter, cwd: string, fallback: HubMember | null): string | null {
+function askerOf(get: Getter, cwd: string): string | null {
   const path = cwd.replace(/\/+$/, "");
   const addressed = get(hubMembersAtom).find(
     (m) => m.sessionId && awaiting.has(m.sessionId) && (path === m.cwd.replace(/\/+$/, "") || path.startsWith(`${m.cwd.replace(/\/+$/, "")}/`)),
   );
-  return addressed?.sessionId ?? fallback?.sessionId ?? null;
+  return addressed?.sessionId ?? null;
 }
+
+async function runJob(
+  get: Getter,
+  set: (a: typeof postAtom, e: HubEntry) => void,
+  p: { member: HubMember; ask: string; prompt: string; from: string | null; role: "addressee" | "consulted" },
+) {
+  const entry: HubEntry = {
+    id: nextId(),
+    kind: "job",
+    ask: p.ask,
+    to: p.member.handle,
+    from: p.from,
+    status: "running",
+    steps: [{ handle: p.member.handle, prompt: p.ask, status: "running", reply: "" }],
+  };
+  set(postAtom, entry);
+
+  const resume = await forkFrom(p.member, get(terminalStatusAtom), p.role);
+  const hop = await runHop(p.member.cwd, p.prompt, resume);
+  patch(get, set as never, entry.id, (e) =>
+    e.kind === "job"
+      ? {
+          ...e,
+          status: hop.error ? "failed" : "done",
+          error: hop.error,
+          steps: [{ ...e.steps[0], status: hop.error ? "failed" : "done", reply: hop.text || hop.error || "" }],
+        }
+      : e,
+  );
+  return hop;
+}
+
+// The clicked terminal's own context does the work, in a fork, so nothing lands on its screen.
+export const boltForkAtom = atom(null, async (get, set, p: { sessionId: string; text: string }) => {
+  const member = get(hubMembersAtom).find((m) => m.sessionId === p.sessionId);
+  if (!member) return;
+  const { body, refs } = parsePost(p.text, get(hubTargetsAtom).map((t) => t.handle));
+  if (!body.trim()) return;
+  await runJob(get, set, {
+    member,
+    ask: body,
+    prompt: body + fleetBriefing(member.handle, refs, member.cwd),
+    from: p.sessionId,
+    role: "addressee",
+  });
+});
 
 // Bracketed paste, so a multi-line reply lands as one message instead of submitting per line.
 export const deliverJobAtom = atom(null, (get, set, id: string) => {
@@ -347,29 +393,13 @@ export const askFleetAtom = atom(
     if (!target) return `No fleet member called @${p.to}. Post without \`to\` to leave it for the user.`;
     const to = target.members[0];
 
-    const entry: HubEntry = {
-      id: nextId(),
-      kind: "job",
+    const hop = await runJob(get, set, {
+      member: to,
       ask: p.text,
-      to: to.handle,
-      from: askerOf(get, p.cwd, from),
-      status: "running",
-      steps: [{ handle: to.handle, prompt: p.text, status: "running", reply: "" }],
-    };
-    set(postAtom, entry);
-
-    const resume = await forkFrom(to, get(terminalStatusAtom), "consulted");
-    const hop = await runHop(to.cwd, `${p.text}\n\n${ANSWER}`, resume);
-    patch(get, set as never, entry.id, (e) =>
-      e.kind === "job"
-        ? {
-            ...e,
-            status: hop.error ? "failed" : "done",
-            error: hop.error,
-            steps: [{ ...e.steps[0], status: hop.error ? "failed" : "done", reply: hop.text || hop.error || "" }],
-          }
-        : e,
-    );
+      prompt: `${p.text}\n\n${ANSWER}`,
+      from: askerOf(get, p.cwd),
+      role: "consulted",
+    });
     return hop.error ? `@${to.handle} could not answer: ${hop.error}` : hop.text || `@${to.handle} had no answer.`;
   },
 );

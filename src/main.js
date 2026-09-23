@@ -1469,7 +1469,7 @@ ipcMain.handle("agents:run", async (_event, { jobId, cwd, prompt, resume }) => {
     "--verbose",
     "--permission-mode", "bypassPermissions",
   ];
-  if (resume) args.push("--resume", resume);
+  if (resume) args.push("--resume", resume, "--fork-session");
 
   let child;
   try {
