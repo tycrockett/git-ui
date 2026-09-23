@@ -37,7 +37,7 @@ const Composer: React.FC<{ targets: HubTarget[]; initial: string; onClose: () =>
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[20vh] px-4" style={{ background: "rgba(0,0,0,0.35)" }} onMouseDown={onClose}>
       <div
         className="w-full max-w-[400px] p-3 rounded-3xl shadow-2xl"
-        style={{ background: "var(--theme-info)", color: "#fff" }}
+        style={{ background: "var(--theme-accent)", color: "#fff" }}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="relative flex flex-col gap-2 rounded-2xl px-4 pt-3.5 pb-2.5" style={{ background: "rgba(0,0,0,0.35)" }}>
@@ -63,7 +63,7 @@ const Composer: React.FC<{ targets: HubTarget[]; initial: string; onClose: () =>
               onClick={send}
               disabled={!text.trim()}
               className="flex-shrink-0 flex items-center justify-center w-8 h-8 rounded-full cursor-pointer disabled:opacity-40 disabled:cursor-default"
-              style={{ background: "#fff", color: "var(--theme-info)" }}
+              style={{ background: "#fff", color: "var(--theme-accent)" }}
               aria-label="Send"
             >
               <ArrowUpIcon size={16} weight="bold" />
