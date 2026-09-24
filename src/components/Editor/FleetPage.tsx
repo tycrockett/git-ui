@@ -37,7 +37,8 @@ type Status = HubStep["status"] | Job["status"];
 const FG = "#fff";
 const MUTED = "rgba(255,255,255,0.72)";
 const FAINT = "rgba(255,255,255,0.5)";
-const PANEL = "rgba(0,0,0,0.28)";
+// Solid, not translucent: the page under the cards is the theme background, not the accent.
+const PANEL = "color-mix(in srgb, var(--theme-accent) 72%, black)";
 const LINE = "rgba(255,255,255,0.1)";
 const REPLY_LINES = 6;
 
@@ -180,7 +181,7 @@ const PostCard: React.FC<{ entry: Extract<HubEntry, { kind: "say" | "ask" }>; ha
       </Chip>
       <div
         className="max-w-[90%] rounded-2xl px-3.5 py-2"
-        style={{ background: mine ? "rgba(255,255,255,0.16)" : PANEL, boxShadow: ask ? "inset 0 0 0 1px var(--theme-warning, #e5c07b)" : undefined }}
+        style={{ background: mine ? "color-mix(in srgb, var(--theme-accent) 84%, white)" : PANEL, boxShadow: ask ? "inset 0 0 0 1px var(--theme-warning, #e5c07b)" : undefined }}
       >
         {mine ? (
           <Painted text={entry.text} />
@@ -280,7 +281,7 @@ export const FleetPage: React.FC<{ visible: boolean }> = ({ visible }) => {
   };
 
   return (
-    <div className="absolute inset-0 flex" style={{ display: visible ? "flex" : "none", background: "var(--theme-accent)", color: FG }}>
+    <div className="absolute inset-0 flex" style={{ display: visible ? "flex" : "none", background: "var(--theme-bg)", color: FG }}>
       <style>{`@keyframes bolt-bar { from { transform: translateX(-100%) } to { transform: translateX(300%) } } .bolt-bar { animation: bolt-bar 1.2s ease-in-out infinite }`}</style>
       <div className="flex-1 flex flex-col min-w-0 items-center">
         <div ref={logRef} className="flex-1 min-h-0 w-full overflow-y-auto">
