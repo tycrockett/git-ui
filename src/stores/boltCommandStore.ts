@@ -18,6 +18,7 @@ import {
 import { addWorkspaceTabs, handleToolCall, runPalette } from "../hooks/useMcpBridge";
 import { normalizeTab, settingsAtom } from "./directoryStore";
 import { update } from "../services/git/gitBranchOperations";
+import { createCommandContext, createCommandRegistry, executeCommand, parseCommand } from "../services/commands";
 import { fetch as gitFetch, push as gitPush } from "../services/git/gitRemoteOperations";
 import {
   answerTail,
@@ -133,6 +134,30 @@ async function type(sessionId: string, text: string) {
   await waitIdle(sessionId);
 }
 
+// The palette's own handlers against a target's directory, off-screen: nothing moves the window or fills its results.
+async function runPaletteIn(member: HubMember, line: string): Promise<string> {
+  const { command, args } = parseCommand(line);
+  const out: string[] = [];
+  const errors: string[] = [];
+  const context = createCommandContext(
+    tabPathOf(member.cwd),
+    args,
+    store.get(settingsAtom),
+    {
+      setDirectory: () => {},
+      add: (item: any) => item?.message && (item.type === "error" ? errors : out).push(String(item.message)),
+      setResults: () => {},
+      setStatus: () => {},
+      setSettings: (s: any) => store.set(settingsAtom, s),
+    },
+    command,
+    line,
+  );
+  await executeCommand(command, context, createCommandRegistry());
+  if (errors.length) throw new Error(errors.join("; "));
+  return [`ran ${line} in ${member.handle}`, ...out].join("\n");
+}
+
 async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): Promise<string> {
   const arg = (k: string) => fill(node.args[k] ?? "", vars).trim();
   const tool = async (name: string, args: Record<string, unknown>) => {
@@ -142,9 +167,12 @@ async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): P
     return text;
   };
   if (node.action === "palette") {
-    const err = await runPalette(arg("command"));
-    if (err) throw new Error(err);
-    return `ran ${arg("command")}`;
+    if (!node.args.target) {
+      const err = await runPalette(arg("command"));
+      if (err) throw new Error(err);
+      return `ran ${arg("command")}`;
+    }
+    return runPaletteIn(membersOf(node.args.target, vars)[0], arg("command"));
   }
   const workspaces = () => store.get(hubTargetsAtom).filter((t) => t.kind === "workspace");
   if (node.action === "tab") {
