@@ -181,6 +181,7 @@ export function EditorPanel() {
 
   // Single bar measured off the active group's DOM box so it slides between columns
   const [bar, setBar] = useState<{ left: number; width: number } | null>(null);
+  const [hasFocus, setHasFocus] = useState(false);
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -207,7 +208,12 @@ export function EditorPanel() {
   const hasPixelWidths = isSplit && Object.values(widths).some((v) => v < 0);
 
   return (
-    <div className="flex h-full relative" ref={containerRef}>
+    <div
+      className="flex h-full relative"
+      ref={containerRef}
+      onFocus={() => setHasFocus(true)}
+      onBlur={(e) => setHasFocus(e.currentTarget.contains(e.relatedTarget as Node))}
+    >
       {columns.groups.map((group, i) => {
         const frac = widths[group.id];
         let style: React.CSSProperties;
@@ -245,7 +251,7 @@ export function EditorPanel() {
       {bar && (
         <div
           className="absolute bottom-0 h-2 rounded-full pointer-events-none transition-all duration-150 ease-out"
-          style={{ left: bar.left, width: bar.width, background: "var(--theme-accent-muted)" }}
+          style={{ left: bar.left, width: bar.width, background: "var(--theme-accent-muted)", opacity: hasFocus ? 1 : 0 }}
         />
       )}
       {/* Split-by-drag drop zone on right edge */}
