@@ -266,7 +266,8 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
   return (
     <div
       data-editor-group={group.id}
-      className="flex flex-col h-full"
+      tabIndex={-1}
+      className="flex flex-col h-full outline-none"
       style={{ background: "var(--theme-bg)" }}
       onMouseDown={() => {
         if (!isActive) setActiveGroup(group.id);
