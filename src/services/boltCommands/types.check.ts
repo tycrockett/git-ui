@@ -94,7 +94,16 @@ is("create worktree as list", strip(parseScript("#create {t1} worktree branches=
 ]);
 is("create bare terminal", strip(parseScript("#create terminal {t1}").nodes), [{ kind: "in-app", action: "terminal", args: { target: "{t1}" } }]);
 is("send headless", strip(parseScript("#send headless {note} to {t2}").nodes), [{ kind: "send", text: "{note}", target: "{t2}", mode: "headless" }]);
-is("unknown create object", parseScript("#create banana {t1}").errors[0]?.message, "expected #create {target} terminal | claude | worktree … [as $name]");
+is("unknown create object", parseScript("#create banana {t1}").errors[0]?.message, 'expected #create {target} terminal | claude | worktree …, #create tab "path" or #create group "name" tabs=…');
+is("create tab", strip(parseScript('#create tab "/w/api" group=feat as $tab').nodes), [
+  { kind: "in-app", action: "tab", args: { group: "feat", path: "/w/api", as: "tab" } },
+]);
+is("create tab bare path", strip(parseScript("#create tab /w/api").nodes), [{ kind: "in-app", action: "tab", args: { path: "/w/api" } }]);
+is("create group", strip(parseScript('#create group "feat x" tabs={wts} as $g').nodes), [
+  { kind: "in-app", action: "group", args: { tabs: "{wts}", name: "feat x", as: "g" } },
+]);
+is("group needs tabs", parseScript('#create group "feat"').errors[0]?.message, 'expected #create group "name" tabs={wts} [as $g]');
+is("tab has no target-first form", parseScript('#create {t1} tab "/x"').errors.length, 1);
 is("old words are gone", parseScript("#createWorktrees {t1}").errors[0]?.message, "unknown #createWorktrees");
 is("git-fetch is the git action", (parseScript("#git-fetch {t1}").nodes[0] as any).action, "fetch");
 is("run is palette", strip(parseScript("#run new x -bw").nodes), [{ kind: "in-app", action: "palette", args: { command: "new x -bw" } }]);

@@ -69,6 +69,7 @@ export type HubTarget = {
   label: string;
   detail: string;
   members: HubMember[];
+  path?: string;
 };
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -109,6 +110,7 @@ export const hubTargetsAtom = atom<HubTarget[]>((get) => {
     targets.push({
       handle,
       kind: "workspace",
+      path: tab.path,
       label: tab.name,
       detail: terms.length ? `${terms.length} terminal${terms.length > 1 ? "s" : ""}` : "no terminal yet",
       members: [primary],
@@ -380,6 +382,9 @@ export const deliverJobAtom = atom(null, (get, set, id: string) => {
 });
 
 export const boltComposeTargetAtom = atom<string | null>(null);
+
+// Opened from inside the app (a directory tab's menu) rather than the native terminal menu.
+export const composeRequestAtom = atom<{ n: number; handle: string; sessionId: string | null } | null>(null);
 
 // What a terminal calls to reach the fleet. The answer goes back as the tool's result rather
 // than into its screen, so asking costs the caller nothing but the wait.

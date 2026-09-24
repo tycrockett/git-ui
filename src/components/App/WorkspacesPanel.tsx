@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
@@ -9,6 +9,7 @@ import type { PrInfo } from "../../services/git/gitUtils";
 import { TerminalSendBar } from "./TerminalSendBar";
 import { TerminalChip } from "./TerminalChip";
 import { FleetRow } from "./FleetRow";
+import { composeRequestAtom, hubTargetsAtom } from "../../stores/fleetStore";
 import {
   selectedWorkspacesAtom,
   toggleWorkspaceAtom,
@@ -285,6 +286,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const [repoNames, setRepoNames] = useState<Record<string, string>>({});
   const [createdAt, setCreatedAt] = useState<Record<string, number>>({});
   const [colorMenu, setColorMenu] = useState<ColorMenu | null>(null);
+  const hubTargets = useAtomValue(hubTargetsAtom);
+  const requestCompose = useSetAtom(composeRequestAtom);
   const colorMenuRef = useRef<HTMLDivElement>(null);
   const [portMenu, setPortMenu] = useState<{ x: number; y: number; ports: string[] } | null>(null);
   const portMenuRef = useRef<HTMLDivElement>(null);
@@ -1032,6 +1035,19 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         >
           {"tab" in colorMenu && (
             <>
+              <button
+                onClick={() => {
+                  const path = colorMenu.tab.path;
+                  const target = hubTargets.find((t) => t.kind === "workspace" && t.path === path);
+                  if (target) requestCompose({ n: Date.now(), handle: target.handle, sessionId: target.members[0]?.sessionId ?? null });
+                  setColorMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                style={{ color: "var(--theme-fg)" }}
+              >
+                <LightningIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+                <span>Bolt</span>
+              </button>
               <button
                 onClick={() => {
                   onTabPinToggle(colorMenu.tab);

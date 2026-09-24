@@ -15,7 +15,8 @@ import {
   type HubMember,
   type HubStep,
 } from "./fleetStore";
-import { handleToolCall, runPalette } from "../hooks/useMcpBridge";
+import { addWorkspaceTabs, handleToolCall, runPalette } from "../hooks/useMcpBridge";
+import { normalizeTab, settingsAtom } from "./directoryStore";
 import { update } from "../services/git/gitBranchOperations";
 import { fetch as gitFetch, push as gitPush } from "../services/git/gitRemoteOperations";
 import {
@@ -67,6 +68,15 @@ export const continueApprovalAtom = atom(null, (_get, _set, p: { jobId: string; 
 });
 
 const SESSION = "session:";
+
+// A workspace member's cwd is its newest terminal's, which can sit below the tab it belongs to.
+function tabPathOf(cwd: string): string {
+  const settings = store.get(settingsAtom);
+  const paths = [...(settings.tabs || []), ...(settings.pinned || [])].map((t) => normalizeTab(t).path);
+  const owner = paths.filter((p) => cwd === p || cwd.startsWith(`${p}/`)).sort((a, b) => b.length - a.length)[0];
+  if (!owner) throw new Error(`${cwd} is not a workspace tab`);
+  return owner;
+}
 
 // A handle names a workspace's newest terminal, so a terminal #create made is held by its session id instead.
 function sessionMember(sessionId: string): HubMember {
@@ -136,6 +146,31 @@ async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): P
     if (err) throw new Error(err);
     return `ran ${arg("command")}`;
   }
+  const workspaces = () => store.get(hubTargetsAtom).filter((t) => t.kind === "workspace");
+  if (node.action === "tab") {
+    const path = arg("path").replace(/\/+$/, "");
+    if (!(await window.cli.run("test -d .", [], path).then(() => true, () => false))) throw new Error(`no folder at ${path}`);
+    await addWorkspaceTabs([path], arg("group") || null);
+    if (node.args.as) vars[node.args.as] = workspaces().find((t) => t.members[0].cwd === path)?.handle ?? path;
+    return `tab ${path}${arg("group") ? ` in ${arg("group")}` : ""}`;
+  }
+  if (node.action === "group") {
+    const name = arg("name");
+    const handles = listOf(node.args.tabs ?? "", vars);
+    const paths = handles.map((h) => tabPathOf(membersOf(h, vars)[0].cwd));
+    const settings = store.get(settingsAtom);
+    const regroup = (list: unknown[] | undefined) =>
+      (list || []).map(normalizeTab).map((t) => (paths.includes(t.path) ? { ...t, group: name } : t));
+    const groups = settings.groups || [];
+    await store.set(settingsAtom, {
+      ...settings,
+      tabs: regroup(settings.tabs),
+      pinned: regroup(settings.pinned),
+      groups: groups.includes(name) ? groups : [...groups, name],
+    });
+    if (node.args.as) vars[node.args.as] = store.get(hubTargetsAtom).find((t) => t.kind === "group" && t.label === name)?.handle ?? name;
+    return `group ${name}: ${handles.join(", ")}`;
+  }
   const member = membersOf(node.args.target ?? "", vars)[0];
   const git = { directory: member.cwd, args: [], verbose: false };
   switch (node.action) {
@@ -148,8 +183,7 @@ async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): P
       });
       if (node.args.as) {
         const paths: string[] = (JSON.parse(out).created ?? []).map((c: { path: string }) => c.path);
-        const targets = store.get(hubTargetsAtom).filter((t) => t.kind === "workspace");
-        vars[node.args.as] = paths.map((p) => targets.find((t) => t.members[0].cwd === p)?.handle ?? p);
+        vars[node.args.as] = paths.map((p) => workspaces().find((t) => t.members[0].cwd === p)?.handle ?? p);
       }
       return out;
     }
@@ -271,11 +305,11 @@ async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<v
   }
 }
 
-async function runCommand(command: BoltCommand, text: string, vars: Vars) {
+async function runScript(label: string, script: string, text: string, vars: Vars) {
   const jobId = newId("run:");
-  store.set(postAtom, { id: jobId, kind: "job", ask: text, to: command.keyword, run: command.keyword, from: null, steps: [], status: "running" });
+  store.set(postAtom, { id: jobId, kind: "job", ask: text, to: label, run: label, from: null, steps: [], status: "running" });
   try {
-    await runNodes(jobId, parseScript(command.script ?? "").nodes, vars);
+    await runNodes(jobId, parseScript(script).nodes, vars);
     patchJob(jobId, (e) => ({ ...e, status: "done" }));
   } catch (err: any) {
     patchJob(jobId, (e) => ({ ...e, status: "failed", error: err?.message || String(err) }));
@@ -300,7 +334,7 @@ function tryRun(text: string): boolean {
     });
     return true;
   }
-  void runCommand(m.command, text, { ...m.bound, input: m.input });
+  void runScript(m.command.keyword, m.command.script ?? "", text, { ...m.bound, input: m.input });
   return true;
 }
 
@@ -308,8 +342,26 @@ export const submitBoltAtom = atom(null, async (_get, set, text: string) => {
   if (!tryRun(text)) await set(submitPostAtom, text);
 });
 
-export const forkOrRunAtom = atom(null, async (_get, set, p: { sessionId: string; text: string }) => {
-  if (!tryRun(p.text)) await set(boltForkAtom, p);
+export type ComposeSelf = { handle: string; sessionId: string | null };
+
+export const isScript = (text: string) => text.trimStart().startsWith("#");
+
+// A terminal is held by its session so `{this}` stays that exact terminal; a directory tab by its handle.
+export const selfRef = (self: ComposeSelf) => (self.sessionId ? SESSION + self.sessionId : self.handle);
+
+// The right-click box: a script runs here, a keyword runs its command with this as t1, anything else forks this.
+export const composeSendAtom = atom(null, async (_get, set, p: { text: string; self: ComposeSelf }) => {
+  const text = p.text.trim();
+  if (!text) return;
+  if (isScript(text)) {
+    void runScript(`@${p.self.handle}`, text, text, { this: selfRef(p.self), input: "" });
+    return;
+  }
+  if (text.startsWith("@")) return set(submitBoltAtom, text);
+  const addressed = `@${p.self.handle} ${text}`;
+  if (tryRun(addressed)) return;
+  if (p.self.sessionId) await set(boltForkAtom, { sessionId: p.self.sessionId, text });
+  else await set(submitPostAtom, addressed);
 });
 
 const FILE = "bolt-commands.json";

@@ -1,4 +1,4 @@
-export type InAppAction = "createWorktrees" | "startAgents" | "terminal" | "sync" | "fetch" | "push" | "palette";
+export type InAppAction = "createWorktrees" | "startAgents" | "terminal" | "tab" | "group" | "sync" | "fetch" | "push" | "palette";
 
 export type FetchType = "string" | "string[]" | "number" | "boolean";
 
@@ -106,9 +106,15 @@ const ACTION_WORDS: Record<string, InAppAction> = {
   push: "push",
 };
 
-const CREATE_OBJECTS: Record<string, InAppAction> = { terminal: "terminal", claude: "startAgents", worktree: "createWorktrees" };
-const QUOTED_ARG: Partial<Record<InAppAction, string>> = { terminal: "command", startAgents: "prompt" };
-const CREATE_SYNTAX = "expected #create {target} terminal | claude | worktree … [as $name]";
+// One table for the parser and the editor's completion, so a key the menu offers is a key the parser reads.
+export const CREATE_OBJECTS: Record<string, { action: InAppAction; quoted: string; target: boolean; keys: string[]; hint: string }> = {
+  terminal: { action: "terminal", quoted: "command", target: true, keys: [], hint: '{t1} terminal "npm run dev" [as $term]' },
+  claude: { action: "startAgents", quoted: "prompt", target: true, keys: ["prompt"], hint: '{t1} claude "prompt" [as $term] — waits for claude' },
+  worktree: { action: "createWorktrees", quoted: "", target: true, keys: ["branches", "parent", "group"], hint: "{t1} worktree branches={list} parent=main group=x [as $wts]" },
+  tab: { action: "tab", quoted: "path", target: false, keys: ["group"], hint: 'tab "/path/to/dir" group=x [as $tab]' },
+  group: { action: "group", quoted: "name", target: false, keys: ["tabs"], hint: 'group "name" tabs={wts} [as $g]' },
+};
+const CREATE_SYNTAX = "expected #create {target} terminal | claude | worktree …, #create tab \"path\" or #create group \"name\" tabs=…";
 
 const SYNTAX: Record<string, string> = {
   fetch: "#fetch [live] {t1} <question> as $var[:type]",
@@ -206,13 +212,19 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       const quote = /\s"([^"]*)"\s*/.exec(` ${body}`);
       const plain = quote ? ` ${body}`.replace(quote[0], " ").trim() : body;
       const [a = "", b = "", ...after] = plain.split(/\s+/);
-      const objectFirst = a in CREATE_OBJECTS;
-      action = CREATE_OBJECTS[objectFirst ? a : b];
-      if (!action) return fail(it, CREATE_SYNTAX), null;
-      const target = objectFirst ? b : a;
+      const spec = CREATE_OBJECTS[a] ?? CREATE_OBJECTS[b];
+      if (!spec || (!spec.target && !CREATE_OBJECTS[a])) return fail(it, CREATE_SYNTAX), null;
+      const as: Record<string, string> = named ? { as: named[1] } : {};
+      if (!spec.target) {
+        const value = quote?.[1] ?? (b.includes("=") ? "" : b);
+        const args: Record<string, string> = { ...pairs([...(quote || b.includes("=") ? [b] : []), ...after].join(" ")), [spec.quoted]: value, ...as };
+        if (!value || (a === "group" && !args.tabs)) return fail(it, `expected #create ${spec.hint}`), null;
+        return { id, kind: "in-app", action: spec.action, args };
+      }
+      const target = CREATE_OBJECTS[a] ? b : a;
       if (!target || target.includes("=")) return fail(it, CREATE_SYNTAX), null;
-      const extra = quote && QUOTED_ARG[action] ? { [QUOTED_ARG[action]!]: quote[1] } : {};
-      return { id, kind: "in-app", action, args: { target, ...pairs(after.join(" ")), ...extra, ...(named ? { as: named[1] } : {}) } };
+      const extra = quote && spec.quoted ? { [spec.quoted]: quote[1] } : {};
+      return { id, kind: "in-app", action: spec.action, args: { target, ...pairs(after.join(" ")), ...extra, ...as } };
     }
     if (!action) return fail(it, `unknown #${it.word}`), null;
     const [target = "", ...more] = words.split(/\s+/);
