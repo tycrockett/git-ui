@@ -32,6 +32,10 @@ is("parse last object", parseAnswer('e.g. {"names": ["no"]}\n{"names": ["a","b"]
 is("parse scalar to list", parseAnswer('{"names": "a"}', "names", "string[]"), ["a"]);
 is("parse boolean", parseAnswer('{"ok": false}', "ok", "boolean"), "");
 is("parse missing", parseAnswer("no json", "names", "string"), null);
+is("braces inside a value", parseAnswer('{"msg": "use {msg} in #run"}', "msg", "string"), "use {msg} in #run");
+is("lone } inside a value", parseAnswer('{"msg": "a}b"}', "msg", "string"), "a}b");
+is("starts with { but never parses", parseAnswer("{ not json } {", "msg", "string"), null);
+is("later object still wins with braces", parseAnswer('{"msg": "old {x}"} then {"msg": "new {y}"}', "msg", "string"), "new {y}");
 
 const strip = (v: unknown): unknown =>
   Array.isArray(v) ? v.map(strip) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "id").map(([k, x]) => [k, strip(x)])) : v;

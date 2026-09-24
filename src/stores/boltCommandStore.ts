@@ -148,7 +148,7 @@ async function runPaletteIn(member: HubMember, line: string): Promise<string> {
       add: (item: any) => item?.message && (item.type === "error" ? errors : out).push(String(item.message)),
       setResults: () => {},
       setStatus: () => {},
-      setSettings: (s: any) => store.set(settingsAtom, s),
+      setSettings: (s: any) => store.set(settingsAtom, { ...s, directory: store.get(settingsAtom).directory }),
     },
     command,
     line,
