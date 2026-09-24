@@ -1,5 +1,5 @@
 // npx esbuild src/services/boltCommands/types.check.ts --bundle --platform=node --outfile=/tmp/boltcmd.cjs && node /tmp/boltcmd.cjs
-import { fill, listOf, matchCommand, parseAnswer, type BoltCommand } from "./types";
+import { fill, listOf, matchCommand, parseAnswer, parseScript, type BoltCommand } from "./types";
 
 let failed = 0;
 const is = (what: string, got: unknown, want: unknown) => {
@@ -9,7 +9,7 @@ const is = (what: string, got: unknown, want: unknown) => {
   }
 };
 
-const cmd: BoltCommand = { id: "c", name: "Do", keyword: "do-thing", targets: ["t1", "t2"], nodes: [] };
+const cmd: BoltCommand = { id: "c", name: "Do", keyword: "do-thing", targets: ["t1", "t2"], script: "" };
 const handles = ["api", "web", "ops/2"];
 
 const full = matchCommand("do-thing @api @ops/2 quickly", [cmd], handles);
@@ -32,6 +32,57 @@ is("parse last object", parseAnswer('e.g. {"names": ["no"]}\n{"names": ["a","b"]
 is("parse scalar to list", parseAnswer('{"names": "a"}', "names", "string[]"), ["a"]);
 is("parse boolean", parseAnswer('{"ok": false}', "ok", "boolean"), "");
 is("parse missing", parseAnswer("no json", "names", "string"), null);
+
+const strip = (v: unknown): unknown =>
+  Array.isArray(v) ? v.map(strip) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "id").map(([k, x]) => [k, strip(x)])) : v;
+const parse = (s: string) => {
+  const r = parseScript(s);
+  return { nodes: strip(r.nodes), errors: r.errors };
+};
+
+is(
+  "the handoff example",
+  parse("#fetch {t1} does x,y,z as $note:string\n#send {note} to {t2}"),
+  {
+    nodes: [
+      { kind: "fetch", mode: "fork", target: "{t1}", prompt: "does x,y,z", into: "note", as: "string" },
+      { kind: "send", text: "{note}", target: "{t2}" },
+    ],
+    errors: [],
+  },
+);
+is("type defaults to string, live mode", strip(parseScript("#fetch live t1 names? as $n").nodes), [
+  { kind: "fetch", mode: "live", target: "t1", prompt: "names?", into: "n", as: "string" },
+]);
+is("list type", (parseScript("#fetch {t1} list as $n:string[]").nodes[0] as any).as, "string[]");
+is("send spans lines, last `to` wins", strip(parseScript("#send go to bed\nthen wake to @web").nodes), [
+  { kind: "send", text: "go to bed\nthen wake", target: "@web" },
+]);
+is(
+  "for-each nests, siblings resume",
+  parse("#for-each {names} as $b\n  #send hi {b} to {t1}\n  #approve ok\n#approve done"),
+  {
+    nodes: [
+      { kind: "for-each", over: "{names}", item: "b", body: [{ kind: "send", text: "hi {b}", target: "{t1}" }, { kind: "approve", say: "ok" }] },
+      { kind: "approve", say: "done" },
+    ],
+    errors: [],
+  },
+);
+is(
+  "if / else",
+  strip(parseScript("#if {blocker} = none\n  #approve a\n#else\n  #approve b").nodes),
+  [{ kind: "if", var: "blocker", op: "equals", value: "none", then: [{ kind: "approve", say: "a" }], else: [{ kind: "approve", say: "b" }] }],
+);
+is("in-app with pairs", strip(parseScript("#createWorktrees {t1} branches={names} parent=main group=my cut").nodes), [
+  { kind: "in-app", action: "createWorktrees", args: { target: "{t1}", branches: "{names}", parent: "main", group: "my cut" } },
+]);
+is("git-fetch is the git action", (parseScript("#git-fetch {t1}").nodes[0] as any).action, "fetch");
+is("run is palette", strip(parseScript("#run new x -bw").nodes), [{ kind: "in-app", action: "palette", args: { command: "new x -bw" } }]);
+is("unknown word", parseScript("#fetch {t1} x as $a\n#nope").errors, [{ line: 2, message: "unknown #nope" }]);
+is("bad fetch", parseScript("#fetch {t1} no var").errors[0]?.message, "expected #fetch [live] {t1} <question> as $var[:type]");
+is("indent under send", parseScript("#send a to t1\n  #approve x").errors[0]?.message, "only #for-each and #if take indented lines");
+is("stray else", parseScript("#else").errors[0]?.message, "#else must follow an #if at the same indent");
 
 if (failed) process.exit(1);
 console.log("ok");

@@ -1,21 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAtom, useSetAtom } from "jotai";
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { boltCommandsAtom } from "../../stores/boltCommandStore";
 import { enterFleetAtom } from "../../stores/fleetStore";
-import {
-  IN_APP_ACTIONS,
-  newId,
-  newNode,
-  type BoltCommand,
-  type BoltNode,
-  type FetchType,
-  type InAppAction,
-  type NodeKind,
-} from "../../services/boltCommands/types";
-
-const KINDS: NodeKind[] = ["in-app", "fetch", "send", "for-each", "if", "approve"];
-const TYPES: FetchType[] = ["string", "string[]", "number", "boolean"];
+import { newId, type BoltCommand } from "../../services/boltCommands/types";
+import { ScriptEditor } from "./ScriptEditor";
 
 const inputCls = "w-full px-2 py-1 rounded text-xs outline-none";
 const inputStyle = { background: "var(--theme-bg-surface)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" };
@@ -29,176 +18,9 @@ const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, 
   </label>
 );
 
-const Text: React.FC<{ value: string; onChange: (v: string) => void; placeholder?: string; area?: boolean }> = ({
-  value,
-  onChange,
-  placeholder,
-  area,
-}) =>
-  area ? (
-    <textarea rows={2} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={`${inputCls} resize-y`} style={inputStyle} />
-  ) : (
-    <input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={inputCls} style={inputStyle} />
-  );
-
-function Pick<T extends string>({ value, options, onChange, labels }: { value: T; options: T[]; onChange: (v: T) => void; labels?: Record<string, string> }) {
-  return (
-    <select value={value} onChange={(e) => onChange(e.target.value as T)} className={inputCls} style={inputStyle}>
-      {options.map((o) => (
-        <option key={o} value={o}>
-          {labels?.[o] ?? o}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-const NodeFields: React.FC<{ node: BoltNode; set: (n: BoltNode) => void }> = ({ node, set }) => {
-  switch (node.kind) {
-    case "in-app":
-      return (
-        <>
-          <Field label="Action">
-            <Pick<InAppAction>
-              value={node.action}
-              options={Object.keys(IN_APP_ACTIONS) as InAppAction[]}
-              labels={Object.fromEntries(Object.entries(IN_APP_ACTIONS).map(([k, v]) => [k, v.label]))}
-              onChange={(action) => set({ ...node, action })}
-            />
-          </Field>
-          <div className="flex gap-2">
-            {IN_APP_ACTIONS[node.action].args.map((k) => (
-              <Field key={k} label={k}>
-                <Text value={node.args[k] ?? ""} placeholder={k === "target" ? "t1" : k === "branches" ? "{names}" : ""} onChange={(v) => set({ ...node, args: { ...node.args, [k]: v } })} />
-              </Field>
-            ))}
-          </div>
-        </>
-      );
-    case "fetch":
-      return (
-        <>
-          <div className="flex gap-2">
-            <Field label="Ask">
-              <Text value={node.target} placeholder="t1" onChange={(target) => set({ ...node, target })} />
-            </Field>
-            <Field label="Into var">
-              <Text value={node.into} placeholder="names" onChange={(into) => set({ ...node, into: into.replace(/[^\w.-]/g, "") })} />
-            </Field>
-            <Field label="As">
-              <Pick value={node.as} options={TYPES} onChange={(as) => set({ ...node, as })} />
-            </Field>
-            <Field label="Mode">
-              <Pick value={node.mode} options={["fork", "live"]} labels={{ fork: "fork (off-screen)", live: "live session" }} onChange={(mode) => set({ ...node, mode })} />
-            </Field>
-          </div>
-          <Field label="Question">
-            <Text area value={node.prompt} placeholder="get the worktree names" onChange={(prompt) => set({ ...node, prompt })} />
-          </Field>
-        </>
-      );
-    case "send":
-      return (
-        <div className="flex gap-2">
-          <Field label="To">
-            <Text value={node.target} placeholder="t1" onChange={(target) => set({ ...node, target })} />
-          </Field>
-          <Field label="Text">
-            <Text value={node.text} placeholder="/implement all" onChange={(text) => set({ ...node, text })} />
-          </Field>
-        </div>
-      );
-    case "for-each":
-      return (
-        <>
-          <div className="flex gap-2">
-            <Field label="Over (string[] var)">
-              <Text value={node.over} placeholder="names" onChange={(over) => set({ ...node, over })} />
-            </Field>
-            <Field label="Item var">
-              <Text value={node.item} placeholder="item" onChange={(item) => set({ ...node, item: item.replace(/[^\w.-]/g, "") })} />
-            </Field>
-          </div>
-          <NodeList nodes={node.body} set={(body) => set({ ...node, body })} title="Each" />
-        </>
-      );
-    case "if":
-      return (
-        <>
-          <div className="flex gap-2">
-            <Field label="Var">
-              <Text value={node.var} placeholder="blocker" onChange={(v) => set({ ...node, var: v })} />
-            </Field>
-            <Field label="Is">
-              <Pick value={node.op} options={["not-empty", "empty", "equals"]} onChange={(op) => set({ ...node, op })} />
-            </Field>
-            {node.op === "equals" && (
-              <Field label="Value">
-                <Text value={node.value} onChange={(value) => set({ ...node, value })} />
-              </Field>
-            )}
-          </div>
-          <NodeList nodes={node.then} set={(then) => set({ ...node, then })} title="Then" />
-          <NodeList nodes={node.else} set={(els) => set({ ...node, else: els })} title="Else" />
-        </>
-      );
-    case "approve":
-      return (
-        <Field label="Say">
-          <Text value={node.say} placeholder="Merge the PR, then continue." onChange={(say) => set({ ...node, say })} />
-        </Field>
-      );
-  }
-};
-
-const NodeList: React.FC<{ nodes: BoltNode[]; set: (n: BoltNode[]) => void; title?: string }> = ({ nodes, set, title }) => {
-  const [adding, setAdding] = useState<NodeKind>("fetch");
-  const move = (i: number, d: number) => {
-    const next = [...nodes];
-    [next[i], next[i + d]] = [next[i + d], next[i]];
-    set(next);
-  };
-  return (
-    <div className={`flex flex-col gap-2 ${title ? "pl-3" : ""}`} style={title ? { borderLeft: "2px solid var(--theme-border)" } : undefined}>
-      {title && (
-        <span className="text-[10px] uppercase tracking-wide" style={{ color: "var(--theme-fg-faint)" }}>
-          {title}
-        </span>
-      )}
-      {nodes.map((node, i) => (
-        <div key={node.id} className="flex flex-col gap-2 rounded-md p-2" style={{ border: "1px solid var(--theme-border)" }}>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] w-4 text-right" style={{ color: "var(--theme-fg-faint)" }}>
-              {i + 1}
-            </span>
-            <div className="w-32">
-              <Pick value={node.kind} options={KINDS} onChange={(k) => set(nodes.map((n) => (n.id === node.id ? { ...newNode(k), id: node.id } : n)))} />
-            </div>
-            <span className="flex-1" />
-            {[
-              { Icon: ArrowUpIcon, on: () => move(i, -1), off: i === 0, t: "Move up" },
-              { Icon: ArrowDownIcon, on: () => move(i, 1), off: i === nodes.length - 1, t: "Move down" },
-              { Icon: TrashIcon, on: () => set(nodes.filter((n) => n.id !== node.id)), off: false, t: "Remove" },
-            ].map(({ Icon, on, off, t }) => (
-              <button key={t} title={t} disabled={off} onClick={on} className="p-1 rounded cursor-pointer disabled:opacity-30 disabled:cursor-default hover:bg-[var(--theme-bg-hover)]" style={{ color: "var(--theme-fg-muted)" }}>
-                <Icon size={12} />
-              </button>
-            ))}
-          </div>
-          <NodeFields node={node} set={(n) => set(nodes.map((x) => (x.id === node.id ? n : x)))} />
-        </div>
-      ))}
-      <div className="flex items-center gap-2">
-        <div className="w-32">
-          <Pick value={adding} options={KINDS} onChange={setAdding} />
-        </div>
-        <button onClick={() => set([...nodes, newNode(adding)])} className="flex items-center gap-1 px-2 py-1 rounded text-xs cursor-pointer hover:bg-[var(--theme-bg-hover)]" style={{ color: "var(--theme-fg-muted)", border: "1px dashed var(--theme-border)" }}>
-          <PlusIcon size={11} /> Add node
-        </button>
-      </div>
-    </div>
-  );
-};
+const Text: React.FC<{ value: string; onChange: (v: string) => void; placeholder?: string }> = ({ value, onChange, placeholder }) => (
+  <input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={inputCls} style={inputStyle} />
+);
 
 // Edited as text and parsed on blur, so a half-typed ", " is not eaten mid-keystroke.
 const TargetsInput: React.FC<{ value: string[]; onChange: (v: string[]) => void }> = ({ value, onChange }) => {
@@ -233,10 +55,10 @@ const Editor: React.FC<{ cmd: BoltCommand; set: (c: BoltCommand) => void; remove
       </button>
     </div>
     <div className="text-[11px]" style={{ color: "var(--theme-fg-faint)" }}>
-      Run it from the Board as <span style={{ color: "var(--theme-accent)" }}>{cmd.keyword || "keyword"} {cmd.targets.map((t) => `@${t}`).join(" ")}</span>. Use{" "}
-      {"{var}"} in any text: {[...cmd.targets, "input"].map((t) => `{${t}}`).join(", ")} and every fetch's var.
+      Run it from the Board as <span style={{ color: "var(--theme-accent)" }}>{cmd.keyword || "keyword"} {cmd.targets.map((t) => `@${t}`).join(" ")}</span>. One
+      node per line: type # for the list, {"{"} for a var, $name:type to save an answer, two spaces to nest under #for-each / #if.
     </div>
-    <NodeList nodes={cmd.nodes} set={(nodes) => set({ ...cmd, nodes })} />
+    <ScriptEditor value={cmd.script ?? ""} targets={cmd.targets} onChange={(script) => set({ ...cmd, script })} />
   </div>
 );
 
@@ -246,7 +68,7 @@ export const BoltManagerPage: React.FC<{ visible: boolean }> = ({ visible }) => 
   const cmd = commands.find((c) => c.id === picked) ?? commands[0] ?? null;
 
   const add = () => {
-    const c: BoltCommand = { id: newId("cmd"), name: "New command", keyword: "", targets: ["t1"], nodes: [] };
+    const c: BoltCommand = { id: newId("cmd"), name: "New command", keyword: "", targets: ["t1"], script: "" };
     setCommands([...commands, c]);
     setPicked(c.id);
   };

@@ -24,6 +24,7 @@ import {
   matchCommand,
   newId,
   parseAnswer,
+  parseScript,
   truthy,
   type BoltCommand,
   type BoltNode,
@@ -220,7 +221,7 @@ async function runCommand(command: BoltCommand, text: string, vars: Vars) {
   const jobId = newId("run:");
   store.set(postAtom, { id: jobId, kind: "job", ask: text, to: command.keyword, run: command.keyword, from: null, steps: [], status: "running" });
   try {
-    await runNodes(jobId, command.nodes, vars);
+    await runNodes(jobId, parseScript(command.script ?? "").nodes, vars);
     patchJob(jobId, (e) => ({ ...e, status: "done" }));
   } catch (err: any) {
     patchJob(jobId, (e) => ({ ...e, status: "failed", error: err?.message || String(err) }));
@@ -232,13 +233,16 @@ function tryRun(text: string): boolean {
   const handles = store.get(hubTargetsAtom).map((t) => t.handle);
   const m = matchCommand(text, store.get(boltCommandsAtom), handles);
   if (!m) return false;
-  if (m.missing.length) {
+  const bad = parseScript(m.command.script ?? "").errors[0];
+  if (bad || m.missing.length) {
     store.set(postAtom, { id: newId("say:"), kind: "say", from: ME, text });
     store.set(postAtom, {
       id: newId("say:"),
       kind: "say",
       from: ME,
-      text: `${m.command.keyword} needs ${m.missing.map((s) => `@${s}`).join(", ")}.`,
+      text: bad
+        ? `${m.command.keyword} has an error on line ${bad.line}: ${bad.message}`
+        : `${m.command.keyword} needs ${m.missing.map((s) => `@${s}`).join(", ")}.`,
     });
     return true;
   }
