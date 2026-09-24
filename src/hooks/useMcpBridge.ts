@@ -34,7 +34,7 @@ import {
 } from "../stores/ontologyStore";
 import { mcpRefusal } from "../services/commands";
 import { normalizeTab, settingsAtom } from "../stores/directoryStore";
-import { byRecency, queueWrite } from "../stores/terminalSendStore";
+import { byRecency, queueSubmit } from "../stores/terminalSendStore";
 import { groupKey } from "../services/workspaces/workspaceActions";
 import { getBranchStatus, getRepoName } from "../services/git";
 import {
@@ -738,7 +738,7 @@ async function handleSendToTerminals(args: any): Promise<McpToolResult> {
   const sent: string[] = [];
   for (const sessionId of [...new Set(ids)]) {
     try {
-      await queueWrite(sessionId, text + "\r");
+      await queueSubmit(sessionId, text);
       sent.push(sessionId);
     } catch (err: any) {
       return errorResult(
