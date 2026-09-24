@@ -6,7 +6,6 @@ import {
   SparkleIcon,
   GitDiffIcon,
   LightningIcon,
-  RobotIcon,
   BookmarkSimpleIcon,
 } from "@phosphor-icons/react";
 
@@ -15,7 +14,6 @@ const ACTIONS: { label: string; cmd: string; icon: Icon }[] = [
   { label: "Open Claude Code", cmd: ":c", icon: SparkleIcon },
   { label: "Changes", cmd: "changes", icon: GitDiffIcon },
   { label: "Bolt", cmd: "bolt", icon: LightningIcon },
-  { label: "Agents", cmd: "agents", icon: RobotIcon },
   { label: "Bookmarks", cmd: "bm", icon: BookmarkSimpleIcon },
 ];
 

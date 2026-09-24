@@ -18,7 +18,7 @@ import {
   type PaneAction,
 } from "../services/panes/paneActions";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "bolt" | "agents" | "web" | "fleet" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "bolt" | "web" | "fleet" | "boltManager" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -690,7 +690,7 @@ export const openChangesAtom = atom(null, (get, set) => {
 
 // The ids session restore rebuilds these panels under, so a restored tab is the
 // same tab the open actions find.
-const PANEL_IDS = { bolt: "bolt:panel", changes: "changes:panel", agents: "agents:panel" } as const;
+const PANEL_IDS = { bolt: "bolt:panel", changes: "changes:panel" } as const;
 
 // Returns true when it created the tab, false when it revealed an existing one.
 export const openBoltAtom = atom(null, (get, set) => {
@@ -711,44 +711,6 @@ export const openBoltAtom = atom(null, (get, set) => {
   const newTab: Tab = {
     id: boltId,
     mode: "bolt",
-    filePath: "",
-    content: "",
-    language: "",
-    isDirty: false,
-    diff: null,
-  };
-
-  const { state: ensured, groupId } = ensureGroup(state);
-  set(
-    columnsStateAtom,
-    updateGroup(ensured, groupId, (g) => ({
-      ...g,
-      tabs: [...g.tabs, newTab],
-      activeIndex: g.tabs.length,
-    }))
-  );
-  return true;
-});
-
-// Returns true when it created the tab, false when it revealed an existing one.
-export const openAgentsAtom = atom(null, (get, set) => {
-  const state = get(columnsStateAtom);
-  const agentsId = PANEL_IDS.agents;
-
-  for (const group of state.groups) {
-    const existingIndex = group.tabs.findIndex((t) => t.id === agentsId);
-    if (existingIndex !== -1) {
-      set(columnsStateAtom, {
-        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
-        activeGroupId: group.id,
-      });
-      return false;
-    }
-  }
-
-  const newTab: Tab = {
-    id: agentsId,
-    mode: "agents",
     filePath: "",
     content: "",
     language: "",
@@ -1347,7 +1309,7 @@ export const termBg = (status: TermStatus): string =>
 // Every non-Monaco tab type that isn't a terminal or a web view. Chips for
 // these render off `mode` alone; the editor tab bar keys its icon off the same
 // list, so a mode missing here is a mode with no icon anywhere.
-const PANEL_MODES = ["settings", "debug", "changes", "bolt", "agents", "image"] as const;
+const PANEL_MODES = ["settings", "debug", "changes", "bolt", "image"] as const;
 export type PanelMode = (typeof PANEL_MODES)[number];
 
 const PANEL_LABELS: Record<PanelMode, string> = {
@@ -1355,7 +1317,6 @@ const PANEL_LABELS: Record<PanelMode, string> = {
   debug: "Debug",
   changes: "Changes",
   bolt: "Bolt",
-  agents: "Agents",
   image: "",
 };
 
@@ -1648,8 +1609,6 @@ type SerializedTab =
   | { mode: "web"; url: string; scrollY?: number }
   // The panel carries nothing: what it shows lives in bolt.json.
   | { mode: "bolt" }
-  // Same: the run it draws lives in workflows.json.
-  | { mode: "agents" }
   // Same: changesStore re-resolves working-tree vs branch range on load.
   | { mode: "changes" };
 
@@ -1658,7 +1617,6 @@ const persistable = (tab: Tab) =>
   (tab.mode === "terminal" && !!tab.filePath) ||
   (tab.mode === "web" && !!tab.url) ||
   tab.mode === "bolt" ||
-  tab.mode === "agents" ||
   tab.mode === "changes";
 
 type SerializedGroup = {
@@ -1711,8 +1669,6 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
         tabs.push(entry);
       } else if (tab.mode === "bolt") {
         tabs.push({ mode: "bolt" });
-      } else if (tab.mode === "agents") {
-        tabs.push({ mode: "agents" });
       } else if (tab.mode === "changes") {
         tabs.push({ mode: "changes" });
       } else if (i < group.activeIndex) {
@@ -1851,16 +1807,6 @@ async function restoreSession(
           isDirty: false,
           diff: null,
         });
-      } else if (st.mode === "agents") {
-        tabs.push({
-          id: PANEL_IDS.agents,
-          mode: "agents",
-          filePath: "",
-          content: "",
-          language: "",
-          isDirty: false,
-          diff: null,
-        });
       } else if (st.mode === "changes") {
         tabs.push({
           id: PANEL_IDS.changes,
@@ -1871,7 +1817,7 @@ async function restoreSession(
           isDirty: false,
           diff: null,
         });
-      } else if (["flow", "flows", "plan"].includes((st as { mode: string }).mode)) {
+      } else if (["flow", "flows", "plan", "agents"].includes((st as { mode: string }).mode)) {
         // Written before the flow and plan panels became one. Skipped rather than
         // left to the file branch below, which would read an undefined path and take
         // the whole column with it when this was its only tab.

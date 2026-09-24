@@ -35,7 +35,6 @@ import {
 import { mcpRefusal } from "../services/commands";
 import { normalizeTab, settingsAtom } from "../stores/directoryStore";
 import { byRecency, queueWrite } from "../stores/terminalSendStore";
-import { runsAtom, setRunStatusAtom, startRunAtom, workflowsAtom } from "../stores/workflowStore";
 import { groupKey } from "../services/workspaces/workspaceActions";
 import { getBranchStatus, getRepoName } from "../services/git";
 import {
@@ -77,7 +76,7 @@ function errorResult(message: string): McpToolResult {
   return { content: [{ type: "text", text: message }], isError: true };
 }
 
-async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
+export async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
   switch (name) {
     case "openFile":
       return handleOpenFile(args);
@@ -134,8 +133,6 @@ async function handleToolCall(name: string, args: any): Promise<McpToolResult> {
       return handleReadTerminals(args);
     case "askFleet":
       return handleAskFleet(args);
-    case "runWorkflow":
-      return handleRunWorkflow(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
@@ -558,6 +555,10 @@ type Runner = (cmd: string) => Promise<string | null>;
 
 let runner: Runner | null = null;
 
+// Unlike runCommand this is not held to MCP_COMMANDS: a Bolt command the user wrote may run any palette line.
+export const runPalette = (cmd: string): Promise<string | null> =>
+  runner ? runner(cmd) : Promise.resolve("Bolt's command input is not ready yet.");
+
 const quoted = (cmds: string[]) => cmds.map((c) => `'${c}'`).join(", ");
 
 // submit captures settings.directory at render time, so the runner that just moved
@@ -797,48 +798,6 @@ async function handleAskFleet(args: any): Promise<McpToolResult> {
 
   const answer = await store.set(askFleetAtom, { cwd, text, to });
   return textResult(answer);
-}
-
-async function handleRunWorkflow(args: any): Promise<McpToolResult> {
-  const action = typeof args?.action === "string" ? args.action.trim() : "status";
-  const runs = store.get(runsAtom);
-  const live = runs.find((r) => r.status !== "done") ?? null;
-
-  if (action === "status") {
-    if (!live) return textResult(JSON.stringify({ running: null }));
-    return textResult(
-      JSON.stringify({
-        workflow: live.workflowId,
-        group: live.group,
-        status: live.status,
-        vars: live.vars,
-        alerts: live.alerts,
-        lanes: Object.values(live.lanes).map((l) => ({ branch: l.branch, step: l.cursor, state: l.state })),
-      }),
-    );
-  }
-
-  if (action === "pause" || action === "stop") {
-    if (!live) return errorResult("No run is going.");
-    store.set(setRunStatusAtom, { runId: live.id, status: action === "stop" ? "done" : "paused" });
-    return textResult(JSON.stringify({ [action === "stop" ? "stopped" : "paused"]: live.id }));
-  }
-
-  if (action !== "start") return errorResult(`Unknown action '${action}': start, pause, stop or status.`);
-
-  const wanted = typeof args?.workflow === "string" ? args.workflow.trim() : "";
-  const workflows = store.get(workflowsAtom);
-  const wf = workflows.find((w) => w.id === wanted) || workflows.find((w) => w.name === wanted);
-  if (!wf)
-    return errorResult(
-      `No workflow '${wanted}'. The library holds: ${workflows.map((w) => w.name).join(", ") || "nothing"}.`,
-    );
-  const repoPath = cwdOf(args);
-  if (!repoPath) return errorResult("cwd is required: the repo the hub session runs in.");
-  const group = typeof args?.group === "string" && args.group.trim() ? args.group.trim() : repoPath;
-  const runId = store.set(startRunAtom, { workflowId: wf.id, repoPath, group });
-  if (!runId) return errorResult(`'${wf.name}' has no steps.`);
-  return textResult(JSON.stringify({ started: runId, workflow: wf.name, group }));
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {

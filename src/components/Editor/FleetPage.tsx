@@ -6,11 +6,12 @@ import {
   ME,
   parsePost,
   revealMemberAtom,
-  submitPostAtom,
   type HubEntry,
   type HubTarget,
 } from "../../stores/fleetStore";
 import { terminalStatusAtom, termBg } from "../../stores/editorStore";
+import { boltCommandsAtom, continueApprovalAtom, submitBoltAtom } from "../../stores/boltCommandStore";
+import { matchCommand } from "../../services/boltCommands/types";
 import { KIND_MARK, MentionMenu, useMentionPicker } from "./useMentionPicker";
 
 interface FleetPageProps {
@@ -53,7 +54,9 @@ const TargetRow: React.FC<{ target: HubTarget }> = ({ target }) => {
   );
 };
 
-const JobCard: React.FC<{ entry: Extract<HubEntry, { kind: "job" }> }> = ({ entry }) => (
+const JobCard: React.FC<{ entry: Extract<HubEntry, { kind: "job" }> }> = ({ entry }) => {
+  const resume = useSetAtom(continueApprovalAtom);
+  return (
   <div
     className="rounded-md text-xs overflow-hidden"
     style={{ border: "1px solid var(--theme-border)" }}
@@ -63,10 +66,10 @@ const JobCard: React.FC<{ entry: Extract<HubEntry, { kind: "job" }> }> = ({ entr
       style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)" }}
     >
       <span className="text-[10px] uppercase tracking-wide">
-        {entry.status === "running" ? "orchestrating" : entry.status === "failed" ? "failed" : "done"}
+        {entry.status === "running" ? (entry.run ? "running" : "orchestrating") : entry.status === "failed" ? "failed" : "done"}
       </span>
       <span className="truncate min-w-0" style={{ color: "var(--theme-fg-faint)" }}>
-        → @{entry.to}
+        {entry.run ? entry.ask : `→ @${entry.to}`}
       </span>
     </div>
     {entry.steps.map((s, i) => (
@@ -78,10 +81,19 @@ const JobCard: React.FC<{ entry: Extract<HubEntry, { kind: "job" }> }> = ({ entr
               width: 6,
               height: 6,
               background:
-                s.status === "done" ? "#22c55e" : s.status === "failed" ? "#fb7185" : s.status === "running" ? "var(--theme-accent)" : "var(--theme-fg-faint)",
+                s.status === "done" ? "#22c55e" : s.status === "failed" ? "#fb7185" : s.status === "running" ? "var(--theme-accent)" : s.status === "waiting" ? "#fbbf24" : "var(--theme-fg-faint)",
             }}
           />
-          <span style={{ color: "var(--theme-accent)" }}>@{s.handle}</span>
+          <span className="truncate min-w-0" style={{ color: "var(--theme-accent)" }}>{s.label ?? `@${s.handle}`}</span>
+          {s.status === "waiting" && (
+            <button
+              onClick={() => resume({ jobId: entry.id, at: i })}
+              className="ml-auto px-2 py-0.5 rounded text-[10px] cursor-pointer"
+              style={{ background: "var(--theme-accent)", color: "var(--theme-bg)" }}
+            >
+              Continue
+            </button>
+          )}
         </div>
         {s.reply && (
           <div className="whitespace-pre-wrap break-words pl-3" style={{ color: "var(--theme-fg-muted)" }}>
@@ -96,12 +108,14 @@ const JobCard: React.FC<{ entry: Extract<HubEntry, { kind: "job" }> }> = ({ entr
       </div>
     )}
   </div>
-);
+  );
+};
 
 export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
   const thread = useAtomValue(hubThreadAtom);
   const targets = useAtomValue(hubTargetsAtom);
-  const submit = useSetAtom(submitPostAtom);
+  const submit = useSetAtom(submitBoltAtom);
+  const commands = useAtomValue(boltCommandsAtom);
   const reveal = useSetAtom(revealMemberAtom);
   const { text, reset, matches, sel, setSel, accept, onPickerKey, inputProps } = useMentionPicker(targets);
   const logRef = useRef<HTMLDivElement>(null);
@@ -115,6 +129,7 @@ export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
   const byHandle = useMemo(() => new Map(targets.map((t) => [t.handle, t])), [targets]);
 
   const plan = parsePost(text, handles);
+  const run = matchCommand(text, commands, handles);
 
   useEffect(() => {
     const el = logRef.current;
@@ -139,7 +154,8 @@ export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
             {thread.length === 0 && (
               <div className="text-xs" style={{ color: "var(--theme-fg-faint)" }}>
                 Address a group, a workspace or one terminal with @handle. Name a second one in
-                the same post and the hub asks it for you.
+                the same post and the hub asks it for you. Start with a Bolt command&apos;s keyword
+                to run it.
               </div>
             )}
             {thread.map((e) =>
@@ -192,7 +208,12 @@ export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
               className="w-full resize-none rounded-md px-3 py-2 text-xs outline-none"
               style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
             />
-            {plan.to && (
+            {run ? (
+              <div className="pt-1 text-[10px]" style={{ color: "var(--theme-fg-faint)" }}>
+                runs {run.command.keyword}
+                {run.command.targets.map((t) => ` · @${t}=${run.bound[t] ? `@${run.bound[t]}` : "?"}`).join("")}
+              </div>
+            ) : plan.to && (
               <div className="pt-1 text-[10px]" style={{ color: "var(--theme-fg-faint)" }}>
                 to @{plan.to}
                 {plan.refs.length > 0 && ` · hub asks ${plan.refs.map((r) => `@${r}`).join(", ")}`}

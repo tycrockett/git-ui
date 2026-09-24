@@ -47,7 +47,6 @@ import { notesCommand } from "./commandHandlers/notesCommand";
 import { snippetsCommand } from "./commandHandlers/snippetsCommand";
 import { changesCommand } from "./commandHandlers/changesCommand";
 import { boltCommand } from "./commandHandlers/boltCommand";
-import { agentsCommand } from "./commandHandlers/agentsCommand";
 
 // Verbs whose first positional argument is a branch name — drives argument
 // tab-completion and match highlighting in the results dropdown.
@@ -278,12 +277,6 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       type: "built-in",
       execute: async (context) => {
         await boltCommand(context);
-      },
-    },
-    agents: {
-      type: "built-in",
-      execute: async (context) => {
-        await agentsCommand(context);
       },
     },
     pwd: {

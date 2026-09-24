@@ -12,7 +12,7 @@ export const FleetRow: React.FC = () => {
     <div className="flex-shrink-0 px-1 pt-1">
       <div
         onClick={() => enterFleet()}
-        title="Fleet — pages from send-bar broadcasts"
+        title="Bolt — the board and your Bolt commands"
         className="flex items-center gap-2 rounded-md px-2 py-1.5 cursor-pointer transition-colors"
         style={{
           background: active ? "var(--theme-bg-surface)" : "rgba(255, 255, 255, 0.035)",
@@ -21,7 +21,7 @@ export const FleetRow: React.FC = () => {
         }}
       >
         <FlowArrowIcon size={12} className="flex-shrink-0" />
-        <span className="truncate text-sm">Fleet</span>
+        <span className="truncate text-sm">Bolt</span>
       </div>
     </div>
   );

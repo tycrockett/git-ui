@@ -1,16 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { dropTab, loadSettingsAtom, restoreTab, settingsAtom, type RemovedTab } from "./stores/directoryStore";
 import { loadOntologyAtom, initOntologyListeners } from "./stores/ontologyStore";
-import {
-  advanceRunsAtom,
-  debouncedSaveWorkflows,
-  flushWorkflowSave,
-  initWorkflowListeners,
-  liveRunAtom,
-  loadWorkflowsAtom,
-  runsAtom,
-  workflowsAtom,
-} from "./stores/workflowStore";
+import { flushBoltCommands, initBoltCommands } from "./stores/boltCommandStore";
 import { loadThemeAtom } from "./stores/themeStore";
 import { loadKeybindingsAtom } from "./services/keybindings/keybindings";
 import { loadSnippetsAtom } from "./services/snippets/snippetStore";
@@ -131,7 +122,6 @@ function App() {
   const [, loadSession] = useAtom(loadSessionAtom);
   const [, loadTreeState] = useAtom(loadTreeStateAtom);
   const [, loadOntology] = useAtom(loadOntologyAtom);
-  const [, loadWorkflows] = useAtom(loadWorkflowsAtom);
   const [, loadSnippets] = useAtom(loadSnippetsAtom);
   const [, loadMru] = useAtom(loadMruAtom);
   const [, loadCommandHistory] = useAtom(loadCommandHistoryAtom);
@@ -142,11 +132,10 @@ function App() {
     void loadSession();
     void loadTreeState();
     void loadOntology();
-    void loadWorkflows();
     void loadSnippets();
     void loadMru();
     void loadCommandHistory();
-  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadOntology, loadWorkflows, loadSnippets, loadMru, loadCommandHistory]);
+  }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadOntology, loadSnippets, loadMru, loadCommandHistory]);
 
   // LSP diagnostics listener
   useLspDiagnostics();
@@ -163,7 +152,6 @@ function App() {
     initSessionListeners();
     initTreeListeners();
     initOntologyListeners();
-    initWorkflowListeners();
     initMruListeners();
     initCommandHistoryListeners();
     const store = getDefaultStore();
@@ -171,8 +159,8 @@ function App() {
     const unsubTree = store.sub(treeStateAtom, debouncedSaveTreeState);
     const unsubMru = store.sub(mruListAtom, debouncedSaveMru);
     const unsubHistory = store.sub(commandHistoryAtom, debouncedSaveCommandHistory);
-    const unsubRuns = store.sub(runsAtom, debouncedSaveWorkflows);
-    const unsubWorkflows = store.sub(workflowsAtom, debouncedSaveWorkflows);
+    let unsubCommands = () => {};
+    void initBoltCommands().then((off) => (unsubCommands = off));
 
     // Flush all pending saves immediately before OS sleep/suspend
     const unsubSuspend = window.lifecycle.onSuspend(() => {
@@ -180,7 +168,7 @@ function App() {
       flushTreeSave();
       flushMruSave();
       flushCommandHistorySave();
-      flushWorkflowSave();
+      flushBoltCommands();
     });
 
     // Respawn terminal PTYs after waking from sleep
@@ -193,8 +181,7 @@ function App() {
       unsubTree();
       unsubMru();
       unsubHistory();
-      unsubRuns();
-      unsubWorkflows();
+      unsubCommands();
       unsubSuspend();
       unsubResume();
     };
@@ -207,14 +194,11 @@ function App() {
   const terminalsByWs = useAtomValue(terminalsByWorkspaceAtom);
   const setTerminalStatus = useSetAtom(terminalStatusAtom);
   const pruneDeadTerminals = useSetAtom(pruneDeadTerminalsAtom);
-  const advanceRuns = useSetAtom(advanceRunsAtom);
   const ingestAsks = useSetAtom(ingestAsksAtom);
-  // A run with no terminal yet still needs the clock that spawns its first one.
-  const hasRun = useAtomValue(liveRunAtom) !== null;
   const hasTerminals = Object.keys(terminalsByWs).length > 0;
   const missingRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!hasTerminals && !hasRun) {
+    if (!hasTerminals) {
       setTerminalStatus({});
       missingRef.current.clear();
       return;
@@ -231,9 +215,6 @@ function App() {
         if (!sameTerminalStatus(getDefaultStore().get(terminalStatusAtom), status)) {
           setTerminalStatus(status);
         }
-
-        // Same clock as drainPendingAtom: readiness only changes when the poll lands.
-        advanceRuns();
 
         // Here rather than in FleetPage: a terminal blocking while another workspace is up
         // still has to reach the hub.
@@ -258,7 +239,7 @@ function App() {
     poll();
     const id = setInterval(poll, 1500);
     return () => { cancelled = true; clearInterval(id); };
-  }, [hasTerminals, hasRun, setTerminalStatus, pruneDeadTerminals, advanceRuns, ingestAsks]);
+  }, [hasTerminals, setTerminalStatus, pruneDeadTerminals, ingestAsks]);
 
   const ports = usePorts(settings.directory);
   const closePort = async (port: string) => {
@@ -308,7 +289,7 @@ function App() {
       // Only avoids a visible flash for commands known to emit nothing; `onEmpty`
       // is what actually keeps the palette closed, so a missing name here is
       // self-correcting.
-      const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "open", "web", "changes", "bolt", "agents", "mkdir", "clear"]);
+      const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "open", "web", "changes", "bolt", "mkdir", "clear"]);
       // `bm` and `bm go` open the browser view; `bm list` and friends still print.
       const isNonResultCommand =
         nonResultCommands.has(command) ||
