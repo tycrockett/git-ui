@@ -48,21 +48,23 @@ export const answerTail = (key: string, as: FetchType): string =>
 
 // The last json object in the reply, not the first: an answer that thinks out loud writes examples on the way.
 export function parseAnswer(text: string, key: string, as: FetchType): string | string[] | null {
-  for (let i = text.lastIndexOf("{"); i >= 0; i = text.lastIndexOf("{", i - 1)) {
-    const end = text.indexOf("}", i);
-    if (end === -1) continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text.slice(i, end + 1));
-    } catch {
-      continue;
+  // lastIndexOf(x, -1) searches from 0, so stepping back from 0 must stop by hand or it never ends.
+  for (let i = text.lastIndexOf("{"); i >= 0; i = i > 0 ? text.lastIndexOf("{", i - 1) : -1) {
+    // A value can hold its own `}`, so the object may close at any later one.
+    for (let end = text.lastIndexOf("}"); end > i; end = text.lastIndexOf("}", end - 1)) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text.slice(i, end + 1));
+      } catch {
+        continue;
+      }
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+      const v = (parsed as Record<string, unknown>)[key];
+      if (v === undefined) continue;
+      if (as === "string[]") return Array.isArray(v) ? v.map(String) : [String(v)];
+      if (as === "boolean") return v === true || v === "true" ? "true" : "";
+      return Array.isArray(v) ? v.map(String).join(", ") : String(v);
     }
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
-    const v = (parsed as Record<string, unknown>)[key];
-    if (v === undefined) continue;
-    if (as === "string[]") return Array.isArray(v) ? v.map(String) : [String(v)];
-    if (as === "boolean") return v === true || v === "true" ? "true" : "";
-    return Array.isArray(v) ? v.map(String).join(", ") : String(v);
   }
   return null;
 }
