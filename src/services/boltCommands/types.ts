@@ -1,11 +1,11 @@
-export type InAppAction = "createWorktrees" | "startAgents" | "sync" | "fetch" | "push" | "palette";
+export type InAppAction = "createWorktrees" | "startAgents" | "terminal" | "sync" | "fetch" | "push" | "palette";
 
 export type FetchType = "string" | "string[]" | "number" | "boolean";
 
 export type BoltNode =
   | { id: string; kind: "in-app"; action: InAppAction; args: Record<string, string> }
   | { id: string; kind: "fetch"; target: string; prompt: string; as: FetchType; into: string; mode: "fork" | "live" }
-  | { id: string; kind: "send"; target: string; text: string }
+  | { id: string; kind: "send"; target: string; text: string; mode: "terminal" | "headless" }
   | { id: string; kind: "for-each"; over: string; item: string; body: BoltNode[] }
   | { id: string; kind: "if"; var: string; op: "empty" | "not-empty" | "equals"; value: string; then: BoltNode[]; else: BoltNode[] }
   | { id: string; kind: "approve"; say: string };
@@ -101,16 +101,18 @@ export type ScriptError = { line: number; message: string };
 type Item = { line: number; indent: number; word: string; rest: string };
 
 const ACTION_WORDS: Record<string, InAppAction> = {
-  createWorktrees: "createWorktrees",
-  startAgents: "startAgents",
   sync: "sync",
   "git-fetch": "fetch",
   push: "push",
 };
 
+const CREATE_OBJECTS: Record<string, InAppAction> = { terminal: "terminal", claude: "startAgents", worktree: "createWorktrees" };
+const QUOTED_ARG: Partial<Record<InAppAction, string>> = { terminal: "command", startAgents: "prompt" };
+const CREATE_SYNTAX = "expected #create {target} terminal | claude | worktree …";
+
 const SYNTAX: Record<string, string> = {
   fetch: "#fetch [live] {t1} <question> as $var[:type]",
-  send: "#send <text> to {t1}",
+  send: "#send [headless] <text> to {t1}",
   "for-each": "#for-each {list} as $item",
   if: "#if {var} empty | not-empty | = <value>",
 };
@@ -180,8 +182,8 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       return { id, kind: "fetch", mode: f[1] ? "live" : "fork", target: f[2], prompt: f[3], into: f[4], as: (f[5] as FetchType) || "string" };
     }
     if (it.word === "send") {
-      const s = m(/^([\s\S]+?)\s+to\s+(\{[\w.-]+\}|@[\w/-]+|[\w-]+)$/);
-      return s ? { id, kind: "send", text: s[1], target: s[2] } : bad();
+      const s = m(/^(headless\s+)?([\s\S]+?)\s+to\s+(\{[\w.-]+\}|@[\w/-]+|[\w-]+)$/);
+      return s ? { id, kind: "send", text: s[2], target: s[3], mode: s[1] ? "headless" : "terminal" } : bad();
     }
     if (it.word === "for-each") {
       const f = m(/^(\S+)\s+as\s+\$([\w.-]+)$/);
@@ -196,9 +198,22 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
     if (it.word === "approve") return { id, kind: "approve", say: rest };
     if (it.word === "run") return rest ? { id, kind: "in-app", action: "palette", args: { command: rest } } : (fail(it, "expected #run <palette command>"), null);
     if (it.word === "else") return fail(it, "#else must follow an #if at the same indent"), null;
-    const action = ACTION_WORDS[it.word];
+    let words = rest;
+    let action = ACTION_WORDS[it.word];
+    if (it.word === "create") {
+      const quote = /\s"([^"]*)"\s*/.exec(` ${rest}`);
+      const plain = quote ? ` ${rest}`.replace(quote[0], " ").trim() : rest;
+      const [a = "", b = "", ...after] = plain.split(/\s+/);
+      const objectFirst = a in CREATE_OBJECTS;
+      action = CREATE_OBJECTS[objectFirst ? a : b];
+      if (!action) return fail(it, CREATE_SYNTAX), null;
+      const target = objectFirst ? b : a;
+      if (!target || target.includes("=")) return fail(it, CREATE_SYNTAX), null;
+      const extra = quote && QUOTED_ARG[action] ? { [QUOTED_ARG[action]!]: quote[1] } : {};
+      return { id, kind: "in-app", action, args: { target, ...pairs(after.join(" ")), ...extra } };
+    }
     if (!action) return fail(it, `unknown #${it.word}`), null;
-    const [target = "", ...more] = rest.split(/\s+/);
+    const [target = "", ...more] = words.split(/\s+/);
     if (!target || target.includes("=")) return fail(it, `expected #${it.word} {target} …`), null;
     return { id, kind: "in-app", action, args: { target, ...pairs(more.join(" ")) } };
   };

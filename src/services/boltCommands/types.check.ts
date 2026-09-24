@@ -46,7 +46,7 @@ is(
   {
     nodes: [
       { kind: "fetch", mode: "fork", target: "{t1}", prompt: "does x,y,z", into: "note", as: "string" },
-      { kind: "send", text: "{note}", target: "{t2}" },
+      { kind: "send", text: "{note}", target: "{t2}", mode: "terminal" },
     ],
     errors: [],
   },
@@ -56,14 +56,14 @@ is("type defaults to string, live mode", strip(parseScript("#fetch live t1 names
 ]);
 is("list type", (parseScript("#fetch {t1} list as $n:string[]").nodes[0] as any).as, "string[]");
 is("send spans lines, last `to` wins", strip(parseScript("#send go to bed\nthen wake to @web").nodes), [
-  { kind: "send", text: "go to bed\nthen wake", target: "@web" },
+  { kind: "send", text: "go to bed\nthen wake", target: "@web", mode: "terminal" },
 ]);
 is(
   "for-each nests, siblings resume",
   parse("#for-each {names} as $b\n  #send hi {b} to {t1}\n  #approve ok\n#approve done"),
   {
     nodes: [
-      { kind: "for-each", over: "{names}", item: "b", body: [{ kind: "send", text: "hi {b}", target: "{t1}" }, { kind: "approve", say: "ok" }] },
+      { kind: "for-each", over: "{names}", item: "b", body: [{ kind: "send", text: "hi {b}", target: "{t1}", mode: "terminal" }, { kind: "approve", say: "ok" }] },
       { kind: "approve", say: "done" },
     ],
     errors: [],
@@ -74,9 +74,22 @@ is(
   strip(parseScript("#if {blocker} = none\n  #approve a\n#else\n  #approve b").nodes),
   [{ kind: "if", var: "blocker", op: "equals", value: "none", then: [{ kind: "approve", say: "a" }], else: [{ kind: "approve", say: "b" }] }],
 );
-is("in-app with pairs", strip(parseScript("#createWorktrees {t1} branches={names} parent=main group=my cut").nodes), [
+is("in-app with pairs", strip(parseScript("#create worktree {t1} branches={names} parent=main group=my cut").nodes), [
   { kind: "in-app", action: "createWorktrees", args: { target: "{t1}", branches: "{names}", parent: "main", group: "my cut" } },
 ]);
+is("create claude with prompt=", strip(parseScript("#create claude {t2} prompt=read the note").nodes), [
+  { kind: "in-app", action: "startAgents", args: { target: "{t2}", prompt: "read the note" } },
+]);
+is("create target-first terminal with quoted command", strip(parseScript('#create {t1} terminal "npm run dev"').nodes), [
+  { kind: "in-app", action: "terminal", args: { target: "{t1}", command: "npm run dev" } },
+]);
+is("create claude with quoted prompt", strip(parseScript('#create {t1} claude "read {note}"').nodes), [
+  { kind: "in-app", action: "startAgents", args: { target: "{t1}", prompt: "read {note}" } },
+]);
+is("create bare terminal", strip(parseScript("#create terminal {t1}").nodes), [{ kind: "in-app", action: "terminal", args: { target: "{t1}" } }]);
+is("send headless", strip(parseScript("#send headless {note} to {t2}").nodes), [{ kind: "send", text: "{note}", target: "{t2}", mode: "headless" }]);
+is("unknown create object", parseScript("#create banana {t1}").errors[0]?.message, "expected #create {target} terminal | claude | worktree …");
+is("old words are gone", parseScript("#createWorktrees {t1}").errors[0]?.message, "unknown #createWorktrees");
 is("git-fetch is the git action", (parseScript("#git-fetch {t1}").nodes[0] as any).action, "fetch");
 is("run is palette", strip(parseScript("#run new x -bw").nodes), [{ kind: "in-app", action: "palette", args: { command: "new x -bw" } }]);
 is("unknown word", parseScript("#fetch {t1} x as $a\n#nope").errors, [{ line: 2, message: "unknown #nope" }]);
