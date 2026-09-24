@@ -37,8 +37,7 @@ type Status = HubStep["status"] | Job["status"];
 const FG = "#fff";
 const MUTED = "rgba(255,255,255,0.72)";
 const FAINT = "rgba(255,255,255,0.5)";
-// Solid, not translucent: the page under the cards is the theme background, not the accent.
-const PANEL = "color-mix(in srgb, var(--theme-accent) 72%, black)";
+const PANEL = "var(--theme-bg-surface)";
 const LINE = "rgba(255,255,255,0.1)";
 const REPLY_LINES = 6;
 
