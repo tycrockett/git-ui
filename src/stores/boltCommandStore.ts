@@ -37,6 +37,7 @@ const store = getDefaultStore();
 const POLL_MS = 1500;
 // A send whose command outruns the poll is never seen busy, so settling has a floor too.
 const SETTLE_MS = 6000;
+const CLAUDE_BOOT_MS = 30000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Job = Extract<HubEntry, { kind: "job" }>;
@@ -74,8 +75,13 @@ function membersOf(ref: string, vars: Vars): HubMember[] {
   return target.members;
 }
 
-async function sessionFor(member: HubMember): Promise<string> {
-  return member.sessionId ?? (await store.set(openWorkspaceTerminalAtom, member.cwd));
+// A shell that has not exec'd claude yet reads as ready, so the next #send would land at the shell prompt.
+async function waitForClaude(sessionId: string) {
+  for (const start = Date.now(); Date.now() - start < CLAUDE_BOOT_MS; ) {
+    if (store.get(terminalStatusAtom)[sessionId]?.claudePid) return;
+    await sleep(POLL_MS);
+  }
+  throw new Error("claude did not start within 30s");
 }
 
 // Blocked counts as busy: a dialog the user answers in the terminal lets the node carry on.
@@ -125,8 +131,17 @@ async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): P
         parent: arg("parent") || undefined,
         group: arg("group") || undefined,
       });
-    case "startAgents":
-      return tool("startAgents", { paths: [member.cwd], prompt: arg("prompt") });
+    case "startAgents": {
+      const out = await tool("startAgents", { paths: [member.cwd], prompt: arg("prompt") });
+      const started: Array<{ sessionId: string }> = JSON.parse(out).started ?? [];
+      await Promise.all(started.map((s) => waitForClaude(s.sessionId)));
+      return `claude started in ${member.handle}`;
+    }
+    case "terminal": {
+      const sessionId = await store.set(openWorkspaceTerminalAtom, member.cwd);
+      if (arg("command")) dispatchToTerminals(store.get, store.set, [sessionId], arg("command"));
+      return `terminal opened in ${member.handle}${arg("command") ? `: ${arg("command")}` : ""}`;
+    }
     case "sync":
       await update(git);
       return `synced ${member.handle}`;
@@ -190,8 +205,23 @@ async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<v
         closeStep(jobId, at, "done", Array.isArray(v) ? JSON.stringify(v) : v);
       } else if (node.kind === "send") {
         const text = fill(node.text, vars);
-        await Promise.all(membersOf(node.target, vars).map(async (m) => type(await sessionFor(m), text)));
-        closeStep(jobId, at, "done");
+        const members = membersOf(node.target, vars);
+        if (node.mode === "headless") {
+          const status = store.get(terminalStatusAtom);
+          const replies = await Promise.all(
+            members.map(async (m) => {
+              const hop = await runHop(m.cwd, text, await forkFrom(m, status, "addressee"));
+              if (hop.error) throw new Error(`@${m.handle}: ${hop.error}`);
+              return hop.text;
+            }),
+          );
+          closeStep(jobId, at, "done", replies.join("\n\n"));
+        } else {
+          const bare = members.find((m) => !m.sessionId);
+          if (bare) throw new Error(`@${bare.handle} has no terminal — add #create terminal {${node.target.replace(/^[{@]|\}$/g, "")}} first`);
+          await Promise.all(members.map((m) => type(m.sessionId!, text)));
+          closeStep(jobId, at, "done");
+        }
       } else if (node.kind === "for-each") {
         const items = listOf(node.over, vars);
         closeStep(jobId, at, "done", items.join(", ") || "nothing to run");

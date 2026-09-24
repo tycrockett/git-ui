@@ -5,19 +5,23 @@ import { parseScript } from "../../services/boltCommands/types";
 
 const NODE_WORDS: Array<[string, string]> = [
   ["fetch", "[live] {t1} <question> as $var:type"],
-  ["send", "<text> to {t1}"],
+  ["send", "[headless] <text> to {t1}"],
+  ["create", "{t1} terminal \"cmd\" | claude \"prompt\" | worktree …"],
   ["for-each", "{list} as $item — indent the body"],
   ["if", "{var} empty | not-empty | = value"],
   ["else", "under an #if, same indent"],
   ["approve", "<message> — waits for Continue"],
-  ["createWorktrees", "{t1} branches={list} parent=main group=x"],
-  ["startAgents", "{t1} prompt=…"],
   ["sync", "{t1}"],
   ["git-fetch", "{t1}"],
   ["push", "{t1}"],
   ["run", "<palette command>"],
 ];
 const TYPES = ["string", "string[]", "number", "boolean"];
+const CREATE_OBJECTS: Array<[string, string]> = [
+  ["terminal", "{t1} \"npm run dev\" — a shell, runs the command"],
+  ["claude", "{t1} \"prompt\" — opens claude and waits for it"],
+  ["worktree", "{t1} branches={list} parent=main group=x"],
+];
 
 const TOKEN = /(#[\w-]+)|(\{[\w.-]+\})|(\$[\w.-]+(?::(?:string\[\]|string|number|boolean))?)|(@[a-z0-9/-]+)/gi;
 
@@ -95,6 +99,12 @@ export const ScriptEditor: React.FC<{ value: string; onChange: (v: string) => vo
         items: NODE_WORDS.filter(([w]) => w.toLowerCase().startsWith(f)).map(([w, hint]) => ({ insert: `#${w} `, label: `#${w}`, hint })),
       };
     }
+    const object = /(?:^|\n)[ \t]*#create\s+(?:(\S+)\s+)?(\w*)$/.exec(before);
+    if (object && !CREATE_OBJECTS.some(([o]) => o === object[1]))
+      return {
+        from: caret - object[2].length,
+        items: CREATE_OBJECTS.filter(([o]) => o.startsWith(object[2])).map(([o, hint]) => ({ insert: `${o} `, label: o, hint })),
+      };
     const use = /\{([\w.-]*)$/.exec(before);
     if (use)
       return {
