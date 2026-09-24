@@ -2,6 +2,9 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
 import { hubTargetsAtom } from "../../stores/fleetStore";
 import { CREATE_OBJECTS, parseScript } from "../../services/boltCommands/types";
+import { helpGroups } from "../../services/commands/helpMetadata";
+
+const PALETTE = helpGroups.flatMap((g) => g.entries);
 
 const NODE_WORDS: Array<[string, string]> = [
   ["fetch", "[live] {t1} <question> as $var:type"],
@@ -137,6 +140,21 @@ export const ScriptEditor: React.FC<Props> = ({
           .map(([o, spec]) => ({ insert: `${o} `, label: o, hint: spec.hint })),
       };
     const line = before.slice(before.lastIndexOf("\n") + 1);
+    const verb = /^[ \t]*#run\s+(\S*)$/.exec(line);
+    if (verb)
+      return {
+        from: caret - verb[1].length,
+        items: PALETTE.filter((e) => e.name.startsWith(verb[1])).map((e) => ({ insert: `${e.name} `, label: e.name, hint: e.description })),
+      };
+    const flag = /^[ \t]*#run\s+(\S+)(?:\s+\S+)*?\s+(-[\w-]*)$/.exec(line);
+    const entry = flag && PALETTE.find((e) => e.name === flag[1]);
+    if (flag && entry) {
+      const used = new Set(line.split(/\s+/));
+      return {
+        from: caret - flag[2].length,
+        items: entry.flags.filter((f) => f.flag.startsWith(flag[2]) && !used.has(f.flag)).map((f) => ({ insert: `${f.flag} `, label: f.flag, hint: entry.name })),
+      };
+    }
     const create = /^[ \t]*#create\s+(.*)$/.exec(line);
     const key = /(?:^|\s)([\w-]*)$/.exec(line);
     const spec = create && Object.entries(CREATE_OBJECTS).find(([o]) => new RegExp(`(^|\\s)${o}(\\s|$)`).test(create[1]))?.[1];
