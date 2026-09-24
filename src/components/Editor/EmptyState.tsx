@@ -1,4 +1,6 @@
+import React, { useRef } from "react";
 import type { Icon } from "@phosphor-icons/react";
+import { CommandInput } from "../App/CommandInput";
 import {
   TerminalWindowIcon,
   SparkleIcon,
@@ -17,10 +19,25 @@ const ACTIONS: { label: string; cmd: string; icon: Icon }[] = [
   { label: "Bookmarks", cmd: "bm", icon: BookmarkSimpleIcon },
 ];
 
-export function EmptyState({ onRunCommand }: { onRunCommand: (cmd: string) => void }) {
+interface EmptyStateProps {
+  cmd: string;
+  loading: boolean;
+  directory?: string;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+  // Omitted while the palette is open so the shared ref points at the palette's input.
+  inputRef?: React.RefObject<HTMLInputElement>;
+  onRunCommand: (cmd: string) => void;
+}
+
+export function EmptyState({ inputRef, onRunCommand, ...inputProps }: EmptyStateProps) {
+  const localRef = useRef<HTMLInputElement>(null);
   return (
     <div className="h-full flex items-center justify-center">
-      <div className="flex flex-col gap-1 w-64">
+      <div className="flex flex-col gap-1 w-96">
+        <div className="mb-2">
+          <CommandInput {...inputProps} inputRef={inputRef ?? localRef} />
+        </div>
         {ACTIONS.map(({ label, cmd, icon: IconComponent }) => (
           <button
             key={cmd}

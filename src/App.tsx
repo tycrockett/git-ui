@@ -335,6 +335,10 @@ function App() {
     return lastCommandError.current;
   });
 
+  const [editorVisible] = useAtom(editorVisibleAtom);
+  const bookmarkViewActive = useAtomValue(bookmarkViewActiveAtom);
+  const showEmptyState = !bookmarkViewActive && !editorVisible;
+
   useKeyboardShortcuts({
     cmd,
     setCmd,
@@ -343,7 +347,9 @@ function App() {
     status: gitStatus,
     submit: (cmd: string) => wrappedSubmit(cmd, setCmd),
     inputRef,
-    openPalette: () => setResultsOpen(true),
+    openPalette: () => {
+      if (!showEmptyState) setResultsOpen(true);
+    },
     requestCloseTab,
   });
 
@@ -643,8 +649,6 @@ function App() {
     return () => clearTimeout(timer);
   }, [cmd, settings.directory]);
 
-  const [editorVisible] = useAtom(editorVisibleAtom);
-  const bookmarkViewActive = useAtomValue(bookmarkViewActiveAtom);
   const closeBookmarkView = useSetAtom(closeBookmarkViewAtom);
   const [sidebarVisible] = useAtom(sidebarVisibleAtom);
   const [sidebarMode] = useAtom(sidebarModeAtom);
@@ -779,10 +783,18 @@ function App() {
         <div className="flex-1 min-w-[300px] overflow-hidden">
           {bookmarkViewActive ? (
             <BookmarkView onOpenTab={openOrphanAsTab} />
-          ) : editorVisible ? (
-            <EditorPanel />
+          ) : showEmptyState ? (
+            <EmptyState
+              cmd={cmd}
+              loading={loading}
+              directory={settings.directory}
+              onChange={onChange}
+              onSubmit={handleSubmit}
+              inputRef={resultsOpen ? undefined : inputRef}
+              onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
+            />
           ) : (
-            <EmptyState onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)} />
+            <EditorPanel />
           )}
         </div>
       </div>
