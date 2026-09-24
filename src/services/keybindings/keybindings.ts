@@ -20,6 +20,7 @@ import {
 } from "../../stores/searchStore";
 import { bucketByGroup, numberedRows } from "../workspaces/workspaceActions";
 import { activateHintsAtom } from "../../stores/hintStore";
+import { composeRequestAtom, hubTargetsAtom } from "../../stores/fleetStore";
 import { activatePaneOverlayAtom } from "../../stores/paneOverlayStore";
 import { activateWorkspaceOverlayAtom } from "../../stores/workspaceOverlayStore";
 import type { Tab } from "../../types/app";
@@ -139,8 +140,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+shift+o", command: "branch.openRemote" },
   { key: "cmd+'", command: "panes.activate" },
   { key: "ctrl+'", command: "panes.activate" },
-  { key: "cmd+;", command: "hints.bolt" },
-  { key: "ctrl+;", command: "hints.bolt" },
+  { key: "cmd+;", command: "bolt.compose" },
+  { key: "ctrl+;", command: "bolt.compose" },
   { key: "cmd+`",  command: "editor.openTerminal" },
   { key: "ctrl+`", command: "editor.openTerminal" },
   { key: "cmd+shift+y",  command: "sidebar.nudgeWidth" },
@@ -264,6 +265,11 @@ export function createCommandHandlers(deps: {
     },
     "hints.bolt": () => {
       store.set(activateHintsAtom, ["bolt-node", "bolt", "bolt-card", "overlay"]);
+    },
+    "bolt.compose": () => {
+      const directory = settingsRef.current?.directory;
+      const target = store.get(hubTargetsAtom).find((t) => t.kind === "workspace" && t.path === directory);
+      if (target) store.set(composeRequestAtom, { n: Date.now(), handle: target.handle, sessionId: target.members[0]?.sessionId ?? null });
     },
     "pinned.toggle": () => {
       store.set(togglePinnedCollapsedAtom);
