@@ -17,7 +17,7 @@ const NODE_WORDS: Array<[string, string]> = [
   ["sync", "{t1}"],
   ["git-fetch", "{t1}"],
   ["push", "{t1}"],
-  ["run", "<palette command>"],
+  ["run", "[{t1}] <palette command> — runs in t1, else the open workspace"],
 ];
 const TYPES = ["string", "string[]", "number", "boolean"];
 
@@ -140,13 +140,13 @@ export const ScriptEditor: React.FC<Props> = ({
           .map(([o, spec]) => ({ insert: `${o} `, label: o, hint: spec.hint })),
       };
     const line = before.slice(before.lastIndexOf("\n") + 1);
-    const verb = /^[ \t]*#run\s+(\S*)$/.exec(line);
+    const verb = /^[ \t]*#run\s+(?:(?:\{[\w.-]+\}|@[\w/-]+)\s+)?([\w-]*)$/.exec(line);
     if (verb)
       return {
         from: caret - verb[1].length,
         items: PALETTE.filter((e) => e.name.startsWith(verb[1])).map((e) => ({ insert: `${e.name} `, label: e.name, hint: e.description })),
       };
-    const flag = /^[ \t]*#run\s+(\S+)(?:\s+\S+)*?\s+(-[\w-]*)$/.exec(line);
+    const flag = /^[ \t]*#run\s+(?:(?:\{[\w.-]+\}|@[\w/-]+)\s+)?(\S+)(?:\s+\S+)*?\s+(-[\w-]*)$/.exec(line);
     const entry = flag && PALETTE.find((e) => e.name === flag[1]);
     if (flag && entry) {
       const used = new Set(line.split(/\s+/));

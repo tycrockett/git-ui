@@ -202,7 +202,11 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       return { id, kind: "if", var: c[1].replace(/^\{|\}$/g, ""), op, value: c[3] ?? "", then: kids(), else: [] };
     }
     if (it.word === "approve") return { id, kind: "approve", say: rest };
-    if (it.word === "run") return rest ? { id, kind: "in-app", action: "palette", args: { command: rest } } : (fail(it, "expected #run <palette command>"), null);
+    if (it.word === "run") {
+      const r = m(/^(?:(\{[\w.-]+\}|@[\w/-]+)\s+)?([\s\S]+)$/);
+      if (!r) return fail(it, "expected #run [{target}] <palette command>"), null;
+      return { id, kind: "in-app", action: "palette", args: { command: r[2], ...(r[1] ? { target: r[1] } : {}) } };
+    }
     if (it.word === "else") return fail(it, "#else must follow an #if at the same indent"), null;
     let words = rest;
     let action = ACTION_WORDS[it.word];

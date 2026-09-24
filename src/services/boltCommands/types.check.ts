@@ -107,6 +107,8 @@ is("tab has no target-first form", parseScript('#create {t1} tab "/x"').errors.l
 is("old words are gone", parseScript("#createWorktrees {t1}").errors[0]?.message, "unknown #createWorktrees");
 is("git-fetch is the git action", (parseScript("#git-fetch {t1}").nodes[0] as any).action, "fetch");
 is("run is palette", strip(parseScript("#run new x -bw").nodes), [{ kind: "in-app", action: "palette", args: { command: "new x -bw" } }]);
+is("run with a target", strip(parseScript('#run {t1} commit "{msg}"').nodes), [{ kind: "in-app", action: "palette", args: { command: 'commit "{msg}"', target: "{t1}" } }]);
+is("run with a handle", (parseScript("#run @api sync").nodes[0] as any).args, { command: "sync", target: "@api" });
 is("unknown word", parseScript("#fetch {t1} x as $a\n#nope").errors, [{ line: 2, message: "unknown #nope" }]);
 is("bad fetch", parseScript("#fetch {t1} no var").errors[0]?.message, "expected #fetch [live] {t1} <question> as $var[:type]");
 is("indent under send", parseScript("#send a to t1\n  #approve x").errors[0]?.message, "only #for-each and #if take indented lines");
