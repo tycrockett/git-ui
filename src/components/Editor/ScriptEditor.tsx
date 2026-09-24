@@ -1,12 +1,12 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
 import { hubTargetsAtom } from "../../stores/fleetStore";
-import { parseScript } from "../../services/boltCommands/types";
+import { CREATE_OBJECTS, parseScript } from "../../services/boltCommands/types";
 
 const NODE_WORDS: Array<[string, string]> = [
   ["fetch", "[live] {t1} <question> as $var:type"],
   ["send", "[headless] <text> to {t1}"],
-  ["create", "{t1} terminal \"cmd\" | claude \"prompt\" | worktree …"],
+  ["create", "{t1} terminal | claude | worktree …, tab \"path\", group \"name\""],
   ["for-each", "{list} as $item — indent the body"],
   ["if", "{var} empty | not-empty | = value"],
   ["else", "under an #if, same indent"],
@@ -17,11 +17,6 @@ const NODE_WORDS: Array<[string, string]> = [
   ["run", "<palette command>"],
 ];
 const TYPES = ["string", "string[]", "number", "boolean"];
-const CREATE_OBJECTS: Array<[string, string]> = [
-  ["terminal", "{t1} \"npm run dev\" [as $term] — a shell, runs the command"],
-  ["claude", "{t1} \"prompt\" [as $term] — opens claude and waits for it"],
-  ["worktree", "{t1} branches={list} parent=main [as $wts]"],
-];
 
 const TOKEN = /(#[\w-]+)|(\{[\w.-]+\})|(\$[\w.-]+(?::(?:string\[\]|string|number|boolean))?)|(@[a-z0-9/-]+)/gi;
 
@@ -44,7 +39,7 @@ const pill = (color: string): React.CSSProperties => ({
   boxShadow: `0 0 0 1px color-mix(in srgb, ${color} 18%, transparent)`,
 });
 
-function paint(text: string, known: Set<string>): React.ReactNode[] {
+function paint(text: string, known: Set<string>, nodeColor: string): React.ReactNode[] {
   const out: React.ReactNode[] = [];
   let last = 0;
   for (const m of text.matchAll(TOKEN)) {
@@ -52,7 +47,7 @@ function paint(text: string, known: Set<string>): React.ReactNode[] {
     if (at > last) out.push(text.slice(last, at));
     const [tok, node, use, decl] = m;
     const color = node
-      ? "var(--theme-accent)"
+      ? nodeColor
       : use
         ? known.has(tok.slice(1, -1))
           ? "#22c55e"
@@ -71,7 +66,35 @@ function paint(text: string, known: Set<string>): React.ReactNode[] {
   return out;
 }
 
-export const ScriptEditor: React.FC<{ value: string; onChange: (v: string) => void; targets: string[] }> = ({ value, onChange, targets }) => {
+type Props = {
+  value: string;
+  onChange: (v: string) => void;
+  targets: string[];
+  keywords?: Array<{ keyword: string; hint: string }>;
+  onEnter?: () => void;
+  showErrors?: boolean;
+  autoFocus?: boolean;
+  placeholder?: string;
+  minHeight?: number;
+  boxStyle?: React.CSSProperties;
+  fg?: string;
+  nodeColor?: string;
+};
+
+export const ScriptEditor: React.FC<Props> = ({
+  value,
+  onChange,
+  targets,
+  keywords = [],
+  onEnter,
+  showErrors = true,
+  autoFocus,
+  placeholder = "#fetch {t1} write a handoff note for {t2} as $note:string\n#send {note} to {t2}",
+  minHeight = 120,
+  boxStyle = { background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border)" },
+  fg = "var(--theme-fg)",
+  nodeColor = "var(--theme-accent)",
+}) => {
   const handles = useAtomValue(hubTargetsAtom);
   const ref = useRef<HTMLTextAreaElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
@@ -91,6 +114,12 @@ export const ScriptEditor: React.FC<{ value: string; onChange: (v: string) => vo
 
   const before = value.slice(0, caret);
   const suggestions: { from: number; items: Suggestion[] } | null = (() => {
+    const lead = /^([\w-]+)$/.exec(before);
+    if (lead && keywords.length)
+      return {
+        from: 0,
+        items: keywords.filter((k) => k.keyword.startsWith(lead[1])).map((k) => ({ insert: `${k.keyword} `, label: k.keyword, hint: k.hint })),
+      };
     const word = /(?:^|\n)[ \t]*#([\w-]*)$/.exec(before);
     if (word) {
       const f = word[1].toLowerCase();
@@ -100,11 +129,25 @@ export const ScriptEditor: React.FC<{ value: string; onChange: (v: string) => vo
       };
     }
     const object = /(?:^|\n)[ \t]*#create\s+(?:(\S+)\s+)?(\w*)$/.exec(before);
-    if (object && !CREATE_OBJECTS.some(([o]) => o === object[1]))
+    if (object && !(object[1] && object[1] in CREATE_OBJECTS))
       return {
         from: caret - object[2].length,
-        items: CREATE_OBJECTS.filter(([o]) => o.startsWith(object[2])).map(([o, hint]) => ({ insert: `${o} `, label: o, hint })),
+        items: Object.entries(CREATE_OBJECTS)
+          .filter(([o, spec]) => o.startsWith(object[2]) && (spec.target || !object[1]))
+          .map(([o, spec]) => ({ insert: `${o} `, label: o, hint: spec.hint })),
       };
+    const line = before.slice(before.lastIndexOf("\n") + 1);
+    const create = /^[ \t]*#create\s+(.*)$/.exec(line);
+    const key = /(?:^|\s)([\w-]*)$/.exec(line);
+    const spec = create && Object.entries(CREATE_OBJECTS).find(([o]) => new RegExp(`(^|\\s)${o}(\\s|$)`).test(create[1]))?.[1];
+    if (spec && key && (line.match(/"/g)?.length ?? 0) % 2 === 0) {
+      const used = new Set([...line.matchAll(/([\w-]+)=/g)].map((m) => m[1]));
+      const items = [
+        ...spec.keys.filter((k) => !used.has(k)).map((k) => ({ insert: `${k}=`, label: `${k}=`, hint: "key" })),
+        ...(/\sas\s+\$/.test(line) ? [] : [{ insert: "as $", label: "as $name", hint: "save what it made" }]),
+      ].filter((i) => i.insert.startsWith(key[1]));
+      if (items.length) return { from: caret - key[1].length, items };
+    }
     const use = /\{([\w.-]*)$/.exec(before);
     if (use)
       return {
@@ -155,6 +198,11 @@ export const ScriptEditor: React.FC<{ value: string; onChange: (v: string) => vo
       e.preventDefault();
       return;
     }
+    if (onEnter && e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      onEnter();
+      return;
+    }
     if (e.key === "Tab") {
       e.preventDefault();
       const el = e.currentTarget;
@@ -171,9 +219,9 @@ export const ScriptEditor: React.FC<{ value: string; onChange: (v: string) => vo
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="relative rounded-md" style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border)" }}>
-        <div aria-hidden className="pointer-events-none" style={{ ...shared, minHeight: 120, color: "var(--theme-fg)" }}>
-          {paint(value, known)}
+      <div className="relative rounded-md" style={boxStyle}>
+        <div aria-hidden className="pointer-events-none" style={{ ...shared, minHeight, color: fg }}>
+          {paint(value, known, nodeColor)}
         </div>
         <div ref={mirror} aria-hidden className="absolute inset-0 invisible" style={shared}>
           {before}
@@ -183,7 +231,8 @@ export const ScriptEditor: React.FC<{ value: string; onChange: (v: string) => vo
           ref={ref}
           value={value}
           spellCheck={false}
-          placeholder={"#fetch {t1} write a handoff note for {t2} as $note:string\n#send {note} to {t2}"}
+          autoFocus={autoFocus}
+          placeholder={placeholder}
           onChange={(e) => {
             onChange(e.target.value);
             track(e.target);
@@ -193,7 +242,7 @@ export const ScriptEditor: React.FC<{ value: string; onChange: (v: string) => vo
           onBlur={() => setFocused(false)}
           onFocus={() => setFocused(true)}
           className="absolute inset-0 w-full h-full resize-none outline-none bg-transparent"
-          style={{ ...shared, color: "transparent", caretColor: "var(--theme-fg)" }}
+          style={{ ...shared, color: "transparent", caretColor: fg }}
         />
         {open && (
           <div
@@ -220,7 +269,7 @@ export const ScriptEditor: React.FC<{ value: string; onChange: (v: string) => vo
           </div>
         )}
       </div>
-      {errors.map((e) => (
+      {showErrors && errors.map((e) => (
         <div key={`${e.line}:${e.message}`} className="text-[11px]" style={{ color: "#fb7185" }}>
           line {e.line}: {e.message}
         </div>

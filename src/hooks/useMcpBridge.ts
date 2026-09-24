@@ -620,6 +620,23 @@ async function handleRunCommand(args: any): Promise<McpToolResult> {
 
 type Cut = { branch: string; path: string; existed: boolean };
 
+export async function addWorkspaceTabs(paths: string[], group: string | null) {
+  const settings = store.get(settingsAtom);
+  const tabs = (settings.tabs || []).map(normalizeTab);
+  const taken = new Set([...tabs, ...(settings.pinned || []).map(normalizeTab)].map((t) => t.path));
+  for (const path of paths) {
+    if (taken.has(path)) continue;
+    taken.add(path);
+    tabs.push({ name: path.split("/").pop() || path, path, ...(group ? { group } : {}) });
+  }
+  const groups = settings.groups || [];
+  await store.set(settingsAtom, {
+    ...settings,
+    tabs,
+    ...(group && !groups.includes(group) ? { groups: [...groups, group] } : {}),
+  });
+}
+
 // The headless sibling of `new <name> -bw`: same git, none of the window. The context
 // carries no `add`, so nothing reaches the palette, and settings.directory is never
 // written, so the user stays where they were.
@@ -657,24 +674,7 @@ async function handleCreateWorktrees(args: any): Promise<McpToolResult> {
 
   // One settings write for everything that landed, even when a later branch failed --
   // a worktree on disk with no tab is worse than a partial batch.
-  if (cuts.length) {
-    const settings = store.get(settingsAtom);
-    const tabs = (settings.tabs || []).map(normalizeTab);
-    const taken = new Set(
-      [...tabs, ...(settings.pinned || []).map(normalizeTab)].map((t) => t.path),
-    );
-    for (const { path } of cuts) {
-      if (taken.has(path)) continue;
-      taken.add(path);
-      tabs.push({ name: path.split("/").pop() || path, path, ...(group ? { group } : {}) });
-    }
-    const groups = settings.groups || [];
-    await store.set(settingsAtom, {
-      ...settings,
-      tabs,
-      ...(group && !groups.includes(group) ? { groups: [...groups, group] } : {}),
-    });
-  }
+  if (cuts.length) await addWorkspaceTabs(cuts.map((c) => c.path), group);
 
   if (failure)
     return errorResult(
