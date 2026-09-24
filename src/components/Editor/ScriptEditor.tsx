@@ -18,9 +18,9 @@ const NODE_WORDS: Array<[string, string]> = [
 ];
 const TYPES = ["string", "string[]", "number", "boolean"];
 const CREATE_OBJECTS: Array<[string, string]> = [
-  ["terminal", "{t1} \"npm run dev\" — a shell, runs the command"],
-  ["claude", "{t1} \"prompt\" — opens claude and waits for it"],
-  ["worktree", "{t1} branches={list} parent=main group=x"],
+  ["terminal", "{t1} \"npm run dev\" [as $term] — a shell, runs the command"],
+  ["claude", "{t1} \"prompt\" [as $term] — opens claude and waits for it"],
+  ["worktree", "{t1} branches={list} parent=main [as $wts]"],
 ];
 
 const TOKEN = /(#[\w-]+)|(\{[\w.-]+\})|(\$[\w.-]+(?::(?:string\[\]|string|number|boolean))?)|(@[a-z0-9/-]+)/gi;

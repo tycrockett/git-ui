@@ -86,9 +86,15 @@ is("create target-first terminal with quoted command", strip(parseScript('#creat
 is("create claude with quoted prompt", strip(parseScript('#create {t1} claude "read {note}"').nodes), [
   { kind: "in-app", action: "startAgents", args: { target: "{t1}", prompt: "read {note}" } },
 ]);
+is("create names what it made", strip(parseScript('#create {t2} terminal "c" as $term').nodes), [
+  { kind: "in-app", action: "terminal", args: { target: "{t2}", command: "c", as: "term" } },
+]);
+is("create worktree as list", strip(parseScript("#create {t1} worktree branches={names} as $wts").nodes), [
+  { kind: "in-app", action: "createWorktrees", args: { target: "{t1}", branches: "{names}", as: "wts" } },
+]);
 is("create bare terminal", strip(parseScript("#create terminal {t1}").nodes), [{ kind: "in-app", action: "terminal", args: { target: "{t1}" } }]);
 is("send headless", strip(parseScript("#send headless {note} to {t2}").nodes), [{ kind: "send", text: "{note}", target: "{t2}", mode: "headless" }]);
-is("unknown create object", parseScript("#create banana {t1}").errors[0]?.message, "expected #create {target} terminal | claude | worktree …");
+is("unknown create object", parseScript("#create banana {t1}").errors[0]?.message, "expected #create {target} terminal | claude | worktree … [as $name]");
 is("old words are gone", parseScript("#createWorktrees {t1}").errors[0]?.message, "unknown #createWorktrees");
 is("git-fetch is the git action", (parseScript("#git-fetch {t1}").nodes[0] as any).action, "fetch");
 is("run is palette", strip(parseScript("#run new x -bw").nodes), [{ kind: "in-app", action: "palette", args: { command: "new x -bw" } }]);
