@@ -1,6 +1,6 @@
 import React from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { FlowArrowIcon, SpinnerIcon } from "@phosphor-icons/react";
+import { LightningIcon, SpinnerIcon } from "@phosphor-icons/react";
 import { liveColumnsDirAtom, FLEET_DIR } from "../../stores/editorStore";
 import { enterFleetAtom, hubThreadAtom } from "../../stores/fleetStore";
 
@@ -15,18 +15,18 @@ export const FleetRow: React.FC = () => {
   const loading = jobs.length > 0 && !waiting;
 
   return (
-    <div className="flex-shrink-0 px-1 pt-1">
+    <div className="flex-shrink-0 px-1 pt-1.5 pb-2">
       <div
         onClick={() => enterFleet()}
         title="Bolt — the board and your Bolt commands"
-        className="flex items-center gap-2 rounded-md px-2 py-1.5 cursor-pointer transition-colors"
+        className="flex items-center gap-2.5 rounded-md px-3 py-2.5 cursor-pointer transition-colors"
         style={{
           background: loading ? ELECTRIC : active ? "var(--theme-bg-surface)" : "rgba(255, 255, 255, 0.035)",
           color: loading ? ON_ELECTRIC : active ? "var(--theme-fg)" : "var(--theme-fg-muted)",
           fontWeight: active || loading ? 600 : undefined,
         }}
       >
-        <FlowArrowIcon size={12} className="flex-shrink-0" />
+        <LightningIcon size={14} weight="fill" className="flex-shrink-0" />
         <span className="truncate text-sm">Bolt</span>
         {jobs.length > 0 && (
           <span
