@@ -42,7 +42,8 @@ const pill = (color: string): React.CSSProperties => ({
   boxShadow: `0 0 0 1px color-mix(in srgb, ${color} 18%, transparent)`,
 });
 
-function paint(text: string, known: Set<string>, nodeColor: string): React.ReactNode[] {
+// `known` null paints every {var} as known: a posted script is read, not checked.
+export function paint(text: string, known: Set<string> | null, nodeColor: string, trailing = true): React.ReactNode[] {
   const out: React.ReactNode[] = [];
   let last = 0;
   for (const m of text.matchAll(TOKEN)) {
@@ -52,7 +53,7 @@ function paint(text: string, known: Set<string>, nodeColor: string): React.React
     const color = node
       ? nodeColor
       : use
-        ? known.has(tok.slice(1, -1))
+        ? !known || known.has(tok.slice(1, -1))
           ? "#22c55e"
           : "#fb7185"
         : decl
@@ -65,7 +66,7 @@ function paint(text: string, known: Set<string>, nodeColor: string): React.React
     );
     last = at + tok.length;
   }
-  out.push(text.slice(last) + "\n");
+  out.push(text.slice(last) + (trailing ? "\n" : ""));
   return out;
 }
 
@@ -82,6 +83,7 @@ type Props = {
   boxStyle?: React.CSSProperties;
   fg?: string;
   nodeColor?: string;
+  menuUp?: boolean;
 };
 
 export const ScriptEditor: React.FC<Props> = ({
@@ -97,6 +99,7 @@ export const ScriptEditor: React.FC<Props> = ({
   boxStyle = { background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border)" },
   fg = "var(--theme-fg)",
   nodeColor = "var(--theme-accent)",
+  menuUp = false,
 }) => {
   const handles = useAtomValue(hubTargetsAtom);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -265,7 +268,13 @@ export const ScriptEditor: React.FC<Props> = ({
         {open && (
           <div
             className="absolute z-20 rounded-md overflow-hidden min-w-[220px] max-w-[420px]"
-            style={{ top: pos.top, left: Math.max(0, pos.left), background: "var(--theme-bg-widget)", border: "1px solid var(--theme-border)" }}
+            style={{
+              top: menuUp ? pos.top - 24 : pos.top,
+              transform: menuUp ? "translateY(-100%)" : undefined,
+              left: Math.max(0, pos.left),
+              background: "var(--theme-bg-widget)",
+              border: "1px solid var(--theme-border)",
+            }}
           >
             {open.items.map((s, i) => (
               <div
