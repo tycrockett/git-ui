@@ -20,8 +20,9 @@ export const ME = "me";
 export type HubStep = {
   handle: string;
   prompt: string;
-  status: "pending" | "running" | "done" | "failed";
+  status: "pending" | "running" | "waiting" | "done" | "failed";
   reply: string;
+  label?: string;
 };
 
 export type HubEntry =
@@ -35,6 +36,7 @@ export type HubEntry =
       to: string;
       from: string | null;
       delivered?: boolean;
+      run?: string;
       steps: HubStep[];
       status: "running" | "done" | "failed";
       error?: string;
@@ -172,7 +174,7 @@ const textOf = (event: any): string =>
 
 // One headless claude, resolved when it exits. `resume` forks a live terminal's transcript,
 // so the hop reads everything that session knows without typing into its screen.
-function runHop(cwd: string, prompt: string, resume: string | null): Promise<{ text: string; error?: string }> {
+export function runHop(cwd: string, prompt: string, resume: string | null): Promise<{ text: string; error?: string }> {
   return new Promise((resolve) => {
     const jobId = nextId();
     let out = "";
@@ -210,7 +212,7 @@ export function shouldFork(info: Live | undefined, role: "addressee" | "consulte
 }
 
 // The claude transcript behind a terminal, which is what a fork resumes from.
-async function forkFrom(
+export async function forkFrom(
   member: HubMember,
   status: Record<string, Live | undefined>,
   role: "addressee" | "consulted",
@@ -408,13 +410,17 @@ export const askFleetAtom = atom(
 
 const liveDir = (get: Getter) => get(liveColumnsDirAtom) || get(settingsAtom).directory;
 
-export const enterFleetAtom = atom(null, (get, set) => {
+export type BoltPage = "fleet" | "boltManager";
+
+const PAGE_IDS: Record<BoltPage, string> = { fleet: "fleet:hub", boltManager: "fleet:manager" };
+
+export const enterFleetAtom = atom(null, (get, set, page: BoltPage = "fleet") => {
   const from = liveDir(get);
   if (from !== FLEET_DIR) set(switchWorkspaceAtom, { from, to: FLEET_DIR });
 
   const state = get(columnsStateAtom);
   for (const group of state.groups) {
-    const i = group.tabs.findIndex((t) => t.mode === "fleet");
+    const i = group.tabs.findIndex((t) => t.mode === page);
     if (i !== -1) {
       set(columnsStateAtom, {
         ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: i })),
@@ -425,8 +431,8 @@ export const enterFleetAtom = atom(null, (get, set) => {
   }
 
   const tab: Tab = {
-    id: "fleet:hub",
-    mode: "fleet",
+    id: PAGE_IDS[page],
+    mode: page,
     filePath: "",
     content: "",
     language: "",

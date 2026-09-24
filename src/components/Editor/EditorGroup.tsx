@@ -16,6 +16,8 @@ import {
   termBg,
   isPanelMode,
   panelTabLabel,
+  liveColumnsDirAtom,
+  FLEET_DIR,
 } from "../../stores/editorStore";
 import type { EditorGroup as EditorGroupData, PanelMode } from "../../stores/editorStore";
 import { MonacoEditor } from "./MonacoEditor";
@@ -25,12 +27,12 @@ import { DebugTab } from "./DebugTab";
 import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
 import { BoltTab } from "./BoltTab";
-import { AgentsTab } from "./AgentsTab";
+import { BoltManagerPage, BoltPageMenu } from "./BoltManagerPage";
 import { WebTab } from "./WebTab";
 import { FleetPage } from "./FleetPage";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { ErrorBoundary } from "../ErrorBoundary";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, FlowArrow as FlowArrowIcon, Globe } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Globe } from "@phosphor-icons/react";
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
 export const webTabLabel = (url: string) => {
@@ -55,7 +57,6 @@ export const PANEL_ICONS: Record<PanelMode, { Icon: typeof GearSix; color: strin
   debug: { Icon: Bug, color: "#fb7185" },
   changes: { Icon: GitDiffIcon, color: "#c084fc" },
   bolt: { Icon: GraphIcon, color: "#2dd4bf" },
-  agents: { Icon: FlowArrowIcon, color: "#fb923c" },
   image: { Icon: FileImage, color: "#f472b6" },
 };
 
@@ -130,6 +131,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
   const [, reloadExternalChange] = useAtom(reloadExternalChangeAtom);
   const [, dismissExternalChange] = useAtom(dismissExternalChangeAtom);
   const [, diffExternalChange] = useAtom(diffExternalChangeAtom);
+  const onBolt = useAtomValue(liveColumnsDirAtom) === FLEET_DIR;
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [contentDragOver, setContentDragOver] = useState(false);
   const tabRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -298,7 +300,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                 : tab.mode === "terminal"
                   ? `Terminal: ${fileName}`
                   : tab.mode === "fleet"
-                    ? "Fleet"
+                    ? "Board"
+                    : tab.mode === "boltManager"
+                      ? "Bolt manager"
                     : tab.mode === "web"
                       ? webTabLabel(tab.url || "")
                       : isPanelMode(tab.mode)
@@ -385,6 +389,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
             />
           )}
         </div>
+        {onBolt && <BoltPageMenu />}
         {showSave && (
           <div className="flex items-center px-2 flex-shrink-0">
             <button
@@ -519,9 +524,9 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
               <BoltTab key={tab.id} visible={activeTab?.id === tab.id} groupActive={isActive} />
             ))}
           {group.tabs
-            .filter((tab) => tab.mode === "agents")
+            .filter((tab) => tab.mode === "boltManager")
             .map((tab) => (
-              <AgentsTab key={tab.id} visible={activeTab?.id === tab.id} />
+              <BoltManagerPage key={tab.id} visible={activeTab?.id === tab.id} />
             ))}
           {/* Always mounted: a remount would re-parent the borrowed xterms and drop the chat. */}
           {group.tabs

@@ -606,7 +606,7 @@ class McpServer {
         {
           name: "askFleet",
           description:
-            "Reach the other terminals the user has open in Bolt. You are one of several sessions working side by side -- the user watches all of them in one Fleet thread, and this is how you speak in it.\n\nWith `to`, you ask one of them and the answer comes back as this tool's result: use it when the question belongs to another repo rather than yours -- whether the backend already exposes a mutation, which port a sibling took, what contract another worktree settled on. You get a real answer instead of guessing or inventing an interface. Without `to`, you post a notice for the user and the rest of the fleet: say so when you take a port, change a shared contract, or find something the others would be wrong without.\n\n`cwd` is your own working directory, which is how the fleet knows who is speaking; pass it every time. Handles come back on every answer and read like @backend or @07-pending-and-resume. Asking does not type into anyone's screen, so it never interrupts the session you ask.\n\nUse this rather than sendToTerminals: that types into a session the user is watching, this holds a conversation. Do not use it to answer a terminal's own permission or choice dialog -- that is the user's.",
+            "Reach the other terminals the user has open in Bolt. You are one of several sessions working side by side -- the user watches all of them on one Bolt board, and this is how you speak in it.\n\nWith `to`, you ask one of them and the answer comes back as this tool's result: use it when the question belongs to another repo rather than yours -- whether the backend already exposes a mutation, which port a sibling took, what contract another worktree settled on. You get a real answer instead of guessing or inventing an interface. Without `to`, you post a notice for the user and the rest of the fleet: say so when you take a port, change a shared contract, or find something the others would be wrong without.\n\n`cwd` is your own working directory, which is how the fleet knows who is speaking; pass it every time. Handles come back on every answer and read like @backend or @07-pending-and-resume. Asking does not type into anyone's screen, so it never interrupts the session you ask.\n\nUse this rather than sendToTerminals: that types into a session the user is watching, this holds a conversation. Do not use it to answer a terminal's own permission or choice dialog -- that is the user's.",
           inputSchema: {
             type: "object",
             properties: {
@@ -625,24 +625,6 @@ class McpServer {
               },
             },
             required: ["cwd", "text"],
-          },
-        },
-        {
-          name: "runWorkflow",
-          description:
-            "Bolt's Agents panel runs a saved workflow across a group's worktrees: it spawns the terminals, types each step when the one before it settles, and stops a lane rather than talking over a blocked one. This starts, pauses, stops or reports one.\n\n`status` (the default) is the one to reach for: it names every lane, the step it sits on and its state, so \"where is the project\" is answered without reading a single terminal. `start` needs the workflow by name and the repo as cwd; `group` is the Bolt tab group holding the worktrees, as /bolt setup deps named it.\n\nThe runner never merges and never answers a dialog. A lane that needs the user stops and waits for them.",
-          inputSchema: {
-            type: "object",
-            properties: {
-              action: {
-                type: "string",
-                enum: ["start", "pause", "stop", "status"],
-                description: "What to do. Default `status`.",
-              },
-              workflow: { type: "string", description: "The workflow's name, for `start`." },
-              cwd: { type: "string", description: "The repo the hub session runs in, for `start`." },
-              group: { type: "string", description: "The tab group holding the worktrees. Defaults to the repo itself." },
-            },
           },
         },
         {

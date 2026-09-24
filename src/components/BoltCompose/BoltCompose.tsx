@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { ArrowUpIcon } from "@phosphor-icons/react";
-import { boltComposeTargetAtom, boltForkAtom, hubTargetsAtom, parsePost, submitPostAtom, type HubTarget } from "../../stores/fleetStore";
+import { boltComposeTargetAtom, hubTargetsAtom, parsePost, type HubTarget } from "../../stores/fleetStore";
+import { forkOrRunAtom, submitBoltAtom } from "../../stores/boltCommandStore";
 import { MentionMenu, useMentionPicker } from "../Editor/useMentionPicker";
 
 // A tab with one terminal answers only to the workspace handle; with several, each has its own.
@@ -12,8 +13,8 @@ const handleFor = (targets: HubTarget[], sessionId: string | null) => {
 };
 
 const Composer: React.FC<{ targets: HubTarget[]; initial: string; onClose: () => void }> = ({ targets, initial, onClose }) => {
-  const submit = useSetAtom(submitPostAtom);
-  const fork = useSetAtom(boltForkAtom);
+  const submit = useSetAtom(submitBoltAtom);
+  const fork = useSetAtom(forkOrRunAtom);
   const { text, matches, sel, setSel, accept, onPickerKey, inputProps, inputRef } = useMentionPicker(targets, initial);
   const plan = parsePost(text, targets.map((t) => t.handle));
   const addressed = targets.find((t) => t.handle === plan.to);

@@ -1,0 +1,284 @@
+import { atom, getDefaultStore } from "jotai";
+import { openWorkspaceTerminalAtom, terminalStatusAtom } from "./editorStore";
+import { dispatchToTerminals, readiness } from "./terminalSendStore";
+import {
+  ME,
+  boltForkAtom,
+  forkFrom,
+  hubTargetsAtom,
+  hubThreadAtom,
+  postAtom,
+  runHop,
+  submitPostAtom,
+  type HubEntry,
+  type HubMember,
+  type HubStep,
+} from "./fleetStore";
+import { handleToolCall, runPalette } from "../hooks/useMcpBridge";
+import { update } from "../services/git/gitBranchOperations";
+import { fetch as gitFetch, push as gitPush } from "../services/git/gitRemoteOperations";
+import {
+  answerTail,
+  fill,
+  listOf,
+  matchCommand,
+  newId,
+  parseAnswer,
+  truthy,
+  type BoltCommand,
+  type BoltNode,
+  type Vars,
+} from "../services/boltCommands/types";
+
+export const boltCommandsAtom = atom<BoltCommand[]>([]);
+
+const store = getDefaultStore();
+const POLL_MS = 1500;
+// A send whose command outruns the poll is never seen busy, so settling has a floor too.
+const SETTLE_MS = 6000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+type Job = Extract<HubEntry, { kind: "job" }>;
+
+const patchJob = (id: string, fn: (e: Job) => Job) =>
+  store.set(hubThreadAtom, store.get(hubThreadAtom).map((e) => (e.id === id && e.kind === "job" ? fn(e) : e)));
+
+function openStep(jobId: string, label: string, status: HubStep["status"] = "running"): number {
+  let at = -1;
+  patchJob(jobId, (e) => {
+    at = e.steps.length;
+    return { ...e, steps: [...e.steps, { handle: "", label, prompt: "", status, reply: "" }] };
+  });
+  return at;
+}
+
+const closeStep = (jobId: string, at: number, status: HubStep["status"], reply = "") =>
+  patchJob(jobId, (e) => ({ ...e, steps: e.steps.map((s, i) => (i === at ? { ...s, status, reply } : s)) }));
+
+const approvals = new Map<string, () => void>();
+
+export const continueApprovalAtom = atom(null, (_get, _set, p: { jobId: string; at: number }) => {
+  const key = `${p.jobId}:${p.at}`;
+  approvals.get(key)?.();
+  approvals.delete(key);
+});
+
+// A slot name, `{slot}`, or a literal `@handle` all name a target.
+function membersOf(ref: string, vars: Vars): HubMember[] {
+  let h = fill(ref, vars).trim().replace(/^@/, "").toLowerCase();
+  const bound = vars[h];
+  if (typeof bound === "string") h = bound;
+  const target = store.get(hubTargetsAtom).find((t) => t.handle === h);
+  if (!target) throw new Error(`no target @${h || ref}`);
+  return target.members;
+}
+
+async function sessionFor(member: HubMember): Promise<string> {
+  return member.sessionId ?? (await store.set(openWorkspaceTerminalAtom, member.cwd));
+}
+
+// Blocked counts as busy: a dialog the user answers in the terminal lets the node carry on.
+async function waitIdle(sessionId: string) {
+  const start = Date.now();
+  let seenBusy = false;
+  let ticks = 0;
+  for (;;) {
+    await sleep(POLL_MS);
+    const r = readiness(store.get(terminalStatusAtom)[sessionId]);
+    if (r === "gone" && Date.now() - start > SETTLE_MS) throw new Error("the terminal closed");
+    if (r !== "ready") {
+      seenBusy = true;
+      ticks = 0;
+      continue;
+    }
+    ticks += 1;
+    if (seenBusy ? ticks >= 2 : Date.now() - start > SETTLE_MS) return;
+  }
+}
+
+async function type(sessionId: string, text: string) {
+  dispatchToTerminals(store.get, store.set, [sessionId], text);
+  await waitIdle(sessionId);
+}
+
+async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): Promise<string> {
+  const arg = (k: string) => fill(node.args[k] ?? "", vars).trim();
+  const tool = async (name: string, args: Record<string, unknown>) => {
+    const res = await handleToolCall(name, args);
+    const text = res.content.map((c) => (c.type === "text" ? c.text : "")).join("\n");
+    if (res.isError) throw new Error(text);
+    return text;
+  };
+  if (node.action === "palette") {
+    const err = await runPalette(arg("command"));
+    if (err) throw new Error(err);
+    return `ran ${arg("command")}`;
+  }
+  const member = membersOf(node.args.target ?? "", vars)[0];
+  const git = { directory: member.cwd, args: [], verbose: false };
+  switch (node.action) {
+    case "createWorktrees":
+      return tool("createWorktrees", {
+        cwd: member.cwd,
+        branches: listOf(node.args.branches ?? "", vars),
+        parent: arg("parent") || undefined,
+        group: arg("group") || undefined,
+      });
+    case "startAgents":
+      return tool("startAgents", { paths: [member.cwd], prompt: arg("prompt") });
+    case "sync":
+      await update(git);
+      return `synced ${member.handle}`;
+    case "fetch":
+      await gitFetch(git);
+      return `fetched ${member.handle}`;
+    case "push":
+      await gitPush(git);
+      return `pushed ${member.handle}`;
+  }
+}
+
+async function fetchNode(node: Extract<BoltNode, { kind: "fetch" }>, vars: Vars): Promise<string | string[]> {
+  const member = membersOf(node.target, vars)[0];
+  const prompt = fill(node.prompt, vars) + answerTail(node.into, node.as);
+  let text: string;
+  if (node.mode === "live") {
+    const sessionId = member.sessionId;
+    const pid = sessionId ? store.get(terminalStatusAtom)[sessionId]?.claudePid : null;
+    if (!sessionId || !pid) throw new Error(`@${member.handle} has no live claude session`);
+    await type(sessionId, prompt);
+    const brief = await window.claude.sessionBrief(pid);
+    text = [...(brief?.messages ?? [])].reverse().find((m) => m.role === "assistant")?.text ?? "";
+  } else {
+    const resume = await forkFrom(member, store.get(terminalStatusAtom), "addressee");
+    const hop = await runHop(member.cwd, prompt, resume);
+    if (hop.error) throw new Error(hop.error);
+    text = hop.text;
+  }
+  const v = parseAnswer(text, node.into, node.as);
+  if (v === null) throw new Error(`no "${node.into}" in @${member.handle}'s answer: ${text.slice(-200)}`);
+  return v;
+}
+
+function label(node: BoltNode, vars: Vars): string {
+  switch (node.kind) {
+    case "in-app":
+      return `${node.action} ${fill(node.args.target || node.args.command || "", vars)}`.trim();
+    case "fetch":
+      return `fetch ${fill(node.target, vars)} → ${node.into}: ${node.as}`;
+    case "send":
+      return `send ${fill(node.target, vars)}: ${fill(node.text, vars)}`;
+    case "for-each":
+      return `for each ${node.item} in ${node.over}`;
+    case "if":
+      return `if ${node.var} ${node.op}${node.op === "equals" ? ` ${node.value}` : ""}`;
+    case "approve":
+      return "approve";
+  }
+}
+
+async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<void> {
+  for (const node of nodes) {
+    const at = openStep(jobId, label(node, vars));
+    try {
+      if (node.kind === "in-app") {
+        closeStep(jobId, at, "done", await inApp(node, vars));
+      } else if (node.kind === "fetch") {
+        const v = await fetchNode(node, vars);
+        vars[node.into] = v;
+        closeStep(jobId, at, "done", Array.isArray(v) ? JSON.stringify(v) : v);
+      } else if (node.kind === "send") {
+        const text = fill(node.text, vars);
+        await Promise.all(membersOf(node.target, vars).map(async (m) => type(await sessionFor(m), text)));
+        closeStep(jobId, at, "done");
+      } else if (node.kind === "for-each") {
+        const items = listOf(node.over, vars);
+        closeStep(jobId, at, "done", items.join(", ") || "nothing to run");
+        await Promise.all(items.map((it) => runNodes(jobId, node.body, { ...vars, [node.item || "item"]: it })));
+      } else if (node.kind === "if") {
+        const v = vars[node.var.replace(/^\{|\}$/g, "")];
+        const yes =
+          node.op === "equals" ? String(v ?? "") === fill(node.value, vars) : node.op === "empty" ? !truthy(v) : truthy(v);
+        closeStep(jobId, at, "done", yes ? "then" : "else");
+        await runNodes(jobId, yes ? node.then : node.else, vars);
+      } else {
+        patchJob(jobId, (e) => ({
+          ...e,
+          steps: e.steps.map((s, i) => (i === at ? { ...s, status: "waiting", reply: fill(node.say, vars) } : s)),
+        }));
+        await new Promise<void>((resolve) => approvals.set(`${jobId}:${at}`, resolve));
+        closeStep(jobId, at, "done", fill(node.say, vars));
+      }
+    } catch (err: any) {
+      closeStep(jobId, at, "failed", err?.message || String(err));
+      throw err;
+    }
+  }
+}
+
+async function runCommand(command: BoltCommand, text: string, vars: Vars) {
+  const jobId = newId("run:");
+  store.set(postAtom, { id: jobId, kind: "job", ask: text, to: command.keyword, run: command.keyword, from: null, steps: [], status: "running" });
+  try {
+    await runNodes(jobId, command.nodes, vars);
+    patchJob(jobId, (e) => ({ ...e, status: "done" }));
+  } catch (err: any) {
+    patchJob(jobId, (e) => ({ ...e, status: "failed", error: err?.message || String(err) }));
+  }
+}
+
+// Returns true when the text named a Bolt command, so the caller does not also deliver it.
+function tryRun(text: string): boolean {
+  const handles = store.get(hubTargetsAtom).map((t) => t.handle);
+  const m = matchCommand(text, store.get(boltCommandsAtom), handles);
+  if (!m) return false;
+  if (m.missing.length) {
+    store.set(postAtom, { id: newId("say:"), kind: "say", from: ME, text });
+    store.set(postAtom, {
+      id: newId("say:"),
+      kind: "say",
+      from: ME,
+      text: `${m.command.keyword} needs ${m.missing.map((s) => `@${s}`).join(", ")}.`,
+    });
+    return true;
+  }
+  void runCommand(m.command, text, { ...m.bound, input: m.input });
+  return true;
+}
+
+export const submitBoltAtom = atom(null, async (_get, set, text: string) => {
+  if (!tryRun(text)) await set(submitPostAtom, text);
+});
+
+export const forkOrRunAtom = atom(null, async (_get, set, p: { sessionId: string; text: string }) => {
+  if (!tryRun(p.text)) await set(boltForkAtom, p);
+});
+
+const FILE = "bolt-commands.json";
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let loaded = false;
+
+export function flushBoltCommands() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  if (loaded) void window.store.write(FILE, { commands: store.get(boltCommandsAtom) });
+}
+
+export async function initBoltCommands(): Promise<() => void> {
+  try {
+    const saved = await window.store.read(FILE);
+    if (Array.isArray(saved?.commands)) store.set(boltCommandsAtom, saved.commands as BoltCommand[]);
+  } catch {
+    // Nothing saved yet.
+  }
+  loaded = true;
+  window.addEventListener("beforeunload", flushBoltCommands);
+  const unsub = store.sub(boltCommandsAtom, () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushBoltCommands, 500);
+  });
+  return () => {
+    unsub();
+    window.removeEventListener("beforeunload", flushBoltCommands);
+  };
+}
