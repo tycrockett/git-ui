@@ -5,6 +5,13 @@ import { liveColumnsDirAtom, FLEET_DIR } from "../../stores/editorStore";
 import { enterFleetAtom, hubThreadAtom } from "../../stores/fleetStore";
 
 const ELECTRIC = "#5cd3ff";
+const STRIKE = `@media (prefers-reduced-motion: no-preference) {
+  @keyframes bolt-strike {
+    0%, 6%, 11%, 20%, 100% { color: inherit; filter: none; }
+    8%, 16% { color: #fff; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 6px #fff); }
+  }
+  .bolt-strike { animation: bolt-strike 1.6s linear infinite; }
+}`;
 const ON_ELECTRIC = "#032536";
 
 export const FleetRow: React.FC = () => {
@@ -16,6 +23,7 @@ export const FleetRow: React.FC = () => {
 
   return (
     <div className="flex-shrink-0 px-1 pt-1.5 pb-2">
+      <style>{STRIKE}</style>
       <div
         onClick={() => enterFleet()}
         title="Bolt — the board and your Bolt commands"
@@ -26,7 +34,7 @@ export const FleetRow: React.FC = () => {
           fontWeight: active || loading ? 600 : undefined,
         }}
       >
-        <LightningIcon size={14} weight="fill" className="flex-shrink-0" />
+        <LightningIcon size={14} weight="fill" className={`flex-shrink-0 ${loading ? "bolt-strike" : ""}`} />
         <span className="truncate text-sm">Bolt</span>
         {jobs.length > 0 && (
           <span

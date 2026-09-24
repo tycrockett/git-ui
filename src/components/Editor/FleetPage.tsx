@@ -123,7 +123,7 @@ const JobCard: React.FC<{ entry: Job; now: number }> = ({ entry, now }) => {
   return (
     <Card running={entry.status === "running" && !waiting}>
       <div className="flex items-center gap-2 px-3 pt-2.5 pb-2">
-        <StatusIcon status={status} size={16} />
+        {status !== "running" && <StatusIcon status={status} size={16} />}
         <Chip Icon={kind.Icon}>{kind.label}</Chip>
         <span className="ml-auto text-[10px] tabular-nums" style={{ color: FAINT }}>
           {waiting ? "waiting on you" : span(entry.startedAt, entry.endedAt, now)}
