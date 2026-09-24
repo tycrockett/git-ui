@@ -20,7 +20,7 @@ import {
 } from "../../stores/searchStore";
 import { bucketByGroup, numberedRows } from "../workspaces/workspaceActions";
 import { activateHintsAtom } from "../../stores/hintStore";
-import { composeRequestAtom, hubTargetsAtom } from "../../stores/fleetStore";
+import { composeRequestAtom, enterFleetAtom, hubTargetsAtom } from "../../stores/fleetStore";
 import { activatePaneOverlayAtom } from "../../stores/paneOverlayStore";
 import { activateWorkspaceOverlayAtom } from "../../stores/workspaceOverlayStore";
 import type { Tab } from "../../types/app";
@@ -90,6 +90,21 @@ export function parseKeyCombo(str: string): KeyCombo {
 
 // --- Event matching ---
 
+// Same reason as digits: ⇧; arrives as ":", so punctuation matches on the physical key.
+const PUNCTUATION_CODES: Record<string, string> = {
+  ";": "Semicolon",
+  "'": "Quote",
+  "[": "BracketLeft",
+  "]": "BracketRight",
+  ",": "Comma",
+  ".": "Period",
+  "/": "Slash",
+  "\\": "Backslash",
+  "-": "Minus",
+  "=": "Equal",
+  "`": "Backquote",
+};
+
 export function matchesEvent(event: KeyboardEvent, combo: KeyCombo): boolean {
   if (event.metaKey !== combo.meta) return false;
   if (event.ctrlKey !== combo.ctrl) return false;
@@ -97,6 +112,7 @@ export function matchesEvent(event: KeyboardEvent, combo: KeyCombo): boolean {
   if (event.altKey !== combo.alt) return false;
   // Shift reshapes the printed key (⇧1 arrives as "!"), so digits match on code.
   if (/^[0-9]$/.test(combo.key) && event.code === `Digit${combo.key}`) return true;
+  if (PUNCTUATION_CODES[combo.key] === event.code) return true;
   return event.key.toLowerCase() === combo.key;
 }
 
@@ -142,6 +158,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+'", command: "panes.activate" },
   { key: "cmd+;", command: "bolt.compose" },
   { key: "ctrl+;", command: "bolt.compose" },
+  { key: "cmd+shift+:", command: "bolt.board" },
+  { key: "ctrl+shift+:", command: "bolt.board" },
   { key: "cmd+`",  command: "editor.openTerminal" },
   { key: "ctrl+`", command: "editor.openTerminal" },
   { key: "cmd+shift+y",  command: "sidebar.nudgeWidth" },
@@ -265,6 +283,9 @@ export function createCommandHandlers(deps: {
     },
     "hints.bolt": () => {
       store.set(activateHintsAtom, ["bolt-node", "bolt", "bolt-card", "overlay"]);
+    },
+    "bolt.board": () => {
+      store.set(enterFleetAtom);
     },
     "bolt.compose": () => {
       const directory = settingsRef.current?.directory;
