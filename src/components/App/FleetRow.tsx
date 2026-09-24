@@ -1,12 +1,14 @@
 import React from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { FlowArrowIcon } from "@phosphor-icons/react";
+import { FlowArrowIcon, SpinnerIcon } from "@phosphor-icons/react";
 import { liveColumnsDirAtom, FLEET_DIR } from "../../stores/editorStore";
-import { enterFleetAtom } from "../../stores/fleetStore";
+import { enterFleetAtom, hubThreadAtom } from "../../stores/fleetStore";
 
 export const FleetRow: React.FC = () => {
   const active = useAtomValue(liveColumnsDirAtom) === FLEET_DIR;
   const enterFleet = useSetAtom(enterFleetAtom);
+  const jobs = useAtomValue(hubThreadAtom).filter((e) => e.kind === "job" && e.status === "running");
+  const waiting = jobs.some((e) => e.kind === "job" && e.steps.some((s) => s.status === "waiting"));
 
   return (
     <div className="flex-shrink-0 px-1 pt-1">
@@ -22,6 +24,16 @@ export const FleetRow: React.FC = () => {
       >
         <FlowArrowIcon size={12} className="flex-shrink-0" />
         <span className="truncate text-sm">Bolt</span>
+        {jobs.length > 0 && (
+          <span
+            className="ml-auto flex items-center gap-1 text-[10px]"
+            title={waiting ? "A run is waiting on you" : `${jobs.length} running`}
+            style={{ color: waiting ? "var(--theme-warning, #e5c07b)" : "var(--theme-accent)" }}
+          >
+            {!waiting && <SpinnerIcon size={11} className="animate-spin" />}
+            {waiting ? "waiting" : jobs.length > 1 ? jobs.length : null}
+          </span>
+        )}
       </div>
     </div>
   );
