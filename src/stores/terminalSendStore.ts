@@ -10,12 +10,23 @@ import {
 // per session rather than racing.
 const writeQueues = new Map<string, Promise<unknown>>();
 
-export function queueWrite(sessionId: string, data: string): Promise<void> {
+export function queueWrite(sessionId: string, data: string, delayMs = 0): Promise<void> {
   const next = (writeQueues.get(sessionId) ?? Promise.resolve())
     .catch(() => {})
+    .then(() => delayMs && new Promise((r) => setTimeout(r, delayMs)))
     .then(() => window.pty.write(sessionId, data));
   writeQueues.set(sessionId, next);
   return next.then(() => {});
+}
+
+const PASTE_SETTLE_MS = 150;
+
+// A raw newline submits mid-message, and an Enter in the same write as a paste is swallowed into it.
+export function queueSubmit(sessionId: string, text: string): Promise<void> {
+  const pasted = text.startsWith("\x1b[200~");
+  if (!pasted && !text.includes("\n")) return queueWrite(sessionId, text + "\r");
+  void queueWrite(sessionId, pasted ? text : `\x1b[200~${text}\x1b[201~`);
+  return queueWrite(sessionId, "\r", PASTE_SETTLE_MS);
 }
 
 // Most recently active first. Tab order is creation order, so the untouched list puts
@@ -115,7 +126,7 @@ export function dispatchToTerminals(get: Getter, set: Setter, ids: string[], tex
   for (const sessionId of ids) {
     // Anything already queued here goes first, or a second send would jump the line.
     if (readiness(status[sessionId]) === "ready" && !pend[sessionId]?.length) {
-      void queueWrite(sessionId, text + "\r");
+      void queueSubmit(sessionId, text);
     } else {
       pend[sessionId] = [...(pend[sessionId] ?? []), text];
     }
@@ -181,7 +192,7 @@ export const drainPendingAtom = atom(null, (get, set) => {
     }
     // ponytail: one line per poll -- the prompt has to come back before the next can be
     // typed, and the poll is the only evidence that it has.
-    void queueWrite(id, queue[0] + "\r");
+    void queueSubmit(id, queue[0]);
     changed = true;
     if (queue.length > 1) next[id] = queue.slice(1);
   }
