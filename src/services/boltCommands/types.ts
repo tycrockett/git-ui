@@ -1,14 +1,5 @@
 export type InAppAction = "createWorktrees" | "startAgents" | "sync" | "fetch" | "push" | "palette";
 
-export const IN_APP_ACTIONS: Record<InAppAction, { label: string; args: string[] }> = {
-  createWorktrees: { label: "Create worktrees", args: ["target", "branches", "parent", "group"] },
-  startAgents: { label: "Start agents", args: ["target", "prompt"] },
-  sync: { label: "Sync (pull base)", args: ["target"] },
-  fetch: { label: "Git fetch", args: ["target"] },
-  push: { label: "Git push", args: ["target"] },
-  palette: { label: "Palette command", args: ["command"] },
-};
-
 export type FetchType = "string" | "string[]" | "number" | "boolean";
 
 export type BoltNode =
@@ -19,31 +10,19 @@ export type BoltNode =
   | { id: string; kind: "if"; var: string; op: "empty" | "not-empty" | "equals"; value: string; then: BoltNode[]; else: BoltNode[] }
   | { id: string; kind: "approve"; say: string };
 
-export type NodeKind = BoltNode["kind"];
-
 export type BoltCommand = {
   id: string;
   name: string;
   keyword: string;
   // Slot names; invoking binds the @handles that follow the keyword to them in order.
   targets: string[];
-  nodes: BoltNode[];
+  script: string;
 };
 
 export type Vars = Record<string, string | string[]>;
 
 let seq = 0;
 export const newId = (p: string) => `${p}${Date.now().toString(36)}${++seq}`;
-
-export function newNode(kind: NodeKind): BoltNode {
-  const id = newId("n");
-  if (kind === "in-app") return { id, kind, action: "createWorktrees", args: {} };
-  if (kind === "fetch") return { id, kind, target: "", prompt: "", as: "string", into: "", mode: "fork" };
-  if (kind === "send") return { id, kind, target: "", text: "" };
-  if (kind === "for-each") return { id, kind, over: "", item: "item", body: [] };
-  if (kind === "if") return { id, kind, var: "", op: "not-empty", value: "", then: [], else: [] };
-  return { id, kind, say: "" };
-}
 
 export function fill(text: string, vars: Vars): string {
   return text.replace(/\{([\w.-]+)\}/g, (whole, key: string) => {
@@ -115,4 +94,114 @@ export function matchCommand(text: string, commands: BoltCommand[], handles: str
   const missing = command.targets.filter((slot) => !bound[slot]);
   const input = rest.replace(/@([a-z0-9/-]+)/gi, "").trim();
   return { command, bound, missing, input };
+}
+
+export type ScriptError = { line: number; message: string };
+
+type Item = { line: number; indent: number; word: string; rest: string };
+
+const ACTION_WORDS: Record<string, InAppAction> = {
+  createWorktrees: "createWorktrees",
+  startAgents: "startAgents",
+  sync: "sync",
+  "git-fetch": "fetch",
+  push: "push",
+};
+
+const SYNTAX: Record<string, string> = {
+  fetch: "#fetch [live] {t1} <question> as $var[:type]",
+  send: "#send <text> to {t1}",
+  "for-each": "#for-each {list} as $item",
+  if: "#if {var} empty | not-empty | = <value>",
+};
+
+// `key=value` pairs where a value may hold spaces: it runs until the next ` key=`.
+function pairs(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of text.split(/\s+(?=[\w-]+=)/)) {
+    const eq = part.indexOf("=");
+    if (eq > 0) out[part.slice(0, eq).trim()] = part.slice(eq + 1).trim();
+  }
+  return out;
+}
+
+function items(script: string): Item[] {
+  const out: Item[] = [];
+  script.split("\n").forEach((raw, i) => {
+    const text = raw.replace(/\t/g, "  ");
+    if (!text.trim()) return;
+    const indent = text.length - text.trimStart().length;
+    const head = /^#([\w-]+)\s*([\s\S]*)$/.exec(text.trim());
+    if (head) out.push({ line: i + 1, indent, word: head[1], rest: head[2] });
+    else if (out.length) out[out.length - 1].rest += `\n${text.trim()}`;
+    else out.push({ line: i + 1, indent, word: "", rest: text.trim() });
+  });
+  return out;
+}
+
+export function parseScript(script: string): { nodes: BoltNode[]; errors: ScriptError[] } {
+  const all = items(script);
+  const errors: ScriptError[] = [];
+  const fail = (it: Item, message: string) => errors.push({ line: it.line, message });
+
+  const block = (start: number, indent: number): { nodes: BoltNode[]; next: number } => {
+    const nodes: BoltNode[] = [];
+    let i = start;
+    while (i < all.length && all[i].indent >= indent) {
+      const it = all[i];
+      let j = i + 1;
+      while (j < all.length && all[j].indent > it.indent) j++;
+      const kids = () => block(i + 1, all[i + 1]?.indent ?? 0).nodes;
+      const hasKids = j > i + 1;
+      const node = one(it, hasKids ? kids : () => []);
+      if (hasKids && node && node.kind !== "for-each" && node.kind !== "if")
+        fail(all[i + 1], "only #for-each and #if take indented lines");
+      i = j;
+      if (node?.kind === "if" && all[i]?.word === "else" && all[i].indent === it.indent) {
+        const e = i;
+        i++;
+        while (i < all.length && all[i].indent > it.indent) i++;
+        node.else = i > e + 1 ? block(e + 1, all[e + 1].indent).nodes : [];
+      }
+      if (node) nodes.push(node);
+    }
+    return { nodes, next: i };
+  };
+
+  const one = (it: Item, kids: () => BoltNode[]): BoltNode | null => {
+    const id = newId("n");
+    const rest = it.rest.trim();
+    const m = (re: RegExp) => re.exec(rest);
+    const bad = () => (fail(it, `expected ${SYNTAX[it.word]}`), null);
+    if (!it.word) return fail(it, "a node starts with #, e.g. #fetch or #send"), null;
+    if (it.word === "fetch") {
+      const f = m(/^(live\s+)?(\S+)\s+([\s\S]+?)\s+as\s+\$([\w.-]+)(?::(string\[\]|string|number|boolean))?$/i);
+      if (!f) return bad();
+      return { id, kind: "fetch", mode: f[1] ? "live" : "fork", target: f[2], prompt: f[3], into: f[4], as: (f[5] as FetchType) || "string" };
+    }
+    if (it.word === "send") {
+      const s = m(/^([\s\S]+?)\s+to\s+(\{[\w.-]+\}|@[\w/-]+|[\w-]+)$/);
+      return s ? { id, kind: "send", text: s[1], target: s[2] } : bad();
+    }
+    if (it.word === "for-each") {
+      const f = m(/^(\S+)\s+as\s+\$([\w.-]+)$/);
+      return f ? { id, kind: "for-each", over: f[1], item: f[2], body: kids() } : bad();
+    }
+    if (it.word === "if") {
+      const c = m(/^(\S+)\s+(empty|not-empty|=\s*([\s\S]*))$/);
+      if (!c) return bad();
+      const op = c[2] === "empty" ? "empty" : c[2] === "not-empty" ? "not-empty" : "equals";
+      return { id, kind: "if", var: c[1].replace(/^\{|\}$/g, ""), op, value: c[3] ?? "", then: kids(), else: [] };
+    }
+    if (it.word === "approve") return { id, kind: "approve", say: rest };
+    if (it.word === "run") return rest ? { id, kind: "in-app", action: "palette", args: { command: rest } } : (fail(it, "expected #run <palette command>"), null);
+    if (it.word === "else") return fail(it, "#else must follow an #if at the same indent"), null;
+    const action = ACTION_WORDS[it.word];
+    if (!action) return fail(it, `unknown #${it.word}`), null;
+    const [target = "", ...more] = rest.split(/\s+/);
+    if (!target || target.includes("=")) return fail(it, `expected #${it.word} {target} …`), null;
+    return { id, kind: "in-app", action, args: { target, ...pairs(more.join(" ")) } };
+  };
+
+  return { nodes: block(0, 0).nodes, errors };
 }
