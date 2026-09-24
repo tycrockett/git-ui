@@ -1,10 +1,11 @@
 import { atom, getDefaultStore } from "jotai";
-import { openWorkspaceTerminalAtom, terminalStatusAtom } from "./editorStore";
+import { openWorkspaceTerminalAtom, terminalsByWorkspaceAtom, terminalStatusAtom } from "./editorStore";
 import { dispatchToTerminals, readiness } from "./terminalSendStore";
 import {
   ME,
   boltForkAtom,
   forkFrom,
+  hubMembersAtom,
   hubTargetsAtom,
   hubThreadAtom,
   postAtom,
@@ -65,9 +66,23 @@ export const continueApprovalAtom = atom(null, (_get, _set, p: { jobId: string; 
   approvals.delete(key);
 });
 
-// A slot name, `{slot}`, or a literal `@handle` all name a target.
+const SESSION = "session:";
+
+// A handle names a workspace's newest terminal, so a terminal #create made is held by its session id instead.
+function sessionMember(sessionId: string): HubMember {
+  const known = store.get(hubMembersAtom).find((m) => m.sessionId === sessionId);
+  if (known) return known;
+  const term = Object.values(store.get(terminalsByWorkspaceAtom)).flat().find((t) => t.sessionId === sessionId);
+  if (!term) throw new Error("the terminal it made has closed");
+  return { handle: term.cwd.split("/").pop() || "terminal", name: term.name || "terminal", cwd: term.cwd, sessionId };
+}
+
+// A slot name, `{slot}`, a `#create … as $x` var, or a literal `@handle` all name a target.
 function membersOf(ref: string, vars: Vars): HubMember[] {
-  let h = fill(ref, vars).trim().replace(/^@/, "").toLowerCase();
+  const raw = fill(ref, vars).trim();
+  const held = raw.startsWith(SESSION) ? raw : vars[raw.replace(/^[{@]|\}$/g, "")];
+  if (typeof held === "string" && held.startsWith(SESSION)) return [sessionMember(held.slice(SESSION.length))];
+  let h = raw.replace(/^@/, "").toLowerCase();
   const bound = vars[h];
   if (typeof bound === "string") h = bound;
   const target = store.get(hubTargetsAtom).find((t) => t.handle === h);
@@ -124,21 +139,30 @@ async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): P
   const member = membersOf(node.args.target ?? "", vars)[0];
   const git = { directory: member.cwd, args: [], verbose: false };
   switch (node.action) {
-    case "createWorktrees":
-      return tool("createWorktrees", {
+    case "createWorktrees": {
+      const out = await tool("createWorktrees", {
         cwd: member.cwd,
         branches: listOf(node.args.branches ?? "", vars),
         parent: arg("parent") || undefined,
         group: arg("group") || undefined,
       });
+      if (node.args.as) {
+        const paths: string[] = (JSON.parse(out).created ?? []).map((c: { path: string }) => c.path);
+        const targets = store.get(hubTargetsAtom).filter((t) => t.kind === "workspace");
+        vars[node.args.as] = paths.map((p) => targets.find((t) => t.members[0].cwd === p)?.handle ?? p);
+      }
+      return out;
+    }
     case "startAgents": {
       const out = await tool("startAgents", { paths: [member.cwd], prompt: arg("prompt") });
       const started: Array<{ sessionId: string }> = JSON.parse(out).started ?? [];
       await Promise.all(started.map((s) => waitForClaude(s.sessionId)));
+      if (node.args.as && started[0]) vars[node.args.as] = SESSION + started[0].sessionId;
       return `claude started in ${member.handle}`;
     }
     case "terminal": {
       const sessionId = await store.set(openWorkspaceTerminalAtom, member.cwd);
+      if (node.args.as) vars[node.args.as] = SESSION + sessionId;
       if (arg("command")) dispatchToTerminals(store.get, store.set, [sessionId], arg("command"));
       return `terminal opened in ${member.handle}${arg("command") ? `: ${arg("command")}` : ""}`;
     }

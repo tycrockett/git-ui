@@ -108,7 +108,7 @@ const ACTION_WORDS: Record<string, InAppAction> = {
 
 const CREATE_OBJECTS: Record<string, InAppAction> = { terminal: "terminal", claude: "startAgents", worktree: "createWorktrees" };
 const QUOTED_ARG: Partial<Record<InAppAction, string>> = { terminal: "command", startAgents: "prompt" };
-const CREATE_SYNTAX = "expected #create {target} terminal | claude | worktree …";
+const CREATE_SYNTAX = "expected #create {target} terminal | claude | worktree … [as $name]";
 
 const SYNTAX: Record<string, string> = {
   fetch: "#fetch [live] {t1} <question> as $var[:type]",
@@ -201,8 +201,10 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
     let words = rest;
     let action = ACTION_WORDS[it.word];
     if (it.word === "create") {
-      const quote = /\s"([^"]*)"\s*/.exec(` ${rest}`);
-      const plain = quote ? ` ${rest}`.replace(quote[0], " ").trim() : rest;
+      const named = /\s+as\s+\$([\w.-]+)$/.exec(rest);
+      const body = named ? rest.slice(0, named.index) : rest;
+      const quote = /\s"([^"]*)"\s*/.exec(` ${body}`);
+      const plain = quote ? ` ${body}`.replace(quote[0], " ").trim() : body;
       const [a = "", b = "", ...after] = plain.split(/\s+/);
       const objectFirst = a in CREATE_OBJECTS;
       action = CREATE_OBJECTS[objectFirst ? a : b];
@@ -210,7 +212,7 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       const target = objectFirst ? b : a;
       if (!target || target.includes("=")) return fail(it, CREATE_SYNTAX), null;
       const extra = quote && QUOTED_ARG[action] ? { [QUOTED_ARG[action]!]: quote[1] } : {};
-      return { id, kind: "in-app", action, args: { target, ...pairs(after.join(" ")), ...extra } };
+      return { id, kind: "in-app", action, args: { target, ...pairs(after.join(" ")), ...extra, ...(named ? { as: named[1] } : {}) } };
     }
     if (!action) return fail(it, `unknown #${it.word}`), null;
     const [target = "", ...more] = words.split(/\s+/);
