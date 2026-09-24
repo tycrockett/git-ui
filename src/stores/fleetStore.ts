@@ -23,6 +23,8 @@ export type HubStep = {
   status: "pending" | "running" | "waiting" | "done" | "failed";
   reply: string;
   label?: string;
+  startedAt?: number;
+  endedAt?: number;
 };
 
 export type HubEntry =
@@ -37,6 +39,8 @@ export type HubEntry =
       from: string | null;
       delivered?: boolean;
       run?: string;
+      startedAt?: number;
+      endedAt?: number;
       steps: HubStep[];
       status: "running" | "done" | "failed";
       error?: string;
@@ -338,7 +342,8 @@ async function runJob(
     to: p.member.handle,
     from: p.from,
     status: "running",
-    steps: [{ handle: p.member.handle, prompt: p.ask, status: "running", reply: "" }],
+    startedAt: Date.now(),
+    steps: [{ handle: p.member.handle, prompt: p.ask, status: "running", reply: "", startedAt: Date.now() }],
   };
   set(postAtom, entry);
 
@@ -350,7 +355,8 @@ async function runJob(
           ...e,
           status: hop.error ? "failed" : "done",
           error: hop.error,
-          steps: [{ ...e.steps[0], status: hop.error ? "failed" : "done", reply: hop.text || hop.error || "" }],
+          endedAt: Date.now(),
+          steps: [{ ...e.steps[0], status: hop.error ? "failed" : "done", reply: hop.text || hop.error || "", endedAt: Date.now() }],
         }
       : e,
   );

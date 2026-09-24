@@ -1,5 +1,20 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
+import {
+  ChatCircleTextIcon,
+  CheckCircleIcon,
+  CircleIcon,
+  CodeIcon,
+  GitForkIcon,
+  HandPalmIcon,
+  LightningIcon,
+  PauseCircleIcon,
+  SpinnerIcon,
+  TerminalIcon,
+  UserIcon,
+  XCircleIcon,
+  type Icon,
+} from "@phosphor-icons/react";
 import {
   hubTargetsAtom,
   hubThreadAtom,
@@ -7,16 +22,177 @@ import {
   parsePost,
   revealMemberAtom,
   type HubEntry,
+  type HubStep,
   type HubTarget,
 } from "../../stores/fleetStore";
 import { terminalStatusAtom, termBg } from "../../stores/editorStore";
-import { boltCommandsAtom, continueApprovalAtom, submitBoltAtom } from "../../stores/boltCommandStore";
-import { matchCommand } from "../../services/boltCommands/types";
-import { KIND_MARK, MentionMenu, useMentionPicker } from "./useMentionPicker";
+import { boltCommandsAtom, continueApprovalAtom, isScript, submitBoltAtom } from "../../stores/boltCommandStore";
+import { matchCommand, parseScript } from "../../services/boltCommands/types";
+import { paint, ScriptEditor } from "./ScriptEditor";
+import { KIND_MARK } from "./useMentionPicker";
 
-interface FleetPageProps {
-  visible: boolean;
+type Job = Extract<HubEntry, { kind: "job" }>;
+type Status = HubStep["status"] | Job["status"];
+
+const FG = "#fff";
+const MUTED = "rgba(255,255,255,0.72)";
+const FAINT = "rgba(255,255,255,0.5)";
+const PANEL = "rgba(0,0,0,0.28)";
+const LINE = "rgba(255,255,255,0.1)";
+const REPLY_LINES = 6;
+
+const STATUS: Record<Status, { Icon: Icon; color: string; spin?: boolean }> = {
+  pending: { Icon: CircleIcon, color: FAINT },
+  running: { Icon: SpinnerIcon, color: FG, spin: true },
+  waiting: { Icon: PauseCircleIcon, color: "var(--theme-warning, #e5c07b)" },
+  done: { Icon: CheckCircleIcon, color: "var(--theme-success, #98c379)" },
+  failed: { Icon: XCircleIcon, color: "var(--theme-error, #f87171)" },
+};
+
+const StatusIcon: React.FC<{ status: Status; size?: number }> = ({ status, size = 14 }) => {
+  const { Icon, color, spin } = STATUS[status];
+  return <Icon size={size} weight={spin ? "bold" : "fill"} className={`flex-shrink-0 ${spin ? "animate-spin" : ""}`} style={{ color }} />;
+};
+
+// One clock for every running card, so ten cards re-render once a second, not ten times.
+function useNow(active: boolean) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [active]);
+  return now;
 }
+
+const span = (from?: number, to?: number, now = Date.now()) => {
+  if (!from) return "";
+  const s = Math.max(0, Math.round(((to ?? now) - from) / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+};
+
+const Chip: React.FC<{ Icon: Icon; children: React.ReactNode; tone?: string }> = ({ Icon, children, tone = FG }) => (
+  <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium" style={{ background: "rgba(255,255,255,0.14)", color: tone }}>
+    <Icon size={11} weight="bold" />
+    {children}
+  </span>
+);
+
+const Painted: React.FC<{ text: string }> = ({ text }) => (
+  <div className="whitespace-pre-wrap break-words text-xs leading-5" style={{ color: FG, fontFamily: isScript(text) ? "var(--font-mono, ui-monospace, Menlo, monospace)" : undefined }}>
+    {paint(text, null, FG, false)}
+  </div>
+);
+
+const Reply: React.FC<{ text: string }> = ({ text }) => {
+  const [open, setOpen] = useState(false);
+  const lines = text.split("\n");
+  const long = lines.length > REPLY_LINES;
+  return (
+    <div className="pl-6 text-[11px] leading-5" style={{ color: MUTED }}>
+      <div className="whitespace-pre-wrap break-words">{long && !open ? lines.slice(0, REPLY_LINES).join("\n") : text}</div>
+      {long && (
+        <button onClick={() => setOpen(!open)} className="cursor-pointer underline underline-offset-2" style={{ color: FAINT }}>
+          {open ? "show less" : "show all"}
+        </button>
+      )}
+    </div>
+  );
+};
+
+const Card: React.FC<{ running?: boolean; children: React.ReactNode }> = ({ running, children }) => (
+  <div className="relative rounded-2xl overflow-hidden" style={{ background: PANEL }}>
+    {running && <div className="bolt-bar absolute top-0 left-0 h-[2px] w-1/3" style={{ background: FG }} />}
+    {children}
+  </div>
+);
+
+function jobKind(e: Job): { Icon: Icon; label: string } {
+  if (!e.run) return { Icon: GitForkIcon, label: `fork → @${e.to}` };
+  if (e.run === "board") return { Icon: CodeIcon, label: "script" };
+  if (e.run.startsWith("@")) return { Icon: CodeIcon, label: `script · ${e.run}` };
+  return { Icon: LightningIcon, label: `command · ${e.run}` };
+}
+
+const JobCard: React.FC<{ entry: Job; now: number }> = ({ entry, now }) => {
+  const resume = useSetAtom(continueApprovalAtom);
+  const waiting = entry.steps.some((s) => s.status === "waiting");
+  const status: Status = entry.status === "running" && waiting ? "waiting" : entry.status;
+  const kind = jobKind(entry);
+  return (
+    <Card running={entry.status === "running" && !waiting}>
+      <div className="flex items-center gap-2 px-3 pt-2.5 pb-2">
+        <StatusIcon status={status} size={16} />
+        <Chip Icon={kind.Icon}>{kind.label}</Chip>
+        <span className="ml-auto text-[10px] tabular-nums" style={{ color: FAINT }}>
+          {waiting ? "waiting on you" : span(entry.startedAt, entry.endedAt, now)}
+        </span>
+      </div>
+      {entry.run && (
+        <div className="px-3 pb-2">
+          <Painted text={entry.ask} />
+        </div>
+      )}
+      {entry.steps.map((s, i) => (
+        <div key={i} className="px-3 py-1.5 flex flex-col gap-1" style={{ borderTop: `1px solid ${LINE}` }}>
+          <div className="flex items-center gap-2 min-w-0">
+            <StatusIcon status={s.status} />
+            <span className="truncate min-w-0 text-xs" style={{ color: FG }}>
+              {s.label ?? `@${s.handle}`}
+            </span>
+            {s.status === "waiting" ? (
+              <button
+                onClick={() => resume({ jobId: entry.id, at: i })}
+                className="ml-auto px-2.5 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer"
+                style={{ background: FG, color: "var(--theme-accent)" }}
+              >
+                Continue
+              </button>
+            ) : (
+              <span className="ml-auto text-[10px] tabular-nums flex-shrink-0" style={{ color: FAINT }}>
+                {span(s.startedAt, s.endedAt, now)}
+              </span>
+            )}
+          </div>
+          {s.reply && <Reply text={s.reply} />}
+        </div>
+      ))}
+      {entry.error && (
+        <div
+          className="px-3 py-2 text-[11px] flex items-start gap-2"
+          style={{ borderTop: `1px solid ${LINE}`, color: FG, background: "color-mix(in srgb, var(--theme-error, #f87171) 30%, transparent)" }}
+        >
+          <XCircleIcon size={14} weight="fill" className="flex-shrink-0 mt-0.5" />
+          <span className="whitespace-pre-wrap break-words">{entry.error}</span>
+        </div>
+      )}
+    </Card>
+  );
+};
+
+const PostCard: React.FC<{ entry: Extract<HubEntry, { kind: "say" | "ask" }>; handle: string | undefined }> = ({ entry, handle }) => {
+  const mine = entry.from === ME;
+  const ask = entry.kind === "ask";
+  return (
+    <div className={`flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
+      <Chip Icon={mine ? UserIcon : ask ? HandPalmIcon : ChatCircleTextIcon} tone={ask ? "var(--theme-warning, #e5c07b)" : FG}>
+        {mine ? "you" : `@${handle ?? "terminal"}${ask ? " · needs you" : ""}`}
+      </Chip>
+      <div
+        className="max-w-[90%] rounded-2xl px-3.5 py-2"
+        style={{ background: mine ? "rgba(255,255,255,0.16)" : PANEL, boxShadow: ask ? "inset 0 0 0 1px var(--theme-warning, #e5c07b)" : undefined }}
+      >
+        {mine ? (
+          <Painted text={entry.text} />
+        ) : (
+          <div className="whitespace-pre-wrap break-words text-xs leading-5" style={{ color: MUTED }}>
+            {entry.text}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
 
 const TargetRow: React.FC<{ target: HubTarget }> = ({ target }) => {
   const member = target.members[0];
@@ -25,12 +201,12 @@ const TargetRow: React.FC<{ target: HubTarget }> = ({ target }) => {
   const openable = target.kind !== "group" && !!member;
   return (
     <div
-      className={`flex items-center gap-1.5 min-w-0 py-0.5 rounded-[3px] ${target.kind === "terminal" ? "pl-4 pr-1" : "px-1"} ${openable ? "cursor-pointer hover:bg-[var(--theme-bg-hover)]" : ""}`}
+      className={`flex items-center gap-1.5 min-w-0 py-1 rounded-lg ${target.kind === "terminal" ? "pl-4 pr-1" : "px-1.5"} ${openable ? "cursor-pointer hover:bg-white/10" : ""}`}
       title={openable ? `Open ${target.label} — ${target.detail}` : `${target.label} — ${target.detail}`}
       onClick={() => openable && reveal({ cwd: member.cwd, sessionId: member.sessionId })}
     >
       {target.kind === "group" ? (
-        <span className="flex-shrink-0 text-[9px]" style={{ color: "var(--theme-fg-faint)" }}>
+        <span className="flex-shrink-0 text-[9px]" style={{ color: FAINT }}>
           {KIND_MARK.group}
         </span>
       ) : (
@@ -40,85 +216,29 @@ const TargetRow: React.FC<{ target: HubTarget }> = ({ target }) => {
             width: 6,
             height: 6,
             background: member?.sessionId ? termBg(info?.status ?? "idle") : "transparent",
-            border: member?.sessionId ? undefined : "1px dashed var(--theme-fg-faint)",
+            border: member?.sessionId ? "1px solid rgba(255,255,255,0.6)" : `1px dashed ${FAINT}`,
           }}
         />
       )}
-      <span className="text-[11px] truncate" style={{ color: "var(--theme-accent)" }}>
+      <span className="text-[11px] truncate font-medium" style={{ color: FG }}>
         @{target.handle}
       </span>
-      <span className="text-[10px] truncate min-w-0" style={{ color: "var(--theme-fg-faint)" }}>
+      <span className="text-[10px] truncate min-w-0" style={{ color: FAINT }}>
         {target.detail}
       </span>
     </div>
   );
 };
 
-const JobCard: React.FC<{ entry: Extract<HubEntry, { kind: "job" }> }> = ({ entry }) => {
-  const resume = useSetAtom(continueApprovalAtom);
-  return (
-  <div
-    className="rounded-md text-xs overflow-hidden"
-    style={{ border: "1px solid var(--theme-border)" }}
-  >
-    <div
-      className="px-2.5 py-1.5 flex items-center gap-1.5"
-      style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg-muted)" }}
-    >
-      <span className="text-[10px] uppercase tracking-wide">
-        {entry.status === "running" ? (entry.run ? "running" : "orchestrating") : entry.status === "failed" ? "failed" : "done"}
-      </span>
-      <span className="truncate min-w-0" style={{ color: "var(--theme-fg-faint)" }}>
-        {entry.run ? entry.ask : `→ @${entry.to}`}
-      </span>
-    </div>
-    {entry.steps.map((s, i) => (
-      <div key={i} className="px-2.5 py-1.5 flex flex-col gap-1" style={{ borderTop: "1px solid var(--theme-border)" }}>
-        <div className="flex items-center gap-1.5">
-          <span
-            className="flex-shrink-0 rounded-full"
-            style={{
-              width: 6,
-              height: 6,
-              background:
-                s.status === "done" ? "#22c55e" : s.status === "failed" ? "#fb7185" : s.status === "running" ? "var(--theme-accent)" : s.status === "waiting" ? "#fbbf24" : "var(--theme-fg-faint)",
-            }}
-          />
-          <span className="truncate min-w-0" style={{ color: "var(--theme-accent)" }}>{s.label ?? `@${s.handle}`}</span>
-          {s.status === "waiting" && (
-            <button
-              onClick={() => resume({ jobId: entry.id, at: i })}
-              className="ml-auto px-2 py-0.5 rounded text-[10px] cursor-pointer"
-              style={{ background: "var(--theme-accent)", color: "var(--theme-bg)" }}
-            >
-              Continue
-            </button>
-          )}
-        </div>
-        {s.reply && (
-          <div className="whitespace-pre-wrap break-words pl-3" style={{ color: "var(--theme-fg-muted)" }}>
-            {s.reply}
-          </div>
-        )}
-      </div>
-    ))}
-    {entry.error && (
-      <div className="px-2.5 py-1.5 text-[11px]" style={{ borderTop: "1px solid var(--theme-border)", color: "#fb7185" }}>
-        {entry.error}
-      </div>
-    )}
-  </div>
-  );
-};
-
-export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
+export const FleetPage: React.FC<{ visible: boolean }> = ({ visible }) => {
   const thread = useAtomValue(hubThreadAtom);
   const targets = useAtomValue(hubTargetsAtom);
-  const submit = useSetAtom(submitBoltAtom);
   const commands = useAtomValue(boltCommandsAtom);
+  const submit = useSetAtom(submitBoltAtom);
   const reveal = useSetAtom(revealMemberAtom);
-  const { text, reset, matches, sel, setSel, accept, onPickerKey, inputProps } = useMentionPicker(targets);
+  const [text, setText] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
+  const now = useNow(visible && thread.some((e) => e.kind === "job" && e.status === "running"));
 
   const handles = useMemo(() => targets.map((t) => t.handle), [targets]);
   const handleOf = useMemo(() => {
@@ -127,9 +247,25 @@ export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
     return m;
   }, [targets]);
   const byHandle = useMemo(() => new Map(targets.map((t) => [t.handle, t])), [targets]);
+  const keywords = commands
+    .filter((c) => c.keyword)
+    .map((c) => ({ keyword: c.keyword, hint: [c.name, c.targets.map((s) => `@${s}`).join(" ")].filter(Boolean).join(" · ") }));
 
-  const plan = parsePost(text, handles);
-  const run = matchCommand(text, commands, handles);
+  const hint = (() => {
+    const t = text.trim();
+    if (!t) return { say: "@handle to post · a keyword to run a command · # for a script", ok: false };
+    if (isScript(t)) {
+      const { nodes, errors } = parseScript(t);
+      if (errors[0]) return { say: `line ${errors[0].line}: ${errors[0].message}`, ok: false };
+      return { say: `script · ${nodes.length} node${nodes.length === 1 ? "" : "s"}`, ok: true };
+    }
+    const run = matchCommand(t, commands, handles);
+    if (run) return { say: `runs ${run.command.keyword} · ${run.command.targets.map((s) => `${s}=${run.bound[s] ? `@${run.bound[s]}` : "?"}`).join(" ")}`, ok: true };
+    const plan = parsePost(t, handles);
+    if (!plan.to) return { say: "address it with @handle", ok: false };
+    const refs = plan.refs.length ? ` · hub asks ${plan.refs.map((r) => `@${r}`).join(", ")}` : "";
+    return { say: `to @${plan.to}${refs}${byHandle.get(plan.to)?.members[0]?.sessionId ? "" : " · starts a terminal"}`, ok: true };
+  })();
 
   useEffect(() => {
     const el = logRef.current;
@@ -138,102 +274,75 @@ export const FleetPage: React.FC<FleetPageProps> = ({ visible }) => {
 
   const post = () => {
     const body = text.trim();
-    if (!body) return;
-    reset("");
+    if (!body || !hint.ok) return;
+    setText("");
     void submit(body);
   };
 
   return (
-    <div
-      className="absolute inset-0 flex"
-      style={{ display: visible ? "flex" : "none", background: "var(--theme-bg)" }}
-    >
+    <div className="absolute inset-0 flex" style={{ display: visible ? "flex" : "none", background: "var(--theme-accent)", color: FG }}>
+      <style>{`@keyframes bolt-bar { from { transform: translateX(-100%) } to { transform: translateX(300%) } } .bolt-bar { animation: bolt-bar 1.2s ease-in-out infinite }`}</style>
       <div className="flex-1 flex flex-col min-w-0 items-center">
         <div ref={logRef} className="flex-1 min-h-0 w-full overflow-y-auto">
-          <div className="mx-auto w-full max-w-[720px] px-4 py-4 flex flex-col gap-3">
+          <div className="mx-auto w-full max-w-[720px] px-4 py-5 flex flex-col gap-3">
             {thread.length === 0 && (
-              <div className="text-xs" style={{ color: "var(--theme-fg-faint)" }}>
-                Address a group, a workspace or one terminal with @handle. Name a second one in
-                the same post and the hub asks it for you. Start with a Bolt command&apos;s keyword
-                to run it.
+              <div className="rounded-2xl px-4 py-3 text-xs leading-5" style={{ background: PANEL, color: MUTED }}>
+                Address a group, a workspace or one terminal with @handle. Name a second one in the same post and the hub asks it for you. Start with a
+                Bolt command&apos;s keyword to run it, or with # to run a script.
               </div>
             )}
             {thread.map((e) =>
               e.kind === "job" ? (
-                <JobCard key={e.id} entry={e} />
+                <JobCard key={e.id} entry={e} now={now} />
               ) : e.kind === "spawn" ? (
                 <button
                   key={e.id}
                   onClick={() => reveal({ cwd: e.cwd, sessionId: e.sessionId })}
-                  className="self-start rounded-md px-2.5 py-1 text-[11px] cursor-pointer text-left"
-                  style={{ border: "1px dashed var(--theme-border)", color: "var(--theme-fg-faint)" }}
+                  className="self-start flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] cursor-pointer hover:bg-white/20"
+                  style={{ background: "rgba(255,255,255,0.12)", color: MUTED }}
                 >
-                  started a terminal in <span style={{ color: "var(--theme-accent)" }}>@{e.handle}</span> — open it
+                  <TerminalIcon size={12} weight="bold" />
+                  started a terminal in <span className="font-medium" style={{ color: FG }}>@{e.handle}</span> — open it
                 </button>
               ) : (
-                <div key={e.id} className="flex flex-col gap-0.5">
-                  {e.from !== ME && (
-                    <span className="text-[10px]" style={{ color: e.kind === "ask" ? "#fbbf24" : "var(--theme-accent)" }}>
-                      @{handleOf.get(e.from) ?? "terminal"}
-                      {e.kind === "ask" && " · needs direction"}
-                    </span>
-                  )}
-                  <div
-                    className="rounded-md px-3 py-2 text-xs whitespace-pre-wrap break-words"
-                    style={{
-                      background: e.from === ME ? "var(--theme-bg-surface)" : "transparent",
-                      border: e.from === ME ? undefined : "1px solid var(--theme-border)",
-                      color: e.from === ME ? "var(--theme-fg)" : "var(--theme-fg-muted)",
-                    }}
-                  >
-                    {e.text}
-                  </div>
-                </div>
+                <PostCard key={e.id} entry={e} handle={handleOf.get(e.from)} />
               ),
             )}
           </div>
         </div>
 
-        <div className="w-full flex-shrink-0" style={{ borderTop: "1px solid var(--theme-border)" }}>
-          <div className="relative mx-auto w-full max-w-[720px] px-4 py-3">
-            <MentionMenu matches={matches} sel={sel} setSel={setSel} accept={accept} />
-            <textarea
-              {...inputProps}
-              onKeyDown={(e) => {
-                if (onPickerKey(e)) return;
-                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); }
-              }}
-              rows={2}
-              placeholder="@handle …"
-              className="w-full resize-none rounded-md px-3 py-2 text-xs outline-none"
-              style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
+        <div className="w-full flex-shrink-0 px-4 pb-4">
+          <div className="mx-auto w-full max-w-[720px] rounded-2xl p-2" style={{ background: PANEL }}>
+            <ScriptEditor
+              value={text}
+              onChange={setText}
+              targets={[]}
+              keywords={keywords}
+              onEnter={post}
+              showErrors={false}
+              minHeight={44}
+              placeholder="@handle …, a command keyword, or #script"
+              boxStyle={{ background: "transparent" }}
+              fg={FG}
+              nodeColor={FG}
+              menuUp
             />
-            {run ? (
-              <div className="pt-1 text-[10px]" style={{ color: "var(--theme-fg-faint)" }}>
-                runs {run.command.keyword}
-                {run.command.targets.map((t) => ` · @${t}=${run.bound[t] ? `@${run.bound[t]}` : "?"}`).join("")}
-              </div>
-            ) : plan.to && (
-              <div className="pt-1 text-[10px]" style={{ color: "var(--theme-fg-faint)" }}>
-                to @{plan.to}
-                {plan.refs.length > 0 && ` · hub asks ${plan.refs.map((r) => `@${r}`).join(", ")}`}
-                {!byHandle.get(plan.to)?.members[0]?.sessionId && " · starts a terminal"}
-              </div>
-            )}
+            <div className="px-2 pt-1 text-[10px]" style={{ color: hint.ok || !text.trim() ? FAINT : "var(--theme-error, #f87171)" }}>
+              {hint.say}
+            </div>
           </div>
         </div>
       </div>
 
-      <div
-        className="flex-shrink-0 flex flex-col gap-0.5 overflow-y-auto py-3 px-2"
-        style={{ width: 200, borderLeft: "1px solid var(--theme-border)" }}
-      >
-        <span className="px-1 pb-1 text-[10px] uppercase tracking-wide" style={{ color: "var(--theme-fg-faint)" }}>
-          {targets.length} addressable
-        </span>
-        {targets.map((t) => (
-          <TargetRow key={t.handle} target={t} />
-        ))}
+      <div className="flex-shrink-0 overflow-y-auto py-4 pr-3" style={{ width: 220 }}>
+        <div className="rounded-2xl p-2 flex flex-col gap-0.5" style={{ background: PANEL }}>
+          <span className="px-1.5 pb-1 text-[10px] uppercase tracking-wide font-semibold" style={{ color: FAINT }}>
+            {targets.length} addressable
+          </span>
+          {targets.map((t) => (
+            <TargetRow key={t.handle} target={t} />
+          ))}
+        </div>
       </div>
     </div>
   );

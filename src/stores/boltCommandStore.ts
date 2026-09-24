@@ -52,13 +52,13 @@ function openStep(jobId: string, label: string, status: HubStep["status"] = "run
   let at = -1;
   patchJob(jobId, (e) => {
     at = e.steps.length;
-    return { ...e, steps: [...e.steps, { handle: "", label, prompt: "", status, reply: "" }] };
+    return { ...e, steps: [...e.steps, { handle: "", label, prompt: "", status, reply: "", startedAt: Date.now() }] };
   });
   return at;
 }
 
 const closeStep = (jobId: string, at: number, status: HubStep["status"], reply = "") =>
-  patchJob(jobId, (e) => ({ ...e, steps: e.steps.map((s, i) => (i === at ? { ...s, status, reply } : s)) }));
+  patchJob(jobId, (e) => ({ ...e, steps: e.steps.map((s, i) => (i === at ? { ...s, status, reply, endedAt: Date.now() } : s)) }));
 
 const approvals = new Map<string, () => void>();
 
@@ -335,12 +335,12 @@ async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<v
 
 async function runScript(label: string, script: string, text: string, vars: Vars) {
   const jobId = newId("run:");
-  store.set(postAtom, { id: jobId, kind: "job", ask: text, to: label, run: label, from: null, steps: [], status: "running" });
+  store.set(postAtom, { id: jobId, kind: "job", ask: text, to: label, run: label, from: null, steps: [], status: "running", startedAt: Date.now() });
   try {
     await runNodes(jobId, parseScript(script).nodes, vars);
-    patchJob(jobId, (e) => ({ ...e, status: "done" }));
+    patchJob(jobId, (e) => ({ ...e, status: "done", endedAt: Date.now() }));
   } catch (err: any) {
-    patchJob(jobId, (e) => ({ ...e, status: "failed", error: err?.message || String(err) }));
+    patchJob(jobId, (e) => ({ ...e, status: "failed", error: err?.message || String(err), endedAt: Date.now() }));
   }
 }
 
@@ -367,6 +367,10 @@ function tryRun(text: string): boolean {
 }
 
 export const submitBoltAtom = atom(null, async (_get, set, text: string) => {
+  if (isScript(text)) {
+    void runScript("board", text.trim(), text.trim(), { input: "" });
+    return;
+  }
   if (!tryRun(text)) await set(submitPostAtom, text);
 });
 
