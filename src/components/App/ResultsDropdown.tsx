@@ -45,7 +45,6 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const selectedIndexRef = useRef(selectedIndex);
   selectedIndexRef.current = selectedIndex;
-  const [inputFocused, setInputFocused] = useState(false);
 
   // Terminal-style history walk. -1 is the draft line the user was typing; the
   // prefix is locked when the walk starts so recalling doesn't narrow it further.
@@ -89,22 +88,6 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   const openedAt = useRef(0);
   if (!open) openedAt.current = 0;
   else if (!openedAt.current) openedAt.current = Date.now() - 100;
-
-  // Track input focus so the container can mirror the focused border style
-  useEffect(() => {
-    if (!open) return;
-    const input = inputRef.current;
-    if (!input) return;
-    const onFocus = () => setInputFocused(true);
-    const onBlur = () => setInputFocused(false);
-    setInputFocused(document.activeElement === input);
-    input.addEventListener("focus", onFocus);
-    input.addEventListener("blur", onBlur);
-    return () => {
-      input.removeEventListener("focus", onFocus);
-      input.removeEventListener("blur", onBlur);
-    };
-  }, [open, inputRef]);
 
   const getSelectableElements = useCallback(() => {
     if (!dropdownRef.current) return [];
@@ -215,7 +198,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
         top: "10vh",
         maxHeight: "80vh",
         background: "var(--theme-bg)",
-        border: `2px solid ${inputFocused ? "var(--theme-accent)" : "var(--theme-border)"}`,
+        border: "2px solid var(--theme-border)",
         transform: "translateX(-50%)",
         WebkitAppRegion: "no-drag",
       } as React.CSSProperties}
