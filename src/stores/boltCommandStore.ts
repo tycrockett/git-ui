@@ -241,8 +241,15 @@ async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): P
 }
 
 async function fetchNode(node: Extract<BoltNode, { kind: "fetch" }>, vars: Vars): Promise<string | string[]> {
-  const member = membersOf(node.target, vars)[0];
   const prompt = fill(node.prompt, vars) + answerTail(node.into, node.as);
+  if (node.mode === "fresh") {
+    const hop = await runHop(store.get(settingsAtom).directory, prompt, null);
+    if (hop.error) throw new Error(hop.error);
+    const v = parseAnswer(hop.text, node.into, node.as);
+    if (v === null) throw new Error(`no "${node.into}" in the answer: ${hop.text.slice(-200)}`);
+    return v;
+  }
+  const member = membersOf(node.target, vars)[0];
   let text: string;
   if (node.mode === "live") {
     const sessionId = member.sessionId;
@@ -267,7 +274,7 @@ function label(node: BoltNode, vars: Vars): string {
     case "in-app":
       return `${node.action} ${fill(node.args.target || node.args.command || "", vars)}`.trim();
     case "fetch":
-      return `fetch ${fill(node.target, vars)} → ${node.into}: ${node.as}`;
+      return `${node.mode === "fresh" ? "prompt" : `fetch ${fill(node.target, vars)}`} → ${node.into}: ${node.as}`;
     case "send":
       return `send ${fill(node.target, vars)}: ${fill(node.text, vars)}`;
     case "for-each":

@@ -58,6 +58,10 @@ is(
 is("type defaults to string, live mode", strip(parseScript("#fetch live t1 names? as $n").nodes), [
   { kind: "fetch", mode: "live", target: "t1", prompt: "names?", into: "n", as: "string" },
 ]);
+is("prompt is a targetless fetch", strip(parseScript('#prompt "sum {a} and {b}" as $n:number').nodes), [
+  { kind: "fetch", mode: "fresh", target: "", prompt: "sum {a} and {b}", into: "n", as: "number" },
+]);
+is("bad prompt", parseScript("#prompt unquoted as $n").errors[0]?.message, 'expected #prompt "<prompt>" as $var[:type]');
 is("list type", (parseScript("#fetch {t1} list as $n:string[]").nodes[0] as any).as, "string[]");
 is("send spans lines, last `to` wins", strip(parseScript("#send go to bed\nthen wake to @web").nodes), [
   { kind: "send", text: "go to bed\nthen wake", target: "@web", mode: "terminal" },

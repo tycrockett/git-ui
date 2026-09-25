@@ -8,6 +8,7 @@ const PALETTE = helpGroups.flatMap((g) => g.entries);
 
 const NODE_WORDS: Array<[string, string]> = [
   ["fetch", "[live] {t1} <question> as $var:type"],
+  ["prompt", '"<prompt>" as $var:type — headless claude, no target'],
   ["send", "[headless] <text> to {t1}"],
   ["create", "{t1} terminal | claude | worktree …, tab \"path\", group \"name\""],
   ["for-each", "{list} as $item — indent the body"],

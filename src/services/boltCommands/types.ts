@@ -4,7 +4,7 @@ export type FetchType = "string" | "string[]" | "number" | "boolean";
 
 export type BoltNode =
   | { id: string; kind: "in-app"; action: InAppAction; args: Record<string, string> }
-  | { id: string; kind: "fetch"; target: string; prompt: string; as: FetchType; into: string; mode: "fork" | "live" }
+  | { id: string; kind: "fetch"; target: string; prompt: string; as: FetchType; into: string; mode: "fork" | "live" | "fresh" }
   | { id: string; kind: "send"; target: string; text: string; mode: "terminal" | "headless" }
   | { id: string; kind: "for-each"; over: string; item: string; body: BoltNode[] }
   | { id: string; kind: "if"; var: string; op: "empty" | "not-empty" | "equals"; value: string; then: BoltNode[]; else: BoltNode[] }
@@ -120,6 +120,7 @@ const CREATE_SYNTAX = "expected #create {target} terminal | claude | worktree â€
 
 const SYNTAX: Record<string, string> = {
   fetch: "#fetch [live] {t1} <question> as $var[:type]",
+  prompt: '#prompt "<prompt>" as $var[:type]',
   send: "#send [headless] <text> to {t1}",
   "for-each": "#for-each {list} as $item",
   if: "#if {var} empty | not-empty | = <value>",
@@ -188,6 +189,11 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       const f = m(/^(live\s+)?(\S+)\s+([\s\S]+?)\s+as\s+\$([\w.-]+)(?::(string\[\]|string|number|boolean))?$/i);
       if (!f) return bad();
       return { id, kind: "fetch", mode: f[1] ? "live" : "fork", target: f[2], prompt: f[3], into: f[4], as: (f[5] as FetchType) || "string" };
+    }
+    if (it.word === "prompt") {
+      const f = m(/^"([\s\S]*)"\s+as\s+\$([\w.-]+)(?::(string\[\]|string|number|boolean))?$/i);
+      if (!f) return bad();
+      return { id, kind: "fetch", mode: "fresh", target: "", prompt: f[1], into: f[2], as: (f[3] as FetchType) || "string" };
     }
     if (it.word === "send") {
       const s = m(/^(headless\s+)?([\s\S]+?)\s+to\s+(\{[\w.-]+\}|@[\w/-]+|[\w-]+)$/);
