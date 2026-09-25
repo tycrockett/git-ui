@@ -9,6 +9,8 @@ import {
   prevTabAtom,
   nextTabAtom,
   chippedWorkspacesAtom,
+  focusedTerminalAtom,
+  terminalsByWorkspaceAtom,
 } from "../../stores/editorStore";
 import {
   toggleSearchPanelAtom,
@@ -290,7 +292,10 @@ export function createCommandHandlers(deps: {
     "bolt.compose": () => {
       const directory = settingsRef.current?.directory;
       const target = store.get(hubTargetsAtom).find((t) => t.kind === "workspace" && t.path === directory);
-      if (target) store.set(composeRequestAtom, { n: Date.now(), handle: target.handle, sessionId: target.members[0]?.sessionId ?? null });
+      if (!target || !directory) return;
+      const focused = store.get(focusedTerminalAtom);
+      const own = (store.get(terminalsByWorkspaceAtom)[directory] || []).some((t) => t.sessionId === focused);
+      store.set(composeRequestAtom, { n: Date.now(), handle: target.handle, sessionId: own ? focused : target.members[0]?.sessionId ?? null });
     },
     "pinned.toggle": () => {
       store.set(togglePinnedCollapsedAtom);

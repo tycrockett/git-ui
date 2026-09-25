@@ -352,10 +352,13 @@ async function runScript(label: string, script: string, text: string, vars: Vars
 }
 
 // Returns true when the text named a Bolt command, so the caller does not also deliver it.
-function tryRun(text: string): boolean {
+function tryRun(text: string, self?: ComposeSelf): boolean {
   const handles = store.get(hubTargetsAtom).map((t) => t.handle);
   const m = matchCommand(text, store.get(boltCommandsAtom), handles);
   if (!m) return false;
+  // A handle resolves to the tab's most recently active terminal; the box was opened on a specific one.
+  const first = m.command.targets[0];
+  if (self?.sessionId && first && m.bound[first] === self.handle) m.bound[first] = selfRef(self);
   const bad = parseScript(m.command.script ?? "").errors[0];
   if (bad || m.missing.length) {
     store.set(postAtom, { id: newId("say:"), kind: "say", from: ME, text });
@@ -398,7 +401,7 @@ export const composeSendAtom = atom(null, async (_get, set, p: { text: string; s
   }
   if (text.startsWith("@")) return set(submitBoltAtom, text);
   const addressed = `@${p.self.handle} ${text}`;
-  if (tryRun(addressed)) return;
+  if (tryRun(addressed, p.self)) return;
   if (p.self.sessionId) await set(boltForkAtom, { sessionId: p.self.sessionId, text });
   else await set(submitPostAtom, addressed);
 });
