@@ -33,6 +33,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
   // `run` leaves nothing in the thread, so its echoes live here, pinned to the thread length at send.
   const [echoes, setEchoes] = useState<{ id: number; at: number; text: string }[]>([]);
   const logRef = useRef<HTMLDivElement>(null);
+  const inputWrapRef = useRef<HTMLDivElement>(null);
+  const refocus = () => requestAnimationFrame(() => inputWrapRef.current?.querySelector("textarea")?.focus());
   const openedAt = useRef(Date.now());
   const now = useNow(thread.some((e) => e.kind === "job" && e.status === "running"));
 
@@ -101,23 +103,52 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     return { say: "start with / @ # or :, or a Bolt command keyword" };
   })();
 
+  const [sentId, setSentId] = useState<string | null>(null);
+  const awaiting = useRef<number | null>(null);
+
   const send = () => {
     if (!plan.send) return;
-    if (plan.echo) setEchoes((xs) => [...xs, { id: Date.now(), at: thread.length, text: text.trim() }]);
+    if (plan.echo) {
+      const id = Date.now();
+      setEchoes((xs) => [...xs, { id, at: thread.length, text: text.trim() }]);
+      setSentId(`echo:${id}`);
+    } else awaiting.current = thread.length;
     plan.send();
     setText("");
+    refocus();
   };
+
+  // A command that opens a tab or a terminal takes focus when it lands, after the send.
+  useEffect(() => {
+    if (!loading) refocus();
+  }, [loading]);
 
   useEffect(() => {
     const el = logRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [thread.length, results.length, echoes.length]);
+  }, [thread.length]);
+
+  // A send's own entry lands in the thread a tick later, so wait for it before scrolling.
+  useEffect(() => {
+    const at = awaiting.current;
+    if (at === null || thread.length <= at) return;
+    awaiting.current = null;
+    setSentId(thread[at].id);
+  }, [thread]);
+
+  useEffect(() => {
+    if (sentId) logRef.current?.querySelector(`[data-entry="${CSS.escape(sentId)}"]`)?.scrollIntoView({ block: "start" });
+  }, [sentId]);
 
   const empty = thread.length === 0 && results.length === 0 && echoes.length === 0;
   const echoesAt = (i: number) =>
     echoes
       .filter((x) => (i < thread.length ? x.at === i : x.at >= thread.length))
-      .map((x) => <PostCard key={`echo:${x.id}`} entry={{ id: `echo:${x.id}`, kind: "say", from: ME, text: x.text }} handle={undefined} />);
+      .map((x) => (
+        <div key={`echo:${x.id}`} data-entry={`echo:${x.id}`} className="flex flex-col">
+          <PostCard entry={{ id: `echo:${x.id}`, kind: "say", from: ME, text: x.text }} handle={undefined} />
+        </div>
+      ));
 
   return (
     <div
@@ -142,11 +173,11 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           {empty && <div className="text-xs leading-5 text-white/70">/ runs a command or a Bolt command, @handle posts to a terminal, # runs a script, : types into a terminal.</div>}
           {thread.map((e, i) => [
             ...echoesAt(i),
-            e.kind === "job" ? (
-              <JobCard key={e.id} entry={e} now={now} />
+            <div key={e.id} data-entry={e.id} className="flex flex-col">
+            {e.kind === "job" ? (
+              <JobCard entry={e} now={now} />
             ) : e.kind === "spawn" ? (
               <button
-                key={e.id}
                 onClick={() => reveal({ cwd: e.cwd, sessionId: e.sessionId })}
                 className="self-start flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] cursor-pointer hover:bg-white/20"
                 style={{ background: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.72)" }}
@@ -155,8 +186,9 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
                 started a terminal in <span className="font-medium text-white">@{e.handle}</span> — open it
               </button>
             ) : (
-              <PostCard key={e.id} entry={e} handle={handleOf.get(e.from)} />
-            ),
+              <PostCard entry={e} handle={handleOf.get(e.from)} />
+            )}
+            </div>,
           ])}
           {echoesAt(thread.length)}
           {results.length > 0 && (
@@ -166,7 +198,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           )}
         </div>
       </div>
-      <div className="mt-2 flex-shrink-0 flex flex-col gap-2 rounded-2xl px-2 pt-2 pb-2.5" style={WELL}>
+      <div ref={inputWrapRef} className="mt-2 flex-shrink-0 flex flex-col gap-2 rounded-2xl px-2 pt-2 pb-2.5" style={WELL}>
         <ScriptEditor
           value={text}
           onChange={setText}

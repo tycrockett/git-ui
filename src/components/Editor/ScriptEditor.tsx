@@ -133,7 +133,7 @@ export const ScriptEditor: React.FC<Props> = ({
     if (slash)
       return {
         from: 0,
-        items: commands.filter((c) => c.keyword.startsWith(slash[1])).map((c) => ({ insert: `/${c.keyword} `, label: `/${c.keyword}`, hint: c.hint })),
+        items: commands.filter((c) => c.keyword.startsWith(slash[1]) && c.keyword !== slash[1]).map((c) => ({ insert: `/${c.keyword} `, label: `/${c.keyword}`, hint: c.hint })),
       };
     const word = /(?:^|\n)[ \t]*#([\w-]*)$/.exec(before);
     if (word) {
