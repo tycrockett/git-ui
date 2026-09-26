@@ -6,7 +6,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { themeAtom } from "../../stores/themeStore";
 import { focusedTerminalAtom } from "../../stores/editorStore";
-import { boltComposeTargetAtom } from "../../stores/fleetStore";
+import { boltComposeTargetAtom, boltPaletteAtom } from "../../stores/fleetStore";
 import { THEME_REGISTRY } from "../../services/monaco/monacoSetup";
 import { monacoToXtermTheme } from "../../services/monaco/xtermTheme";
 import { registerTerminal, unregisterTerminal, getTerminal, pendingScrollback, replayOnMount } from "../../services/terminalBuffer";
@@ -168,7 +168,7 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
           fitAddon.fit();
           term.clearTextureAtlas();
           term.refresh(0, term.rows - 1);
-          if (groupActive) term.focus();
+          if (groupActive && !getDefaultStore().get(boltPaletteAtom)) term.focus();
           const dims = fitAddon.proposeDimensions();
           if (dims) window.pty.resize(sessionId, dims.cols, dims.rows);
         } catch {
@@ -200,7 +200,7 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
         // No GL context available — xterm stays on the DOM renderer.
       }
       fitAddon.fit();
-      if (groupActive) term.focus();
+      if (groupActive && !getDefaultStore().get(boltPaletteAtom)) term.focus();
 
       termRef.current = term;
       fitAddonRef.current = fitAddon;
@@ -292,7 +292,7 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
         try {
           fitAddonRef.current?.fit();
           termRef.current?.refresh(0, termRef.current.rows - 1);
-          if (groupActive) termRef.current?.focus();
+          if (groupActive && !getDefaultStore().get(boltPaletteAtom)) termRef.current?.focus();
           const dims = fitAddonRef.current?.proposeDimensions();
           if (dims && redrawOnShow.delete(sessionId)) {
             window.pty.resize(sessionId, dims.cols - 1, dims.rows);
