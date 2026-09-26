@@ -21,6 +21,7 @@ const NODE_WORDS: Array<[string, string]> = [
   ["run", "[{t1}] <palette command> — runs in t1, else the open workspace"],
 ];
 const TYPES = ["string", "string[]", "number", "boolean"];
+const KEYWORD = "#38bdf8";
 
 const TOKEN = /(#[\w-]+)|(\{[\w.-]+\})|(\$[\w.-]+(?::(?:string\[\]|string|number|boolean))?)|(@[a-z0-9/-]+)/gi;
 
@@ -44,11 +45,19 @@ const pill = (color: string): React.CSSProperties => ({
 });
 
 // `known` null paints every {var} as known: a posted script is read, not checked.
-export function paint(text: string, known: Set<string> | null, nodeColor: string, trailing = true): React.ReactNode[] {
+// `lead` paints the first `lead` characters as a Bolt command keyword.
+export function paint(text: string, known: Set<string> | null, nodeColor: string, trailing = true, lead = 0): React.ReactNode[] {
   const out: React.ReactNode[] = [];
-  let last = 0;
+  let last = lead;
+  if (lead)
+    out.push(
+      <span key="lead" style={pill(KEYWORD)}>
+        {text.slice(0, lead)}
+      </span>,
+    );
   for (const m of text.matchAll(TOKEN)) {
     const at = m.index!;
+    if (at < lead) continue;
     if (at > last) out.push(text.slice(last, at));
     const [tok, node, use, decl] = m;
     const color = node
@@ -77,6 +86,7 @@ type Props = {
   targets: string[];
   keywords?: Array<{ keyword: string; hint: string }>;
   commands?: Array<{ keyword: string; hint: string }>;
+  lead?: number;
   onEnter?: () => void;
   showErrors?: boolean;
   autoFocus?: boolean;
@@ -94,6 +104,7 @@ export const ScriptEditor: React.FC<Props> = ({
   targets,
   keywords = [],
   commands,
+  lead = 0,
   onEnter,
   showErrors = true,
   autoFocus,
@@ -251,7 +262,7 @@ export const ScriptEditor: React.FC<Props> = ({
     <div className="flex flex-col gap-1">
       <div className="relative rounded-md" style={boxStyle}>
         <div aria-hidden className="pointer-events-none" style={{ ...shared, minHeight, color: fg }}>
-          {paint(value, known, nodeColor)}
+          {paint(value, known, nodeColor, true, lead)}
         </div>
         <div ref={mirror} aria-hidden className="absolute inset-0 invisible" style={shared}>
           {before}

@@ -61,7 +61,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     return out;
   }, [registry, commands, custom]);
 
-  const plan = ((): { say: string; send?: () => void; echo?: boolean } => {
+  const plan = ((): { say: string; send?: () => void; echo?: boolean; keyword?: string } => {
     const t = text.trim();
     if (!t) return { say: "/command · @handle message · #script · :shell" };
     if (t.startsWith(":")) return { say: "types into a terminal", send: () => run(t), echo: true };
@@ -98,6 +98,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
         return {
           say: `runs ${m.command.keyword} · ${m.command.targets.map((s) => `${s}=${m.bound[s] ? `@${m.bound[s]}` : "?"}`).join(" ")}`,
           send: () => void (self ? compose({ text: rest, self }) : board(rest)),
+          keyword: m.command.keyword,
         };
       if (`/${word}` in custom) return { say: `runs /${word}`, send: () => run(t), echo: true };
       return { say: `no command /${word}` };
@@ -107,17 +108,18 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       return {
         say: `runs ${m.command.keyword} · ${m.command.targets.map((s) => `${s}=${m.bound[s] ? `@${m.bound[s]}` : "?"}`).join(" ")}`,
         send: () => void (self ? compose({ text: t, self }) : board(t)),
+        keyword: m.command.keyword,
       };
     return { say: "start with / @ # or :, or a Bolt command keyword" };
   })();
 
-  const [sentId, setSentId] = useState<string | null>(null);
-  const awaiting = useRef<number | null>(null);
+  const stick = useRef(true);
+  const lead = plan.keyword ? (new RegExp(`^\\s*/?${plan.keyword}(?=\\s|$)`).exec(text)?.[0].length ?? 0) : 0;
   const pending = useRef<{ id: string; startedAt: number; ran: boolean } | null>(null);
 
   const send = () => {
     if (!plan.send) return;
-    awaiting.current = thread.length;
+    stick.current = true;
     if (plan.echo) {
       const id = nextId();
       post({ id: nextId(), kind: "say", from: ME, text: text.trim() });
@@ -147,22 +149,11 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     if (!loading) refocus();
   }, [loading]);
 
+  // A result card grows when its output lands, so follow every thread change while pinned to the bottom.
   useEffect(() => {
     const el = logRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [thread.length]);
-
-  // A send's own entry lands in the thread a tick later, so wait for it before scrolling.
-  useEffect(() => {
-    const at = awaiting.current;
-    if (at === null || thread.length <= at) return;
-    awaiting.current = null;
-    setSentId(thread[at].id);
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [thread]);
-
-  useEffect(() => {
-    if (sentId) logRef.current?.querySelector(`[data-entry="${CSS.escape(sentId)}"]`)?.scrollIntoView({ block: "start" });
-  }, [sentId]);
 
   const empty = thread.length === 0;
 
@@ -184,7 +175,13 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           <XIcon size={14} weight="bold" />
         </button>
       </div>
-      <div ref={logRef} className="flex-1 min-h-0 overflow-y-auto rounded-2xl" style={{ background: "var(--theme-bg)" }}>
+      <div
+        ref={logRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        }}
+        className="flex-1 min-h-0 overflow-y-auto rounded-2xl" style={{ background: "var(--theme-bg)" }}>
         <div className="mx-auto w-full max-w-[720px] px-4 py-4 flex flex-col gap-3">
           {empty && <div className="text-xs leading-5 text-white/70">/ runs a command or a Bolt command, @handle posts to a terminal, # runs a script, : types into a terminal.</div>}
           {thread.map((e) => (
@@ -215,6 +212,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           onChange={setText}
           targets={["this"]}
           commands={menu}
+          lead={lead}
           onEnter={send}
           showErrors={false}
           autoFocus
