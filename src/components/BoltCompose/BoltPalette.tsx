@@ -10,6 +10,7 @@ import { helpGroups } from "../../services/commands/helpMetadata";
 import { ScriptEditor } from "../Editor/ScriptEditor";
 import { JobCard, PostCard, ResultCard, useNow } from "../Editor/FleetPage";
 
+const SHOWN = 60;
 const WELL = { background: "rgba(0,0,0,0.35)" };
 const HELP = new Map(helpGroups.flatMap((g) => g.entries).map((e) => [e.name, e.description]));
 
@@ -185,6 +186,32 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     return () => ro.disconnect();
   }, []);
 
+  // Typing re-renders this component, so the thread is memoized and capped or every keystroke redraws it.
+  const log = useMemo(
+    () =>
+      thread.slice(-SHOWN).map((e) => (
+            <div key={e.id} data-entry={e.id} className="flex flex-col">
+            {e.kind === "job" ? (
+              <JobCard entry={e} now={now} />
+            ) : e.kind === "result" ? (
+              <ResultCard entry={e} onRunCommand={run} metadata={metadata} />
+            ) : e.kind === "spawn" ? (
+              <button
+                onClick={() => reveal({ cwd: e.cwd, sessionId: e.sessionId })}
+                className="self-start flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] cursor-pointer hover:bg-white/20"
+                style={{ background: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.72)" }}
+              >
+                <TerminalIcon size={12} weight="bold" />
+                started a terminal in <span className="font-medium text-white">@{e.handle}</span> — open it
+              </button>
+            ) : (
+              <PostCard entry={e} handle={handleOf.get(e.from)} />
+            )}
+            </div>
+          )),
+    [thread, now, run, metadata, handleOf, reveal],
+  );
+
   const frame =
     [...(settings?.tabs || []), ...(settings?.pinned || [])].map(normalizeTab).find((t) => t.path === settings?.directory)?.color ||
     "#3f3f46";
@@ -219,26 +246,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
         className="flex-1 min-h-0 overflow-y-auto rounded-2xl" style={{ background: "var(--theme-bg)" }}>
         <div ref={contentRef} className="mx-auto w-full max-w-[720px] px-4 pt-4 pb-[35vh] flex flex-col gap-3">
           {empty && <div className="text-xs leading-5 text-white/70">/ runs a command or a Bolt command, @handle posts to a terminal, # runs a script, : types into a terminal.</div>}
-          {thread.map((e) => (
-            <div key={e.id} data-entry={e.id} className="flex flex-col">
-            {e.kind === "job" ? (
-              <JobCard entry={e} now={now} />
-            ) : e.kind === "result" ? (
-              <ResultCard entry={e} onRunCommand={run} metadata={metadata} />
-            ) : e.kind === "spawn" ? (
-              <button
-                onClick={() => reveal({ cwd: e.cwd, sessionId: e.sessionId })}
-                className="self-start flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] cursor-pointer hover:bg-white/20"
-                style={{ background: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.72)" }}
-              >
-                <TerminalIcon size={12} weight="bold" />
-                started a terminal in <span className="font-medium text-white">@{e.handle}</span> — open it
-              </button>
-            ) : (
-              <PostCard entry={e} handle={handleOf.get(e.from)} />
-            )}
-            </div>
-          ))}
+          {log}
         </div>
       </div>
       <div ref={inputWrapRef} className="mt-2 flex-shrink-0 flex flex-col gap-2 rounded-2xl px-2 pt-2 pb-2.5" style={WELL}>
