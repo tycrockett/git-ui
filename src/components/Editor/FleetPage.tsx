@@ -11,7 +11,6 @@ import {
   PauseCircleIcon,
   SpinnerIcon,
   TerminalIcon,
-  UserIcon,
   XCircleIcon,
   type Icon,
 } from "@phosphor-icons/react";
@@ -210,9 +209,11 @@ export const PostCard: React.FC<{ entry: Extract<HubEntry, { kind: "say" | "ask"
   const ask = entry.kind === "ask";
   return (
     <div className={`flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
-      <Chip Icon={mine ? UserIcon : ask ? HandPalmIcon : ChatCircleTextIcon} tone={ask ? "var(--theme-warning, #e5c07b)" : FG}>
-        {mine ? "you" : `@${handle ?? "terminal"}${ask ? " · needs you" : ""}`}
-      </Chip>
+      {!mine && (
+        <Chip Icon={ask ? HandPalmIcon : ChatCircleTextIcon} tone={ask ? "var(--theme-warning, #e5c07b)" : FG}>
+          {`@${handle ?? "terminal"}${ask ? " · needs you" : ""}`}
+        </Chip>
+      )}
       <div
         className="max-w-[450px] rounded-2xl px-3.5 py-2"
         style={{ background: mine ? "color-mix(in srgb, var(--theme-accent) 84%, white)" : PANEL, boxShadow: ask ? "inset 0 0 0 1px var(--theme-warning, #e5c07b)" : undefined }}
