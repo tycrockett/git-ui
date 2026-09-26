@@ -41,12 +41,16 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
 
   const registry = useMemo(() => new Set([...Object.keys(createCommandRegistry()), "git"]), []);
   const custom: Record<string, string> = settings?.commands ?? {};
-  const handles = useMemo(() => targets.map((t) => t.handle), [targets]);
+  // targets rebuild on every terminal status change; key on what these read so the thread memo holds.
+  const runRef = useRef(run);
+  runRef.current = run;
+  const handleKey = targets.map((t) => [t.handle, ...t.members.map((m) => m.sessionId ?? "")].join(",")).join("|");
+  const handles = useMemo(() => targets.map((t) => t.handle), [handleKey]);
   const handleOf = useMemo(() => {
     const m = new Map<string, string>();
     for (const t of targets) for (const mem of t.members) if (mem.sessionId) m.set(mem.sessionId, t.handle);
     return m;
-  }, [targets]);
+  }, [handleKey]);
 
   const selfPath = useMemo(() => {
     if (!self) return null;
@@ -194,7 +198,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
             {e.kind === "job" ? (
               <JobCard entry={e} now={now} />
             ) : e.kind === "result" ? (
-              <ResultCard entry={e} onRunCommand={run} metadata={metadata} />
+              <ResultCard entry={e} onRunCommand={(c: string) => runRef.current(c)} metadata={metadata} />
             ) : e.kind === "spawn" ? (
               <button
                 onClick={() => reveal({ cwd: e.cwd, sessionId: e.sessionId })}
@@ -209,7 +213,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
             )}
             </div>
           )),
-    [thread, now, run, metadata, handleOf, reveal],
+    [thread, now, metadata?.ports, handleOf, reveal],
   );
 
   const frame =
