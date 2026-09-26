@@ -63,6 +63,7 @@ export function respawnAllTerminals() {
       if (alive) {
         // PTY survived in daemon — refresh canvas
         requestAnimationFrame(() => {
+          cached.term.clearTextureAtlas();
           cached.term.refresh(0, cached.term.rows - 1);
           cached.fitAddon.fit();
         });
@@ -76,6 +77,7 @@ export function respawnAllTerminals() {
           .then(() => {
             cached.term.write("\r\n\x1b[33m[Session restored]\x1b[0m\r\n");
             requestAnimationFrame(() => {
+              cached.term.clearTextureAtlas();
               cached.term.refresh(0, cached.term.rows - 1);
               cached.fitAddon.fit();
             });
@@ -164,6 +166,7 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
       requestAnimationFrame(() => {
         try {
           fitAddon.fit();
+          term.clearTextureAtlas();
           term.refresh(0, term.rows - 1);
           if (groupActive) term.focus();
           const dims = fitAddon.proposeDimensions();
