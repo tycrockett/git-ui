@@ -26,7 +26,7 @@ import {
   type HubTarget,
 } from "../../stores/fleetStore";
 import { terminalStatusAtom, termBg } from "../../stores/editorStore";
-import { boltCommandsAtom, continueApprovalAtom, isScript, submitBoltAtom } from "../../stores/boltCommandStore";
+import { boltCommandsAtom, cancelJobAtom, continueApprovalAtom, isScript, submitBoltAtom } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
 import { paint, ScriptEditor } from "./ScriptEditor";
 import { KIND_MARK } from "./useMentionPicker";
@@ -116,6 +116,7 @@ function jobKind(e: Job): { Icon: Icon; label: string } {
 
 const JobCard: React.FC<{ entry: Job; now: number }> = ({ entry, now }) => {
   const resume = useSetAtom(continueApprovalAtom);
+  const cancel = useSetAtom(cancelJobAtom);
   const waiting = entry.steps.some((s) => s.status === "waiting");
   const status: Status = entry.status === "running" && waiting ? "waiting" : entry.status;
   const kind = jobKind(entry);
@@ -127,6 +128,15 @@ const JobCard: React.FC<{ entry: Job; now: number }> = ({ entry, now }) => {
         <span className="ml-auto text-[10px] tabular-nums" style={{ color: FAINT }}>
           {waiting ? "waiting on you" : span(entry.startedAt, entry.endedAt, now)}
         </span>
+        {entry.status === "running" && (
+          <button
+            onClick={() => cancel(entry.id)}
+            className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer hover:bg-white/20"
+            style={{ background: "rgba(255,255,255,0.14)", color: FG }}
+          >
+            Cancel
+          </button>
+        )}
       </div>
       {entry.run && (
         <div className="px-3 pb-2">

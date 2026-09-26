@@ -618,7 +618,7 @@ async function handleRunCommand(args: any): Promise<McpToolResult> {
   return textResult(`Ran ${quoted(ran)} in ${directory}.`);
 }
 
-type Cut = { branch: string; path: string; existed: boolean };
+type Cut = { branch: string; path: string; existed: boolean; setupFailed?: string[] };
 
 export async function addWorkspaceTabs(paths: string[], group: string | null) {
   const settings = store.get(settingsAtom);
@@ -665,7 +665,8 @@ async function handleCreateWorktrees(args: any): Promise<McpToolResult> {
       continue;
     }
     try {
-      cuts.push({ branch, path: await createBranchWithWorktree(context, branch, parent), existed: false });
+      const { path, setupFailed } = await createBranchWithWorktree(context, branch, parent);
+      cuts.push({ branch, path, existed: false, ...(setupFailed.length ? { setupFailed } : {}) });
     } catch (err: any) {
       failure = `'${branch}' failed: ${err?.message || "unknown error"}.`;
       break;

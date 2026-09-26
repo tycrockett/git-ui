@@ -48,7 +48,7 @@ export const CommandInput: React.FC<CommandInputProps> = ({
       style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
     >
       {!cmd && (
-        <div className="absolute inset-0 z-10 flex items-center justify-between px-2 pointer-events-none" style={{ fontFamily: '"JetBrains Mono", monospace', color: "var(--theme-fg-muted)" }}>
+        <div className="absolute inset-0 z-10 flex items-center justify-between px-2 pointer-events-none" style={{ fontFamily: '"JetBrains Mono", monospace', color: "rgba(255,255,255,0.7)" }}>
           <span className="truncate" style={{ opacity: 0.55, direction: "rtl" }}>
             <bdo dir="ltr">{directory ? directory.replace(/^\/Users\/[^/]+/, "~") : ""}</bdo>
           </span>
@@ -61,7 +61,7 @@ export const CommandInput: React.FC<CommandInputProps> = ({
           style={{ fontFamily: '"JetBrains Mono", monospace', whiteSpace: "pre" }}
         >
           <span style={{ visibility: "hidden" }}>{cmd}</span>
-          <span style={{ color: "var(--theme-fg-muted)", opacity: 0.55 }}>
+          <span style={{ color: "rgba(255,255,255,0.7)", opacity: 0.55 }}>
             {suggestion.slice(cmd.length)}
           </span>
         </div>
@@ -73,17 +73,16 @@ export const CommandInput: React.FC<CommandInputProps> = ({
         onChange={onChange}
         onKeyDown={handleKeyDown}
         className={clsx(
-          "sc-well cursor-text w-full px-2 py-1 outline-none border-none disabled:cursor-not-allowed disabled:animate-pulse",
+          "cursor-text w-full px-2 py-1 outline-none border-none disabled:cursor-not-allowed disabled:animate-pulse",
           loading ? "animate-pulse" : ""
         )}
         style={
           {
             fontFamily: '"JetBrains Mono", monospace',
-            caretColor: "var(--theme-accent)",
+            caretColor: "#fff",
             caretShape: "block",
-            background: "var(--theme-bg-input)",
-            color: "var(--theme-fg)",
-            textShadow: "1px 1px 0 rgba(0,0,0,0.8)",
+            background: "transparent",
+            color: "#fff",
           } as React.CSSProperties
         }
       />

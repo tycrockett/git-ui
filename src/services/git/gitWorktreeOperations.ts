@@ -1,11 +1,14 @@
 import type { CommandContext } from "./gitUtils";
 import { exec, gitCommand } from "./gitUtils";
+import { shellQuote } from "../ontology/prompt";
 
 export type WorktreeInfo = {
   path: string;
   head: string;
   branch: string | null;
 };
+
+export type CreatedWorktree = { path: string; setupFailed: string[] };
 
 export type WorktreeContext = {
   isWorktree: boolean;
@@ -133,7 +136,7 @@ const getHomeDirectory = async (context: CommandContext): Promise<string> => {
 export const createWorktree = async (
   context: CommandContext,
   branch: string
-): Promise<string> => {
+): Promise<CreatedWorktree> => {
   const [wtContext, homeDir] = await Promise.all([
     getWorktreeContext(context.directory),
     getHomeDirectory(context),
@@ -152,7 +155,10 @@ export const createWorktree = async (
   // Create worktree
   await exec(context, `git worktree add "${worktreePath}" ${branch}`, []);
 
-  return worktreePath;
+  return {
+    path: worktreePath,
+    setupFailed: await setupWorktree(context, wtContext.mainRepoPath, worktreePath),
+  };
 };
 
 /**
@@ -162,7 +168,7 @@ export const createBranchWithWorktree = async (
   context: CommandContext,
   branchName: string,
   parentBranch?: string
-): Promise<string> => {
+): Promise<CreatedWorktree> => {
   const [wtContext, homeDir] = await Promise.all([
     getWorktreeContext(context.directory),
     getHomeDirectory(context),
@@ -202,7 +208,10 @@ export const createBranchWithWorktree = async (
     );
   }
 
-  return worktreePath;
+  return {
+    path: worktreePath,
+    setupFailed: await setupWorktree(context, wtContext.mainRepoPath, worktreePath),
+  };
 };
 
 export type BranchLocation = {
@@ -242,4 +251,80 @@ export const removeWorktree = async (
 ): Promise<void> => {
   const forceFlag = force ? " --force" : "";
   await exec(context, `git worktree remove${forceFlag} "${worktreePath}"`, []);
+};
+
+export type RepoConfig = { worktreeInclude?: string; postSetup?: string[] };
+
+const REPO_CONFIG_FILE = "repo-config.json";
+
+export const readRepoConfig = async (mainRepoPath: string): Promise<RepoConfig> =>
+  ((await window.store.read(REPO_CONFIG_FILE)) || {})[mainRepoPath] || {};
+
+export const writeRepoConfig = async (mainRepoPath: string, config: RepoConfig) => {
+  const all = (await window.store.read(REPO_CONFIG_FILE)) || {};
+  await window.store.write(REPO_CONFIG_FILE, { ...all, [mainRepoPath]: config });
+};
+
+export const includePatterns = (worktreeInclude = "") =>
+  worktreeInclude
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#"));
+
+const SKIP_TOP = ["node_modules", ".next", ".dart_tool", "build"];
+
+// `ls-files --directory` also lists every parent of a nested match (`apps/` for
+// `apps/web/.env`), so a dir is only linked whole when nothing below it was listed.
+export const linkTargets = (lsOutput: string): string[] => {
+  const entries = lsOutput.split("\n").map((l) => l.trim()).filter(Boolean);
+  return entries
+    .filter((e) => !e.endsWith("/") || !entries.some((o) => o !== e && o.startsWith(e)))
+    .map((e) => e.replace(/\/$/, ""))
+    .filter((e) => !SKIP_TOP.includes(e.split("/")[0]));
+};
+
+/**
+ * Symlinks the repo's worktreeInclude matches from the main checkout into a new
+ * worktree, then runs its postSetup commands. Returns what failed.
+ */
+export const setupWorktree = async (
+  context: CommandContext,
+  mainRepoPath: string,
+  worktreePath: string
+): Promise<string[]> => {
+  const config = await readRepoConfig(mainRepoPath);
+  const patterns = includePatterns(config.worktreeInclude);
+  const failed: string[] = [];
+  const main = { ...context, directory: mainRepoPath };
+  const here = { ...context, directory: worktreePath };
+
+  if (patterns.length) {
+    const ls = await exec(
+      main,
+      "git ls-files --others --ignored --directory",
+      patterns.map((p) => shellQuote(`--exclude=${p}`))
+    );
+    for (const rel of linkTargets(ls.stdout)) {
+      const src = shellQuote(`${mainRepoPath}/${rel}`);
+      const dst = shellQuote(`${worktreePath}/${rel}`);
+      try {
+        await exec(
+          here,
+          `[ -e ${dst} ] || [ -L ${dst} ] || { mkdir -p "$(dirname ${dst})" && ln -s ${src} ${dst}; }`,
+          []
+        );
+      } catch {
+        failed.push(`link ${rel}`);
+      }
+    }
+  }
+
+  for (const cmd of config.postSetup || []) {
+    try {
+      await exec(here, `export MAIN=${shellQuote(mainRepoPath)} HERE=${shellQuote(worktreePath)}; ${cmd}`, []);
+    } catch {
+      failed.push(cmd);
+    }
+  }
+  return failed;
 };

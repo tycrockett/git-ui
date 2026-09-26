@@ -178,16 +178,27 @@ const textOf = (event: any): string =>
     .join("\n")
     .trim();
 
+export const cancelledJobs = new Set<string>();
+const hopsOf = new Map<string, Set<string>>();
+
+export function killHops(owner: string) {
+  for (const id of hopsOf.get(owner) ?? []) void window.agents.cancel(id);
+  hopsOf.delete(owner);
+}
+
 // One headless claude, resolved when it exits. `resume` forks a live terminal's transcript,
 // so the hop reads everything that session knows without typing into its screen.
-export function runHop(cwd: string, prompt: string, resume: string | null): Promise<{ text: string; error?: string }> {
+export function runHop(cwd: string, prompt: string, resume: string | null, owner?: string): Promise<{ text: string; error?: string }> {
+  if (owner && cancelledJobs.has(owner)) return Promise.resolve({ text: "", error: "cancelled" });
   return new Promise((resolve) => {
     const jobId = nextId();
+    if (owner) hopsOf.set(owner, (hopsOf.get(owner) ?? new Set()).add(jobId));
     let out = "";
     let settled = false;
     const finish = (r: { text: string; error?: string }) => {
       if (settled) return;
       settled = true;
+      if (owner) hopsOf.get(owner)?.delete(jobId);
       off();
       resolve(r);
     };
@@ -348,9 +359,9 @@ async function runJob(
   set(postAtom, entry);
 
   const resume = await forkFrom(p.member, get(terminalStatusAtom), p.role);
-  const hop = await runHop(p.member.cwd, p.prompt, resume);
+  const hop = await runHop(p.member.cwd, p.prompt, resume, entry.id);
   patch(get, set as never, entry.id, (e) =>
-    e.kind === "job"
+    e.kind === "job" && !cancelledJobs.has(e.id)
       ? {
           ...e,
           status: hop.error ? "failed" : "done",

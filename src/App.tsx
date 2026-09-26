@@ -289,7 +289,7 @@ function App() {
       // Only avoids a visible flash for commands known to emit nothing; `onEmpty`
       // is what actually keeps the palette closed, so a missing name here is
       // self-correcting.
-      const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "open", "web", "changes", "bolt", "mkdir", "clear"]);
+      const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "open", "web", "changes", "bolt", "repo", "mkdir", "clear"]);
       // `bm` and `bm go` open the browser view; `bm list` and friends still print.
       const isNonResultCommand =
         nonResultCommands.has(command) ||

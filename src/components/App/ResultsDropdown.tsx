@@ -189,22 +189,23 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
   if (!open) return null;
 
   return (
+    <div className="fixed inset-0 z-50 pointer-events-none" style={{ background: "rgba(0,0,0,0.35)" }}>
     <div
       ref={dropdownRef}
       data-hint-group="palette"
-      className="fixed left-1/2 z-50 flex flex-col sc-frame"
+      className="fixed left-1/2 flex flex-col p-3 rounded-3xl shadow-2xl pointer-events-auto"
       style={{
-        width: 450,
+        width: "min(520px, calc(100vw - 32px))",
         top: "10vh",
         maxHeight: "80vh",
-        background: "var(--theme-bg)",
-        border: "2px solid var(--theme-border)",
+        background: "var(--theme-accent)",
+        color: "#fff",
         transform: "translateX(-50%)",
         WebkitAppRegion: "no-drag",
       } as React.CSSProperties}
     >
       {loading && <span aria-hidden className="charge-sweep" />}
-      <div className="p-2 flex-shrink-0">
+      <div className="flex-shrink-0 rounded-2xl px-2 pt-2 pb-2.5" style={{ background: "rgba(0,0,0,0.35)" }}>
         <CommandInput
           cmd={cmd}
           loading={loading}
@@ -220,7 +221,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
         />
       </div>
       {results.length > 0 && (
-        <div className="sc-well flex-1 overflow-y-auto p-2 mx-2 mb-2">
+        <div className="flex-1 overflow-y-auto p-2 mt-2 rounded-2xl" style={{ background: "rgba(0,0,0,0.35)" }}>
           <Results
             since={openedAt.current}
             query={query}
@@ -232,6 +233,7 @@ export const ResultsDropdown: React.FC<ResultsDropdownProps> = ({
           />
         </div>
       )}
+    </div>
     </div>
   );
 };

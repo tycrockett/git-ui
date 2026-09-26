@@ -7,6 +7,7 @@ import {
   GitDiffIcon,
   LightningIcon,
   BookmarkSimpleIcon,
+  LinkIcon,
 } from "@phosphor-icons/react";
 
 const ACTIONS: { label: string; cmd: string; icon: Icon }[] = [
@@ -15,6 +16,7 @@ const ACTIONS: { label: string; cmd: string; icon: Icon }[] = [
   { label: "Changes", cmd: "changes", icon: GitDiffIcon },
   { label: "Bolt", cmd: "bolt", icon: LightningIcon },
   { label: "Bookmarks", cmd: "bm", icon: BookmarkSimpleIcon },
+  { label: "Repo config", cmd: "repo", icon: LinkIcon },
 ];
 
 interface EmptyStateProps {

@@ -18,6 +18,7 @@ import {
   branchHasWorktree,
   createWorktree,
   createBranchWithWorktree,
+  type CreatedWorktree,
   getWorktreeContext,
   getWorktreeForBranch,
   getWorktreeList,
@@ -278,15 +279,15 @@ export const newCommand = async (
 
   const wantsBranch = flags.includes("--branch") || flags.includes("-b");
   let targetBranch: string;
-  let worktreePath: string;
+  let created: CreatedWorktree;
 
   if (branchName) {
     targetBranch = branchName;
     if (wantsBranch) {
       const parent = getFlag(context, "--parent");
-      worktreePath = await createBranchWithWorktree(context, branchName, parent.value);
+      created = await createBranchWithWorktree(context, branchName, parent.value);
     } else {
-      worktreePath = await createWorktree(context, branchName);
+      created = await createWorktree(context, branchName);
     }
   } else {
     // No branch name — create worktree for the current branch
@@ -304,8 +305,9 @@ export const newCommand = async (
 
     // git refuses to check out a branch in two worktrees — move main to default first
     await exec(context, `git checkout ${defaultBranch}`, []);
-    worktreePath = await createWorktree(context, targetBranch);
+    created = await createWorktree(context, targetBranch);
   }
+  const worktreePath = created.path;
 
   // Auto-add worktree to tabs and cd in a single setSettings call
   // (separate setDirectory + setSettings would race — the second overwrites the first)
@@ -324,7 +326,9 @@ export const newCommand = async (
     context.add({
       type: "message",
       key: "worktree",
-      message: `Created worktree at ${worktreePath}`,
+      message:
+        `Created worktree at ${worktreePath}` +
+        (created.setupFailed.length ? ` — setup failed: ${created.setupFailed.join(", ")}` : ""),
     });
   }
 };

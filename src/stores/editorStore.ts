@@ -18,7 +18,7 @@ import {
   type PaneAction,
 } from "../services/panes/paneActions";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "bolt" | "web" | "fleet" | "boltManager" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "bolt" | "web" | "fleet" | "boltManager" | "repoConfig" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -633,6 +633,42 @@ export const openDebugAtom = atom(null, (get, set) => {
   const newTab: Tab = {
     id: debugId,
     mode: "debug",
+    filePath: "",
+    content: "",
+    language: "",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
+export const openRepoConfigAtom = atom(null, (get, set) => {
+  const state = get(columnsStateAtom);
+  const id = "repoConfig";
+
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === id);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id,
+    mode: "repoConfig",
     filePath: "",
     content: "",
     language: "",
@@ -1309,7 +1345,7 @@ export const termBg = (status: TermStatus): string =>
 // Every non-Monaco tab type that isn't a terminal or a web view. Chips for
 // these render off `mode` alone; the editor tab bar keys its icon off the same
 // list, so a mode missing here is a mode with no icon anywhere.
-const PANEL_MODES = ["settings", "debug", "changes", "bolt", "image"] as const;
+const PANEL_MODES = ["settings", "debug", "changes", "bolt", "image", "repoConfig"] as const;
 export type PanelMode = (typeof PANEL_MODES)[number];
 
 const PANEL_LABELS: Record<PanelMode, string> = {
@@ -1318,6 +1354,7 @@ const PANEL_LABELS: Record<PanelMode, string> = {
   changes: "Changes",
   bolt: "Bolt",
   image: "",
+  repoConfig: "Repo config",
 };
 
 export const isPanelMode = (mode: string): mode is PanelMode =>

@@ -4,6 +4,8 @@ import { dispatchToTerminals, readiness } from "./terminalSendStore";
 import {
   ME,
   boltForkAtom,
+  cancelledJobs,
+  killHops,
   forkFrom,
   hubMembersAtom,
   hubTargetsAtom,
@@ -46,6 +48,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Job = Extract<HubEntry, { kind: "job" }>;
 
 const patchJob = (id: string, fn: (e: Job) => Job) =>
+  !cancelledJobs.has(id) &&
   store.set(hubThreadAtom, store.get(hubThreadAtom).map((e) => (e.id === id && e.kind === "job" ? fn(e) : e)));
 
 function openStep(jobId: string, label: string, status: HubStep["status"] = "running"): number {
@@ -66,6 +69,23 @@ export const continueApprovalAtom = atom(null, (_get, _set, p: { jobId: string; 
   const key = `${p.jobId}:${p.at}`;
   approvals.get(key)?.();
   approvals.delete(key);
+});
+
+export const cancelJobAtom = atom(null, (_get, _set, id: string) => {
+  patchJob(id, (e) => ({
+    ...e,
+    status: "failed",
+    error: "Cancelled",
+    endedAt: Date.now(),
+    steps: e.steps.map((s) => (s.status === "running" || s.status === "waiting" ? { ...s, status: "failed", endedAt: Date.now() } : s)),
+  }));
+  cancelledJobs.add(id);
+  killHops(id);
+  for (const [key, resolve] of approvals) {
+    if (!key.startsWith(`${id}:`)) continue;
+    approvals.delete(key);
+    resolve();
+  }
 });
 
 const SESSION = "session:";
@@ -240,10 +260,10 @@ async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): P
   }
 }
 
-async function fetchNode(node: Extract<BoltNode, { kind: "fetch" }>, vars: Vars): Promise<string | string[]> {
+async function fetchNode(jobId: string, node: Extract<BoltNode, { kind: "fetch" }>, vars: Vars): Promise<string | string[]> {
   const prompt = fill(node.prompt, vars) + answerTail(node.into, node.as);
   if (node.mode === "fresh") {
-    const hop = await runHop(store.get(settingsAtom).directory, prompt, null);
+    const hop = await runHop(store.get(settingsAtom).directory, prompt, null, jobId);
     if (hop.error) throw new Error(hop.error);
     const v = parseAnswer(hop.text, node.into, node.as);
     if (v === null) throw new Error(`no "${node.into}" in the answer: ${hop.text.slice(-200)}`);
@@ -260,7 +280,7 @@ async function fetchNode(node: Extract<BoltNode, { kind: "fetch" }>, vars: Vars)
     text = [...(brief?.messages ?? [])].reverse().find((m) => m.role === "assistant")?.text ?? "";
   } else {
     const resume = await forkFrom(member, store.get(terminalStatusAtom), "addressee");
-    const hop = await runHop(member.cwd, prompt, resume);
+    const hop = await runHop(member.cwd, prompt, resume, jobId);
     if (hop.error) throw new Error(hop.error);
     text = hop.text;
   }
@@ -288,12 +308,13 @@ function label(node: BoltNode, vars: Vars): string {
 
 async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<void> {
   for (const node of nodes) {
+    if (cancelledJobs.has(jobId)) throw new Error("cancelled");
     const at = openStep(jobId, label(node, vars));
     try {
       if (node.kind === "in-app") {
         closeStep(jobId, at, "done", await inApp(node, vars));
       } else if (node.kind === "fetch") {
-        const v = await fetchNode(node, vars);
+        const v = await fetchNode(jobId, node, vars);
         vars[node.into] = v;
         closeStep(jobId, at, "done", Array.isArray(v) ? JSON.stringify(v) : v);
       } else if (node.kind === "send") {
@@ -303,7 +324,7 @@ async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<v
           const status = store.get(terminalStatusAtom);
           const replies = await Promise.all(
             members.map(async (m) => {
-              const hop = await runHop(m.cwd, text, await forkFrom(m, status, "addressee"));
+              const hop = await runHop(m.cwd, text, await forkFrom(m, status, "addressee"), jobId);
               if (hop.error) throw new Error(`@${m.handle}: ${hop.error}`);
               return hop.text;
             }),

@@ -20,6 +20,7 @@ import {
   NotepadIcon,
   Cube as CubeIcon,
   GitDiffIcon,
+  LinkIcon,
   GraphIcon,
   PlusIcon,
   ListBulletsIcon,
@@ -272,6 +273,12 @@ export const helpGroups: HelpGroup[] = [
         name: "settings",
         description: "View and edit settings",
         icon: GearIcon,
+        flags: [],
+      },
+      {
+        name: "repo",
+        description: "Repo config: files symlinked into new worktrees, post-create commands",
+        icon: LinkIcon,
         flags: [],
       },
       {

@@ -46,6 +46,8 @@ import { debugCommand } from "./commandHandlers/debugCommand";
 import { notesCommand } from "./commandHandlers/notesCommand";
 import { snippetsCommand } from "./commandHandlers/snippetsCommand";
 import { changesCommand } from "./commandHandlers/changesCommand";
+import { getDefaultStore } from "jotai";
+import { openRepoConfigAtom } from "../../stores/editorStore";
 import { boltCommand } from "./commandHandlers/boltCommand";
 
 // Verbs whose first positional argument is a branch name — drives argument
@@ -180,6 +182,12 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       type: "built-in",
       execute: async (context) => {
         await settingsCommand(context);
+      },
+    },
+    repo: {
+      type: "built-in",
+      execute: async () => {
+        getDefaultStore().set(openRepoConfigAtom);
       },
     },
     clear: {
