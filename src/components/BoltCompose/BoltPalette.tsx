@@ -18,7 +18,7 @@ type Props = {
   settings: any;
   metadata: any;
   loading: boolean;
-  run: (cmd: string) => void;
+  run: (cmd: string) => void | Promise<void>;
 };
 
 const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }> = ({ self, close, results, settings, metadata, loading, run }) => {
@@ -71,9 +71,14 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     return out;
   }, [registry, commands, custom]);
 
+  // Closing unmounts the effect that settles the card, so a closing command settles its own.
   const runOrClose = (cmd: string) => {
-    run(cmd);
-    if (isNonResultCommand(cmd)) close();
+    const done = Promise.resolve(run(cmd));
+    if (!isNonResultCommand(cmd)) return;
+    const id = pending.current?.id;
+    pending.current = null;
+    close();
+    if (id) void done.finally(() => settleResult({ id, items: [] }));
   };
 
   const plan = ((): { say: string; send?: () => void; echo?: boolean; keyword?: string } => {

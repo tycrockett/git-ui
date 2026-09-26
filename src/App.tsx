@@ -767,7 +767,7 @@ function App() {
             settings={settings}
             metadata={{ ports: ports.data }}
             loading={loading}
-            run={(c: string) => void submit(c, () => {})}
+            run={(c: string) => submit(c, () => {})}
           />
           {bookmarkViewActive ? (
             <BookmarkView onOpenTab={openOrphanAsTab} />
