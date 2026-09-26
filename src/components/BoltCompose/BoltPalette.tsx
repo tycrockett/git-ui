@@ -124,7 +124,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           <XIcon size={14} weight="bold" />
         </button>
       </div>
-      <div ref={logRef} className="flex-1 min-h-0 overflow-y-auto rounded-2xl" style={WELL}>
+      <div ref={logRef} className="flex-1 min-h-0 overflow-y-auto rounded-2xl" style={{ background: "var(--theme-bg)" }}>
         <div className="mx-auto w-full max-w-[720px] px-4 py-4 flex flex-col gap-3">
           {empty && <div className="text-xs leading-5 text-white/70">/ runs a command or a Bolt command, @handle posts to a terminal, # runs a script, : types into a terminal.</div>}
           {thread.map((e) =>
