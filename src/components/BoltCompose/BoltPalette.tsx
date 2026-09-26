@@ -30,6 +30,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
   const reveal = useSetAtom(revealMemberAtom);
   const post = useSetAtom(postAtom);
   const settleResult = useSetAtom(settleResultAtom);
+  const setThread = useSetAtom(hubThreadAtom);
   const [text, setText] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
   const inputWrapRef = useRef<HTMLDivElement>(null);
@@ -81,6 +82,15 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       const rest = t.slice(1);
       const word = rest.split(/\s/)[0];
       if (!word) return { say: "name a command" };
+      // Running jobs stay: their Cancel and Continue live on the card.
+      if (rest === "clear")
+        return {
+          say: "clears the thread",
+          send: () => {
+            setThread((xs) => xs.filter((e) => e.kind === "job" && e.status === "running"));
+            run("clear");
+          },
+        };
       if (registry.has(word)) return { say: `runs ${word}`, send: () => run(rest), echo: true };
       // Checked here because both send paths fall back to a fork or a post when nothing matches.
       const m = matchCommand(self ? `@${self.handle} ${rest}` : rest, commands, handles);
