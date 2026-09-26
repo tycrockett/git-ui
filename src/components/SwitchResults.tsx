@@ -24,6 +24,7 @@ import {
   ArchiveIcon,
   XIcon,
   WarningIcon,
+  XCircleIcon,
 } from "@phosphor-icons/react";
 import { useMemo, useCallback, useState, useEffect } from "react";
 import { getDefaultStore } from "jotai";
@@ -884,11 +885,16 @@ export const Results = ({
     <div
       key={result.id + "-" + result.key}
       className={clsx(
-        "p-2 sc-plate mb-2",
+        "px-3 py-2 rounded-2xl overflow-hidden mb-2",
         (result.id ?? 0) > since &&
           (result.type === "error" ? "animate-shake" : "animate-flash-success"),
       )}
-      style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border)" }}
+      style={{
+        background:
+          result.type === "error"
+            ? "color-mix(in srgb, var(--theme-error, #f87171) 30%, var(--theme-bg-surface))"
+            : "var(--theme-bg-surface)",
+      }}
     >
       {result.type === "metadata" ? (
         <Metadata value={result} settings={settings} metadata={metadata} />
@@ -897,21 +903,19 @@ export const Results = ({
       {result.type === "output" ? renderOutput(result) : null}
       {result.type === "status" ? renderStatus(result.key) : null}
       {result.type === "error" ? (
-        <pre
-          className="text-sm whitespace-pre-wrap font-mono flex-1"
-          style={{ color: "var(--theme-gutter-deleted)" }}
-        >
-          {result.message}
-        </pre>
+        <div className="flex items-start gap-2 text-[11px] leading-5" style={{ color: "#fff" }}>
+          <XCircleIcon size={14} weight="fill" className="flex-shrink-0 mt-[3px]" />
+          <span className="whitespace-pre-wrap break-words">{result.message}</span>
+        </div>
       ) : null}
       {result.type === "message" ? (
         <div className="flex items-start gap-2">
-          <p className="text-sm flex-1" style={{ color: "var(--theme-fg)" }}>{result.message}</p>
+          <p className="text-xs leading-5 flex-1 whitespace-pre-wrap break-words" style={{ color: "#fff" }}>{result.message}</p>
           {result.isCopiable ? (
             <CopyIcon
               size={16}
               className="cursor-pointer flex-shrink-0"
-              style={{ color: "var(--theme-fg-faint)" }}
+              style={{ color: "rgba(255,255,255,0.5)" }}
               onClick={async () => {
                 await navigator.clipboard.writeText(result.message);
               }}
@@ -926,16 +930,16 @@ export const Results = ({
             const IconComponent = iconConfig?.icon || GitBranchIcon;
             const iconColor = iconConfig?.color || "text-cyan-500";
             const iconWeight = iconConfig?.weight;
-            return <IconComponent size={16} className={iconColor} weight={iconWeight} />;
+            return <IconComponent size={14} className={`${iconColor} flex-shrink-0 mt-[3px]`} weight={iconWeight} />;
           })()}
-          <p className="text-sm" style={{ color: "var(--theme-fg)" }}>{result.message}</p>
+          <p className="text-xs leading-5 whitespace-pre-wrap break-words" style={{ color: "#fff" }}>{result.message}</p>
         </div>
       ) : null}
       {result.type === "conflict" ? (
         <div>
           <div className="flex items-center gap-2 mb-2">
-            <WarningIcon size={16} className="text-amber-400" weight="fill" />
-            <p className="text-sm font-bold" style={{ color: "var(--theme-fg)" }}>{result.message}</p>
+            <WarningIcon size={14} className="text-amber-400" weight="fill" />
+            <p className="text-xs font-semibold" style={{ color: "#fff" }}>{result.message}</p>
           </div>
           <div className="grid ml-6">
             {result.data?.files?.map((file: string) => (
@@ -965,8 +969,8 @@ export const Results = ({
       {result.type === "direct" ? (
         <div className="flex items-start gap-2">
           <pre
-            className="text-sm whitespace-pre-wrap font-mono flex-1"
-            style={{ color: "var(--theme-fg)" }}
+            className="text-xs leading-5 whitespace-pre-wrap break-words font-mono flex-1"
+            style={{ color: "#fff" }}
           >
             {result.message}
           </pre>
@@ -974,7 +978,7 @@ export const Results = ({
             <CopyIcon
               size={16}
               className="cursor-pointer flex-shrink-0"
-              style={{ color: "var(--theme-fg-faint)" }}
+              style={{ color: "rgba(255,255,255,0.5)" }}
               onClick={async () => {
                 await navigator.clipboard.writeText(result.message);
               }}
