@@ -381,7 +381,8 @@ async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<v
         const v = vars[node.var.replace(/^\{|\}$/g, "")];
         const yes =
           node.op === "equals" ? String(v ?? "") === fill(node.value, vars) : node.op === "empty" ? !truthy(v) : truthy(v);
-        closeStep(jobId, at, "done", yes ? "then" : "else");
+        const shown = Array.isArray(v) ? v.join(", ") : v;
+        closeStep(jobId, at, "done", `${yes ? "true → then" : "false → else"} (${node.var.replace(/^\{|\}$/g, "")} = ${shown ? JSON.stringify(shown) : "empty"})`);
         await runNodes(jobId, yes ? node.then : node.else, vars);
       } else if (node.kind === "set") {
         vars[node.into] = fill(node.value, vars);
