@@ -317,7 +317,6 @@ export const FleetPage: React.FC<{ visible: boolean }> = ({ visible }) => {
 
   return (
     <div className="absolute inset-0 flex" style={{ display: visible ? "flex" : "none", background: "var(--theme-bg)", color: FG }}>
-      <style>{`@keyframes bolt-bar { from { transform: translateX(-100%) } to { transform: translateX(300%) } } .bolt-bar { animation: bolt-bar 1.2s ease-in-out infinite }`}</style>
       <div className="flex-1 flex flex-col min-w-0 items-center">
         <div ref={logRef} className="flex-1 min-h-0 w-full overflow-y-auto">
           <div className="mx-auto w-full max-w-[720px] px-4 py-5 flex flex-col gap-3">
