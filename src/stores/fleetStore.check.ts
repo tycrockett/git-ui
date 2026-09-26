@@ -80,6 +80,10 @@ is("no leading @ addresses nobody", parsePost("who has port 3001", hs).to, null)
 is("an unknown handle is prose", parsePost("@nobody hello", hs).to, null);
 is("...and stays in the body", parsePost("@nobody hello", hs).body, "@nobody hello");
 is("the addressee is not also its own reference", parsePost("@backend fix @backend", hs).refs.length, 0);
+const multi = parsePost("@backend @07-pending-and-resume c", hs);
+is("every leading @ addresses", multi.tos.join(), "backend,07-pending-and-resume");
+is("...and all are stripped", multi.body, "c");
+is("...and none is a reference", multi.refs.length, 0);
 
 // --- what comes back ---
 

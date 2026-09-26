@@ -91,7 +91,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     if (t.startsWith("@")) {
       const post = parsePost(t, handles);
       if (!post.to) return { say: "address it with @handle" };
-      return { say: `to @${post.to}`, send: () => void board(t) };
+      return { say: `to ${post.tos.map((h) => `@${h}`).join(", ")}`, send: () => void board(t) };
     }
     if (t.startsWith("/")) {
       const rest = t.slice(1);

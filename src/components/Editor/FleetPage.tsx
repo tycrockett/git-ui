@@ -299,7 +299,8 @@ export const FleetPage: React.FC<{ visible: boolean }> = ({ visible }) => {
     const plan = parsePost(t, handles);
     if (!plan.to) return { say: "address it with @handle", ok: false };
     const refs = plan.refs.length ? ` · hub asks ${plan.refs.map((r) => `@${r}`).join(", ")}` : "";
-    return { say: `to @${plan.to}${refs}${byHandle.get(plan.to)?.members[0]?.sessionId ? "" : " · starts a terminal"}`, ok: true };
+    const starts = plan.tos.some((h) => !byHandle.get(h)?.members[0]?.sessionId) ? " · starts a terminal" : "";
+    return { say: `to ${plan.tos.map((h) => `@${h}`).join(", ")}${refs}${starts}`, ok: true };
   })();
 
   useEffect(() => {

@@ -155,19 +155,25 @@ export const hubMembersAtom = atom<HubMember[]>((get) =>
   get(hubTargetsAtom).flatMap((t) => t.members),
 );
 
-// The first @handle is who the post is for; a later one is who it references, and the hub
+// The leading @handles are who the post is for; a later one is who it references, and the hub
 // consults those itself rather than leaving the addressee to read a name it cannot reach.
 export function parsePost(text: string, handles: string[]) {
   const known = new Set(handles);
-  const lead = /^\s*@([a-z0-9/-]+)\s*/i.exec(text);
-  const to = lead && known.has(lead[1].toLowerCase()) ? lead[1].toLowerCase() : null;
-  const body = to ? text.slice(lead![0].length) : text.trim();
+  const tos: string[] = [];
+  let rest = text;
+  for (let lead; (lead = /^\s*@([a-z0-9/-]+)\s*/i.exec(rest)) && known.has(lead[1].toLowerCase()); ) {
+    const h = lead[1].toLowerCase();
+    if (!tos.includes(h)) tos.push(h);
+    rest = rest.slice(lead[0].length);
+  }
+  const to = tos[0] ?? null;
+  const body = to ? rest : text.trim();
   const refs: string[] = [];
   for (const m of body.matchAll(/@([a-z0-9/-]+)/gi)) {
     const h = m[1].toLowerCase();
-    if (h !== to && known.has(h) && !refs.includes(h)) refs.push(h);
+    if (!tos.includes(h) && known.has(h) && !refs.includes(h)) refs.push(h);
   }
-  return { to, refs, body };
+  return { to, tos, refs, body };
 }
 
 // --- running a hop ---
@@ -264,23 +270,25 @@ export function fleetBriefing(self: string, refs: string[], cwd: string) {
 export const submitPostAtom = atom(null, async (get, set, text: string) => {
   const targets = get(hubTargetsAtom);
   const byHandle = new Map(targets.map((t) => [t.handle, t]));
-  const { to, refs, body } = parsePost(text, [...byHandle.keys()]);
+  const { tos, refs, body } = parsePost(text, [...byHandle.keys()]);
 
   set(postAtom, say(ME, text));
   if (!body) return;
 
-  const target = to ? byHandle.get(to) : null;
-  if (!target) {
+  const recipients = tos.map((h) => byHandle.get(h)!).filter(Boolean);
+  if (!recipients.length) {
     set(postAtom, say(ME, "No member matched — address a post with @handle."));
     return;
   }
 
   const reachable = refs.filter((r) => byHandle.get(r));
-  for (const member of target.members) {
-    await set(deliverAtom, {
-      member,
-      text: body + fleetBriefing(target.handle, reachable, member.cwd),
-    });
+  for (const target of recipients) {
+    for (const member of target.members) {
+      await set(deliverAtom, {
+        member,
+        text: body + fleetBriefing(target.handle, reachable, member.cwd),
+      });
+    }
   }
 });
 
