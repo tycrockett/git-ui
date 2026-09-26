@@ -26,6 +26,8 @@ import {
   type HubTarget,
 } from "../../stores/fleetStore";
 import { terminalStatusAtom, termBg } from "../../stores/editorStore";
+import { settingsAtom } from "../../stores/directoryStore";
+import { Results } from "../SwitchResults";
 import { boltCommandsAtom, cancelJobAtom, continueApprovalAtom, isScript, submitBoltAtom } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
 import { paint, ScriptEditor } from "./ScriptEditor";
@@ -180,6 +182,29 @@ export const JobCard: React.FC<{ entry: Job; now: number }> = ({ entry, now }) =
   );
 };
 
+export const ResultCard: React.FC<{ entry: Extract<HubEntry, { kind: "result" }>; onRunCommand?: (cmd: string) => void; metadata?: any }> = ({
+  entry,
+  onRunCommand,
+  metadata = {},
+}) => {
+  const settings = useAtomValue(settingsAtom);
+  const since = useRef(Date.now());
+  // A card keeps the status it printed, not whatever the repo shows now.
+  const status = useMemo(() => Object.fromEntries(entry.items.filter((i) => i.type === "status").map((i) => [i.key, i.result])), [entry.items]);
+  if (!entry.done)
+    return (
+      <span className="self-start text-[10px]" style={{ color: FAINT }}>
+        running {entry.cmd}…
+      </span>
+    );
+  if (!entry.items.length) return null;
+  return (
+    <div className="self-start w-full max-w-[450px]">
+      <Results since={since.current} query="" settings={settings} status={status} results={entry.items} metadata={metadata} onRunCommand={onRunCommand} />
+    </div>
+  );
+};
+
 export const PostCard: React.FC<{ entry: Extract<HubEntry, { kind: "say" | "ask" }>; handle: string | undefined }> = ({ entry, handle }) => {
   const mine = entry.from === ME;
   const ask = entry.kind === "ask";
@@ -304,6 +329,8 @@ export const FleetPage: React.FC<{ visible: boolean }> = ({ visible }) => {
             {thread.map((e) =>
               e.kind === "job" ? (
                 <JobCard key={e.id} entry={e} now={now} />
+              ) : e.kind === "result" ? (
+                <ResultCard key={e.id} entry={e} />
               ) : e.kind === "spawn" ? (
                 <button
                   key={e.id}

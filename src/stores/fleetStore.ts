@@ -1,4 +1,4 @@
-import { atom, type Getter } from "jotai";
+import { atom, getDefaultStore, type Getter } from "jotai";
 import {
   columnsStateAtom,
   ensureGroup,
@@ -44,12 +44,13 @@ export type HubEntry =
       steps: HubStep[];
       status: "running" | "done" | "failed";
       error?: string;
-    };
+    }
+  | { id: string; kind: "result"; cmd: string; items: any[]; done: boolean };
 
 export const hubThreadAtom = atom<HubEntry[]>([]);
 
 let seq = 0;
-const nextId = () => `hub:${Date.now()}-${++seq}`;
+export const nextId = () => `hub:${Date.now()}-${++seq}`;
 
 const say = (from: string, text: string): HubEntry => ({ id: nextId(), kind: "say", from, text });
 
@@ -402,6 +403,49 @@ export const boltComposeTargetAtom = atom<string | null>(null);
 
 // Opened from inside the app (a directory tab's menu) rather than the native terminal menu.
 export const composeRequestAtom = atom<{ n: number; handle: string; sessionId: string | null } | null>(null);
+
+export const settleResultAtom = atom(null, (get, set, p: { id: string; items: any[] }) =>
+  patch(get, set as never, p.id, (e) => (e.kind === "result" ? { ...e, items: p.items, done: true } : e)),
+);
+
+const THREAD_FILE = "hub-thread.json";
+const THREAD_KEEP = 300;
+let threadTimer: ReturnType<typeof setTimeout> | null = null;
+let threadLoaded = false;
+
+export function flushHubThread() {
+  if (threadTimer) clearTimeout(threadTimer);
+  threadTimer = null;
+  if (threadLoaded) void window.store.write(THREAD_FILE, { entries: getDefaultStore().get(hubThreadAtom).slice(-THREAD_KEEP) });
+}
+
+// Hops, approvals and palette runs live in memory, so anything mid-flight at shutdown comes back finished.
+const settle = (e: HubEntry): HubEntry => {
+  if (e.kind === "result") return e.done ? e : { ...e, done: true };
+  if (e.kind !== "job") return e;
+  const steps = e.steps.map((s) => (s.status === "done" || s.status === "failed" ? s : { ...s, status: "failed" as const }));
+  return e.status === "running" ? { ...e, steps, delivered: true, status: "failed", error: e.error ?? "Bolt closed while this was running" } : { ...e, delivered: true };
+};
+
+export async function initHubThread(): Promise<() => void> {
+  const store = getDefaultStore();
+  try {
+    const saved = await window.store.read(THREAD_FILE);
+    if (Array.isArray(saved?.entries)) store.set(hubThreadAtom, [...(saved.entries as HubEntry[]).map(settle), ...store.get(hubThreadAtom)]);
+  } catch {
+    // Nothing saved yet.
+  }
+  threadLoaded = true;
+  window.addEventListener("beforeunload", flushHubThread);
+  const unsub = store.sub(hubThreadAtom, () => {
+    if (threadTimer) clearTimeout(threadTimer);
+    threadTimer = setTimeout(flushHubThread, 500);
+  });
+  return () => {
+    unsub();
+    window.removeEventListener("beforeunload", flushHubThread);
+  };
+}
 
 export const boltPaletteAtom = atom<{ n: number; self: { handle: string; sessionId: string | null } | null } | null>(null);
 

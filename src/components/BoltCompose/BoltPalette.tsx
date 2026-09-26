@@ -1,14 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ArrowUpIcon, TerminalIcon, XIcon } from "@phosphor-icons/react";
-import { ME, boltPaletteAtom, hubTargetsAtom, hubThreadAtom, parsePost, revealMemberAtom } from "../../stores/fleetStore";
+import { ME, boltPaletteAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, postAtom, revealMemberAtom, settleResultAtom } from "../../stores/fleetStore";
 import { boltCommandsAtom, composeSendAtom, isScript, submitBoltAtom, type ComposeSelf } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
 import { createCommandRegistry } from "../../services/commands";
 import { helpGroups } from "../../services/commands/helpMetadata";
 import { ScriptEditor } from "../Editor/ScriptEditor";
-import { JobCard, PostCard, useNow } from "../Editor/FleetPage";
-import { Results } from "../SwitchResults";
+import { JobCard, PostCard, ResultCard, useNow } from "../Editor/FleetPage";
 
 const WELL = { background: "rgba(0,0,0,0.35)" };
 const HELP = new Map(helpGroups.flatMap((g) => g.entries).map((e) => [e.name, e.description]));
@@ -22,20 +21,19 @@ type Props = {
   run: (cmd: string) => void;
 };
 
-const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }> = ({ self, close, results, status, settings, metadata, loading, run }) => {
+const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }> = ({ self, close, results, settings, metadata, loading, run }) => {
   const thread = useAtomValue(hubThreadAtom);
   const targets = useAtomValue(hubTargetsAtom);
   const commands = useAtomValue(boltCommandsAtom);
   const compose = useSetAtom(composeSendAtom);
   const board = useSetAtom(submitBoltAtom);
   const reveal = useSetAtom(revealMemberAtom);
+  const post = useSetAtom(postAtom);
+  const settleResult = useSetAtom(settleResultAtom);
   const [text, setText] = useState("");
-  // `run` leaves nothing in the thread, so its echoes live here, pinned to the thread length at send.
-  const [echoes, setEchoes] = useState<{ id: number; at: number; text: string }[]>([]);
   const logRef = useRef<HTMLDivElement>(null);
   const inputWrapRef = useRef<HTMLDivElement>(null);
   const refocus = () => requestAnimationFrame(() => inputWrapRef.current?.querySelector("textarea")?.focus());
-  const openedAt = useRef(Date.now());
   const now = useNow(thread.some((e) => e.kind === "job" && e.status === "running"));
 
   const registry = useMemo(() => new Set([...Object.keys(createCommandRegistry()), "git"]), []);
@@ -105,18 +103,34 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
 
   const [sentId, setSentId] = useState<string | null>(null);
   const awaiting = useRef<number | null>(null);
+  const pending = useRef<{ id: string; startedAt: number; ran: boolean } | null>(null);
 
   const send = () => {
     if (!plan.send) return;
+    awaiting.current = thread.length;
     if (plan.echo) {
-      const id = Date.now();
-      setEchoes((xs) => [...xs, { id, at: thread.length, text: text.trim() }]);
-      setSentId(`echo:${id}`);
-    } else awaiting.current = thread.length;
+      const id = nextId();
+      post({ id: nextId(), kind: "say", from: ME, text: text.trim() });
+      post({ id, kind: "result", cmd: text.trim(), items: [], done: false });
+      pending.current = { id, startedAt: Date.now(), ran: false };
+    }
     plan.send();
     setText("");
     refocus();
   };
+
+  // Palette results are one shared record, so a run keeps only the items stamped after it started.
+  useEffect(() => {
+    const p = pending.current;
+    if (!p) return;
+    if (loading) {
+      p.ran = true;
+      return;
+    }
+    if (!p.ran) return;
+    pending.current = null;
+    settleResult({ id: p.id, items: results.filter((r) => (r.id ?? 0) >= p.startedAt) });
+  }, [results, loading]);
 
   // A command that opens a tab or a terminal takes focus when it lands, after the send.
   useEffect(() => {
@@ -140,15 +154,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     if (sentId) logRef.current?.querySelector(`[data-entry="${CSS.escape(sentId)}"]`)?.scrollIntoView({ block: "start" });
   }, [sentId]);
 
-  const empty = thread.length === 0 && results.length === 0 && echoes.length === 0;
-  const echoesAt = (i: number) =>
-    echoes
-      .filter((x) => (i < thread.length ? x.at === i : x.at >= thread.length))
-      .map((x) => (
-        <div key={`echo:${x.id}`} data-entry={`echo:${x.id}`} className="flex flex-col">
-          <PostCard entry={{ id: `echo:${x.id}`, kind: "say", from: ME, text: x.text }} handle={undefined} />
-        </div>
-      ));
+  const empty = thread.length === 0;
 
   return (
     <div
@@ -171,11 +177,12 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       <div ref={logRef} className="flex-1 min-h-0 overflow-y-auto rounded-2xl" style={{ background: "var(--theme-bg)" }}>
         <div className="mx-auto w-full max-w-[720px] px-4 py-4 flex flex-col gap-3">
           {empty && <div className="text-xs leading-5 text-white/70">/ runs a command or a Bolt command, @handle posts to a terminal, # runs a script, : types into a terminal.</div>}
-          {thread.map((e, i) => [
-            ...echoesAt(i),
+          {thread.map((e) => (
             <div key={e.id} data-entry={e.id} className="flex flex-col">
             {e.kind === "job" ? (
               <JobCard entry={e} now={now} />
+            ) : e.kind === "result" ? (
+              <ResultCard entry={e} onRunCommand={run} metadata={metadata} />
             ) : e.kind === "spawn" ? (
               <button
                 onClick={() => reveal({ cwd: e.cwd, sessionId: e.sessionId })}
@@ -188,14 +195,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
             ) : (
               <PostCard entry={e} handle={handleOf.get(e.from)} />
             )}
-            </div>,
-          ])}
-          {echoesAt(thread.length)}
-          {results.length > 0 && (
-            <div className="self-start w-full max-w-[450px]">
-              <Results since={openedAt.current} query="" settings={settings} status={status} results={[...results].reverse()} metadata={metadata} onRunCommand={run} />
             </div>
-          )}
+          ))}
         </div>
       </div>
       <div ref={inputWrapRef} className="mt-2 flex-shrink-0 flex flex-col gap-2 rounded-2xl px-2 pt-2 pb-2.5" style={WELL}>

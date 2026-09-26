@@ -49,7 +49,7 @@ import {
 import { EditorPanel, EmptyState } from "./components/Editor";
 import { BookmarkView } from "./components/BookmarkView";
 import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "./stores/bookmarkViewStore";
-import { boltPaletteAtom, ingestAsksAtom } from "./stores/fleetStore";
+import { boltPaletteAtom, flushHubThread, ingestAsksAtom, initHubThread } from "./stores/fleetStore";
 import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
@@ -162,6 +162,8 @@ function App() {
     const unsubHistory = store.sub(commandHistoryAtom, debouncedSaveCommandHistory);
     let unsubCommands = () => {};
     void initBoltCommands().then((off) => (unsubCommands = off));
+    let unsubThread = () => {};
+    void initHubThread().then((off) => (unsubThread = off));
 
     // Flush all pending saves immediately before OS sleep/suspend
     const unsubSuspend = window.lifecycle.onSuspend(() => {
@@ -170,6 +172,7 @@ function App() {
       flushMruSave();
       flushCommandHistorySave();
       flushBoltCommands();
+      flushHubThread();
     });
 
     // Respawn terminal PTYs after waking from sleep
@@ -183,6 +186,7 @@ function App() {
       unsubMru();
       unsubHistory();
       unsubCommands();
+      unsubThread();
       unsubSuspend();
       unsubResume();
     };
