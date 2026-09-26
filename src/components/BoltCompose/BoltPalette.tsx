@@ -4,7 +4,7 @@ import { ArrowUpIcon, TerminalIcon, XIcon } from "@phosphor-icons/react";
 import { ME, boltPaletteAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, postAtom, revealMemberAtom, settleResultAtom } from "../../stores/fleetStore";
 import { boltCommandsAtom, composeSendAtom, isScript, submitBoltAtom, type ComposeSelf } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
-import { createCommandRegistry } from "../../services/commands";
+import { createCommandRegistry, isNonResultCommand } from "../../services/commands";
 import { helpGroups } from "../../services/commands/helpMetadata";
 import { ScriptEditor } from "../Editor/ScriptEditor";
 import { JobCard, PostCard, ResultCard, useNow } from "../Editor/FleetPage";
@@ -71,10 +71,15 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     return out;
   }, [registry, commands, custom]);
 
+  const runOrClose = (cmd: string) => {
+    run(cmd);
+    if (isNonResultCommand(cmd)) close();
+  };
+
   const plan = ((): { say: string; send?: () => void; echo?: boolean; keyword?: string } => {
     const t = text.trim();
     if (!t) return { say: "/command · @handle message · #script · :shell" };
-    if (t.startsWith(":")) return { say: "types into a terminal", send: () => run(t), echo: true };
+    if (t.startsWith(":")) return { say: "types into a terminal", send: () => runOrClose(t), echo: true };
     if (isScript(t)) {
       const { nodes, errors } = parseScript(t);
       if (errors[0]) return { say: `line ${errors[0].line}: ${errors[0].message}` };
@@ -101,7 +106,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
             run("clear");
           },
         };
-      if (registry.has(word)) return { say: `runs ${word}`, send: () => run(rest), echo: true };
+      if (registry.has(word)) return { say: `runs ${word}`, send: () => runOrClose(rest), echo: true };
       // Checked here because both send paths fall back to a fork or a post when nothing matches.
       const m = matchCommand(self ? `@${self.handle} ${rest}` : rest, commands, handles);
       if (m)
@@ -110,7 +115,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           send: () => void (self ? compose({ text: rest, self }) : board(rest)),
           keyword: m.command.keyword,
         };
-      if (`/${word}` in custom) return { say: `runs /${word}`, send: () => run(t), echo: true };
+      if (`/${word}` in custom) return { say: `runs /${word}`, send: () => runOrClose(t), echo: true };
       return { say: `no command /${word}` };
     }
     const m = matchCommand(self ? `@${self.handle} ${t}` : t, commands, handles);

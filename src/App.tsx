@@ -18,7 +18,7 @@ import {
   useTabBranchStatuses,
   useTabPrs,
 } from "./hooks";
-import { createCommandRegistry } from "./services/commands";
+import { createCommandRegistry, isNonResultCommand } from "./services/commands";
 import type { CommandResult } from "./types/commands";
 import type { Tab } from "./types/app";
 import { regroup } from "./services/workspaces/workspaceActions";
@@ -292,19 +292,10 @@ function App() {
         const { fileSearch: _, ...rest } = prev;
         return rest;
       });
-      const trimmed = cmd.trim();
-      const command = trimmed.split(/\s+/)[0].toLowerCase();
       // Only avoids a visible flash for commands known to emit nothing; `onEmpty`
       // is what actually keeps the palette closed, so a missing name here is
       // self-correcting.
-      const nonResultCommands = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "open", "web", "changes", "bolt", "repo", "mkdir", "clear"]);
-      // `bm` and `bm go` open the browser view; `bm list` and friends still print.
-      const isNonResultCommand =
-        nonResultCommands.has(command) ||
-        command.startsWith(":") ||
-        trimmed === "bm" ||
-        trimmed.startsWith("bm go ");
-      if (isNonResultCommand) {
+      if (isNonResultCommand(cmd)) {
         setResultsOpen(false);
       } else {
         setResultsOpen(true);
