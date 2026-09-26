@@ -156,6 +156,19 @@ async function waitIdle(sessionId: string) {
   }
 }
 
+// A shell's output is what follows the last echo of the command, minus the fresh prompt; claude's is its last message.
+async function outputOf(sessionId: string, text: string): Promise<string> {
+  const pid = store.get(terminalStatusAtom)[sessionId]?.claudePid;
+  if (pid) {
+    const brief = await window.claude.sessionBrief(pid);
+    return [...(brief?.messages ?? [])].reverse().find((m) => m.role === "assistant")?.text ?? "";
+  }
+  const lines = ((await window.pty.tail(sessionId, 400)) ?? "").split("\n");
+  const first = text.trim().split("\n")[0];
+  const echo = lines.map((l) => l.includes(first)).lastIndexOf(true);
+  return echo < 0 ? "" : lines.slice(echo + 1, -1).join("\n").trim();
+}
+
 async function type(sessionId: string, text: string) {
   dispatchToTerminals(store.get, store.set, [sessionId], text);
   await waitIdle(sessionId);
@@ -344,12 +357,19 @@ async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<v
               return hop.text;
             }),
           );
+          if (node.into) vars[node.into] = replies.join("\n\n");
           closeStep(jobId, at, "done", replies.join("\n\n"));
         } else {
           const bare = members.find((m) => !m.sessionId);
           if (bare) throw new Error(`@${bare.handle} has no terminal — add #create terminal {${node.target.replace(/^[{@]|\}$/g, "")}} first`);
-          await Promise.all(members.map((m) => type(m.sessionId!, text)));
-          closeStep(jobId, at, "done");
+          const replies = await Promise.all(
+            members.map(async (m) => {
+              await type(m.sessionId!, text);
+              return node.into ? outputOf(m.sessionId!, text) : "";
+            }),
+          );
+          if (node.into) vars[node.into] = replies.join("\n");
+          closeStep(jobId, at, "done", node.into ? replies.join("\n") : "");
         }
       } else if (node.kind === "for-each") {
         const items = listOf(node.over, vars);

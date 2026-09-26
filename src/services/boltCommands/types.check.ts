@@ -82,12 +82,15 @@ is(
   strip(parseScript("#if {blocker} = none\n  #approve a\n#else\n  #approve b").nodes),
   [{ kind: "if", var: "blocker", op: "equals", value: "none", then: [{ kind: "approve", say: "a" }], else: [{ kind: "approve", say: "b" }] }],
 );
-is("in-app with pairs", strip(parseScript("#create worktree {t1} branches={names} parent=main group=my cut").nodes), [
+is("worktree with words", strip(parseScript("#create worktree {t1} {names} from main in my cut").nodes), [
   { kind: "in-app", action: "createWorktrees", args: { target: "{t1}", branches: "{names}", parent: "main", group: "my cut" } },
 ]);
-is("create claude with prompt=", strip(parseScript("#create claude {t2} prompt=read the note").nodes), [
-  { kind: "in-app", action: "startAgents", args: { target: "{t2}", prompt: "read the note" } },
+is("worktree quoted list", strip(parseScript('#create {t1} worktree "p/01-a, p/02-b" in p').nodes), [
+  { kind: "in-app", action: "createWorktrees", args: { target: "{t1}", branches: "p/01-a, p/02-b", group: "p" } },
 ]);
+is("key= form is gone", parseScript('#create tab "/x" group=feat').errors.length, 1);
+is("worktree needs branches", parseScript("#create {t1} worktree from main").errors.length, 1);
+is("word needs a value", parseScript('#create tab "/x" in').errors.length, 1);
 is("create target-first terminal with quoted command", strip(parseScript('#create {t1} terminal "npm run dev"').nodes), [
   { kind: "in-app", action: "terminal", args: { target: "{t1}", command: "npm run dev" } },
 ]);
@@ -97,20 +100,20 @@ is("create claude with quoted prompt", strip(parseScript('#create {t1} claude "r
 is("create names what it made", strip(parseScript('#create {t2} terminal "c" as $term').nodes), [
   { kind: "in-app", action: "terminal", args: { target: "{t2}", command: "c", as: "term" } },
 ]);
-is("create worktree as list", strip(parseScript("#create {t1} worktree branches={names} as $wts").nodes), [
+is("create worktree as list", strip(parseScript("#create {t1} worktree {names} as $wts").nodes), [
   { kind: "in-app", action: "createWorktrees", args: { target: "{t1}", branches: "{names}", as: "wts" } },
 ]);
 is("create bare terminal", strip(parseScript("#create terminal {t1}").nodes), [{ kind: "in-app", action: "terminal", args: { target: "{t1}" } }]);
 is("send headless", strip(parseScript('#send headless "{note}" to {t2}').nodes), [{ kind: "send", text: "{note}", target: "{t2}", mode: "headless" }]);
-is("unknown create object", parseScript("#create banana {t1}").errors[0]?.message, 'expected #create {target} terminal | claude | worktree …, #create tab "path" or #create group "name" tabs=…');
-is("create tab", strip(parseScript('#create tab "/w/api" group=feat as $tab').nodes), [
-  { kind: "in-app", action: "tab", args: { group: "feat", path: "/w/api", as: "tab" } },
+is("unknown create object", parseScript("#create banana {t1}").errors[0]?.message, 'expected #create {target} terminal | claude | worktree …, #create tab "path" or #create group "name" with …');
+is("create tab", strip(parseScript('#create tab "/w/api" in feat as $tab').nodes), [
+  { kind: "in-app", action: "tab", args: { path: "/w/api", group: "feat", as: "tab" } },
 ]);
 is("create tab bare path", strip(parseScript("#create tab /w/api").nodes), [{ kind: "in-app", action: "tab", args: { path: "/w/api" } }]);
-is("create group", strip(parseScript('#create group "feat x" tabs={wts} as $g').nodes), [
-  { kind: "in-app", action: "group", args: { tabs: "{wts}", name: "feat x", as: "g" } },
+is("create group", strip(parseScript('#create group "feat x" with {wts} as $g').nodes), [
+  { kind: "in-app", action: "group", args: { name: "feat x", tabs: "{wts}", as: "g" } },
 ]);
-is("group needs tabs", parseScript('#create group "feat"').errors[0]?.message, 'expected #create group "name" tabs={wts} [as $g]');
+is("group needs tabs", parseScript('#create group "feat"').errors[0]?.message, 'expected #create group "name" with {wts} [as $g]');
 is("tab has no target-first form", parseScript('#create {t1} tab "/x"').errors.length, 1);
 is("old words are gone", parseScript("#createWorktrees {t1}").errors[0]?.message, "unknown #createWorktrees");
 is("git-fetch is the git action", (parseScript("#git-fetch {t1}").nodes[0] as any).action, "fetch");
@@ -119,6 +122,10 @@ is("run with a target", strip(parseScript('#run {t1} commit "{msg}"').nodes), [{
 is("run with a handle", (parseScript("#run @api sync").nodes[0] as any).args, { command: "sync", target: "@api" });
 is("unknown word", parseScript('#fetch {t1} "x" as $a\n#nope').errors, [{ line: 2, message: "unknown #nope" }]);
 is("unquoted fetch question", parseScript("#fetch {t1} names? as $n").errors.length, 1);
+is("send saves output", strip(parseScript('#send "git diff --name-only --diff-filter=U" to {term} as $conflicts').nodes), [
+  { kind: "send", text: "git diff --name-only --diff-filter=U", target: "{term}", mode: "terminal", into: "conflicts" },
+]);
+is("list splits lines", listOf("{out}", { out: "a.ts\nb.ts" }), ["a.ts", "b.ts"]);
 is("unquoted send text", parseScript("#send git merge x to {t1}").errors.length, 1);
 is("unquoted terminal command", parseScript("#create {t1} terminal git status").errors[0]?.message, 'quote the command: #create {t1} terminal "npm run dev" [as $term]');
 is("send keeps inner quotes", (parseScript('#send "git commit -m "x"" to {t1}').nodes[0] as any).text, 'git commit -m "x"');

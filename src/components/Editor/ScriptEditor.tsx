@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
 import { hubTargetsAtom } from "../../stores/fleetStore";
-import { CREATE_OBJECTS, parseScript } from "../../services/boltCommands/types";
+import { CREATE_OBJECTS, CREATE_WORDS, parseScript } from "../../services/boltCommands/types";
 import { helpGroups } from "../../services/commands/helpMetadata";
 
 const PALETTE = helpGroups.flatMap((g) => g.entries);
@@ -9,7 +9,7 @@ const PALETTE = helpGroups.flatMap((g) => g.entries);
 const NODE_WORDS: Array<[string, string]> = [
   ['fetch', '[live] {t1} "<question>" as $var:type'],
   ["prompt", '"<prompt>" as $var:type — headless claude, no target'],
-  ['send', '[headless] "<text>" to {t1}'],
+  ['send', '[headless] "<text>" to {t1} [as $var] — as saves the output'],
   ["create", "{t1} terminal | claude | worktree …, tab \"path\", group \"name\""],
   ["for-each", "{list} as $item — indent the body"],
   ["if", "{var} empty | not-empty | = value"],
@@ -183,9 +183,9 @@ export const ScriptEditor: React.FC<Props> = ({
     const key = /(?:^|\s)([\w-]*)$/.exec(line);
     const spec = create && Object.entries(CREATE_OBJECTS).find(([o]) => new RegExp(`(^|\\s)${o}(\\s|$)`).test(create[1]))?.[1];
     if (spec && key && (line.match(/"/g)?.length ?? 0) % 2 === 0) {
-      const used = new Set([...line.matchAll(/([\w-]+)=/g)].map((m) => m[1]));
+      const used = new Set(line.split(/\s+/));
       const items = [
-        ...spec.keys.filter((k) => !used.has(k)).map((k) => ({ insert: `${k}=`, label: `${k}=`, hint: "key" })),
+        ...spec.keys.filter((k) => !used.has(k)).map((k) => ({ insert: `${k} `, label: k, hint: CREATE_WORDS[k] })),
         ...(/\sas\s+\$/.test(line) ? [] : [{ insert: "as $", label: "as $name", hint: "save what it made" }]),
       ].filter((i) => i.insert.startsWith(key[1]));
       if (items.length) return { from: caret - key[1].length, items };

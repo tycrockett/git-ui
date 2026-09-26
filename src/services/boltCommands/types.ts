@@ -5,7 +5,7 @@ export type FetchType = "string" | "string[]" | "number" | "boolean";
 export type BoltNode =
   | { id: string; kind: "in-app"; action: InAppAction; args: Record<string, string> }
   | { id: string; kind: "fetch"; target: string; prompt: string; as: FetchType; into: string; mode: "fork" | "live" | "fresh" }
-  | { id: string; kind: "send"; target: string; text: string; mode: "terminal" | "headless" }
+  | { id: string; kind: "send"; target: string; text: string; mode: "terminal" | "headless"; into?: string }
   | { id: string; kind: "for-each"; over: string; item: string; body: BoltNode[] }
   | { id: string; kind: "if"; var: string; op: "empty" | "not-empty" | "equals"; value: string; then: BoltNode[]; else: BoltNode[] }
   | { id: string; kind: "approve"; say: string }
@@ -35,12 +35,12 @@ export function fill(text: string, vars: Vars): string {
 
 export const truthy = (v: unknown): boolean => (Array.isArray(v) ? v.length > 0 : !!v);
 
-// A var naming a list is the list; anything else is split on commas, so `a, b` typed by hand works too.
+// A var naming a list is the list; anything else is split on commas or lines, so `a, b` typed by hand and a #send's output both work.
 export function listOf(raw: string, vars: Vars): string[] {
   const key = /^\{([\w.-]+)\}$/.exec(raw.trim())?.[1] ?? raw.trim();
   const v = vars[key];
   if (Array.isArray(v)) return v;
-  return fill(raw, vars).split(",").map((s) => s.trim()).filter(Boolean);
+  return fill(raw, vars).split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
 }
 
 export const answerTail = (key: string, as: FetchType): string =>
@@ -109,33 +109,37 @@ const ACTION_WORDS: Record<string, InAppAction> = {
   push: "push",
 };
 
-// One table for the parser and the editor's completion, so a key the menu offers is a key the parser reads.
-export const CREATE_OBJECTS: Record<string, { action: InAppAction; quoted: string; target: boolean; keys: string[]; hint: string }> = {
-  terminal: { action: "terminal", quoted: "command", target: true, keys: [], hint: '{t1} terminal "npm run dev" [as $term]' },
-  claude: { action: "startAgents", quoted: "prompt", target: true, keys: ["prompt"], hint: '{t1} claude "prompt" [as $term] — waits for claude' },
-  worktree: { action: "createWorktrees", quoted: "", target: true, keys: ["branches", "parent", "group"], hint: "{t1} worktree branches={list} parent=main group=x [as $wts]" },
-  tab: { action: "tab", quoted: "path", target: false, keys: ["group"], hint: 'tab "/path/to/dir" group=x [as $tab]' },
-  group: { action: "group", quoted: "name", target: false, keys: ["tabs"], hint: 'group "name" tabs={wts} [as $g]' },
+// One table for the parser and the editor's completion, so a word the menu offers is a word the parser reads.
+export const CREATE_OBJECTS: Record<string, { action: InAppAction; quoted: string; bare: boolean; target: boolean; keys: string[]; need: string[]; hint: string }> = {
+  terminal: { action: "terminal", quoted: "command", bare: false, target: true, keys: [], need: [], hint: '{t1} terminal "npm run dev" [as $term]' },
+  claude: { action: "startAgents", quoted: "prompt", bare: false, target: true, keys: [], need: [], hint: '{t1} claude "prompt" [as $term] — waits for claude' },
+  worktree: { action: "createWorktrees", quoted: "branches", bare: true, target: true, keys: ["from", "in"], need: ["branches"], hint: '{t1} worktree "a, b" from main in x [as $wts]' },
+  tab: { action: "tab", quoted: "path", bare: true, target: false, keys: ["in"], need: ["path"], hint: 'tab "/path/to/dir" in x [as $tab]' },
+  group: { action: "group", quoted: "name", bare: true, target: false, keys: ["with"], need: ["name", "tabs"], hint: 'group "name" with {wts} [as $g]' },
 };
-const CREATE_SYNTAX = "expected #create {target} terminal | claude | worktree …, #create tab \"path\" or #create group \"name\" tabs=…";
+export const CREATE_WORDS: Record<string, string> = { from: "parent", in: "group", with: "tabs" };
+const CREATE_SYNTAX = 'expected #create {target} terminal | claude | worktree …, #create tab "path" or #create group "name" with …';
 
 const SYNTAX: Record<string, string> = {
   fetch: '#fetch [live] {t1} "<question>" as $var[:type]',
   prompt: '#prompt "<prompt>" as $var[:type]',
-  send: '#send [headless] "<text>" to {t1}',
+  send: '#send [headless] "<text>" to {t1} [as $var]',
   "for-each": "#for-each {list} as $item",
   if: "#if {var} empty | not-empty | = <value>",
   set: '#set $var "<value>"',
 };
 
-// `key=value` pairs where a value may hold spaces: it runs until the next ` key=`.
-function pairs(text: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const part of text.split(/\s+(?=[\w-]+=)/)) {
-    const eq = part.indexOf("=");
-    if (eq > 0) out[part.slice(0, eq).trim()] = part.slice(eq + 1).trim();
+// `from main in my cut`: each word's value runs until the next word.
+function tail(tokens: string[], keys: string[]): { lead: string[]; args: Record<string, string> } {
+  const lead: string[] = [];
+  const args: Record<string, string> = {};
+  let key = "";
+  for (const t of tokens) {
+    if (keys.includes(t)) args[(key = CREATE_WORDS[t])] = "";
+    else if (key) args[key] = `${args[key]} ${t}`.trim();
+    else lead.push(t);
   }
-  return out;
+  return { lead, args };
 }
 
 function items(script: string): Item[] {
@@ -198,8 +202,8 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       return { id, kind: "fetch", mode: "fresh", target: "", prompt: f[1], into: f[2], as: (f[3] as FetchType) || "string" };
     }
     if (it.word === "send") {
-      const s = m(/^(headless\s+)?"([\s\S]*)"\s+to\s+(\{[\w.-]+\}|@[\w/-]+|[\w-]+)$/);
-      return s ? { id, kind: "send", text: s[2], target: s[3], mode: s[1] ? "headless" : "terminal" } : bad();
+      const s = m(/^(headless\s+)?"([\s\S]*)"\s+to\s+(\{[\w.-]+\}|@[\w/-]+|[\w-]+)(?:\s+as\s+\$([\w.-]+))?$/);
+      return s ? { id, kind: "send", text: s[2], target: s[3], mode: s[1] ? "headless" : "terminal", ...(s[4] ? { into: s[4] } : {}) } : bad();
     }
     if (it.word === "for-each") {
       const f = m(/^(\S+)\s+as\s+\$([\w.-]+)$/);
@@ -222,8 +226,7 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       return { id, kind: "in-app", action: "palette", args: { command: r[2], ...(r[1] ? { target: r[1] } : {}) } };
     }
     if (it.word === "else") return fail(it, "#else must follow an #if at the same indent"), null;
-    let words = rest;
-    let action = ACTION_WORDS[it.word];
+    const action = ACTION_WORDS[it.word];
     if (it.word === "create") {
       const named = /\s+as\s+\$([\w.-]+)$/.exec(rest);
       const body = named ? rest.slice(0, named.index) : rest;
@@ -232,25 +235,19 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       const [a = "", b = "", ...after] = plain.split(/\s+/);
       const spec = CREATE_OBJECTS[a] ?? CREATE_OBJECTS[b];
       if (!spec || (!spec.target && !CREATE_OBJECTS[a])) return fail(it, CREATE_SYNTAX), null;
-      const as: Record<string, string> = named ? { as: named[1] } : {};
-      if (!spec.target) {
-        const value = quote?.[1] ?? (b.includes("=") ? "" : b);
-        const args: Record<string, string> = { ...pairs([...(quote || b.includes("=") ? [b] : []), ...after].join(" ")), [spec.quoted]: value, ...as };
-        if (!value || (a === "group" && !args.tabs)) return fail(it, `expected #create ${spec.hint}`), null;
-        return { id, kind: "in-app", action: spec.action, args };
-      }
-      const target = CREATE_OBJECTS[a] ? b : a;
-      if (!target || target.includes("=")) return fail(it, CREATE_SYNTAX), null;
-      const firstPair = after.findIndex((w) => /^[\w-]+=/.test(w));
-      if (spec.quoted && (firstPair < 0 ? after : after.slice(0, firstPair)).length)
-        return fail(it, `quote the ${spec.quoted}: #create ${spec.hint}`), null;
-      const extra = quote && spec.quoted ? { [spec.quoted]: quote[1] } : {};
-      return { id, kind: "in-app", action: spec.action, args: { target, ...pairs(after.join(" ")), ...extra, ...as } };
+      const target = spec.target ? (CREATE_OBJECTS[a] ? b : a) : "";
+      if (spec.target && (!target || CREATE_WORDS[target])) return fail(it, CREATE_SYNTAX), null;
+      const { lead, args } = tail((spec.target ? after : [b, ...after]).filter(Boolean), spec.keys);
+      if (lead.length && (quote || !spec.bare)) return fail(it, spec.bare ? `expected #create ${spec.hint}` : `quote the ${spec.quoted}: #create ${spec.hint}`), null;
+      const value = quote?.[1] ?? lead[0];
+      const out: Record<string, string> = { ...(target ? { target } : {}), ...(value ? { [spec.quoted]: value } : {}), ...args, ...(named ? { as: named[1] } : {}) };
+      if (lead.length > 1 || [...spec.need, ...Object.keys(args)].some((k) => !out[k])) return fail(it, `expected #create ${spec.hint}`), null;
+      return { id, kind: "in-app", action: spec.action, args: out };
     }
     if (!action) return fail(it, `unknown #${it.word}`), null;
-    const [target = "", ...more] = words.split(/\s+/);
-    if (!target || target.includes("=")) return fail(it, `expected #${it.word} {target} …`), null;
-    return { id, kind: "in-app", action, args: { target, ...pairs(more.join(" ")) } };
+    const [target = "", ...more] = rest.split(/\s+/);
+    if (!target || more.length) return fail(it, `expected #${it.word} {target}`), null;
+    return { id, kind: "in-app", action, args: { target } };
   };
 
   return { nodes: block(0, 0).nodes, errors };
