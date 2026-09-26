@@ -133,6 +133,8 @@ is("set a var", strip(parseScript('#set $main "@git-ui"').nodes), [{ kind: "set"
 is("unquoted set value", parseScript("#set $main git-ui").errors[0]?.message, 'expected #set $var "<value>"');
 is("bad fetch", parseScript("#fetch {t1} no var").errors[0]?.message, 'expected #fetch [live] {t1} "<question>" as $var[:type]');
 is("indent under send", parseScript('#send "a" to t1\n  #approve x').errors[0]?.message, "only #for-each and #if take indented lines");
+is("alert", strip(parseScript("#alert 'done {x}'").nodes), [{ kind: "alert", say: "done {x}" }]);
+is("unquoted alert", parseScript("#alert done").errors.length, 1);
 is("stray else", parseScript("#else").errors[0]?.message, "#else must follow an #if at the same indent");
 
 if (failed) process.exit(1);

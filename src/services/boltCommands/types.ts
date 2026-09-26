@@ -9,6 +9,7 @@ export type BoltNode =
   | { id: string; kind: "for-each"; over: string; item: string; body: BoltNode[] }
   | { id: string; kind: "if"; var: string; op: "empty" | "not-empty" | "equals"; value: string; then: BoltNode[]; else: BoltNode[] }
   | { id: string; kind: "approve"; say: string }
+  | { id: string; kind: "alert"; say: string }
   | { id: string; kind: "set"; into: string; value: string };
 
 export type BoltCommand = {
@@ -127,6 +128,7 @@ const SYNTAX: Record<string, string> = {
   "for-each": "#for-each {list} as $item",
   if: "#if {var} empty | not-empty | = <value>",
   set: '#set $var "<value>"',
+  alert: '#alert "<message>"',
 };
 
 // `from main in my cut`: each word's value runs until the next word.
@@ -216,6 +218,10 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       return { id, kind: "if", var: c[1].replace(/^\{|\}$/g, ""), op, value: c[3] ?? "", then: kids(), else: [] };
     }
     if (it.word === "approve") return { id, kind: "approve", say: rest };
+    if (it.word === "alert") {
+      const a = m(/^(["'])([\s\S]*)\1$/);
+      return a ? { id, kind: "alert", say: a[2] } : bad();
+    }
     if (it.word === "set") {
       const f = m(/^\$([\w.-]+)\s+"([\s\S]*)"$/);
       return f ? { id, kind: "set", into: f[1], value: f[2] } : bad();

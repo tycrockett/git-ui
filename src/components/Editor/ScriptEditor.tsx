@@ -15,6 +15,7 @@ const NODE_WORDS: Array<[string, string]> = [
   ["if", "{var} empty | not-empty | = value"],
   ["else", "under an #if, same indent"],
   ["approve", "<message> — waits for Continue"],
+  ["alert", '"<message>" — desktop notification, doesn\'t wait'],
   ["set", '$var "<value>"'],
   ["sync", "{t1}"],
   ["git-fetch", "{t1}"],

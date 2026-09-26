@@ -329,6 +329,8 @@ function label(node: BoltNode, vars: Vars): string {
       return `if ${node.var} ${node.op}${node.op === "equals" ? ` ${node.value}` : ""}`;
     case "approve":
       return "approve";
+    case "alert":
+      return "alert";
     case "set":
       return `set ${node.into}`;
   }
@@ -384,6 +386,10 @@ async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<v
       } else if (node.kind === "set") {
         vars[node.into] = fill(node.value, vars);
         closeStep(jobId, at, "done", vars[node.into] as string);
+      } else if (node.kind === "alert") {
+        const say = fill(node.say, vars);
+        void window.lifecycle.notify("Bolt", say);
+        closeStep(jobId, at, "done", say);
       } else {
         patchJob(jobId, (e) => ({
           ...e,
