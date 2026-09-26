@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ArrowUpIcon, TerminalIcon, XIcon } from "@phosphor-icons/react";
-import { boltPaletteAtom, hubTargetsAtom, hubThreadAtom, parsePost, revealMemberAtom } from "../../stores/fleetStore";
+import { ME, boltPaletteAtom, hubTargetsAtom, hubThreadAtom, parsePost, revealMemberAtom } from "../../stores/fleetStore";
 import { boltCommandsAtom, composeSendAtom, isScript, submitBoltAtom, type ComposeSelf } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
 import { createCommandRegistry } from "../../services/commands";
@@ -30,6 +30,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
   const board = useSetAtom(submitBoltAtom);
   const reveal = useSetAtom(revealMemberAtom);
   const [text, setText] = useState("");
+  // `run` leaves nothing in the thread, so its echoes live here, pinned to the thread length at send.
+  const [echoes, setEchoes] = useState<{ id: number; at: number; text: string }[]>([]);
   const logRef = useRef<HTMLDivElement>(null);
   const openedAt = useRef(Date.now());
   const now = useNow(thread.some((e) => e.kind === "job" && e.status === "running"));
@@ -58,10 +60,10 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     return out;
   }, [registry, commands, custom]);
 
-  const plan = ((): { say: string; send?: () => void } => {
+  const plan = ((): { say: string; send?: () => void; echo?: boolean } => {
     const t = text.trim();
     if (!t) return { say: "/command · @handle message · #script · :shell" };
-    if (t.startsWith(":")) return { say: "types into a terminal", send: () => run(t) };
+    if (t.startsWith(":")) return { say: "types into a terminal", send: () => run(t), echo: true };
     if (isScript(t)) {
       const { nodes, errors } = parseScript(t);
       if (errors[0]) return { say: `line ${errors[0].line}: ${errors[0].message}` };
@@ -79,7 +81,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       const rest = t.slice(1);
       const word = rest.split(/\s/)[0];
       if (!word) return { say: "name a command" };
-      if (registry.has(word)) return { say: `runs ${word}`, send: () => run(rest) };
+      if (registry.has(word)) return { say: `runs ${word}`, send: () => run(rest), echo: true };
       // Checked here because both send paths fall back to a fork or a post when nothing matches.
       const m = matchCommand(self ? `@${self.handle} ${rest}` : rest, commands, handles);
       if (m)
@@ -87,14 +89,21 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           say: `runs ${m.command.keyword} · ${m.command.targets.map((s) => `${s}=${m.bound[s] ? `@${m.bound[s]}` : "?"}`).join(" ")}`,
           send: () => void (self ? compose({ text: rest, self }) : board(rest)),
         };
-      if (`/${word}` in custom) return { say: `runs /${word}`, send: () => run(t) };
+      if (`/${word}` in custom) return { say: `runs /${word}`, send: () => run(t), echo: true };
       return { say: `no command /${word}` };
     }
-    return { say: "start with / @ # or :" };
+    const m = matchCommand(self ? `@${self.handle} ${t}` : t, commands, handles);
+    if (m)
+      return {
+        say: `runs ${m.command.keyword} · ${m.command.targets.map((s) => `${s}=${m.bound[s] ? `@${m.bound[s]}` : "?"}`).join(" ")}`,
+        send: () => void (self ? compose({ text: t, self }) : board(t)),
+      };
+    return { say: "start with / @ # or :, or a Bolt command keyword" };
   })();
 
   const send = () => {
     if (!plan.send) return;
+    if (plan.echo) setEchoes((xs) => [...xs, { id: Date.now(), at: thread.length, text: text.trim() }]);
     plan.send();
     setText("");
   };
@@ -102,9 +111,13 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
   useEffect(() => {
     const el = logRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [thread.length, results.length]);
+  }, [thread.length, results.length, echoes.length]);
 
-  const empty = thread.length === 0 && results.length === 0;
+  const empty = thread.length === 0 && results.length === 0 && echoes.length === 0;
+  const echoesAt = (i: number) =>
+    echoes
+      .filter((x) => (i < thread.length ? x.at === i : x.at >= thread.length))
+      .map((x) => <PostCard key={`echo:${x.id}`} entry={{ id: `echo:${x.id}`, kind: "say", from: ME, text: x.text }} handle={undefined} />);
 
   return (
     <div
@@ -127,7 +140,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       <div ref={logRef} className="flex-1 min-h-0 overflow-y-auto rounded-2xl" style={{ background: "var(--theme-bg)" }}>
         <div className="mx-auto w-full max-w-[720px] px-4 py-4 flex flex-col gap-3">
           {empty && <div className="text-xs leading-5 text-white/70">/ runs a command or a Bolt command, @handle posts to a terminal, # runs a script, : types into a terminal.</div>}
-          {thread.map((e) =>
+          {thread.map((e, i) => [
+            ...echoesAt(i),
             e.kind === "job" ? (
               <JobCard key={e.id} entry={e} now={now} />
             ) : e.kind === "spawn" ? (
@@ -143,9 +157,10 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
             ) : (
               <PostCard key={e.id} entry={e} handle={handleOf.get(e.from)} />
             ),
-          )}
+          ])}
+          {echoesAt(thread.length)}
           {results.length > 0 && (
-            <div className="w-full max-w-[450px]">
+            <div className="self-start w-full max-w-[450px]">
               <Results since={openedAt.current} query="" settings={settings} status={status} results={results} metadata={metadata} onRunCommand={run} />
             </div>
           )}
