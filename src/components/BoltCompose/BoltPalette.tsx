@@ -114,6 +114,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           say: `runs ${m.command.keyword} · ${m.command.targets.map((s) => `${s}=${m.bound[s] ? `@${m.bound[s]}` : "?"}`).join(" ")}`,
           send: () => void (self ? compose({ text: rest, self }) : board(rest)),
           keyword: m.command.keyword,
+          echo: true,
         };
       if (`/${word}` in custom) return { say: `runs /${word}`, send: () => runOrClose(t), echo: true };
       return { say: `no command /${word}` };
@@ -124,6 +125,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
         say: `runs ${m.command.keyword} · ${m.command.targets.map((s) => `${s}=${m.bound[s] ? `@${m.bound[s]}` : "?"}`).join(" ")}`,
         send: () => void (self ? compose({ text: t, self }) : board(t)),
         keyword: m.command.keyword,
+          echo: true,
       };
     return { say: "start with / @ # or :, or a Bolt command keyword" };
   })();
