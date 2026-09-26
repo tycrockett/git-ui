@@ -46,6 +46,16 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     return m;
   }, [targets]);
 
+  const selfPath = useMemo(() => {
+    if (!self) return null;
+    const t = targets.find((x) => x.handle === self.handle);
+    const cwd = t?.members.find((m) => m.sessionId && m.sessionId === self.sessionId)?.cwd ?? t?.path ?? t?.members[0]?.cwd;
+    if (!cwd) return null;
+    const home: string | undefined = settings?.home;
+    return home && cwd.startsWith(home) ? `~${cwd.slice(home.length)}` : cwd;
+  }, [self, targets, settings?.home]);
+  const thisTag = self ? `{this}=@${self.handle}${selfPath ? ` ${selfPath}` : ""}` : "";
+
   // Registry first, then Bolt keywords, then custom commands: the same order `/` resolves in.
   const menu = useMemo(() => {
     const seen = new Set<string>();
@@ -69,7 +79,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       const { nodes, errors } = parseScript(t);
       if (errors[0]) return { say: `line ${errors[0].line}: ${errors[0].message}` };
       return {
-        say: `script · ${nodes.length} node${nodes.length === 1 ? "" : "s"}${self ? ` · {this}=@${self.handle}` : ""}`,
+        say: `script · ${nodes.length} node${nodes.length === 1 ? "" : "s"}${thisTag ? ` · ${thisTag}` : ""}`,
         send: () => void (self ? compose({ text: t, self }) : board(t)),
       };
     }
@@ -113,6 +123,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     return { say: "start with / @ # or :, or a Bolt command keyword" };
   })();
 
+  const say = thisTag && text.includes("{this}") && !plan.say.includes("{this}") ? `${plan.say} · ${thisTag}` : plan.say;
   const stick = useRef(true);
   const lead = plan.keyword ? (new RegExp(`^\\s*/?${plan.keyword}(?=\\s|$)`).exec(text)?.[0].length ?? 0) : 0;
   const pending = useRef<{ id: string; startedAt: number; ran: boolean } | null>(null);
@@ -170,7 +181,12 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     >
       {loading && <span aria-hidden className="charge-sweep" />}
       <div className="flex items-center px-2 pb-2">
-        <span className="text-[10px] uppercase tracking-wide font-semibold text-white/70">{self ? `@${self.handle}` : "Bolt"}</span>
+        <span className="text-[10px] uppercase tracking-wide font-semibold text-white/70 flex-shrink-0">{self ? `@${self.handle}` : "Bolt"}</span>
+        {selfPath && (
+          <span className="ml-2 min-w-0 truncate text-[10px] text-white/50" title={selfPath}>
+            {selfPath}
+          </span>
+        )}
         <button onClick={close} aria-label="Close" className="ml-auto p-1 rounded-full cursor-pointer hover:bg-white/20">
           <XIcon size={14} weight="bold" />
         </button>
@@ -224,7 +240,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           menuUp
         />
         <div className="flex items-center gap-2 px-2">
-          <span className={`flex-1 min-w-0 truncate text-[11px] ${plan.send || !text.trim() ? "text-white/70" : "text-rose-200"}`}>{plan.say}</span>
+          <span className={`flex-1 min-w-0 truncate text-[11px] ${plan.send || !text.trim() ? "text-white/70" : "text-rose-200"}`} title={say}>{say}</span>
           <button
             onClick={send}
             disabled={!plan.send}
