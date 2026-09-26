@@ -219,7 +219,7 @@ export const PostCard: React.FC<{ entry: Extract<HubEntry, { kind: "say" | "ask"
         style={{ background: mine ? "color-mix(in srgb, var(--theme-accent) 84%, white)" : PANEL, boxShadow: ask ? "inset 0 0 0 1px var(--theme-warning, #e5c07b)" : undefined }}
       >
         {mine ? (
-          <Painted text={entry.text} />
+          <div className="font-bold"><Painted text={entry.text} /></div>
         ) : (
           <div className="whitespace-pre-wrap break-words text-xs leading-5" style={{ color: MUTED }}>
             {entry.text}
