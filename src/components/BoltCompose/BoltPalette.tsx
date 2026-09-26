@@ -5,6 +5,7 @@ import { ME, boltPaletteAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, 
 import { boltCommandsAtom, composeSendAtom, isScript, submitBoltAtom, type ComposeSelf } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
 import { createCommandRegistry, isNonResultCommand } from "../../services/commands";
+import { normalizeTab } from "../../stores/directoryStore";
 import { helpGroups } from "../../services/commands/helpMetadata";
 import { ScriptEditor } from "../Editor/ScriptEditor";
 import { JobCard, PostCard, ResultCard, useNow } from "../Editor/FleetPage";
@@ -184,12 +185,16 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     return () => ro.disconnect();
   }, []);
 
+  const frame =
+    [...(settings?.tabs || []), ...(settings?.pinned || [])].map(normalizeTab).find((t) => t.path === settings?.directory)?.color ||
+    "#3f3f46";
+
   const empty = thread.length === 0;
 
   return (
     <div
       className="absolute inset-6 z-40 flex flex-col p-3 rounded-3xl shadow-2xl"
-      style={{ background: "var(--theme-accent)", color: "#fff" }}
+      style={{ background: frame, color: "#fff" }}
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) {
           e.preventDefault();
@@ -260,7 +265,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
             disabled={!plan.send}
             aria-label="Send"
             className="flex-shrink-0 flex items-center justify-center w-8 h-8 rounded-full cursor-pointer disabled:opacity-40 disabled:cursor-default"
-            style={{ background: "#fff", color: "var(--theme-accent)" }}
+            style={{ background: "#fff", color: frame }}
           >
             <ArrowUpIcon size={16} weight="bold" />
           </button>
