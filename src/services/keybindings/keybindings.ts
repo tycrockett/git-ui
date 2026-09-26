@@ -22,7 +22,7 @@ import {
 } from "../../stores/searchStore";
 import { bucketByGroup, numberedRows } from "../workspaces/workspaceActions";
 import { activateHintsAtom } from "../../stores/hintStore";
-import { composeRequestAtom, enterFleetAtom, hubTargetsAtom } from "../../stores/fleetStore";
+import { boltPaletteAtom, composeRequestAtom, enterFleetAtom, hubTargetsAtom } from "../../stores/fleetStore";
 import { activatePaneOverlayAtom } from "../../stores/paneOverlayStore";
 import { activateWorkspaceOverlayAtom } from "../../stores/workspaceOverlayStore";
 import type { Tab } from "../../types/app";
@@ -158,8 +158,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+shift+o", command: "branch.openRemote" },
   { key: "cmd+'", command: "panes.activate" },
   { key: "ctrl+'", command: "panes.activate" },
-  { key: "cmd+;", command: "bolt.compose" },
-  { key: "ctrl+;", command: "bolt.compose" },
+  { key: "cmd+;", command: "bolt.palette" },
+  { key: "ctrl+;", command: "bolt.palette" },
   { key: "cmd+shift+:", command: "bolt.board" },
   { key: "ctrl+shift+:", command: "bolt.board" },
   { key: "cmd+`",  command: "editor.openTerminal" },
@@ -296,6 +296,14 @@ export function createCommandHandlers(deps: {
       const focused = store.get(focusedTerminalAtom);
       const own = (store.get(terminalsByWorkspaceAtom)[directory] || []).some((t) => t.sessionId === focused);
       store.set(composeRequestAtom, { n: Date.now(), handle: target.handle, sessionId: own ? focused : target.members[0]?.sessionId ?? null });
+    },
+    "bolt.palette": () => {
+      const directory = settingsRef.current?.directory;
+      const target = store.get(hubTargetsAtom).find((t) => t.kind === "workspace" && t.path === directory);
+      const focused = store.get(focusedTerminalAtom);
+      const own = !!directory && (store.get(terminalsByWorkspaceAtom)[directory] || []).some((t) => t.sessionId === focused);
+      const self = target ? { handle: target.handle, sessionId: own ? focused : target.members[0]?.sessionId ?? null } : null;
+      store.set(boltPaletteAtom, { n: Date.now(), self });
     },
     "pinned.toggle": () => {
       store.set(togglePinnedCollapsedAtom);

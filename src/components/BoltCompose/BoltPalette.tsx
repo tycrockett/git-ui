@@ -1,0 +1,191 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { ArrowUpIcon, TerminalIcon, XIcon } from "@phosphor-icons/react";
+import { boltPaletteAtom, hubTargetsAtom, hubThreadAtom, parsePost, revealMemberAtom } from "../../stores/fleetStore";
+import { boltCommandsAtom, composeSendAtom, isScript, submitBoltAtom, type ComposeSelf } from "../../stores/boltCommandStore";
+import { matchCommand, parseScript } from "../../services/boltCommands/types";
+import { createCommandRegistry } from "../../services/commands";
+import { helpGroups } from "../../services/commands/helpMetadata";
+import { ScriptEditor } from "../Editor/ScriptEditor";
+import { JobCard, PostCard, useNow } from "../Editor/FleetPage";
+import { Results } from "../SwitchResults";
+
+const WELL = { background: "rgba(0,0,0,0.35)" };
+const HELP = new Map(helpGroups.flatMap((g) => g.entries).map((e) => [e.name, e.description]));
+
+type Props = {
+  results: any[];
+  status: any;
+  settings: any;
+  metadata: any;
+  loading: boolean;
+  run: (cmd: string) => void;
+};
+
+const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }> = ({ self, close, results, status, settings, metadata, loading, run }) => {
+  const thread = useAtomValue(hubThreadAtom);
+  const targets = useAtomValue(hubTargetsAtom);
+  const commands = useAtomValue(boltCommandsAtom);
+  const compose = useSetAtom(composeSendAtom);
+  const board = useSetAtom(submitBoltAtom);
+  const reveal = useSetAtom(revealMemberAtom);
+  const [text, setText] = useState("");
+  const logRef = useRef<HTMLDivElement>(null);
+  const openedAt = useRef(Date.now());
+  const now = useNow(thread.some((e) => e.kind === "job" && e.status === "running"));
+
+  const registry = useMemo(() => new Set([...Object.keys(createCommandRegistry()), "git"]), []);
+  const custom: Record<string, string> = settings?.commands ?? {};
+  const handles = useMemo(() => targets.map((t) => t.handle), [targets]);
+  const handleOf = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const t of targets) for (const mem of t.members) if (mem.sessionId) m.set(mem.sessionId, t.handle);
+    return m;
+  }, [targets]);
+
+  // Registry first, then Bolt keywords, then custom commands: the same order `/` resolves in.
+  const menu = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { keyword: string; hint: string }[] = [];
+    const add = (keyword: string, hint: string) => {
+      if (!keyword || seen.has(keyword)) return;
+      seen.add(keyword);
+      out.push({ keyword, hint });
+    };
+    for (const name of registry) add(name, HELP.get(name) ?? "");
+    for (const c of commands) add(c.keyword, [c.name, c.targets.slice(1).map((s) => `@${s}`).join(" ")].filter(Boolean).join(" · "));
+    for (const [k, v] of Object.entries(custom)) add(k.replace(/^\//, ""), v);
+    return out;
+  }, [registry, commands, custom]);
+
+  const plan = ((): { say: string; send?: () => void } => {
+    const t = text.trim();
+    if (!t) return { say: "/command · @handle message · #script · :shell" };
+    if (t.startsWith(":")) return { say: "types into a terminal", send: () => run(t) };
+    if (isScript(t)) {
+      const { nodes, errors } = parseScript(t);
+      if (errors[0]) return { say: `line ${errors[0].line}: ${errors[0].message}` };
+      return {
+        say: `script · ${nodes.length} node${nodes.length === 1 ? "" : "s"}${self ? ` · {this}=@${self.handle}` : ""}`,
+        send: () => void (self ? compose({ text: t, self }) : board(t)),
+      };
+    }
+    if (t.startsWith("@")) {
+      const post = parsePost(t, handles);
+      if (!post.to) return { say: "address it with @handle" };
+      return { say: `to @${post.to}`, send: () => void board(t) };
+    }
+    if (t.startsWith("/")) {
+      const rest = t.slice(1);
+      const word = rest.split(/\s/)[0];
+      if (!word) return { say: "name a command" };
+      if (registry.has(word)) return { say: `runs ${word}`, send: () => run(rest) };
+      // Checked here because both send paths fall back to a fork or a post when nothing matches.
+      const m = matchCommand(self ? `@${self.handle} ${rest}` : rest, commands, handles);
+      if (m)
+        return {
+          say: `runs ${m.command.keyword} · ${m.command.targets.map((s) => `${s}=${m.bound[s] ? `@${m.bound[s]}` : "?"}`).join(" ")}`,
+          send: () => void (self ? compose({ text: rest, self }) : board(rest)),
+        };
+      if (`/${word}` in custom) return { say: `runs /${word}`, send: () => run(t) };
+      return { say: `no command /${word}` };
+    }
+    return { say: "start with / @ # or :" };
+  })();
+
+  const send = () => {
+    if (!plan.send) return;
+    plan.send();
+    setText("");
+  };
+
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [thread.length, results.length]);
+
+  const empty = thread.length === 0 && results.length === 0;
+
+  return (
+    <div
+      className="absolute inset-6 z-40 flex flex-col p-3 rounded-3xl shadow-2xl"
+      style={{ background: "var(--theme-accent)", color: "#fff" }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.defaultPrevented) {
+          e.preventDefault();
+          close();
+        }
+      }}
+    >
+      {loading && <span aria-hidden className="charge-sweep" />}
+      <div className="flex items-center px-2 pb-2">
+        <span className="text-[10px] uppercase tracking-wide font-semibold text-white/70">{self ? `@${self.handle}` : "Bolt"}</span>
+        <button onClick={close} aria-label="Close" className="ml-auto p-1 rounded-full cursor-pointer hover:bg-white/20">
+          <XIcon size={14} weight="bold" />
+        </button>
+      </div>
+      <div ref={logRef} className="flex-1 min-h-0 overflow-y-auto rounded-2xl" style={WELL}>
+        <div className="mx-auto w-full max-w-[720px] px-4 py-4 flex flex-col gap-3">
+          {empty && <div className="text-xs leading-5 text-white/70">/ runs a command or a Bolt command, @handle posts to a terminal, # runs a script, : types into a terminal.</div>}
+          {thread.map((e) =>
+            e.kind === "job" ? (
+              <JobCard key={e.id} entry={e} now={now} />
+            ) : e.kind === "spawn" ? (
+              <button
+                key={e.id}
+                onClick={() => reveal({ cwd: e.cwd, sessionId: e.sessionId })}
+                className="self-start flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] cursor-pointer hover:bg-white/20"
+                style={{ background: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.72)" }}
+              >
+                <TerminalIcon size={12} weight="bold" />
+                started a terminal in <span className="font-medium text-white">@{e.handle}</span> — open it
+              </button>
+            ) : (
+              <PostCard key={e.id} entry={e} handle={handleOf.get(e.from)} />
+            ),
+          )}
+          {results.length > 0 && (
+            <div className="w-full max-w-[450px]">
+              <Results since={openedAt.current} query="" settings={settings} status={status} results={results} metadata={metadata} onRunCommand={run} />
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="mt-2 flex-shrink-0 flex flex-col gap-2 rounded-2xl px-2 pt-2 pb-2.5" style={WELL}>
+        <ScriptEditor
+          value={text}
+          onChange={setText}
+          targets={["this"]}
+          commands={menu}
+          onEnter={send}
+          showErrors={false}
+          autoFocus
+          minHeight={44}
+          placeholder="/command, @handle message, #script, or :shell"
+          boxStyle={{ background: "transparent" }}
+          fg="#fff"
+          nodeColor="#fff"
+          menuUp
+        />
+        <div className="flex items-center gap-2 px-2">
+          <span className={`flex-1 min-w-0 truncate text-[11px] ${plan.send || !text.trim() ? "text-white/70" : "text-rose-200"}`}>{plan.say}</span>
+          <button
+            onClick={send}
+            disabled={!plan.send}
+            aria-label="Send"
+            className="flex-shrink-0 flex items-center justify-center w-8 h-8 rounded-full cursor-pointer disabled:opacity-40 disabled:cursor-default"
+            style={{ background: "#fff", color: "var(--theme-accent)" }}
+          >
+            <ArrowUpIcon size={16} weight="bold" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const BoltPalette: React.FC<Props> = (props) => {
+  const [open, setOpen] = useAtom(boltPaletteAtom);
+  if (!open) return null;
+  return <Palette key={open.n} {...props} self={open.self} close={() => setOpen(null)} />;
+};

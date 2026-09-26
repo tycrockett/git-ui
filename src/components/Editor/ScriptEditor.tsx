@@ -76,6 +76,7 @@ type Props = {
   onChange: (v: string) => void;
   targets: string[];
   keywords?: Array<{ keyword: string; hint: string }>;
+  commands?: Array<{ keyword: string; hint: string }>;
   onEnter?: () => void;
   showErrors?: boolean;
   autoFocus?: boolean;
@@ -92,6 +93,7 @@ export const ScriptEditor: React.FC<Props> = ({
   onChange,
   targets,
   keywords = [],
+  commands,
   onEnter,
   showErrors = true,
   autoFocus,
@@ -126,6 +128,12 @@ export const ScriptEditor: React.FC<Props> = ({
       return {
         from: 0,
         items: keywords.filter((k) => k.keyword.startsWith(lead[1])).map((k) => ({ insert: `${k.keyword} `, label: k.keyword, hint: k.hint })),
+      };
+    const slash = commands && /^\/([\w.-]*)$/.exec(before);
+    if (slash)
+      return {
+        from: 0,
+        items: commands.filter((c) => c.keyword.startsWith(slash[1])).map((c) => ({ insert: `/${c.keyword} `, label: `/${c.keyword}`, hint: c.hint })),
       };
     const word = /(?:^|\n)[ \t]*#([\w-]*)$/.exec(before);
     if (word) {

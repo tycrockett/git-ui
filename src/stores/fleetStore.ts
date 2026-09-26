@@ -403,6 +403,8 @@ export const boltComposeTargetAtom = atom<string | null>(null);
 // Opened from inside the app (a directory tab's menu) rather than the native terminal menu.
 export const composeRequestAtom = atom<{ n: number; handle: string; sessionId: string | null } | null>(null);
 
+export const boltPaletteAtom = atom<{ n: number; self: { handle: string; sessionId: string | null } | null } | null>(null);
+
 // What a terminal calls to reach the fleet. The answer goes back as the tool's result rather
 // than into its screen, so asking costs the caller nothing but the wait.
 export const askFleetAtom = atom(

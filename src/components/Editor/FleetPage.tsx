@@ -55,7 +55,7 @@ const StatusIcon: React.FC<{ status: Status; size?: number }> = ({ status, size 
 };
 
 // One clock for every running card, so ten cards re-render once a second, not ten times.
-function useNow(active: boolean) {
+export function useNow(active: boolean) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!active) return;
@@ -114,7 +114,7 @@ function jobKind(e: Job): { Icon: Icon; label: string } {
   return { Icon: LightningIcon, label: `command · ${e.run}` };
 }
 
-const JobCard: React.FC<{ entry: Job; now: number }> = ({ entry, now }) => {
+export const JobCard: React.FC<{ entry: Job; now: number }> = ({ entry, now }) => {
   const resume = useSetAtom(continueApprovalAtom);
   const cancel = useSetAtom(cancelJobAtom);
   const waiting = entry.steps.some((s) => s.status === "waiting");
@@ -180,7 +180,7 @@ const JobCard: React.FC<{ entry: Job; now: number }> = ({ entry, now }) => {
   );
 };
 
-const PostCard: React.FC<{ entry: Extract<HubEntry, { kind: "say" | "ask" }>; handle: string | undefined }> = ({ entry, handle }) => {
+export const PostCard: React.FC<{ entry: Extract<HubEntry, { kind: "say" | "ask" }>; handle: string | undefined }> = ({ entry, handle }) => {
   const mine = entry.from === ME;
   const ask = entry.kind === "ask";
   return (

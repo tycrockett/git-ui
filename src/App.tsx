@@ -49,7 +49,7 @@ import {
 import { EditorPanel, EmptyState } from "./components/Editor";
 import { BookmarkView } from "./components/BookmarkView";
 import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "./stores/bookmarkViewStore";
-import { ingestAsksAtom } from "./stores/fleetStore";
+import { boltPaletteAtom, ingestAsksAtom } from "./stores/fleetStore";
 import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
@@ -82,6 +82,7 @@ import { useWebviewKeys } from "./hooks/useWebviewKeys";
 import { getDefaultStore } from "jotai";
 import { HintOverlay } from "./components/HintOverlay/HintOverlay";
 import { BoltCompose } from "./components/BoltCompose/BoltCompose";
+import { BoltPalette } from "./components/BoltCompose/BoltPalette";
 import { PrStatusBox } from "./components/PrStatus/PrStatusBox";
 import { PaneOverlay } from "./components/PaneOverlay/PaneOverlay";
 import { WorkspaceOverlay } from "./components/WorkspaceOverlay/WorkspaceOverlay";
@@ -263,7 +264,7 @@ function App() {
     // the results panel closed (terminal, :cmd).
     onError: (message: string) => {
       lastCommandError.current = message;
-      setResultsOpen(true);
+      if (!getDefaultStore().get(boltPaletteAtom)) setResultsOpen(true);
     },
     // ...and close it again when a command finished without emitting anything,
     // so a tab-opening or silent command never leaves an empty panel behind.
@@ -761,7 +762,15 @@ function App() {
             />
           </div>
         )}
-        <div className="flex-1 min-w-[300px] overflow-hidden">
+        <div className="relative flex-1 min-w-[300px] overflow-hidden">
+          <BoltPalette
+            results={resultsList}
+            status={gitStatus}
+            settings={settings}
+            metadata={{ ports: ports.data }}
+            loading={loading}
+            run={(c: string) => void submit(c, () => {})}
+          />
           {bookmarkViewActive ? (
             <BookmarkView onOpenTab={openOrphanAsTab} />
           ) : showEmptyState ? (
