@@ -124,13 +124,11 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
   })();
 
   const say = thisTag && text.includes("{this}") && !plan.say.includes("{this}") ? `${plan.say} · ${thisTag}` : plan.say;
-  const stick = useRef(true);
   const lead = plan.keyword ? (new RegExp(`^\\s*/?${plan.keyword}(?=\\s|$)`).exec(text)?.[0].length ?? 0) : 0;
   const pending = useRef<{ id: string; startedAt: number; ran: boolean } | null>(null);
 
   const send = () => {
     if (!plan.send) return;
-    stick.current = true;
     if (plan.echo) {
       const id = nextId();
       post({ id: nextId(), kind: "say", from: ME, text: text.trim() });
@@ -160,11 +158,19 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     if (!loading) refocus();
   }, [loading]);
 
-  // A result card grows when its output lands, so follow every thread change while pinned to the bottom.
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  // Cards grow after they mount (output landing, "show all"), so follow the content's height, not the thread.
   useEffect(() => {
-    const el = logRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [thread]);
+    const log = logRef.current;
+    const content = contentRef.current;
+    if (!log || !content) return;
+    const toBottom = () => (log.scrollTop = log.scrollHeight);
+    toBottom();
+    const ro = new ResizeObserver(toBottom);
+    ro.observe(content);
+    return () => ro.disconnect();
+  }, []);
 
   const empty = thread.length === 0;
 
@@ -193,12 +199,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       </div>
       <div
         ref={logRef}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-        }}
         className="flex-1 min-h-0 overflow-y-auto rounded-2xl" style={{ background: "var(--theme-bg)" }}>
-        <div className="mx-auto w-full max-w-[720px] px-4 py-4 flex flex-col gap-3">
+        <div ref={contentRef} className="mx-auto w-full max-w-[720px] px-4 py-4 flex flex-col gap-3">
           {empty && <div className="text-xs leading-5 text-white/70">/ runs a command or a Bolt command, @handle posts to a terminal, # runs a script, : types into a terminal.</div>}
           {thread.map((e) => (
             <div key={e.id} data-entry={e.id} className="flex flex-col">
