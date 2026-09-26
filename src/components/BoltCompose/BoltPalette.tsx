@@ -161,7 +161,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           {echoesAt(thread.length)}
           {results.length > 0 && (
             <div className="self-start w-full max-w-[450px]">
-              <Results since={openedAt.current} query="" settings={settings} status={status} results={results} metadata={metadata} onRunCommand={run} />
+              <Results since={openedAt.current} query="" settings={settings} status={status} results={[...results].reverse()} metadata={metadata} onRunCommand={run} />
             </div>
           )}
         </div>
