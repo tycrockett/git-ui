@@ -8,7 +8,8 @@ export type BoltNode =
   | { id: string; kind: "send"; target: string; text: string; mode: "terminal" | "headless" }
   | { id: string; kind: "for-each"; over: string; item: string; body: BoltNode[] }
   | { id: string; kind: "if"; var: string; op: "empty" | "not-empty" | "equals"; value: string; then: BoltNode[]; else: BoltNode[] }
-  | { id: string; kind: "approve"; say: string };
+  | { id: string; kind: "approve"; say: string }
+  | { id: string; kind: "set"; into: string; value: string };
 
 export type BoltCommand = {
   id: string;
@@ -124,6 +125,7 @@ const SYNTAX: Record<string, string> = {
   send: '#send [headless] "<text>" to {t1}',
   "for-each": "#for-each {list} as $item",
   if: "#if {var} empty | not-empty | = <value>",
+  set: '#set $var "<value>"',
 };
 
 // `key=value` pairs where a value may hold spaces: it runs until the next ` key=`.
@@ -210,6 +212,10 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       return { id, kind: "if", var: c[1].replace(/^\{|\}$/g, ""), op, value: c[3] ?? "", then: kids(), else: [] };
     }
     if (it.word === "approve") return { id, kind: "approve", say: rest };
+    if (it.word === "set") {
+      const f = m(/^\$([\w.-]+)\s+"([\s\S]*)"$/);
+      return f ? { id, kind: "set", into: f[1], value: f[2] } : bad();
+    }
     if (it.word === "run") {
       const r = m(/^(?:(\{[\w.-]+\}|@[\w/-]+)\s+)?([\s\S]+)$/);
       if (!r) return fail(it, "expected #run [{target}] <palette command>"), null;

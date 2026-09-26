@@ -122,6 +122,8 @@ is("unquoted fetch question", parseScript("#fetch {t1} names? as $n").errors.len
 is("unquoted send text", parseScript("#send git merge x to {t1}").errors.length, 1);
 is("unquoted terminal command", parseScript("#create {t1} terminal git status").errors[0]?.message, 'quote the command: #create {t1} terminal "npm run dev" [as $term]');
 is("send keeps inner quotes", (parseScript('#send "git commit -m "x"" to {t1}').nodes[0] as any).text, 'git commit -m "x"');
+is("set a var", strip(parseScript('#set $main "@git-ui"').nodes), [{ kind: "set", into: "main", value: "@git-ui" }]);
+is("unquoted set value", parseScript("#set $main git-ui").errors[0]?.message, 'expected #set $var "<value>"');
 is("bad fetch", parseScript("#fetch {t1} no var").errors[0]?.message, 'expected #fetch [live] {t1} "<question>" as $var[:type]');
 is("indent under send", parseScript('#send "a" to t1\n  #approve x').errors[0]?.message, "only #for-each and #if take indented lines");
 is("stray else", parseScript("#else").errors[0]?.message, "#else must follow an #if at the same indent");
