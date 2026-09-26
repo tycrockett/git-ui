@@ -88,6 +88,9 @@ import { PaneOverlay } from "./components/PaneOverlay/PaneOverlay";
 import { WorkspaceOverlay } from "./components/WorkspaceOverlay/WorkspaceOverlay";
 import { BrowserOverlay } from "./components/BrowserOverlay/BrowserOverlay";
 
+// The cmd+; Bolt palette replaced it; kept so it can come back.
+const SHOW_RESULTS_DROPDOWN = false;
+
 function App() {
   const [settings, setSettings] = useAtom(settingsAtom);
   const [, closeWorkspace] = useAtom(closeWorkspaceAtom);
@@ -793,7 +796,7 @@ function App() {
         </div>
       </div>
       <ResultsDropdown
-        open={resultsOpen}
+        open={SHOW_RESULTS_DROPDOWN && resultsOpen}
         onClose={() => {
           setResultsOpen(false);
           inputRef.current?.blur();

@@ -19,6 +19,9 @@ const ACTIONS: { label: string; cmd: string; icon: Icon }[] = [
   { label: "Repo config", cmd: "repo", icon: LinkIcon },
 ];
 
+// The cmd+; Bolt palette replaced it.
+const SHOW_COMMAND_INPUT = false;
+
 interface EmptyStateProps {
   cmd: string;
   loading: boolean;
@@ -35,9 +38,11 @@ export function EmptyState({ inputRef, onRunCommand, ...inputProps }: EmptyState
   return (
     <div className="h-full flex items-center justify-center">
       <div className="flex flex-col gap-1 w-96">
-        <div className="mb-2">
-          <CommandInput {...inputProps} inputRef={inputRef ?? localRef} />
-        </div>
+        {SHOW_COMMAND_INPUT && (
+          <div className="mb-2">
+            <CommandInput {...inputProps} inputRef={inputRef ?? localRef} />
+          </div>
+        )}
         {ACTIONS.map(({ label, cmd, icon: IconComponent }) => (
           <button
             key={cmd}

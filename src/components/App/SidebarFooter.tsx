@@ -41,6 +41,8 @@ const BRANCH_MENU_WIDTH = 256;
 // ponytail: temporarily hidden — the directory · branch label in SidebarTabs
 // replaces it. Flip to true to bring the picker back.
 const SHOW_BRANCH_PICKER = false;
+// The cmd+; Bolt palette replaced the one this opens.
+const SHOW_PALETTE_BUTTON = false;
 
 type MenuPos = { left: number; bottom: number };
 
@@ -162,6 +164,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         >
           <GearIcon size={14} weight="bold" />
         </button>
+        {SHOW_PALETTE_BUTTON && (
         <button
           ref={commandTriggerRef}
           onClick={() => (resultsOpen ? onResultsClose() : onResultsOpen())}
@@ -176,6 +179,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         >
           <TerminalIcon size={14} weight="bold" />
         </button>
+        )}
         <button
           onClick={() => onRunCommand?.("bolt")}
           className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
