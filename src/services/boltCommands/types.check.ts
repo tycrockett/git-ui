@@ -46,7 +46,7 @@ const parse = (s: string) => {
 
 is(
   "the handoff example",
-  parse("#fetch {t1} does x,y,z as $note:string\n#send {note} to {t2}"),
+  parse('#fetch {t1} "does x,y,z" as $note:string\n#send "{note}" to {t2}'),
   {
     nodes: [
       { kind: "fetch", mode: "fork", target: "{t1}", prompt: "does x,y,z", into: "note", as: "string" },
@@ -55,20 +55,20 @@ is(
     errors: [],
   },
 );
-is("type defaults to string, live mode", strip(parseScript("#fetch live t1 names? as $n").nodes), [
+is("type defaults to string, live mode", strip(parseScript('#fetch live t1 "names?" as $n').nodes), [
   { kind: "fetch", mode: "live", target: "t1", prompt: "names?", into: "n", as: "string" },
 ]);
 is("prompt is a targetless fetch", strip(parseScript('#prompt "sum {a} and {b}" as $n:number').nodes), [
   { kind: "fetch", mode: "fresh", target: "", prompt: "sum {a} and {b}", into: "n", as: "number" },
 ]);
 is("bad prompt", parseScript("#prompt unquoted as $n").errors[0]?.message, 'expected #prompt "<prompt>" as $var[:type]');
-is("list type", (parseScript("#fetch {t1} list as $n:string[]").nodes[0] as any).as, "string[]");
-is("send spans lines, last `to` wins", strip(parseScript("#send go to bed\nthen wake to @web").nodes), [
+is("list type", (parseScript('#fetch {t1} "list" as $n:string[]').nodes[0] as any).as, "string[]");
+is("send spans lines, last `to` wins", strip(parseScript('#send "go to bed\nthen wake" to @web').nodes), [
   { kind: "send", text: "go to bed\nthen wake", target: "@web", mode: "terminal" },
 ]);
 is(
   "for-each nests, siblings resume",
-  parse("#for-each {names} as $b\n  #send hi {b} to {t1}\n  #approve ok\n#approve done"),
+  parse('#for-each {names} as $b\n  #send "hi {b}" to {t1}\n  #approve ok\n#approve done'),
   {
     nodes: [
       { kind: "for-each", over: "{names}", item: "b", body: [{ kind: "send", text: "hi {b}", target: "{t1}", mode: "terminal" }, { kind: "approve", say: "ok" }] },
@@ -101,7 +101,7 @@ is("create worktree as list", strip(parseScript("#create {t1} worktree branches=
   { kind: "in-app", action: "createWorktrees", args: { target: "{t1}", branches: "{names}", as: "wts" } },
 ]);
 is("create bare terminal", strip(parseScript("#create terminal {t1}").nodes), [{ kind: "in-app", action: "terminal", args: { target: "{t1}" } }]);
-is("send headless", strip(parseScript("#send headless {note} to {t2}").nodes), [{ kind: "send", text: "{note}", target: "{t2}", mode: "headless" }]);
+is("send headless", strip(parseScript('#send headless "{note}" to {t2}').nodes), [{ kind: "send", text: "{note}", target: "{t2}", mode: "headless" }]);
 is("unknown create object", parseScript("#create banana {t1}").errors[0]?.message, 'expected #create {target} terminal | claude | worktree …, #create tab "path" or #create group "name" tabs=…');
 is("create tab", strip(parseScript('#create tab "/w/api" group=feat as $tab').nodes), [
   { kind: "in-app", action: "tab", args: { group: "feat", path: "/w/api", as: "tab" } },
@@ -117,9 +117,13 @@ is("git-fetch is the git action", (parseScript("#git-fetch {t1}").nodes[0] as an
 is("run is palette", strip(parseScript("#run new x -bw").nodes), [{ kind: "in-app", action: "palette", args: { command: "new x -bw" } }]);
 is("run with a target", strip(parseScript('#run {t1} commit "{msg}"').nodes), [{ kind: "in-app", action: "palette", args: { command: 'commit "{msg}"', target: "{t1}" } }]);
 is("run with a handle", (parseScript("#run @api sync").nodes[0] as any).args, { command: "sync", target: "@api" });
-is("unknown word", parseScript("#fetch {t1} x as $a\n#nope").errors, [{ line: 2, message: "unknown #nope" }]);
-is("bad fetch", parseScript("#fetch {t1} no var").errors[0]?.message, "expected #fetch [live] {t1} <question> as $var[:type]");
-is("indent under send", parseScript("#send a to t1\n  #approve x").errors[0]?.message, "only #for-each and #if take indented lines");
+is("unknown word", parseScript('#fetch {t1} "x" as $a\n#nope').errors, [{ line: 2, message: "unknown #nope" }]);
+is("unquoted fetch question", parseScript("#fetch {t1} names? as $n").errors.length, 1);
+is("unquoted send text", parseScript("#send git merge x to {t1}").errors.length, 1);
+is("unquoted terminal command", parseScript("#create {t1} terminal git status").errors[0]?.message, 'quote the command: #create {t1} terminal "npm run dev" [as $term]');
+is("send keeps inner quotes", (parseScript('#send "git commit -m "x"" to {t1}').nodes[0] as any).text, 'git commit -m "x"');
+is("bad fetch", parseScript("#fetch {t1} no var").errors[0]?.message, 'expected #fetch [live] {t1} "<question>" as $var[:type]');
+is("indent under send", parseScript('#send "a" to t1\n  #approve x').errors[0]?.message, "only #for-each and #if take indented lines");
 is("stray else", parseScript("#else").errors[0]?.message, "#else must follow an #if at the same indent");
 
 if (failed) process.exit(1);

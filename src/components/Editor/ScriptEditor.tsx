@@ -7,9 +7,9 @@ import { helpGroups } from "../../services/commands/helpMetadata";
 const PALETTE = helpGroups.flatMap((g) => g.entries);
 
 const NODE_WORDS: Array<[string, string]> = [
-  ["fetch", "[live] {t1} <question> as $var:type"],
+  ['fetch', '[live] {t1} "<question>" as $var:type'],
   ["prompt", '"<prompt>" as $var:type — headless claude, no target'],
-  ["send", "[headless] <text> to {t1}"],
+  ['send', '[headless] "<text>" to {t1}'],
   ["create", "{t1} terminal | claude | worktree …, tab \"path\", group \"name\""],
   ["for-each", "{list} as $item — indent the body"],
   ["if", "{var} empty | not-empty | = value"],
@@ -108,7 +108,7 @@ export const ScriptEditor: React.FC<Props> = ({
   onEnter,
   showErrors = true,
   autoFocus,
-  placeholder = "#fetch {t1} write a handoff note for {t2} as $note:string\n#send {note} to {t2}",
+  placeholder = '#fetch {t1} "write a handoff note for {t2}" as $note:string\n#send "{note}" to {t2}',
   minHeight = 120,
   boxStyle = { background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border)" },
   fg = "var(--theme-fg)",

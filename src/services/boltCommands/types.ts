@@ -119,9 +119,9 @@ export const CREATE_OBJECTS: Record<string, { action: InAppAction; quoted: strin
 const CREATE_SYNTAX = "expected #create {target} terminal | claude | worktree …, #create tab \"path\" or #create group \"name\" tabs=…";
 
 const SYNTAX: Record<string, string> = {
-  fetch: "#fetch [live] {t1} <question> as $var[:type]",
+  fetch: '#fetch [live] {t1} "<question>" as $var[:type]',
   prompt: '#prompt "<prompt>" as $var[:type]',
-  send: "#send [headless] <text> to {t1}",
+  send: '#send [headless] "<text>" to {t1}',
   "for-each": "#for-each {list} as $item",
   if: "#if {var} empty | not-empty | = <value>",
 };
@@ -186,7 +186,7 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
     const bad = () => (fail(it, `expected ${SYNTAX[it.word]}`), null);
     if (!it.word) return fail(it, "a node starts with #, e.g. #fetch or #send"), null;
     if (it.word === "fetch") {
-      const f = m(/^(live\s+)?(\S+)\s+([\s\S]+?)\s+as\s+\$([\w.-]+)(?::(string\[\]|string|number|boolean))?$/i);
+      const f = m(/^(live\s+)?(\S+)\s+"([\s\S]*)"\s+as\s+\$([\w.-]+)(?::(string\[\]|string|number|boolean))?$/i);
       if (!f) return bad();
       return { id, kind: "fetch", mode: f[1] ? "live" : "fork", target: f[2], prompt: f[3], into: f[4], as: (f[5] as FetchType) || "string" };
     }
@@ -196,7 +196,7 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       return { id, kind: "fetch", mode: "fresh", target: "", prompt: f[1], into: f[2], as: (f[3] as FetchType) || "string" };
     }
     if (it.word === "send") {
-      const s = m(/^(headless\s+)?([\s\S]+?)\s+to\s+(\{[\w.-]+\}|@[\w/-]+|[\w-]+)$/);
+      const s = m(/^(headless\s+)?"([\s\S]*)"\s+to\s+(\{[\w.-]+\}|@[\w/-]+|[\w-]+)$/);
       return s ? { id, kind: "send", text: s[2], target: s[3], mode: s[1] ? "headless" : "terminal" } : bad();
     }
     if (it.word === "for-each") {
@@ -235,6 +235,9 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       }
       const target = CREATE_OBJECTS[a] ? b : a;
       if (!target || target.includes("=")) return fail(it, CREATE_SYNTAX), null;
+      const firstPair = after.findIndex((w) => /^[\w-]+=/.test(w));
+      if (spec.quoted && (firstPair < 0 ? after : after.slice(0, firstPair)).length)
+        return fail(it, `quote the ${spec.quoted}: #create ${spec.hint}`), null;
       const extra = quote && spec.quoted ? { [spec.quoted]: quote[1] } : {};
       return { id, kind: "in-app", action: spec.action, args: { target, ...pairs(after.join(" ")), ...extra, ...as } };
     }
