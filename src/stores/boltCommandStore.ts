@@ -113,6 +113,13 @@ function membersOf(ref: string, vars: Vars): HubMember[] {
   const raw = fill(ref, vars).trim();
   const held = raw.startsWith(SESSION) ? raw : vars[raw.replace(/^[{@]|\}$/g, "")];
   if (typeof held === "string" && held.startsWith(SESSION)) return [sessionMember(held.slice(SESSION.length))];
+  const home = store.get(settingsAtom).home;
+  const value = (typeof held === "string" ? held : raw).replace(/^~(?=\/|$)/, home || "~");
+  if (value.startsWith("/")) {
+    const path = value.replace(/\/+$/, "") || "/";
+    const tab = store.get(hubTargetsAtom).find((t) => t.kind === "workspace" && t.path === path);
+    return tab ? tab.members : [{ handle: path.split("/").pop() || path, name: path, cwd: path, sessionId: null }];
+  }
   let h = raw.replace(/^@/, "").toLowerCase();
   const bound = vars[h];
   if (typeof bound === "string") h = bound;
@@ -159,8 +166,14 @@ async function runPaletteIn(member: HubMember, line: string): Promise<string> {
   const { command, args } = parseCommand(line);
   const out: string[] = [];
   const errors: string[] = [];
+  let dir = member.cwd;
+  try {
+    dir = tabPathOf(member.cwd);
+  } catch {
+    // A bare #set path has no tab; run in the folder itself.
+  }
   const context = createCommandContext(
-    tabPathOf(member.cwd),
+    dir,
     args,
     store.get(settingsAtom),
     {
