@@ -51,6 +51,14 @@ const terminalCwds = new Map<string, string>();
 // Same-size resize sends no SIGWINCH, so a replayed TUI never repaints unless the size really changes.
 const redrawOnShow = new Set<string>();
 
+// WebGL terminals share one glyph atlas, so clearing it for one blanks every other terminal until each rebuilds too.
+function clearAllTextureAtlases() {
+  for (const { term } of terminalInstances.values()) {
+    term.clearTextureAtlas();
+    term.refresh(0, term.rows - 1);
+  }
+}
+
 /**
  * Refresh or respawn terminal PTYs after waking from sleep.
  * With the daemon, PTYs should almost always survive. We ping to confirm,
@@ -58,37 +66,29 @@ const redrawOnShow = new Set<string>();
  * fall back to respawn if the daemon itself crashed.
  */
 export function respawnAllTerminals() {
-  for (const [sessionId, cached] of terminalInstances.entries()) {
+  const checks = [...terminalInstances.entries()].map(([sessionId, cached]) =>
     window.pty.ping(sessionId).then(({ alive }) => {
       if (alive) {
-        // PTY survived in daemon — refresh canvas
-        requestAnimationFrame(() => {
-          cached.term.clearTextureAtlas();
-          cached.term.refresh(0, cached.term.rows - 1);
-          cached.fitAddon.fit();
-        });
+        requestAnimationFrame(() => cached.fitAddon.fit());
       } else {
         // PTY not found (daemon crashed or session died) — respawn fresh
         pendingRespawn.add(sessionId);
         const cwd = terminalCwds.get(sessionId) || "";
         const dims = cached.fitAddon.proposeDimensions();
-        window.pty
+        return window.pty
           .respawn(sessionId, cwd, dims?.cols, dims?.rows)
           .then(() => {
             cached.term.write("\r\n\x1b[33m[Session restored]\x1b[0m\r\n");
-            requestAnimationFrame(() => {
-              cached.term.clearTextureAtlas();
-              cached.term.refresh(0, cached.term.rows - 1);
-              cached.fitAddon.fit();
-            });
+            requestAnimationFrame(() => cached.fitAddon.fit());
             setTimeout(() => pendingRespawn.delete(sessionId), 3000);
           })
           .catch(() => {
             pendingRespawn.delete(sessionId);
           });
       }
-    });
-  }
+    })
+  );
+  Promise.allSettled(checks).then(() => requestAnimationFrame(clearAllTextureAtlases));
   // Safety net: clear all flags after 10s
   setTimeout(() => pendingRespawn.clear(), 10000);
 }
@@ -166,8 +166,7 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
       requestAnimationFrame(() => {
         try {
           fitAddon.fit();
-          term.clearTextureAtlas();
-          term.refresh(0, term.rows - 1);
+          clearAllTextureAtlases();
           if (groupActive && !getDefaultStore().get(boltPaletteAtom)) term.focus();
           const dims = fitAddon.proposeDimensions();
           if (dims) window.pty.resize(sessionId, dims.cols, dims.rows);
@@ -291,7 +290,7 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
       const timer = setTimeout(() => {
         try {
           fitAddonRef.current?.fit();
-          termRef.current?.refresh(0, termRef.current.rows - 1);
+          clearAllTextureAtlases();
           if (groupActive && !getDefaultStore().get(boltPaletteAtom)) termRef.current?.focus();
           const dims = fitAddonRef.current?.proposeDimensions();
           if (dims && redrawOnShow.delete(sessionId)) {
