@@ -8,6 +8,7 @@ export interface LocStats {
   committed: { add: number; del: number };
   uncommitted: { add: number; del: number };
   all: { add: number; del: number };
+  base?: string;
 }
 
 interface GitStatusState {
@@ -39,6 +40,37 @@ const safeShortstat = async (
   }
 };
 
+// A branch whose merge-base with HEAD is HEAD itself sits at or ahead of HEAD, so it can't be the parent.
+const NEAREST_ANCESTOR_CMD = `head=$(git rev-parse HEAD)
+for b in $(git for-each-ref --format='%(refname:short)' refs/heads); do
+  mb=$(git merge-base "$b" HEAD) || continue
+  [ "$mb" = "$head" ] && continue
+  echo "$(git rev-list --count "$mb"..HEAD) $b"
+done`;
+
+const findBaseBranch = async (dir: string, defaultBranch: string): Promise<string> => {
+  try {
+    const res = await window.cli.run(NEAREST_ANCESTOR_CMD, [], dir);
+    let best = defaultBranch;
+    let bestCount = Infinity;
+    let sawDefault = false;
+    for (const line of (res.stdout || "").split("\n")) {
+      const [countStr, name] = line.trim().split(" ");
+      const count = parseInt(countStr, 10);
+      if (!name || isNaN(count)) continue;
+      if (name === defaultBranch) sawDefault = true;
+      if (count < bestCount || (count === bestCount && name === defaultBranch)) {
+        best = name;
+        bestCount = count;
+      }
+    }
+    // Default missing means it already contains HEAD, so nothing is committed beyond it.
+    return sawDefault ? best : defaultBranch;
+  } catch {
+    return defaultBranch;
+  }
+};
+
 const countUntrackedLines = async (dir: string): Promise<number> => {
   try {
     const res = await window.cli.run(
@@ -59,6 +91,7 @@ export const useGitStatus = (directory: string) => {
   const bumpRefresh = useSetAtom(gitStatusRefreshTriggerAtom);
   const currentDirRef = useRef(directory);
   currentDirRef.current = directory;
+  const baseCacheRef = useRef<{ key: string; base: string } | null>(null);
 
   // When directory changes, mark branches as loading (keep stale data visible
   // until the refresh completes to avoid a flash of empty content). locStats is
@@ -129,7 +162,12 @@ export const useGitStatus = (directory: string) => {
       const current: string | undefined = branches?.current;
       let baseRef: string | undefined;
       if (defaultBranch && current && current !== defaultBranch) {
-        baseRef = defaultBranch;
+        const head = await window.cli.run("git rev-parse HEAD", [], dir).catch(() => undefined);
+        const key = `${dir}\0${current}\0${head?.stdout?.trim() ?? ""}`;
+        if (baseCacheRef.current?.key !== key) {
+          baseCacheRef.current = { key, base: await findBaseBranch(dir, defaultBranch) };
+        }
+        baseRef = baseCacheRef.current.base;
       }
       const committedTask = baseRef
         ? safeShortstat(`git diff --shortstat ${baseRef}...HEAD`, dir)
@@ -154,7 +192,7 @@ export const useGitStatus = (directory: string) => {
       };
       setStatus((prev) => ({
         ...prev,
-        locStats: { committed, uncommitted, all },
+        locStats: { committed, uncommitted, all, base: baseRef },
       }));
     } catch {
       // ignore branch fetch errors

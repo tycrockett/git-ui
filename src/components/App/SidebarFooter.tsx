@@ -240,9 +240,9 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
                   className="flex items-center gap-1 text-xs font-mono tabular-nums"
                   title={
                     showParen
-                      ? `Since default: +${locStats.committed.add} / -${locStats.committed.del} · Uncommitted: +${locStats.uncommitted.add} / -${locStats.uncommitted.del}`
+                      ? `Since ${locStats.base}: +${locStats.committed.add} / -${locStats.committed.del} · Uncommitted: +${locStats.uncommitted.add} / -${locStats.uncommitted.del}`
                       : hasCommitted
-                        ? `+${locStats.committed.add} / -${locStats.committed.del} since default branch`
+                        ? `+${locStats.committed.add} / -${locStats.committed.del} since ${locStats.base}`
                         : `Uncommitted: +${locStats.uncommitted.add} / -${locStats.uncommitted.del}`
                   }
                 >
