@@ -13,7 +13,7 @@ import {
   type Tab,
 } from "./editorStore";
 import { normalizeTab, settingsAtom } from "./directoryStore";
-import { byRecency, dispatchToTerminals, pendingSendsAtom } from "./terminalSendStore";
+import { dispatchToTerminals, pendingSendsAtom } from "./terminalSendStore";
 
 export const ME = "me";
 
@@ -100,18 +100,12 @@ export const hubTargetsAtom = atom<HubTarget[]>((get) => {
   const primaryByPath = new Map<string, HubMember>();
 
   for (const tab of tabs) {
-    // Tab order numbers the handles, recency only picks the tab's default: a @backend/2 that
-    // renumbered itself as sessions took turns being active would address a different one later.
+    // Tab order numbers the handles: a @backend/2 that renumbered itself as sessions took
+    // turns being active would address a different one later.
     const terms = byWs[tab.path] || [];
-    const newest = byRecency(terms, status)[0];
     const handle = unique(tab.name, tab.path.split("/").filter(Boolean).pop() || "");
-    // Addressing the tab means its most recently active terminal -- the one being worked in.
-    const primary: HubMember = {
-      handle,
-      name: tab.name,
-      cwd: newest?.cwd ?? tab.path,
-      sessionId: newest?.sessionId ?? null,
-    };
+    // Addressing the tab means a new terminal in it; an existing one is only ever reached by its own handle.
+    const primary: HubMember = { handle, name: tab.name, cwd: tab.path, sessionId: null };
     primaryByPath.set(tab.path, primary);
     targets.push({
       handle,
@@ -122,8 +116,7 @@ export const hubTargetsAtom = atom<HubTarget[]>((get) => {
       members: [primary],
     });
 
-    // One terminal deep: `@backend/2` addresses a specific session rather than the newest.
-    if (terms.length < 2) continue;
+    // One terminal deep: `@backend/2` addresses a specific session.
     terms.forEach((t, i) => {
       const own = `${handle}/${slug(t.name || "") || String(i + 1)}`;
       targets.push({
@@ -178,8 +171,9 @@ export function parsePost(text: string, handles: string[]) {
 }
 
 const cardOf = (thread: HubEntry[], targets: HubTarget[], ref: string) => {
-  const target = targets.find((t) => t.handle === ref);
-  const sessions = new Set(target?.members.map((m) => m.sessionId).filter(Boolean));
+  const sessions = new Set(
+    targets.filter((t) => t.handle === ref || t.handle.startsWith(`${ref}/`)).flatMap((t) => t.members.map((m) => m.sessionId)).filter(Boolean),
+  );
   for (let i = thread.length - 1; i >= 0; i--) {
     const e = thread[i];
     if (e.kind !== "say" || e.from === ME || e.error) continue;

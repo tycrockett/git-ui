@@ -121,7 +121,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       const ask = rest.slice(word.length).trim();
       if (word === "bolt" && ask) {
         const { to } = parsePost(ask, handles);
-        return { say: to ? `forks @${to}'s claude to do it` : "asks a new claude to do it", send: () => void chatBolt(ask), echo: true };
+        const forks = targets.find((t) => t.handle === to)?.members[0]?.sessionId;
+        return { say: forks ? `forks @${to}'s claude to do it` : to ? `asks a new claude in @${to} to do it` : "asks a new claude to do it", send: () => void chatBolt(ask), echo: true };
       }
       if (registry.has(word)) return { say: `runs ${word}`, send: () => runOrClose(rest), echo: true };
       // Checked here because both send paths fall back to a fork or a post when nothing matches.

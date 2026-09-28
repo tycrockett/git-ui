@@ -367,12 +367,11 @@ async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<v
           if (node.into) vars[node.into] = replies.join("\n\n");
           closeStep(jobId, at, "done", replies.join("\n\n"));
         } else {
-          const bare = members.find((m) => !m.sessionId);
-          if (bare) throw new Error(`@${bare.handle} has no terminal — add #create terminal {${node.target.replace(/^[{@]|\}$/g, "")}} first`);
           const replies = await Promise.all(
             members.map(async (m) => {
-              await type(m.sessionId!, text);
-              return node.into ? outputOf(m.sessionId!, text) : "";
+              const sessionId = m.sessionId ?? (await store.set(openWorkspaceTerminalAtom, m.cwd));
+              await type(sessionId, text);
+              return node.into ? outputOf(sessionId, text) : "";
             }),
           );
           if (node.into) vars[node.into] = replies.join("\n");
@@ -422,7 +421,7 @@ async function runScript(label: string, script: string, text: string, vars: Vars
   }
 }
 
-// A leading @handle forks that target's claude; without one it is a fresh session.
+// A leading @terminal forks its claude; a @workspace or no handle is a fresh session there.
 export const chatBoltAtom = atom(null, async (_get, _set, text: string) => {
   const targets = store.get(hubTargetsAtom);
   const { to, body } = parsePost(text, targets.map((t) => t.handle));
@@ -435,12 +434,13 @@ export const chatBoltAtom = atom(null, async (_get, _set, text: string) => {
   let runIn = cwd;
   let resume: string | null = null;
   if (to) {
-    const status = store.get(terminalStatusAtom);
-    const members = targets.find((t) => t.handle === to)?.members ?? [];
-    const member = members.find((m) => m.sessionId && status[m.sessionId]?.claudePid) ?? members[0];
-    resume = member ? await forkFrom(member, status, "addressee") : null;
-    if (!member || !resume) return fail(`@${to} has no claude running to fork`);
+    const member = targets.find((t) => t.handle === to)?.members[0];
+    if (!member) return fail(`no target @${to}`);
     runIn = member.cwd;
+    if (member.sessionId) {
+      resume = await forkFrom(member, store.get(terminalStatusAtom), "addressee");
+      if (!resume) return fail(`@${to} has no claude running to fork`);
+    }
   }
   const at = openStep(jobId, "claude");
   const hop = await runHop(

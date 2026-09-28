@@ -51,18 +51,17 @@ const target = (h: string) => targets.find((t) => t.handle === h);
 
 // A worktree answers to its own name: getRepoName would call it "backend" like the main repo.
 is("the worktree is its own member", handle("07-pending-and-resume")?.cwd, "/wt/07-pending-and-resume");
-is("...with its own session", handle("07-pending-and-resume")?.sessionId, "wt");
-is("a live terminal carries its session", handle("backend")?.sessionId, "be2");
+is("...but never a live session", handle("07-pending-and-resume")?.sessionId, null);
 // A workspace with nothing running is still addressable -- it gets asked headlessly.
 is("a workspace with no terminal still joins", handle("member-portal")?.sessionId, null);
-// A tab, each of its terminals once there is more than one, and every group.
+// A tab, each of its terminals, and every group.
 is("the tab itself is addressable", target("backend")?.kind, "workspace");
 is("so is a terminal inside it", target("backend/1")?.members[0].sessionId, "be");
 // Numbering is tab order, so a handle keeps pointing at the same session.
 is("...numbered in tab order, not recency", target("backend/2")?.members[0].sessionId, "be2");
-// Addressing the tab means the most recently active terminal, not tab order.
-is("the tab resolves to its newest terminal", target("backend")?.members[0].sessionId, "be2");
-is("a lone terminal gets no second handle", target("07-pending-and-resume/1"), undefined);
+// Addressing the tab means a new terminal; an existing one is reached only by its own handle.
+is("the tab never resolves to a live terminal", target("backend")?.members[0].sessionId, null);
+is("a lone terminal still gets its own handle", target("07-pending-and-resume/1")?.members[0].sessionId, "wt");
 is("the group is addressable", target("launch")?.kind, "group");
 is("...and fans out to its tabs", target("launch")?.members.length, 2);
 
