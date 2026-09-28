@@ -7,7 +7,7 @@ import { enterFleetAtom, hubThreadAtom } from "../../stores/fleetStore";
 const ELECTRIC = "#5cd3ff";
 const STRIKE = `@property --bolt-angle { syntax: "<angle>"; inherits: false; initial-value: 55deg; }
 @media (prefers-reduced-motion: no-preference) {
-  .bolt-row { transition: --bolt-angle 0.4s ease, color 150ms, background-color 150ms; }
+  .bolt-row { transition: --bolt-angle 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), color 150ms, background-color 150ms; }
   @keyframes bolt-strike {
     0%, 4%, 7%, 22%, 25%, 41%, 58%, 60%, 63%, 86%, 89%, 100% { color: inherit; filter: none; }
     5%, 61% { color: #fff; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 6px #fff); }
@@ -15,6 +15,11 @@ const STRIKE = `@property --bolt-angle { syntax: "<angle>"; inherits: false; ini
     59% { color: #cfefff; filter: none; }
   }
   .bolt-strike { animation: bolt-strike 5.3s linear infinite; }
+  @keyframes bolt-sway {
+    0%, 15%, 100% { --bolt-angle: 55deg; }
+    50%, 65% { --bolt-angle: 235deg; }
+  }
+  .bolt-sway { animation: bolt-sway 3s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
 }`;
 const ON_ELECTRIC = "#032536";
 
@@ -31,10 +36,10 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
       <div
         onClick={() => enterFleet()}
         title="Bolt — the board and your Bolt commands"
-        className="bolt-row flex items-center gap-2.5 rounded-md px-3 py-2.5 cursor-pointer"
+        className={`bolt-row ${loading ? "bolt-sway" : ""} flex items-center gap-2.5 rounded-md px-3 py-2.5 cursor-pointer`}
         style={{
           ["--bolt-angle" as string]: active ? "235deg" : "55deg",
-          background: loading ? ELECTRIC : "linear-gradient(var(--bolt-angle), #0a4d6b, #063a52)",
+          background: loading ? `linear-gradient(var(--bolt-angle), #9be5ff, ${ELECTRIC})` : "linear-gradient(var(--bolt-angle), #0a4d6b, #063a52)",
           color: loading ? ON_ELECTRIC : active ? "var(--theme-fg)" : "var(--theme-fg-muted)",
           fontWeight: active || loading ? 600 : undefined,
         }}
