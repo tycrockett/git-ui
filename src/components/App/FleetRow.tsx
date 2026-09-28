@@ -46,7 +46,7 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
         style={{
           background: loading
             ? `linear-gradient(55deg, transparent 35%, rgba(255, 255, 255, 0.6) 50%, transparent 65%) 0 0 / 250% 100% no-repeat, linear-gradient(55deg, #9be5ff, ${ELECTRIC})`
-            : "linear-gradient(55deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%) 0 0 / 250% 100% no-repeat, linear-gradient(55deg, #0a4d6b, #063a52)",
+            : "linear-gradient(55deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%) 0 0 / 250% 100% no-repeat, #084463",
           color: loading ? ON_ELECTRIC : active ? "var(--theme-fg)" : "var(--theme-fg-muted)",
           fontWeight: active || loading ? 600 : undefined,
         }}
