@@ -160,13 +160,22 @@ async function waitIdle(sessionId: string) {
   }
 }
 
+async function lastClaudeMessage(pid: number): Promise<string> {
+  const brief = await window.claude.sessionBrief(pid);
+  return [...(brief?.messages ?? [])].reverse().find((m) => m.role === "assistant")?.text ?? "";
+}
+
+// ponytail: a shell has no message boundary, so its latest message is its last 40 lines minus the prompt.
+async function readLatest(sessionId: string): Promise<string> {
+  const pid = store.get(terminalStatusAtom)[sessionId]?.claudePid;
+  if (pid) return lastClaudeMessage(pid);
+  return ((await window.pty.tail(sessionId, 41)) ?? "").split("\n").slice(0, -1).join("\n").trim();
+}
+
 // A shell's output is what follows the last echo of the command, minus the fresh prompt; claude's is its last message.
 async function outputOf(sessionId: string, text: string): Promise<string> {
   const pid = store.get(terminalStatusAtom)[sessionId]?.claudePid;
-  if (pid) {
-    const brief = await window.claude.sessionBrief(pid);
-    return [...(brief?.messages ?? [])].reverse().find((m) => m.role === "assistant")?.text ?? "";
-  }
+  if (pid) return lastClaudeMessage(pid);
   const lines = ((await window.pty.tail(sessionId, 400)) ?? "").split("\n");
   const first = text.trim().split("\n")[0];
   const echo = lines.map((l) => l.includes(first)).lastIndexOf(true);
@@ -328,6 +337,8 @@ function label(node: BoltNode, vars: Vars): string {
       return `${node.mode === "fresh" ? "prompt" : `fetch ${fill(node.target, vars)}`} → ${node.into}: ${node.as}`;
     case "send":
       return `send ${fill(node.target, vars)}: ${fill(node.text, vars)}`;
+    case "read":
+      return `read ${fill(node.target, vars)}`;
     case "for-each":
       return `for each ${node.item} in ${node.over}`;
     case "if":
@@ -377,6 +388,12 @@ async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<v
           if (node.into) vars[node.into] = replies.join("\n");
           closeStep(jobId, at, "done", node.into ? replies.join("\n") : "");
         }
+      } else if (node.kind === "read") {
+        const members = membersOf(node.target, vars).filter((m) => m.sessionId);
+        if (!members.length) throw new Error(`${fill(node.target, vars)} has no open terminal`);
+        const text = (await Promise.all(members.map((m) => readLatest(m.sessionId!)))).join("\n\n");
+        if (node.into) vars[node.into] = text;
+        closeStep(jobId, at, "done", text);
       } else if (node.kind === "for-each") {
         const items = listOf(node.over, vars);
         closeStep(jobId, at, "done", items.join(", ") || "nothing to run");

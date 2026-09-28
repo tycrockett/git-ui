@@ -10,6 +10,7 @@ const NODE_WORDS: Array<[string, string]> = [
   ['fetch', '[live] {t1} "<question>" as $var:type'],
   ["prompt", '"<prompt>" as $var:type — headless claude, no target'],
   ['send', '[headless] "<text>" to {t1} [as $var] — as saves the output'],
+  ["read", "{t1} [as $var] — latest claude message or shell output"],
   ["create", "{t1} terminal | claude | worktree …, tab \"path\", group \"name\""],
   ["for-each", "{list} as $item — indent the body"],
   ["if", "{var} empty | not-empty | = value"],

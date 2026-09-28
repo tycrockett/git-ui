@@ -6,6 +6,7 @@ export type BoltNode =
   | { id: string; kind: "in-app"; action: InAppAction; args: Record<string, string> }
   | { id: string; kind: "fetch"; target: string; prompt: string; as: FetchType; into: string; mode: "fork" | "live" | "fresh" }
   | { id: string; kind: "send"; target: string; text: string; mode: "terminal" | "headless"; into?: string }
+  | { id: string; kind: "read"; target: string; into?: string }
   | { id: string; kind: "for-each"; over: string; item: string; body: BoltNode[] }
   | { id: string; kind: "if"; var: string; op: "empty" | "not-empty" | "equals"; value: string; then: BoltNode[]; else: BoltNode[] }
   | { id: string; kind: "approve"; say: string }
@@ -128,6 +129,7 @@ const SYNTAX: Record<string, string> = {
   fetch: '#fetch [live] {t1} "<question>" as $var[:type]',
   prompt: '#prompt "<prompt>" as $var[:type]',
   send: '#send [headless] "<text>" to {t1} [as $var]',
+  read: "#read {t1} [as $var]",
   "for-each": "#for-each {list} as $item",
   if: "#if {var} empty | not-empty | = <value>",
   set: '#set $var "<value>"',
@@ -209,6 +211,10 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
     if (it.word === "send") {
       const s = m(/^(headless\s+)?"([\s\S]*)"\s+to\s+(\{[\w.-]+\}|@[\w/-]+|[\w-]+)(?:\s+as\s+\$([\w.-]+))?$/);
       return s ? { id, kind: "send", text: s[2], target: s[3], mode: s[1] ? "headless" : "terminal", ...(s[4] ? { into: s[4] } : {}) } : bad();
+    }
+    if (it.word === "read") {
+      const r = m(/^(\{[\w.-]+\}|@[\w/-]+|[\w-]+)(?:\s+as\s+\$([\w.-]+))?$/);
+      return r ? { id, kind: "read", target: r[1], ...(r[2] ? { into: r[2] } : {}) } : bad();
     }
     if (it.word === "for-each") {
       const f = m(/^(\S+)\s+as\s+\$([\w.-]+)$/);

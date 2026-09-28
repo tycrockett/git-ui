@@ -126,6 +126,9 @@ is("send saves output", strip(parseScript('#send "git diff --name-only --diff-fi
   { kind: "send", text: "git diff --name-only --diff-filter=U", target: "{term}", mode: "terminal", into: "conflicts" },
 ]);
 is("list splits lines", listOf("{out}", { out: "a.ts\nb.ts" }), ["a.ts", "b.ts"]);
+is("read", strip(parseScript("#read {t1}").nodes), [{ kind: "read", target: "{t1}" }]);
+is("read as", strip(parseScript("#read @web/2 as $x").nodes), [{ kind: "read", target: "@web/2", into: "x" }]);
+is("read needs a target", parseScript("#read").errors.length, 1);
 is("unquoted send text", parseScript("#send git merge x to {t1}").errors.length, 1);
 is("unquoted terminal command", parseScript("#create {t1} terminal git status").errors[0]?.message, 'quote the command: #create {t1} terminal "npm run dev" [as $term]');
 is("send keeps inner quotes", (parseScript('#send "git commit -m "x"" to {t1}').nodes[0] as any).text, 'git commit -m "x"');
