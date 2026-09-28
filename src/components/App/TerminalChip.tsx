@@ -7,7 +7,7 @@ import {
   selectedTerminalsAtom,
   toggleTerminalAtom,
 } from "../../stores/terminalSendStore";
-import { deliverJobAtom, hubThreadAtom, type HubEntry } from "../../stores/fleetStore";
+import { deliverJobAtom, hubTargetsAtom, hubThreadAtom, type HubEntry } from "../../stores/fleetStore";
 
 interface TerminalChipProps {
   term: WorkspaceTerminal;
@@ -25,6 +25,8 @@ export const TerminalChip: React.FC<TerminalChipProps> = ({ term, index, onOpen 
     (e): e is Extract<HubEntry, { kind: "job" }> => e.kind === "job" && e.from === term.sessionId && e.status === "done" && !e.delivered,
   );
 
+  const handle = useAtomValue(hubTargetsAtom).find((t) => t.kind === "terminal" && t.members[0]?.sessionId === term.sessionId)?.handle;
+
   const status = info?.status ?? "idle";
   const isClaude = status === "claude";
   const background = termBg(status);
@@ -34,7 +36,7 @@ export const TerminalChip: React.FC<TerminalChipProps> = ({ term, index, onOpen 
   return (
     <div
       data-chip-id={term.id}
-      title={`Terminal ${index + 1} — ${term.cwd} (${label})${info?.needsInput ? " — waiting for you" : ""}${queued ? ` — ${queued} queued` : ""}\n⌘-click to select`}
+      title={`${handle ? `@${handle}` : `Terminal ${index + 1}`} — ${term.cwd} (${label})${info?.needsInput ? " — waiting for you" : ""}${queued ? ` — ${queued} queued` : ""}\n⌘-click to select`}
       className="relative flex items-center gap-1.5 w-full min-w-0 rounded-[3px] cursor-pointer"
       onClick={(e) => {
         e.stopPropagation();
@@ -62,6 +64,11 @@ export const TerminalChip: React.FC<TerminalChipProps> = ({ term, index, onOpen 
       >
         <TerminalIcon size={9} weight="bold" />
       </span>
+      {handle && (
+        <span className="flex-shrink-0 text-[10px] tabular-nums" style={{ color: "var(--chip-fg, var(--theme-fg-muted))", opacity: 0.6 }}>
+          /{handle.slice(handle.lastIndexOf("/") + 1)}
+        </span>
+      )}
       <span className="truncate text-xs" style={{ color: "var(--chip-fg, var(--theme-fg-muted))" }}>
         {label}
       </span>

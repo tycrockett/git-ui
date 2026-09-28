@@ -165,5 +165,12 @@ is("an unknown ref stays literal", expandBoardRefs("@board:nobody", thread, targ
 is("&& splits and unquotes", JSON.stringify(splitSteps('"c" && "fix the bug"')), JSON.stringify(["c", "fix the bug"]));
 is("no && is one step", splitSteps("just a prompt").length, 1);
 
+// Two terminals sharing a name would share a handle, and @ would only ever reach the first.
+const dup = createStore();
+dup.set(settingsAtom, { directory: "/src/api", tabs: [{ name: "api", path: "/src/api" }] } as never);
+dup.set(columnsStateAtom, cols([{ ...term("a", "/src/api", "s1"), terminalName: "claude" }, { ...term("b", "/src/api", "s2"), terminalName: "claude" }]) as never);
+const dupHandles = dup.get(hubTargetsAtom).filter((t) => t.kind === "terminal").map((t) => t.handle);
+is("same-named terminals get distinct handles", JSON.stringify(dupHandles), JSON.stringify(["api/claude", "api/2"]));
+
 console.log(failed === 0 ? "PASS" : `${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

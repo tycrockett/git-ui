@@ -117,8 +117,12 @@ export const hubTargetsAtom = atom<HubTarget[]>((get) => {
     });
 
     // One terminal deep: `@backend/2` addresses a specific session.
+    const taken = new Set<string>();
     terms.forEach((t, i) => {
-      const own = `${handle}/${slug(t.name || "") || String(i + 1)}`;
+      const name = slug(t.name || "");
+      const suffix = name && !taken.has(name) ? name : String(i + 1);
+      taken.add(suffix);
+      const own = `${handle}/${suffix}`;
       targets.push({
         handle: own,
         kind: "terminal",
