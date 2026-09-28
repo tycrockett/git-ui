@@ -8,6 +8,9 @@ const bw = parseCommand("new my-branch -bw");
 assert.equal(bw.command, "new");
 assert.deepEqual(bw.args, ["my-branch", "-b", "-w"]);
 
+// A #run splices a claude-written message in, quotes and all; it has to land as one arg.
+assert.deepEqual(parseCommand('commit "picks \\"No, skip\\" now"').args, ['picks "No, skip" now']);
+
 // The gate the MCP runCommand tool stands behind. `del -b` removes a worktree and a
 // branch, so it failing open is the whole risk of that tool.
 const allowed = (line: string) => MCP_COMMANDS.has(parseCommand(line).command);

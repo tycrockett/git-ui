@@ -16,7 +16,9 @@ export const parseCommand = (input: string): ParsedCommand => {
   for (let i = 0; i < input.length; i++) {
     const char = input[i];
 
-    if (char === '"' || char === "'") {
+    if (char === "\\" && /["'\\]/.test(input[i + 1] ?? "")) {
+      current += input[++i];
+    } else if (char === '"' || char === "'") {
       if (!quote) quote = char;
       else if (quote === char) quote = "";
       else current += char;

@@ -26,13 +26,16 @@ export type Vars = Record<string, string | string[]>;
 let seq = 0;
 export const newId = (p: string) => `${p}${Date.now().toString(36)}${++seq}`;
 
-export function fill(text: string, vars: Vars): string {
+export function fill(text: string, vars: Vars, escape: (v: string) => string = (v) => v): string {
   return text.replace(/\{([\w.-]+)\}/g, (whole, key: string) => {
     const v = vars[key];
-    if (Array.isArray(v)) return v.join(", ");
-    return v === undefined ? whole : v;
+    if (Array.isArray(v)) return escape(v.join(", "));
+    return v === undefined ? whole : escape(v);
   });
 }
+
+// A value spliced into a palette line keeps its own quotes, so `commit "{msg}"` stays one arg.
+export const paletteSafe = (v: string) => v.replace(/["'\\]/g, "\\$&");
 
 export const truthy = (v: unknown): boolean => (Array.isArray(v) ? v.length > 0 : !!v);
 

@@ -30,6 +30,7 @@ import {
   listOf,
   matchCommand,
   newId,
+  paletteSafe,
   parseAnswer,
   parseScript,
   truthy,
@@ -215,12 +216,13 @@ async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): P
     return text;
   };
   if (node.action === "palette") {
+    const line = fill(node.args.command ?? "", vars, paletteSafe).trim();
     if (!node.args.target) {
-      const err = await runPalette(arg("command"));
+      const err = await runPalette(line);
       if (err) throw new Error(err);
-      return `ran ${arg("command")}`;
+      return `ran ${line}`;
     }
-    return runPaletteIn(membersOf(node.args.target, vars)[0], arg("command"));
+    return runPaletteIn(membersOf(node.args.target, vars)[0], line);
   }
   const workspaces = () => store.get(hubTargetsAtom).filter((t) => t.kind === "workspace");
   if (node.action === "tab") {
