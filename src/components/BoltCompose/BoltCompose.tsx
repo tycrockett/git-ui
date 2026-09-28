@@ -4,7 +4,7 @@ import { ArrowUpIcon } from "@phosphor-icons/react";
 import { boltComposeTargetAtom, composeRequestAtom, hubTargetsAtom, type HubTarget } from "../../stores/fleetStore";
 import { boltCommandsAtom, composeSendAtom, isScript, type ComposeSelf } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript, type BoltCommand } from "../../services/boltCommands/types";
-import { ScriptEditor } from "../Editor/ScriptEditor";
+import { ScriptEditor, PREFIX_COLORS } from "../Editor/ScriptEditor";
 
 // A tab with one terminal answers only to the workspace handle; with several, each has its own.
 const handleFor = (targets: HubTarget[], sessionId: string | null) => {
@@ -70,7 +70,7 @@ const Composer: React.FC<{ self: ComposeSelf; onClose: () => void }> = ({ self, 
             placeholder={`ask @${self.handle}, run a command, or #script`}
             boxStyle={{ background: "transparent" }}
             fg="#fff"
-            nodeColor="#fff"
+            nodeColor={PREFIX_COLORS["#"]}
           />
           <div className="flex items-center gap-2 px-2">
             <span className={`flex-1 min-w-0 truncate text-[11px] ${shown.ok || !text.trim() ? "text-white/70" : "text-rose-200"}`}>{shown.say}</span>

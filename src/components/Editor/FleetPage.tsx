@@ -30,7 +30,7 @@ import { settingsAtom } from "../../stores/directoryStore";
 import { Results } from "../SwitchResults";
 import { boltCommandsAtom, cancelJobAtom, continueApprovalAtom, isScript, submitBoltAtom } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
-import { paint, ScriptEditor } from "./ScriptEditor";
+import { paint, ScriptEditor, PREFIX_COLORS } from "./ScriptEditor";
 import { KIND_MARK } from "./useMentionPicker";
 
 type Job = Extract<HubEntry, { kind: "job" }>;
@@ -218,9 +218,8 @@ export const ResultCard: React.FC<{ entry: Extract<HubEntry, { kind: "result" }>
 const bubbleOf = (entry: Extract<HubEntry, { kind: "say" | "ask" }>) => {
   const text = entry.text.trimStart();
   if (entry.kind === "say" && entry.error) return "color-mix(in srgb, var(--theme-error, #e06c75) 84%, white)";
-  if (text.startsWith("/")) return "color-mix(in srgb, var(--theme-success, #98c379) 84%, black)";
-  if (text.startsWith("#")) return "color-mix(in srgb, #c678dd 84%, black)";
-  return "#3a3d42";
+  const color = PREFIX_COLORS[text[0]];
+  return color ? `color-mix(in srgb, ${color} 84%, black)` : "#3a3d42";
 };
 
 export const PostCard: React.FC<{ entry: Extract<HubEntry, { kind: "say" | "ask" }>; handle: string | undefined }> = ({ entry, handle }) => {
@@ -381,7 +380,7 @@ export const FleetPage: React.FC<{ visible: boolean }> = ({ visible }) => {
               placeholder="@handle …, a command keyword, or #script"
               boxStyle={{ background: "transparent" }}
               fg={FG}
-              nodeColor={FG}
+              nodeColor={PREFIX_COLORS["#"]}
               menuUp
             />
             <div className="px-2 pt-1 text-[10px]" style={{ color: hint.ok || !text.trim() ? FAINT : "var(--theme-error, #f87171)" }}>

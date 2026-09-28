@@ -7,7 +7,7 @@ import { matchCommand, parseScript } from "../../services/boltCommands/types";
 import { createCommandRegistry, isNonResultCommand } from "../../services/commands";
 import { normalizeTab } from "../../stores/directoryStore";
 import { helpGroups } from "../../services/commands/helpMetadata";
-import { ScriptEditor } from "../Editor/ScriptEditor";
+import { ScriptEditor, PREFIX_COLORS } from "../Editor/ScriptEditor";
 import { JobCard, PostCard, ResultCard, useNow } from "../Editor/FleetPage";
 
 const SHOWN = 60;
@@ -273,7 +273,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           placeholder="/command, @handle message, #script, or :shell"
           boxStyle={{ background: "transparent" }}
           fg="#fff"
-          nodeColor="#fff"
+          nodeColor={PREFIX_COLORS["#"]}
           menuUp
         />
         <div className="flex items-center gap-2 px-2">

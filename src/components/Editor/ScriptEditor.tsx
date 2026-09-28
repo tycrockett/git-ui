@@ -24,6 +24,8 @@ const NODE_WORDS: Array<[string, string]> = [
 ];
 const TYPES = ["string", "string[]", "number", "boolean"];
 const KEYWORD = "#38bdf8";
+// The input's pill and the posted bubble share these, so a line reads the same before and after sending.
+export const PREFIX_COLORS: Record<string, string> = { "/": "var(--theme-success, #98c379)", "#": "#c678dd", ":": "#56b6c2" };
 
 const TOKEN = /(#[\w-]+)|(\{[\w.-]+\})|(\$[\w.-]+(?::(?:string\[\]|string|number|boolean))?)|(@[a-z0-9/-]+)/gi;
 
@@ -48,12 +50,12 @@ const pill = (color: string): React.CSSProperties => ({
 
 // `known` null paints every {var} as known: a posted script is read, not checked.
 // `lead` paints the first `lead` characters as a Bolt command keyword.
-export function paint(text: string, known: Set<string> | null, nodeColor: string, trailing = true, lead = 0): React.ReactNode[] {
+export function paint(text: string, known: Set<string> | null, nodeColor: string, trailing = true, lead = 0, leadColor = KEYWORD): React.ReactNode[] {
   const out: React.ReactNode[] = [];
   let last = lead;
   if (lead)
     out.push(
-      <span key="lead" style={pill(KEYWORD)}>
+      <span key="lead" style={pill(leadColor)}>
         {text.slice(0, lead)}
       </span>,
     );
@@ -264,7 +266,7 @@ export const ScriptEditor: React.FC<Props> = ({
     <div className="flex flex-col gap-1">
       <div className="relative rounded-md" style={boxStyle}>
         <div aria-hidden className="pointer-events-none" style={{ ...shared, minHeight, color: fg }}>
-          {paint(value, known, nodeColor, true, lead)}
+          {paint(value, known, nodeColor, true, lead || (/^\s*[/:][\w-]*/.exec(value)?.[0].length ?? 0), PREFIX_COLORS[value.trimStart()[0]] ?? KEYWORD)}
         </div>
         <div ref={mirror} aria-hidden className="absolute inset-0 invisible" style={shared}>
           {before}
