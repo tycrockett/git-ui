@@ -16,8 +16,6 @@ import {
   termBg,
   isPanelMode,
   panelTabLabel,
-  liveColumnsDirAtom,
-  FLEET_DIR,
 } from "../../stores/editorStore";
 import type { EditorGroup as EditorGroupData, PanelMode } from "../../stores/editorStore";
 import { MonacoEditor } from "./MonacoEditor";
@@ -28,7 +26,7 @@ import { DebugTab } from "./DebugTab";
 import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
 import { BoltTab } from "./BoltTab";
-import { BoltManagerPage, BoltPageMenu } from "./BoltManagerPage";
+import { BoltManagerPage } from "./BoltManagerPage";
 import { WebTab } from "./WebTab";
 import { FleetPage } from "./FleetPage";
 import { Breadcrumbs } from "./Breadcrumbs";
@@ -133,7 +131,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
   const [, reloadExternalChange] = useAtom(reloadExternalChangeAtom);
   const [, dismissExternalChange] = useAtom(dismissExternalChangeAtom);
   const [, diffExternalChange] = useAtom(diffExternalChangeAtom);
-  const onBolt = useAtomValue(liveColumnsDirAtom) === FLEET_DIR;
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const [contentDragOver, setContentDragOver] = useState(false);
   const tabRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -304,7 +301,7 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
                   : tab.mode === "fleet"
                     ? "Board"
                     : tab.mode === "boltManager"
-                      ? "Bolt manager"
+                      ? "Scripts"
                     : tab.mode === "web"
                       ? webTabLabel(tab.url || "")
                       : isPanelMode(tab.mode)
@@ -391,7 +388,6 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
             />
           )}
         </div>
-        {onBolt && <BoltPageMenu />}
         {showSave && (
           <div className="flex items-center px-2 flex-shrink-0">
             <button

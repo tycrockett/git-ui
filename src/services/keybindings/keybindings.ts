@@ -287,7 +287,7 @@ export function createCommandHandlers(deps: {
       store.set(activateHintsAtom, ["bolt-node", "bolt", "bolt-card", "overlay"]);
     },
     "bolt.board": () => {
-      store.set(enterFleetAtom);
+      store.set(enterFleetAtom, "fleet");
     },
     "bolt.compose": () => {
       const directory = settingsRef.current?.directory;

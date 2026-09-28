@@ -818,7 +818,20 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   return (
     <div className="flex flex-col h-full" data-hint-group="workspaces">
       {/* Outside the scroll container, like TerminalSendBar below it, or it scrolls away. */}
-      <FleetRow />
+      <FleetRow>
+        <AnimatedChipList
+          chips={[...(terminalsByWs[FLEET_DIR] || []), ...(webTabsByWs[FLEET_DIR] || []), ...(panelTabsByWs[FLEET_DIR] || [])]}
+          renderChip={(c) =>
+            "sessionId" in c
+              ? renderTerminal(FLEET_DIR, c, (terminalsByWs[FLEET_DIR] || []).indexOf(c))
+              : "mode" in c
+                ? renderPanel(FLEET_DIR, c)
+                : "url" in c
+                  ? renderWeb(FLEET_DIR, c)
+                  : null
+          }
+        />
+      </FleetRow>
       <div
         ref={listRef}
         className="relative flex-1 overflow-y-auto px-1 py-1"

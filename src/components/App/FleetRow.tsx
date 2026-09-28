@@ -14,7 +14,7 @@ const STRIKE = `@media (prefers-reduced-motion: no-preference) {
 }`;
 const ON_ELECTRIC = "#032536";
 
-export const FleetRow: React.FC = () => {
+export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
   const active = useAtomValue(liveColumnsDirAtom) === FLEET_DIR;
   const enterFleet = useSetAtom(enterFleetAtom);
   const jobs = useAtomValue(hubThreadAtom).filter((e) => e.kind === "job" && e.status === "running");
@@ -52,6 +52,7 @@ export const FleetRow: React.FC = () => {
           </span>
         )}
       </div>
+      {children && <div className="px-3">{children}</div>}
     </div>
   );
 };

@@ -1,8 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
-import { useAtom, useSetAtom } from "jotai";
+import React, { useEffect, useState } from "react";
+import { useAtom } from "jotai";
 import { PlusIcon, TrashIcon } from "@phosphor-icons/react";
 import { boltCommandsAtom } from "../../stores/boltCommandStore";
-import { enterFleetAtom } from "../../stores/fleetStore";
 import { newId, type BoltCommand } from "../../services/boltCommands/types";
 import { ScriptEditor } from "./ScriptEditor";
 
@@ -112,42 +111,6 @@ export const BoltManagerPage: React.FC<{ visible: boolean }> = ({ visible }) => 
           </div>
         )}
       </div>
-    </div>
-  );
-};
-
-export const BoltPageMenu: React.FC = () => {
-  const [open, setOpen] = useState(false);
-  const enter = useSetAtom(enterFleetAtom);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
-  return (
-    <div ref={ref} className="relative flex items-center px-1 flex-shrink-0">
-      <button title="Add a page" onClick={() => setOpen(!open)} className="p-1 rounded cursor-pointer hover:bg-[var(--theme-bg-hover)]" style={{ color: "var(--theme-fg-muted)" }}>
-        <PlusIcon size={14} />
-      </button>
-      {open && (
-        <div className="absolute right-0 top-full z-50 rounded-md shadow-lg py-1 min-w-[140px]" style={{ background: "var(--theme-bg-widget)", border: "1px solid var(--theme-border)" }}>
-          {([["fleet", "Board"], ["boltManager", "Bolt manager"]] as const).map(([page, name]) => (
-            <button
-              key={page}
-              onClick={() => {
-                enter(page);
-                setOpen(false);
-              }}
-              className="w-full px-3 py-1.5 text-left text-xs cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-              style={{ color: "var(--theme-fg)" }}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 };

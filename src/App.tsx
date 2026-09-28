@@ -49,7 +49,7 @@ import {
 import { EditorPanel, EmptyState } from "./components/Editor";
 import { BookmarkView } from "./components/BookmarkView";
 import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "./stores/bookmarkViewStore";
-import { boltPaletteAtom, flushHubThread, ingestAsksAtom, initHubThread } from "./stores/fleetStore";
+import { boltPaletteAtom, enterFleetAtom, flushHubThread, ingestAsksAtom, initHubThread } from "./stores/fleetStore";
 import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
@@ -355,6 +355,11 @@ function App() {
   // chip belongs to another workspace — focusChipAtom writes that workspace's
   // snapshot, so the switch restores it already pointing at the right tab.
   const handleChipClick = (workspacePath: string, tabId: string) => {
+    if (workspacePath === FLEET_DIR) {
+      getDefaultStore().set(enterFleetAtom);
+      getDefaultStore().set(focusChipAtom, { dir: FLEET_DIR, tabId });
+      return;
+    }
     getDefaultStore().set(focusChipAtom, { dir: workspacePath, tabId });
     // On the fleet, `cd` is the only path that switches, even to the directory already named.
     const onFleet = getDefaultStore().get(liveColumnsDirAtom) === FLEET_DIR;
