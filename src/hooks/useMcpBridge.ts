@@ -13,7 +13,7 @@ import {
   terminalStatusAtom,
   terminalsByWorkspaceAtom,
 } from "../stores/editorStore";
-import { askFleetAtom, hubTargetsAtom, memberForCwd } from "../stores/fleetStore";
+import { askFleetAtom, hubTargetsAtom, hubThreadAtom, memberForCwd } from "../stores/fleetStore";
 import {
   applyComponentsAtom,
   applyContainersAtom,
@@ -133,6 +133,8 @@ export async function handleToolCall(name: string, args: any): Promise<McpToolRe
       return handleReadTerminals(args);
     case "askFleet":
       return handleAskFleet(args);
+    case "readBoard":
+      return handleReadBoard(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
@@ -799,6 +801,17 @@ async function handleAskFleet(args: any): Promise<McpToolResult> {
 
   const answer = await store.set(askFleetAtom, { cwd, text, to });
   return textResult(answer);
+}
+
+function handleReadBoard(args: any): McpToolResult {
+  const limit = typeof args?.limit === "number" && args.limit > 0 ? Math.floor(args.limit) : 20;
+  const lines = store.get(hubThreadAtom).flatMap((e) => {
+    if (e.kind === "say") return [e.text];
+    if (e.kind === "ask") return [`${e.text} (asks: ${e.question})`];
+    if (e.kind === "job") return [`[${e.to}] ${e.ask} → ${e.error ?? e.steps[e.steps.length - 1]?.reply ?? e.status}`];
+    return [];
+  });
+  return textResult(lines.slice(-limit).join("\n\n") || "The board is empty.");
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {
