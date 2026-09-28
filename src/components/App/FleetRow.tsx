@@ -5,7 +5,9 @@ import { liveColumnsDirAtom, FLEET_DIR } from "../../stores/editorStore";
 import { enterFleetAtom, hubThreadAtom } from "../../stores/fleetStore";
 
 const ELECTRIC = "#5cd3ff";
-const STRIKE = `@media (prefers-reduced-motion: no-preference) {
+const STRIKE = `@property --bolt-angle { syntax: "<angle>"; inherits: false; initial-value: 55deg; }
+@media (prefers-reduced-motion: no-preference) {
+  .bolt-row { transition: --bolt-angle 0.4s ease, color 150ms, background-color 150ms; }
   @keyframes bolt-strike {
     0%, 4%, 7%, 22%, 25%, 41%, 58%, 60%, 63%, 86%, 89%, 100% { color: inherit; filter: none; }
     5%, 61% { color: #fff; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 6px #fff); }
@@ -29,9 +31,10 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
       <div
         onClick={() => enterFleet()}
         title="Bolt — the board and your Bolt commands"
-        className="flex items-center gap-2.5 rounded-md px-3 py-2.5 cursor-pointer transition-colors"
+        className="bolt-row flex items-center gap-2.5 rounded-md px-3 py-2.5 cursor-pointer"
         style={{
-          background: loading ? ELECTRIC : `linear-gradient(55deg, #0a4d6b, ${ON_ELECTRIC})`,
+          ["--bolt-angle" as string]: active ? "235deg" : "55deg",
+          background: loading ? ELECTRIC : "linear-gradient(var(--bolt-angle), #0a4d6b, #063a52)",
           color: loading ? ON_ELECTRIC : active ? "var(--theme-fg)" : "var(--theme-fg-muted)",
           fontWeight: active || loading ? 600 : undefined,
         }}
