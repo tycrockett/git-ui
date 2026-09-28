@@ -28,7 +28,8 @@ export const GROUP_PREFIXES: Record<string, string> = {
   "bookmark-nav": "U",
 };
 
-export const FALLBACK_PREFIX = "Z";
+export const FALLBACK_PREFIX = "Y";
+export const BANNED_PREFIXES = ["Q", "Z"];
 
 // Group headers are an ordered list, so their hints are the ordinals, not letters.
 const GROUP_ALPHABETS: Record<string, string> = { "workspace-group": "123456789" };

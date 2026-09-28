@@ -3,7 +3,7 @@ import { useAtomValue } from "jotai";
 import { getDefaultStore } from "jotai";
 import { hintModeActiveAtom, hintFilterAtom, hintScopeAtom, deactivateHintsAtom } from "../../stores/hintStore";
 import { scanInteractiveElements } from "../../services/hints/hintScanner";
-import { labelsForGroup, generateLabels, GROUP_PREFIXES, FALLBACK_PREFIX } from "../../services/hints/hintLabels";
+import { labelsForGroup, generateLabels, GROUP_PREFIXES, FALLBACK_PREFIX, BANNED_PREFIXES } from "../../services/hints/hintLabels";
 
 type HintEntry = {
   label: string;
@@ -43,7 +43,7 @@ export function HintOverlay() {
     // Everything but the first scoped group keeps its prefix, so the bare labels
     // have to steer clear of those letters.
     const bareGroup = scope?.[0];
-    const taken = (scope ?? []).slice(1).map((g) => GROUP_PREFIXES[g] ?? FALLBACK_PREFIX);
+    const taken = [...BANNED_PREFIXES, ...(scope ?? []).slice(1).map((g) => GROUP_PREFIXES[g] ?? FALLBACK_PREFIX)];
 
     const entries: HintEntry[] = [];
     for (const [group, elements] of buckets) {

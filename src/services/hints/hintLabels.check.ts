@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { GROUP_PREFIXES, FALLBACK_PREFIX, labelsForGroup, generateLabels } from "./hintLabels.ts";
+import { GROUP_PREFIXES, FALLBACK_PREFIX, BANNED_PREFIXES, labelsForGroup, generateLabels } from "./hintLabels.ts";
 
 const tabs = labelsForGroup("editor-tabs", 3);
 assert.deepEqual(tabs, ["FA", "FS", "FD"], `editor tabs drifted: ${tabs}`);
@@ -14,6 +14,7 @@ assert.equal(labelsForGroup("nope", 1)[0], FALLBACK_PREFIX + "A", "unknown group
 const prefixes = Object.values(GROUP_PREFIXES);
 assert.equal(new Set(prefixes).size, prefixes.length, "group prefixes must be unique");
 assert.ok(!prefixes.includes(FALLBACK_PREFIX), "fallback prefix must not be claimed by a group");
+assert.ok(![...prefixes, FALLBACK_PREFIX].some((p) => BANNED_PREFIXES.includes(p)), "Q and Z are never prefixes");
 
 // "workspace-group" is digit-labelled, so it is not in GROUP_PREFIXES and has to be
 // named here or the cross-check below never sees a digit against a letter.
@@ -38,12 +39,14 @@ assert.deepEqual(skipped, ["S", "D", "F"], `skip dropped the wrong chars: ${skip
 
 // A scoped pass: flow nodes bare, the rest of the flow prefixed.
 const scoped = ["bolt", "bolt-card", "overlay"];
-const bare = generateLabels(30, scoped.map((g) => GROUP_PREFIXES[g]));
+const bare = generateLabels(30, [...BANNED_PREFIXES, ...scoped.map((g) => GROUP_PREFIXES[g])]);
 const pass = [...bare, ...scoped.flatMap((g) => labelsForGroup(g, 30))];
 for (const a of pass) {
   for (const b of pass) {
     assert.ok(a === b || !b.startsWith(a), `scoped pass: ${a} is a prefix of ${b}`);
   }
 }
+
+for (const l of [...all, ...pass]) assert.ok(!BANNED_PREFIXES.includes(l[0]), `${l} starts with a banned prefix`);
 
 console.log(`ok — ${all.length} labels across ${prefixes.length + 1} groups, prefix-free`);
