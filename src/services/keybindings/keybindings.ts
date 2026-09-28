@@ -323,9 +323,13 @@ export function createCommandHandlers(deps: {
     },
     "workspace.switchTab": (args?: { index: number }) => {
       if (args === undefined) return;
+      if (args.index === 0) {
+        store.set(enterFleetAtom);
+        return;
+      }
       const norm = (t: any) =>
         typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
-      // ⌘1–9 number every row on screen, pinned first — same ordinal the panel
+      // ⌘2–9 number every row on screen, pinned first — same ordinal the panel
       // paints. Hidden tabs leave the strip, so they leave the numbering too, and a
       // collapsed section gives up its slots minus the chipped cards it still draws.
       const tabs = (settingsRef.current?.tabs || []).map(norm).filter((t: any) => !t.hidden);
@@ -347,8 +351,8 @@ export function createCommandHandlers(deps: {
         store.get(collapsedGroupsAtom),
         (t: any, g: string) => !deep.includes(g) && chipped.has(t.path)
       );
-      if (visible[args.index]) {
-        void submit(`cd ${visible[args.index].path} --absolute`, setCmd);
+      if (visible[args.index - 1]) {
+        void submit(`cd ${visible[args.index - 1].path} --absolute`, setCmd);
       }
     },
   };

@@ -36,6 +36,11 @@ export const FleetRow: React.FC = () => {
       >
         <LightningIcon size={14} weight="fill" className={`flex-shrink-0 ${loading ? "bolt-strike" : ""}`} />
         <span className="truncate text-sm">Bolt</span>
+        {jobs.length === 0 && (
+          <span className="ml-auto text-[10px] opacity-50" style={{ color: "var(--theme-fg-muted)" }}>
+            {"⌘"}1
+          </span>
+        )}
         {jobs.length > 0 && (
           <span
             className="ml-auto flex items-center gap-1 text-[10px]"

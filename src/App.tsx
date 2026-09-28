@@ -639,7 +639,8 @@ function App() {
     // What columnsStateAtom holds: parking the fleet's pages under prevDirectoryRef would overwrite that workspace.
     const prev = getDefaultStore().get(liveColumnsDirAtom) || prevDirectoryRef.current;
     const next = settings.directory;
-    if (prev && next && prev !== next) {
+    // enterFleetAtom parks the directory on home under the fleet; switching here would kick you off it.
+    if (prev && next && prev !== next && !(prev === FLEET_DIR && next === settings.home)) {
       switchWorkspace({ from: prev, to: next });
       // The bm view hides the editor, so leaving it up after a cd would make a
       // sidebar tab click look like it did nothing.

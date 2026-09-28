@@ -505,6 +505,8 @@ const PAGE_IDS: Record<BoltPage, string> = { fleet: "fleet:hub", boltManager: "f
 export const enterFleetAtom = atom(null, (get, set, page: BoltPage = "fleet") => {
   const from = liveDir(get);
   if (from !== FLEET_DIR) set(switchWorkspaceAtom, { from, to: FLEET_DIR });
+  const settings = get(settingsAtom);
+  if (settings.home && settings.directory !== settings.home) set(settingsAtom, { ...settings, directory: settings.home });
 
   const state = get(columnsStateAtom);
   for (const group of state.groups) {

@@ -499,7 +499,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   }));
   const previewUngrouped = previewOrder(buckets.ungrouped, dragPath, overPath);
   const flatTabs = [...previewGroups.flatMap((g) => g.rows), ...previewUngrouped];
-  // ⌘1-9 numbers what's on screen, so a collapsed group's rows give up their
+  // ⌘2-9 numbers (⌘1 is Bolt) what's on screen, so a collapsed group's rows give up their
   // slots. Off the preview buckets, so the digits track a drag in flight.
   // A collapsed group still draws the cards with a chip list under them — they are
   // the panel's only live state — until that group's chips are folded away too.
@@ -603,12 +603,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             <TreeStructureIcon size={12} className="flex-shrink-0" style={{ color: "var(--row-fg, #fbbf24)" }} />
           )}
           <span className="relative flex-shrink-0 flex items-center justify-center" style={{ width: 18, height: 18 }}>
-            {index >= 0 && index < 9 && (
+            {index >= 0 && index < 8 && (
               <span
                 className={`pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] transition-opacity ${showClose ? "opacity-0" : "opacity-50 group-hover:opacity-0"}`}
                 style={{ color: isActive ? "var(--row-fg, var(--theme-fg))" : "var(--theme-fg-muted)" }}
               >
-                {"⌘"}{index + 1}
+                {"⌘"}{index + 2}
               </span>
             )}
             <button
