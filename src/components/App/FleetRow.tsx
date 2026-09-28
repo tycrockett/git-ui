@@ -8,10 +8,10 @@ const ELECTRIC = "#5cd3ff";
 const STRIKE = `@media (prefers-reduced-motion: no-preference) {
   .bolt-row { transition: color 150ms, background-color 150ms; }
   @keyframes bolt-strike {
-    0%, 4%, 7%, 22%, 25%, 41%, 58%, 60%, 63%, 86%, 89%, 100% { color: inherit; filter: none; }
-    5%, 61% { color: #fff; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 6px #fff); }
-    23%, 87% { color: #fff; filter: drop-shadow(0 0 2px #fff); }
-    59% { color: #cfefff; filter: none; }
+    0%, 1%, 4%, 19%, 22%, 55%, 58%, 59%, 62%, 83%, 86%, 100% { color: inherit; filter: none; }
+    2%, 60% { color: #fff; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 6px #fff); }
+    20%, 84% { color: #fff; filter: drop-shadow(0 0 2px #fff); }
+    57% { color: #cfefff; filter: none; }
   }
   .bolt-strike { animation: bolt-strike 5.3s linear infinite; }
   @keyframes bolt-surge {
@@ -19,8 +19,13 @@ const STRIKE = `@media (prefers-reduced-motion: no-preference) {
     20% { box-shadow: 0 0 12px 1px ${ELECTRIC}; }
     45%, 100% { background-position: 0% 0, 0 0; box-shadow: 0 0 0 0 transparent; }
   }
-  .bolt-surge { animation: bolt-surge 2.2s cubic-bezier(0.5, 0, 0.2, 1) infinite; }
-  .bolt-once { animation-iteration-count: 1; }
+  .bolt-surge { animation: bolt-surge 2.2s cubic-bezier(0.5, 0, 0.2, 1); }
+  @keyframes bolt-surge-loop {
+    0%, 18%, 56%, 82% { background-position: 100% 0, 0 0; box-shadow: 0 0 0 0 transparent; }
+    6%, 24%, 62%, 88% { box-shadow: 0 0 12px 1px ${ELECTRIC}; }
+    16%, 17.9%, 34%, 55.9%, 72%, 81.9%, 98%, 100% { background-position: 0% 0, 0 0; box-shadow: 0 0 0 0 transparent; }
+  }
+  .bolt-surge-loop { animation: bolt-surge-loop 5.3s cubic-bezier(0.5, 0, 0.2, 1) infinite; }
 }`;
 const ON_ELECTRIC = "#032536";
 
@@ -37,7 +42,7 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
       <div
         onClick={() => enterFleet()}
         title="Bolt — the board and your Bolt commands"
-        className={`bolt-row ${loading ? "bolt-surge" : active ? "bolt-surge bolt-once" : ""} flex items-center gap-2.5 rounded-md px-3 py-2.5 cursor-pointer`}
+        className={`bolt-row ${loading ? "bolt-surge-loop" : active ? "bolt-surge" : ""} flex items-center gap-2.5 rounded-md px-3 py-2.5 cursor-pointer`}
         style={{
           background: loading
             ? `linear-gradient(55deg, transparent 35%, rgba(255, 255, 255, 0.6) 50%, transparent 65%) 0 0 / 250% 100% no-repeat, linear-gradient(55deg, #9be5ff, ${ELECTRIC})`
