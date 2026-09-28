@@ -789,6 +789,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <span
             aria-hidden
             className="animate-tab-land pointer-events-none absolute inset-0 rounded-md"
+            style={tabColor ? ({ "--land-color": tabColor } as React.CSSProperties) : undefined}
           />
         )}
         {wsSelected && (

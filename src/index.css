@@ -215,7 +215,7 @@ body,
 /* Ring lives on an inset overlay so it never touches the row's own outline. */
 @keyframes tabLand {
   0% {
-    outline: 2px solid var(--theme-accent);
+    outline: 2px solid var(--land-color, var(--theme-accent));
     outline-offset: 0;
   }
   100% {

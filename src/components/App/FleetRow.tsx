@@ -7,10 +7,12 @@ import { enterFleetAtom, hubThreadAtom } from "../../stores/fleetStore";
 const ELECTRIC = "#5cd3ff";
 const STRIKE = `@media (prefers-reduced-motion: no-preference) {
   @keyframes bolt-strike {
-    0%, 6%, 11%, 20%, 100% { color: inherit; filter: none; }
-    8%, 16% { color: #fff; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 6px #fff); }
+    0%, 4%, 7%, 22%, 25%, 41%, 58%, 60%, 63%, 86%, 89%, 100% { color: inherit; filter: none; }
+    5%, 61% { color: #fff; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 6px #fff); }
+    23%, 87% { color: #fff; filter: drop-shadow(0 0 2px #fff); }
+    59% { color: #cfefff; filter: none; }
   }
-  .bolt-strike { animation: bolt-strike 1.6s linear infinite; }
+  .bolt-strike { animation: bolt-strike 5.3s linear infinite; }
 }`;
 const ON_ELECTRIC = "#032536";
 
@@ -32,9 +34,10 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
           background: loading ? ELECTRIC : active ? "var(--theme-bg-surface)" : "rgba(255, 255, 255, 0.035)",
           color: loading ? ON_ELECTRIC : active ? "var(--theme-fg)" : "var(--theme-fg-muted)",
           fontWeight: active || loading ? 600 : undefined,
+          boxShadow: loading ? undefined : `inset 0 0 0 1px rgba(92, 211, 255, ${active ? 0.22 : 0.12})`,
         }}
       >
-        <LightningIcon size={14} weight="fill" className={`flex-shrink-0 ${loading ? "bolt-strike" : ""}`} />
+        <LightningIcon size={14} weight="fill" className={`flex-shrink-0 ${loading ? "bolt-strike" : ""}`} style={loading ? undefined : { color: "rgba(92, 211, 255, 0.7)" }} />
         <span className="truncate text-sm">Bolt</span>
         {jobs.length === 0 && (
           <span className="ml-auto text-[10px] opacity-50" style={{ color: "var(--theme-fg-muted)" }}>
