@@ -37,7 +37,7 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
         }}
       >
         <LightningIcon size={14} weight="fill" className={`flex-shrink-0 ${loading ? "bolt-strike" : ""}`} style={loading ? undefined : { color: "rgba(92, 211, 255, 0.7)" }} />
-        <span className="truncate text-sm">Bolt</span>
+        <span className="truncate text-sm font-bold" style={loading ? undefined : { color: "#fff" }}>Bolt</span>
         {jobs.length === 0 && (
           <span className="ml-auto text-[10px] opacity-50" style={{ color: "var(--theme-fg-muted)" }}>
             {"⌘"}1
