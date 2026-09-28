@@ -5,9 +5,8 @@ import { liveColumnsDirAtom, FLEET_DIR } from "../../stores/editorStore";
 import { enterFleetAtom, hubThreadAtom } from "../../stores/fleetStore";
 
 const ELECTRIC = "#5cd3ff";
-const STRIKE = `@property --bolt-angle { syntax: "<angle>"; inherits: false; initial-value: 55deg; }
-@media (prefers-reduced-motion: no-preference) {
-  .bolt-row { transition: --bolt-angle 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), color 150ms, background-color 150ms; }
+const STRIKE = `@media (prefers-reduced-motion: no-preference) {
+  .bolt-row { transition: color 150ms, background-color 150ms; }
   @keyframes bolt-strike {
     0%, 4%, 7%, 22%, 25%, 41%, 58%, 60%, 63%, 86%, 89%, 100% { color: inherit; filter: none; }
     5%, 61% { color: #fff; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 6px #fff); }
@@ -21,6 +20,7 @@ const STRIKE = `@property --bolt-angle { syntax: "<angle>"; inherits: false; ini
     45%, 100% { background-position: 0% 0, 0 0; box-shadow: 0 0 0 0 transparent; }
   }
   .bolt-surge { animation: bolt-surge 2.2s cubic-bezier(0.5, 0, 0.2, 1) infinite; }
+  .bolt-once { animation-iteration-count: 1; }
 }`;
 const ON_ELECTRIC = "#032536";
 
@@ -37,12 +37,11 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
       <div
         onClick={() => enterFleet()}
         title="Bolt — the board and your Bolt commands"
-        className={`bolt-row ${loading ? "bolt-surge" : ""} flex items-center gap-2.5 rounded-md px-3 py-2.5 cursor-pointer`}
+        className={`bolt-row ${loading ? "bolt-surge" : active ? "bolt-surge bolt-once" : ""} flex items-center gap-2.5 rounded-md px-3 py-2.5 cursor-pointer`}
         style={{
-          ["--bolt-angle" as string]: active ? "235deg" : "55deg",
           background: loading
             ? `linear-gradient(55deg, transparent 35%, rgba(255, 255, 255, 0.6) 50%, transparent 65%) 0 0 / 250% 100% no-repeat, linear-gradient(55deg, #9be5ff, ${ELECTRIC})`
-            : "linear-gradient(var(--bolt-angle), #0a4d6b, #063a52)",
+            : "linear-gradient(55deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%) 0 0 / 250% 100% no-repeat, linear-gradient(55deg, #0a4d6b, #063a52)",
           color: loading ? ON_ELECTRIC : active ? "var(--theme-fg)" : "var(--theme-fg-muted)",
           fontWeight: active || loading ? 600 : undefined,
         }}
