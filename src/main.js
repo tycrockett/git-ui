@@ -1470,6 +1470,14 @@ ipcMain.handle("agents:run", async (_event, { jobId, cwd, prompt, resume }) => {
     "--permission-mode", "bypassPermissions",
   ];
   if (resume) args.push("--resume", resume, "--fork-session");
+  // The user's global bolt entry points at whichever Bolt holds 41777, maybe not this one.
+  const httpPort = mcpServer.getHttpPort();
+  if (httpPort) {
+    args.push(
+      "--mcp-config", JSON.stringify({ mcpServers: { bolt: { type: "http", url: `http://127.0.0.1:${httpPort}/mcp` } } }),
+      "--strict-mcp-config",
+    );
+  }
 
   let child;
   try {

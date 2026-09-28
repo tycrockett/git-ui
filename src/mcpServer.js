@@ -25,6 +25,7 @@ class McpServer {
     this._wss = null;
     this._http = null;
     this._httpRetry = null;
+    this._httpPort = 0;
     this._port = 0;
     this._authToken = randomUUID();
     this._lockFilePath = null;
@@ -46,6 +47,10 @@ class McpServer {
 
   getPort() {
     return this._port;
+  }
+
+  getHttpPort() {
+    return this._httpPort;
   }
 
   setWorkspaceFolders(folders) {
@@ -90,7 +95,7 @@ class McpServer {
   // Streamable HTTP transport: `claude mcp add --transport http bolt http://127.0.0.1:41777/mcp`.
   // Unauthenticated by design — the websocket's token lives in a world-readable
   // lock file, so it was never a boundary against local processes; 127.0.0.1 is.
-  _startHttp() {
+  _startHttp(port = HTTP_PORT) {
     this._http = http.createServer((req, res) => {
       if (req.method !== "POST") {
         if (req.method === "DELETE") {
@@ -128,20 +133,24 @@ class McpServer {
     });
 
     this._http.on("error", (err) => {
-      console.error(`[mcp] HTTP transport unavailable on ${HTTP_PORT}:`, err.message);
+      console.error(`[mcp] HTTP transport unavailable on ${port}:`, err.message);
       this._http = null;
-      // The port is fixed because .claude.json pins the URL, so a second Bolt loses
-      // the bind and used to stay dead for its whole life -- retry until it is free.
+      // .claude.json pins the fixed port, so a second Bolt's own hops get the port it did bind.
+      if (err.code === "EADDRINUSE" && port !== 0) {
+        this._startHttp(0);
+        return;
+      }
       if (!this._httpRetry) {
         this._httpRetry = setTimeout(() => {
           this._httpRetry = null;
-          this._startHttp();
+          this._startHttp(port);
         }, HTTP_RETRY_MS);
       }
     });
 
-    this._http.listen(HTTP_PORT, "127.0.0.1", () => {
-      console.log(`[mcp] Server listening on http://127.0.0.1:${HTTP_PORT}/mcp`);
+    this._http.listen(port, "127.0.0.1", () => {
+      this._httpPort = this._http.address().port;
+      console.log(`[mcp] Server listening on http://127.0.0.1:${this._httpPort}/mcp`);
     });
   }
 
