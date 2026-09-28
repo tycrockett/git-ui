@@ -1,5 +1,5 @@
 import { atom, getDefaultStore } from "jotai";
-import { openWorkspaceTerminalAtom, terminalsByWorkspaceAtom, terminalStatusAtom } from "./editorStore";
+import { activeGroupAtom, openWorkspaceTerminalAtom, terminalsByWorkspaceAtom, terminalStatusAtom } from "./editorStore";
 import { dispatchToTerminals, readiness } from "./terminalSendStore";
 import {
   ME,
@@ -418,20 +418,42 @@ async function runScript(label: string, script: string, text: string, vars: Vars
   }
 }
 
-export const chatBoltAtom = atom(null, async (_get, _set, text: string) => {
+export const BOLT_CHAT_USAGE = "/bolt new <prompt> · /bolt fork <prompt>";
+
+export const parseBoltChat = (text: string) => {
+  const m = /^(new|fork)\s+(.+)$/s.exec(text.trim());
+  return m ? { mode: m[1] as "new" | "fork", prompt: m[2].trim() } : null;
+};
+
+// `fork` resumes the claude in the palette's terminal, or else the focused terminal tab.
+export const chatBoltAtom = atom(null, async (_get, _set, p: { text: string; sessionId?: string | null }) => {
+  const chat = parseBoltChat(p.text);
+  if (!chat) throw new Error(BOLT_CHAT_USAGE);
   const jobId = newId("run:");
-  store.set(postAtom, { id: jobId, kind: "job", ask: text, to: "bolt", run: "bolt", from: null, steps: [], status: "running", startedAt: Date.now() });
+  store.set(postAtom, { id: jobId, kind: "job", ask: chat.prompt, to: `bolt ${chat.mode}`, run: "bolt", from: null, steps: [], status: "running", startedAt: Date.now() });
+  const fail = (error: string) => patchJob(jobId, (e) => ({ ...e, status: "failed", error, endedAt: Date.now() }));
   const cwd = store.get(ontologyDirectoryAtom);
+  let runIn = cwd;
+  let resume: string | null = null;
+  if (chat.mode === "fork") {
+    const group = store.get(activeGroupAtom);
+    const sessionId = p.sessionId ?? group?.tabs[group.activeIndex]?.terminalSessionId;
+    const member = store.get(hubMembersAtom).find((m) => m.sessionId === sessionId);
+    resume = member ? await forkFrom(member, store.get(terminalStatusAtom), "addressee") : null;
+    if (!member || !resume) return fail("fork needs a terminal running claude: open or focus one");
+    runIn = member.cwd;
+  }
   const at = openStep(jobId, "claude");
   const hop = await runHop(
-    cwd,
-    `You are driving the Bolt IDE open at ${cwd}. Do this using only the mcp__bolt__* tools, passing cwd "${cwd}". A "tab" means a workspace tab on its own branch and worktree: create whichever of the three is missing, with createWorktrees. Then reply with one line saying what you did:\n\n${text}`,
-    null,
+    runIn,
+    `You are driving the Bolt IDE open at ${cwd}. Do this using only the mcp__bolt__* tools, passing cwd "${cwd}". A "tab" means a workspace tab on its own branch and worktree: create whichever of the three is missing, with createWorktrees. Then reply with one line saying what you did:\n\n${chat.prompt}`,
+    resume,
     jobId,
   );
   const said = hop.text.trim().split("\n").pop() ?? "";
   closeStep(jobId, at, hop.error ? "failed" : "done", hop.error || said);
-  patchJob(jobId, (e) => ({ ...e, status: hop.error ? "failed" : "done", error: hop.error, endedAt: Date.now() }));
+  if (hop.error) return fail(hop.error);
+  patchJob(jobId, (e) => ({ ...e, status: "done", endedAt: Date.now() }));
 });
 
 // Returns true when the text named a Bolt command, so the caller does not also deliver it.
