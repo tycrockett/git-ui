@@ -31,7 +31,7 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
         title="Bolt — the board and your Bolt commands"
         className="flex items-center gap-2.5 rounded-md px-3 py-2.5 cursor-pointer transition-colors"
         style={{
-          background: loading ? ELECTRIC : `linear-gradient(45deg, #0a4d6b, ${ON_ELECTRIC})`,
+          background: loading ? ELECTRIC : `linear-gradient(55deg, #0a4d6b, ${ON_ELECTRIC})`,
           color: loading ? ON_ELECTRIC : active ? "var(--theme-fg)" : "var(--theme-fg-muted)",
           fontWeight: active || loading ? 600 : undefined,
         }}
