@@ -298,6 +298,10 @@ export function createCommandHandlers(deps: {
       store.set(composeRequestAtom, { n: Date.now(), handle: target.handle, sessionId: own ? focused : target.members[0]?.sessionId ?? null });
     },
     "bolt.palette": () => {
+      if (store.get(boltPaletteAtom)) {
+        store.set(boltPaletteAtom, null);
+        return;
+      }
       const directory = settingsRef.current?.directory;
       const target = store.get(hubTargetsAtom).find((t) => t.kind === "workspace" && t.path === directory);
       const focused = store.get(focusedTerminalAtom);
