@@ -215,6 +215,14 @@ export const ResultCard: React.FC<{ entry: Extract<HubEntry, { kind: "result" }>
   );
 };
 
+const bubbleOf = (entry: Extract<HubEntry, { kind: "say" | "ask" }>) => {
+  const text = entry.text.trimStart();
+  if (entry.kind === "say" && entry.error) return "color-mix(in srgb, var(--theme-error, #e06c75) 84%, white)";
+  if (text.startsWith("/")) return "color-mix(in srgb, var(--theme-success, #98c379) 84%, black)";
+  if (text.startsWith("#")) return "color-mix(in srgb, #c678dd 84%, black)";
+  return "#3a3d42";
+};
+
 export const PostCard: React.FC<{ entry: Extract<HubEntry, { kind: "say" | "ask" }>; handle: string | undefined }> = ({ entry, handle }) => {
   const mine = entry.from === ME;
   const ask = entry.kind === "ask";
@@ -227,7 +235,7 @@ export const PostCard: React.FC<{ entry: Extract<HubEntry, { kind: "say" | "ask"
       )}
       <div
         className="max-w-[450px] rounded-2xl px-3.5 py-2"
-        style={{ background: mine ? `color-mix(in srgb, ${entry.kind === "say" && entry.error ? "var(--theme-error, #e06c75)" : "var(--theme-accent)"} 84%, white)` : PANEL, boxShadow: ask ? "inset 0 0 0 1px var(--theme-warning, #e5c07b)" : undefined }}
+        style={{ background: mine ? bubbleOf(entry) : PANEL, boxShadow: ask ? "inset 0 0 0 1px var(--theme-warning, #e5c07b)" : undefined }}
       >
         {mine ? (
           <div className="font-bold"><Painted text={entry.text} /></div>
