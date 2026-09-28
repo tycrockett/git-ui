@@ -1,5 +1,5 @@
 import { atom, getDefaultStore } from "jotai";
-import { activeGroupAtom, openWorkspaceTerminalAtom, terminalsByWorkspaceAtom, terminalStatusAtom } from "./editorStore";
+import { openWorkspaceTerminalAtom, terminalsByWorkspaceAtom, terminalStatusAtom } from "./editorStore";
 import { dispatchToTerminals, readiness } from "./terminalSendStore";
 import {
   ME,
@@ -10,6 +10,7 @@ import {
   hubMembersAtom,
   hubTargetsAtom,
   hubThreadAtom,
+  parsePost,
   postAtom,
   runHop,
   submitPostAtom,
@@ -418,40 +419,37 @@ async function runScript(label: string, script: string, text: string, vars: Vars
   }
 }
 
-export const BOLT_CHAT_USAGE = "/bolt new <prompt> · /bolt fork <prompt>";
-
-export const parseBoltChat = (text: string) => {
-  const m = /^(new|fork)\s+(.+)$/s.exec(text.trim());
-  return m ? { mode: m[1] as "new" | "fork", prompt: m[2].trim() } : null;
-};
-
-// `fork` resumes the claude in the palette's terminal, or else the focused terminal tab.
-export const chatBoltAtom = atom(null, async (_get, _set, p: { text: string; sessionId?: string | null }) => {
-  const chat = parseBoltChat(p.text);
-  if (!chat) throw new Error(BOLT_CHAT_USAGE);
+// A leading @handle forks that target's claude; without one it is a fresh session.
+export const chatBoltAtom = atom(null, async (_get, _set, text: string) => {
+  const targets = store.get(hubTargetsAtom);
+  const { to, body } = parsePost(text, targets.map((t) => t.handle));
+  const prompt = body.trim();
+  if (!prompt) return;
   const jobId = newId("run:");
-  store.set(postAtom, { id: jobId, kind: "job", ask: chat.prompt, to: `bolt ${chat.mode}`, run: "bolt", from: null, steps: [], status: "running", startedAt: Date.now() });
+  store.set(postAtom, { id: jobId, kind: "job", ask: prompt, to: to ? `bolt @${to}` : "bolt", run: "bolt", from: null, steps: [], status: "running", startedAt: Date.now() });
   const fail = (error: string) => patchJob(jobId, (e) => ({ ...e, status: "failed", error, endedAt: Date.now() }));
   const cwd = store.get(ontologyDirectoryAtom);
   let runIn = cwd;
   let resume: string | null = null;
-  if (chat.mode === "fork") {
-    const group = store.get(activeGroupAtom);
-    const sessionId = p.sessionId ?? group?.tabs[group.activeIndex]?.terminalSessionId;
-    const member = store.get(hubMembersAtom).find((m) => m.sessionId === sessionId);
-    resume = member ? await forkFrom(member, store.get(terminalStatusAtom), "addressee") : null;
-    if (!member || !resume) return fail("fork needs a terminal running claude: open or focus one");
+  if (to) {
+    const status = store.get(terminalStatusAtom);
+    const members = targets.find((t) => t.handle === to)?.members ?? [];
+    const member = members.find((m) => m.sessionId && status[m.sessionId]?.claudePid) ?? members[0];
+    resume = member ? await forkFrom(member, status, "addressee") : null;
+    if (!member || !resume) return fail(`@${to} has no claude running to fork`);
     runIn = member.cwd;
   }
   const at = openStep(jobId, "claude");
   const hop = await runHop(
     runIn,
-    `You are driving the Bolt IDE open at ${cwd}. Do this using only the mcp__bolt__* tools, passing cwd "${cwd}". A "tab" means a workspace tab on its own branch and worktree: create whichever of the three is missing, with createWorktrees. Then reply with one line saying what you did:\n\n${chat.prompt}`,
+    `You are driving the Bolt IDE open at ${cwd}. Do this using only the mcp__bolt__* tools, passing cwd "${cwd}". A "tab" means a workspace tab on its own branch and worktree: create whichever of the three is missing, with createWorktrees. Then reply with one line saying what you did:\n\n${prompt}`,
     resume,
     jobId,
   );
   const said = hop.text.trim().split("\n").pop() ?? "";
   closeStep(jobId, at, hop.error ? "failed" : "done", hop.error || said);
+  const hopRef = hop.sessionId ? { sessionId: hop.sessionId, cwd: runIn } : undefined;
+  if (hopRef) patchJob(jobId, (e) => ({ ...e, hop: hopRef }));
   if (hop.error) return fail(hop.error);
   patchJob(jobId, (e) => ({ ...e, status: "done", endedAt: Date.now() }));
 });

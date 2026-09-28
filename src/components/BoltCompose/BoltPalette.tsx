@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ArrowUpIcon, TerminalIcon, XIcon } from "@phosphor-icons/react";
 import { ME, boltPaletteAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, postAtom, revealMemberAtom, settleResultAtom } from "../../stores/fleetStore";
-import { BOLT_CHAT_USAGE, boltCommandsAtom, chatBoltAtom, parseBoltChat, composeSendAtom, isScript, submitBoltAtom, type ComposeSelf } from "../../stores/boltCommandStore";
+import { boltCommandsAtom, chatBoltAtom, composeSendAtom, isScript, submitBoltAtom, type ComposeSelf } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
 import { createCommandRegistry, isNonResultCommand } from "../../services/commands";
 import { normalizeTab } from "../../stores/directoryStore";
@@ -120,13 +120,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
         };
       const ask = rest.slice(word.length).trim();
       if (word === "bolt" && ask) {
-        const chat = parseBoltChat(ask);
-        if (!chat) return { say: BOLT_CHAT_USAGE };
-        return {
-          say: chat.mode === "fork" ? "forks this terminal's claude to do it" : "asks a new claude to do it",
-          send: () => void chatBolt({ text: ask, sessionId: self?.sessionId }),
-          echo: true,
-        };
+        const { to } = parsePost(ask, handles);
+        return { say: to ? `forks @${to}'s claude to do it` : "asks a new claude to do it", send: () => void chatBolt(ask), echo: true };
       }
       if (registry.has(word)) return { say: `runs ${word}`, send: () => runOrClose(rest), echo: true };
       // Checked here because both send paths fall back to a fork or a post when nothing matches.

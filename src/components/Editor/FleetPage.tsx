@@ -18,6 +18,7 @@ import {
   hubTargetsAtom,
   hubThreadAtom,
   ME,
+  openHopAtom,
   parsePost,
   revealMemberAtom,
   type HubEntry,
@@ -118,6 +119,7 @@ function jobKind(e: Job): { Icon: Icon; label: string } {
 export const JobCard: React.FC<{ entry: Job; now: number }> = ({ entry, now }) => {
   const resume = useSetAtom(continueApprovalAtom);
   const cancel = useSetAtom(cancelJobAtom);
+  const openHop = useSetAtom(openHopAtom);
   const waiting = entry.steps.some((s) => s.status === "waiting");
   const status: Status = entry.status === "running" && waiting ? "waiting" : entry.status;
   const kind = jobKind(entry);
@@ -136,6 +138,15 @@ export const JobCard: React.FC<{ entry: Job; now: number }> = ({ entry, now }) =
             style={{ background: "rgba(255,255,255,0.14)", color: FG }}
           >
             Cancel
+          </button>
+        )}
+        {entry.status !== "running" && entry.hop && (
+          <button
+            onClick={() => void openHop(entry.id)}
+            className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer hover:bg-white/20"
+            style={{ background: "rgba(255,255,255,0.14)", color: FG }}
+          >
+            Open in terminal
           </button>
         )}
       </div>

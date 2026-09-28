@@ -43,6 +43,7 @@ export type HubEntry =
       endedAt?: number;
       steps: HubStep[];
       status: "running" | "done" | "failed";
+      hop?: { sessionId: string; cwd: string };
       error?: string;
     }
   | { id: string; kind: "result"; cmd: string; items: any[]; done: boolean };
@@ -195,22 +196,24 @@ export function killHops(owner: string) {
 
 // One headless claude, resolved when it exits. `resume` forks a live terminal's transcript,
 // so the hop reads everything that session knows without typing into its screen.
-export function runHop(cwd: string, prompt: string, resume: string | null, owner?: string): Promise<{ text: string; error?: string }> {
+export function runHop(cwd: string, prompt: string, resume: string | null, owner?: string): Promise<{ text: string; error?: string; sessionId?: string }> {
   if (owner && cancelledJobs.has(owner)) return Promise.resolve({ text: "", error: "cancelled" });
   return new Promise((resolve) => {
     const jobId = nextId();
     if (owner) hopsOf.set(owner, (hopsOf.get(owner) ?? new Set()).add(jobId));
     let out = "";
+    let sessionId: string | undefined;
     let settled = false;
     const finish = (r: { text: string; error?: string }) => {
       if (settled) return;
       settled = true;
       if (owner) hopsOf.get(owner)?.delete(jobId);
       off();
-      resolve(r);
+      resolve({ ...r, sessionId });
     };
     const off = window.agents.onEvent(({ jobId: id, event }: any) => {
       if (id !== jobId) return;
+      if (event?.session_id) sessionId = event.session_id;
       if (event?.type === "assistant") {
         const t = textOf(event);
         if (t) out = out ? `${out}\n${t}` : t;
@@ -309,6 +312,15 @@ export const deliverAtom = atom(null, async (get, set, p: { member: HubMember; t
   // Addressed, so it owes one answer back. Watched from here until it gives one.
   awaiting.set(sessionId, {});
   dispatchToTerminals(get, set, [sessionId], p.text);
+});
+
+// Picks a headless hop back up in a real terminal, where the user can keep talking to it.
+export const openHopAtom = atom(null, async (get, set, jobId: string) => {
+  const e = get(hubThreadAtom).find((x) => x.id === jobId);
+  if (e?.kind !== "job" || !e.hop) return;
+  const sessionId = await set(openWorkspaceTerminalAtom, e.hop.cwd);
+  dispatchToTerminals(get, set, [sessionId], `${get(settingsAtom).agentCommand || "c"} --resume ${e.hop.sessionId}`);
+  set(revealMemberAtom, { cwd: e.hop.cwd, sessionId });
 });
 
 // Leave the hub and watch that terminal work. settings.directory is what App's switch effect
