@@ -13,7 +13,7 @@ import {
   type Tab,
 } from "./editorStore";
 import { normalizeTab, settingsAtom } from "./directoryStore";
-import { byRecency, dispatchToTerminals } from "./terminalSendStore";
+import { byRecency, dispatchToTerminals, pendingSendsAtom } from "./terminalSendStore";
 
 export const ME = "me";
 
@@ -177,6 +177,30 @@ export function parsePost(text: string, handles: string[]) {
   return { to, tos, refs, body };
 }
 
+const cardOf = (thread: HubEntry[], targets: HubTarget[], ref: string) => {
+  const target = targets.find((t) => t.handle === ref);
+  const sessions = new Set(target?.members.map((m) => m.sessionId).filter(Boolean));
+  for (let i = thread.length - 1; i >= 0; i--) {
+    const e = thread[i];
+    if (e.kind !== "say" || e.from === ME || e.error) continue;
+    if (ref === "latest" || e.from === ref || sessions.has(e.from) || e.text.startsWith(`@${ref}:`)) return e;
+  }
+  return null;
+};
+
+export function boardCards(thread: HubEntry[], targets: HubTarget[]) {
+  return [
+    { ref: "latest", card: cardOf(thread, targets, "latest") },
+    ...targets.map((t) => ({ ref: t.handle, card: cardOf(thread, targets, t.handle) })),
+  ].filter((c) => c.card) as { ref: string; card: Extract<HubEntry, { kind: "say" }> }[];
+}
+
+export const expandBoardRefs = (text: string, thread: HubEntry[], targets: HubTarget[]) =>
+  text.replace(/@board:([a-z0-9/-]+)/gi, (tok, ref: string) => {
+    const card = cardOf(thread, targets, ref.toLowerCase());
+    return card ? `\n\n[board note]\n${card.text}\n[/board note]\n\n` : tok;
+  });
+
 // --- running a hop ---
 
 const textOf = (event: any): string =>
@@ -285,19 +309,28 @@ export const submitPostAtom = atom(null, async (get, set, text: string) => {
   }
 
   const reachable = refs.filter((r) => byHandle.get(r));
+  const steps = splitSteps(expandBoardRefs(body, get(hubThreadAtom), targets));
   for (const target of recipients) {
     for (const member of target.members) {
+      const last = steps.length - 1;
       await set(deliverAtom, {
         member,
-        text: body + fleetBriefing(target.handle, reachable, member.cwd),
+        steps: steps.map((s, i) => (i === last ? s + fleetBriefing(target.handle, reachable, member.cwd) : s)),
       });
     }
   }
 });
 
+// ponytail: a literal " && " inside a prompt splits it too; add escaping if that bites.
+export const splitSteps = (body: string) =>
+  body
+    .split(/\s+&&\s+/)
+    .map((s) => s.trim().replace(/^"([\s\S]*)"$/, "$1"))
+    .filter(Boolean);
+
 // Typed into the member's own terminal, spawning one if the workspace has none. A fresh
 // shell has no prompt yet, so pendingSendsAtom holds the text until it does.
-export const deliverAtom = atom(null, async (get, set, p: { member: HubMember; text: string }) => {
+export const deliverAtom = atom(null, async (get, set, p: { member: HubMember; steps: string[] }) => {
   let sessionId = p.member.sessionId;
   if (!sessionId) {
     try {
@@ -311,7 +344,13 @@ export const deliverAtom = atom(null, async (get, set, p: { member: HubMember; t
   }
   // Addressed, so it owes one answer back. Watched from here until it gives one.
   awaiting.set(sessionId, {});
-  dispatchToTerminals(get, set, [sessionId], p.text);
+  const [first, ...rest] = p.steps;
+  dispatchToTerminals(get, set, [sessionId], first);
+  // Queued, not dispatched: the terminal still reads ready until the poll sees the first step running.
+  if (rest.length) {
+    const q = get(pendingSendsAtom);
+    set(pendingSendsAtom, { ...q, [sessionId]: [...(q[sessionId] ?? []), ...rest] });
+  }
 });
 
 // Picks a headless hop back up in a real terminal, where the user can keep talking to it.
@@ -404,7 +443,7 @@ export const boltForkAtom = atom(null, async (get, set, p: { sessionId: string; 
   await runJob(get, set, {
     member,
     ask: body,
-    prompt: body + fleetBriefing(member.handle, refs, member.cwd),
+    prompt: expandBoardRefs(body, get(hubThreadAtom), get(hubTargetsAtom)) + fleetBriefing(member.handle, refs, member.cwd),
     from: p.sessionId,
     role: "addressee",
   });

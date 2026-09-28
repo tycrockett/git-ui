@@ -28,7 +28,7 @@ import {
 import { terminalStatusAtom, termBg } from "../../stores/editorStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { Results } from "../SwitchResults";
-import { boltCommandsAtom, cancelJobAtom, continueApprovalAtom, isScript, submitBoltAtom } from "../../stores/boltCommandStore";
+import { boltCommandsAtom, cancelJobAtom, continueApprovalAtom, isScript, replyBoltAtom, submitBoltAtom } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
 import { paint, ScriptEditor, PREFIX_COLORS } from "./ScriptEditor";
 import { KIND_MARK } from "./useMentionPicker";
@@ -120,6 +120,7 @@ export const JobCard: React.FC<{ entry: Job; now: number }> = ({ entry, now }) =
   const resume = useSetAtom(continueApprovalAtom);
   const cancel = useSetAtom(cancelJobAtom);
   const openHop = useSetAtom(openHopAtom);
+  const replyBolt = useSetAtom(replyBoltAtom);
   const waiting = entry.steps.some((s) => s.status === "waiting");
   const status: Status = entry.status === "running" && waiting ? "waiting" : entry.status;
   const kind = jobKind(entry);
@@ -179,6 +180,18 @@ export const JobCard: React.FC<{ entry: Job; now: number }> = ({ entry, now }) =
           {s.reply && <Reply text={s.reply} />}
         </div>
       ))}
+      {entry.run === "bolt" && entry.hop && entry.status !== "running" && (
+        <input
+          placeholder="Reply…"
+          onKeyDown={(ev) => {
+            if (ev.key !== "Enter" || !ev.currentTarget.value.trim()) return;
+            void replyBolt({ jobId: entry.id, text: ev.currentTarget.value });
+            ev.currentTarget.value = "";
+          }}
+          className="w-full px-3 py-1.5 bg-transparent text-xs outline-none"
+          style={{ borderTop: `1px solid ${LINE}`, color: FG }}
+        />
+      )}
       {entry.error && (
         <div
           className="px-3 py-2 text-[11px] flex items-start gap-2"

@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
-import { hubTargetsAtom } from "../../stores/fleetStore";
+import { boardCards, hubTargetsAtom, hubThreadAtom } from "../../stores/fleetStore";
 import { CREATE_OBJECTS, CREATE_WORDS, parseScript } from "../../services/boltCommands/types";
 import { helpGroups } from "../../services/commands/helpMetadata";
 
@@ -27,7 +27,7 @@ const KEYWORD = "#38bdf8";
 // The input's pill and the posted bubble share these, so a line reads the same before and after sending.
 export const PREFIX_COLORS: Record<string, string> = { "/": "var(--theme-success, #98c379)", "#": "#c678dd", ":": "#56b6c2" };
 
-const TOKEN = /(#[\w-]+)|(\{[\w.-]+\})|(\$[\w.-]+(?::(?:string\[\]|string|number|boolean))?)|(@[a-z0-9/-]+)/gi;
+const TOKEN = /(#[\w-]+)|(\{[\w.-]+\})|(\$[\w.-]+(?::(?:string\[\]|string|number|boolean))?)|(@board:[a-z0-9/-]*|@[a-z0-9/-]+)/gi;
 
 type Suggestion = { insert: string; label: string; hint: string };
 
@@ -120,6 +120,7 @@ export const ScriptEditor: React.FC<Props> = ({
   menuUp = false,
 }) => {
   const handles = useAtomValue(hubTargetsAtom);
+  const thread = useAtomValue(hubThreadAtom);
   const ref = useRef<HTMLTextAreaElement>(null);
   const mirror = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLSpanElement>(null);
@@ -205,11 +206,23 @@ export const ScriptEditor: React.FC<Props> = ({
         from: caret - type[1].length,
         items: TYPES.filter((t) => t.startsWith(type[1])).map((t) => ({ insert: `${t} `, label: t, hint: "type" })),
       };
+    const card = /(?:^|\s)@board:([a-z0-9/-]*)$/i.exec(before);
+    if (card)
+      return {
+        from: caret - card[1].length - 7,
+        items: boardCards(thread, handles)
+          .filter((c) => c.ref.includes(card[1].toLowerCase()))
+          .slice(0, 8)
+          .map((c) => ({ insert: `@board:${c.ref} `, label: `@board:${c.ref}`, hint: c.card.text.split("\n")[0] })),
+      };
     const at = /(?:^|\s)@([a-z0-9/-]*)$/i.exec(before);
     if (at)
       return {
         from: caret - at[1].length - 1,
-        items: handles.filter((h) => h.handle.includes(at[1].toLowerCase())).slice(0, 8).map((h) => ({ insert: `@${h.handle} `, label: `@${h.handle}`, hint: h.label })),
+        items: [
+          ...handles.filter((h) => h.handle.includes(at[1].toLowerCase())).slice(0, 8).map((h) => ({ insert: `@${h.handle} `, label: `@${h.handle}`, hint: h.label })),
+          ...("board".startsWith(at[1].toLowerCase()) ? [{ insert: "@board:", label: "@board:", hint: "a board card" }] : []),
+        ],
       };
     return null;
   })();

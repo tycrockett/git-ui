@@ -4,6 +4,7 @@ import { dispatchToTerminals, readiness } from "./terminalSendStore";
 import {
   ME,
   boltForkAtom,
+  expandBoardRefs,
   cancelledJobs,
   killHops,
   forkFrom,
@@ -425,10 +426,10 @@ async function runScript(label: string, script: string, text: string, vars: Vars
 export const chatBoltAtom = atom(null, async (_get, _set, text: string) => {
   const targets = store.get(hubTargetsAtom);
   const { to, body } = parsePost(text, targets.map((t) => t.handle));
-  const prompt = body.trim();
+  const prompt = expandBoardRefs(body.trim(), store.get(hubThreadAtom), targets);
   if (!prompt) return;
   const jobId = newId("run:");
-  store.set(postAtom, { id: jobId, kind: "job", ask: prompt, to: to ? `bolt @${to}` : "bolt", run: "bolt", from: null, steps: [], status: "running", startedAt: Date.now() });
+  store.set(postAtom, { id: jobId, kind: "job", ask: body.trim(), to: to ? `bolt @${to}` : "bolt", run: "bolt", from: null, steps: [], status: "running", startedAt: Date.now() });
   const fail = (error: string) => patchJob(jobId, (e) => ({ ...e, status: "failed", error, endedAt: Date.now() }));
   const cwd = store.get(ontologyDirectoryAtom);
   let runIn = cwd;
@@ -448,12 +449,26 @@ export const chatBoltAtom = atom(null, async (_get, _set, text: string) => {
     resume,
     jobId,
   );
+  finishHop(jobId, at, hop, runIn);
+});
+
+function finishHop(jobId: string, at: number, hop: Awaited<ReturnType<typeof runHop>>, cwd: string) {
   const said = hop.text.trim().split("\n").pop() ?? "";
   closeStep(jobId, at, hop.error ? "failed" : "done", hop.error || said);
-  const hopRef = hop.sessionId ? { sessionId: hop.sessionId, cwd: runIn } : undefined;
+  const hopRef = hop.sessionId ? { sessionId: hop.sessionId, cwd } : undefined;
   if (hopRef) patchJob(jobId, (e) => ({ ...e, hop: hopRef }));
-  if (hop.error) return fail(hop.error);
-  patchJob(jobId, (e) => ({ ...e, status: "done", endedAt: Date.now() }));
+  patchJob(jobId, (e) => ({ ...e, status: hop.error ? "failed" : "done", error: hop.error || undefined, endedAt: Date.now() }));
+}
+
+export const replyBoltAtom = atom(null, async (_get, _set, p: { jobId: string; text: string }) => {
+  const job = store.get(hubThreadAtom).find((e): e is Job => e.id === p.jobId && e.kind === "job");
+  const text = p.text.trim();
+  if (!job?.hop || job.status === "running" || !text) return;
+  const { sessionId, cwd } = job.hop;
+  patchJob(p.jobId, (e) => ({ ...e, status: "running", error: undefined, endedAt: undefined }));
+  closeStep(p.jobId, openStep(p.jobId, "you"), "done", text);
+  const at = openStep(p.jobId, "claude");
+  finishHop(p.jobId, at, await runHop(cwd, text, sessionId, p.jobId), cwd);
 });
 
 // Returns true when the text named a Bolt command, so the caller does not also deliver it.

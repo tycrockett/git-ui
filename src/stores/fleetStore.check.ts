@@ -2,7 +2,7 @@
 import { createStore } from "jotai";
 import { settingsAtom } from "./directoryStore";
 import { columnsStateAtom, workspacesAtom, type TermInfo } from "./editorStore";
-import { fleetBriefing, freshReplies, hubMembersAtom, hubTargetsAtom, memberForCwd, parsePost, shouldFork } from "./fleetStore";
+import { expandBoardRefs, fleetBriefing, freshReplies, splitSteps, hubMembersAtom, hubTargetsAtom, memberForCwd, parsePost, shouldFork } from "./fleetStore";
 
 const info = (o: Partial<TermInfo>): TermInfo => ({
   status: "idle",
@@ -150,6 +150,21 @@ is("a sibling with a shared prefix does not match", memberForCwd(targets, "/src/
 is("identity resolves to the workspace, not a terminal", memberForCwd(targets, "/src/backend")?.handle, "backend");
 is("a trailing slash is the same directory", memberForCwd(targets, "/src/backend/")?.handle, "backend");
 is("an unknown directory is nobody", memberForCwd(targets, "/tmp/scratch"), null);
+
+// --- @board refs and && steps ---
+
+const thread = [
+  { id: "1", kind: "say", from: "be2", text: "backend note" },
+  { id: "2", kind: "say", from: "wt", text: "@07-pending-and-resume: handoff" },
+  { id: "3", kind: "say", from: "me", text: "@backend read @board:latest" },
+] as never;
+const note = (t: string) => `\n\n[board note]\n${t}\n[/board note]\n\n`;
+is("latest skips my own post", expandBoardRefs("@board:latest", thread, targets), note("@07-pending-and-resume: handoff"));
+is("a handle matches by session", expandBoardRefs("@board:backend", thread, targets), note("backend note"));
+is("a handle matches by askFleet prefix", expandBoardRefs("@board:07-pending-and-resume", [thread[1]] as never, []), note("@07-pending-and-resume: handoff"));
+is("an unknown ref stays literal", expandBoardRefs("@board:nobody", thread, targets), "@board:nobody");
+is("&& splits and unquotes", JSON.stringify(splitSteps('"c" && "fix the bug"')), JSON.stringify(["c", "fix the bug"]));
+is("no && is one step", splitSteps("just a prompt").length, 1);
 
 console.log(failed === 0 ? "PASS" : `${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);
