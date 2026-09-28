@@ -28,7 +28,7 @@ export type HubStep = {
 };
 
 export type HubEntry =
-  | { id: string; kind: "say"; from: string; text: string }
+  | { id: string; kind: "say"; from: string; text: string; error?: boolean }
   | { id: string; kind: "ask"; from: string; text: string; question: string }
   | { id: string; kind: "spawn"; handle: string; cwd: string; sessionId: string }
   | {

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ArrowUpIcon, TerminalIcon, XIcon } from "@phosphor-icons/react";
 import { ME, boltPaletteAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, postAtom, revealMemberAtom, settleResultAtom } from "../../stores/fleetStore";
-import { boltCommandsAtom, composeSendAtom, isScript, submitBoltAtom, type ComposeSelf } from "../../stores/boltCommandStore";
+import { boltCommandsAtom, chatBoltAtom, composeSendAtom, isScript, submitBoltAtom, type ComposeSelf } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
 import { createCommandRegistry, isNonResultCommand } from "../../services/commands";
 import { normalizeTab } from "../../stores/directoryStore";
@@ -29,6 +29,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
   const commands = useAtomValue(boltCommandsAtom);
   const compose = useSetAtom(composeSendAtom);
   const board = useSetAtom(submitBoltAtom);
+  const chatBolt = useSetAtom(chatBoltAtom);
   const reveal = useSetAtom(revealMemberAtom);
   const post = useSetAtom(postAtom);
   const settleResult = useSetAtom(settleResultAtom);
@@ -117,6 +118,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
             run("clear");
           },
         };
+      const ask = rest.slice(word.length).trim();
+      if (word === "bolt" && ask) return { say: "asks claude to do it", send: () => void chatBolt(ask), echo: true };
       if (registry.has(word)) return { say: `runs ${word}`, send: () => runOrClose(rest), echo: true };
       // Checked here because both send paths fall back to a fork or a post when nothing matches.
       const m = matchCommand(self ? `@${self.handle} ${rest}` : rest, commands, handles);

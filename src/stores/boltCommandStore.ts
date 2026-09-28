@@ -19,6 +19,7 @@ import {
 } from "./fleetStore";
 import { addWorkspaceTabs, handleToolCall, runPalette } from "../hooks/useMcpBridge";
 import { normalizeTab, settingsAtom } from "./directoryStore";
+import { ontologyDirectoryAtom } from "./ontologyStore";
 import { update } from "../services/git/gitBranchOperations";
 import { createCommandContext, createCommandRegistry, executeCommand, parseCommand } from "../services/commands";
 import { fetch as gitFetch, push as gitPush } from "../services/git/gitRemoteOperations";
@@ -417,6 +418,22 @@ async function runScript(label: string, script: string, text: string, vars: Vars
   }
 }
 
+export const chatBoltAtom = atom(null, async (_get, _set, text: string) => {
+  const jobId = newId("run:");
+  store.set(postAtom, { id: jobId, kind: "job", ask: text, to: "bolt", run: "bolt", from: null, steps: [], status: "running", startedAt: Date.now() });
+  const cwd = store.get(ontologyDirectoryAtom);
+  const at = openStep(jobId, "claude");
+  const hop = await runHop(
+    cwd,
+    `You are driving the Bolt IDE open at ${cwd}. Do this using only the mcp__bolt__* tools, passing cwd "${cwd}", then reply with one line saying what you did:\n\n${text}`,
+    null,
+    jobId,
+  );
+  const said = hop.text.trim().split("\n").pop() ?? "";
+  closeStep(jobId, at, hop.error ? "failed" : "done", hop.error || said);
+  patchJob(jobId, (e) => ({ ...e, status: hop.error ? "failed" : "done", error: hop.error, endedAt: Date.now() }));
+});
+
 // Returns true when the text named a Bolt command, so the caller does not also deliver it.
 function tryRun(text: string, self?: ComposeSelf): boolean {
   const handles = store.get(hubTargetsAtom).map((t) => t.handle);
@@ -432,6 +449,7 @@ function tryRun(text: string, self?: ComposeSelf): boolean {
       id: newId("say:"),
       kind: "say",
       from: ME,
+      error: true,
       text: bad
         ? `${m.command.keyword} has an error on line ${bad.line}: ${bad.message}`
         : `${m.command.keyword} needs ${m.missing.map((s) => `@${s}`).join(", ")}.`,
