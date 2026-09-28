@@ -425,7 +425,7 @@ export const chatBoltAtom = atom(null, async (_get, _set, text: string) => {
   const at = openStep(jobId, "claude");
   const hop = await runHop(
     cwd,
-    `You are driving the Bolt IDE open at ${cwd}. Do this using only the mcp__bolt__* tools, passing cwd "${cwd}", then reply with one line saying what you did:\n\n${text}`,
+    `You are driving the Bolt IDE open at ${cwd}. Do this using only the mcp__bolt__* tools, passing cwd "${cwd}". A "tab" means a workspace tab on its own branch and worktree: create whichever of the three is missing, with createWorktrees. Then reply with one line saying what you did:\n\n${text}`,
     null,
     jobId,
   );
