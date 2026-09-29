@@ -20,7 +20,6 @@ import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, pinnedC
 import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
 import { darken } from "../../stores/themeStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
-import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 import { StackCaret } from "../StackCaret";
 import { BarbCaret } from "../BarbCaret";
 import { formatAge } from "../../utils/timeUtils";
@@ -225,6 +224,25 @@ const GroupRows: React.FC<{
   );
 };
 
+// ml centers the rail on the header caret's bottom vertex: px-2 (6px at the 75%
+// root font-size) + half of StackCaret size={11}, less half the rail. pl = that
+// ml + px-1 + the rail's width, less the card's mx-1, so the rail's right gutter
+// matches its left, and py is that same 12.5px. The bar is placed by `place`.
+const Rail: React.FC<{ color: string; bar?: string; clip?: boolean; children: React.ReactNode }> = ({ color, bar, clip, children }) => (
+  <div data-rail="" className={`relative min-w-0 ml-[9.5px] ${clip ? "overflow-hidden" : ""}`}>
+    <span aria-hidden className="absolute inset-y-0 left-0 w-[4px] rounded-full" style={{ background: color }} />
+    <span
+      aria-hidden
+      data-rail-bar=""
+      className="absolute left-0 top-0 w-[4px] rounded-full opacity-0 transition-[transform,height,opacity] duration-200 ease-out"
+      style={{ background: bar ?? "#000" }}
+    />
+    {/* Padding here, not on the grid item: border-box floors that box at
+        its padding, so the 0fr collapse would leave 25px behind. */}
+    <div className="pl-[13.5px] py-[12.5px] [&>*:last-child]:mb-0 [&>*:last-child>*>*]:mb-0">{children}</div>
+  </div>
+);
+
 // One menu for a card and for a group header: the swatches write every path in
 // it, and only a card gets the pin/hide rows.
 type ColorMenu = { x: number; y: number; paths: string[]; color?: string } & (
@@ -251,9 +269,6 @@ interface WorkspacesPanelProps {
   onChipClick?: (workspacePath: string, tabId: string) => void;
   prsByPath?: Record<string, PrInfo>;
   statuses?: Record<string, BranchStatus>;
-  orphanedWorkspaces: OrphanedWorkspace[];
-  onOpenOrphan: (path: string, name: string) => void;
-  onCloseOrphan: (path: string, name: string) => void;
 }
 
 export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
@@ -275,9 +290,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   onChipClick,
   prsByPath,
   statuses,
-  orphanedWorkspaces,
-  onOpenOrphan,
-  onCloseOrphan,
 }) => {
   const [dragPath, setDragPath] = useState<string | null>(null);
   const [overPath, setOverPath] = useState<string | null>(null);
@@ -413,11 +425,24 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   // workspace directory path. Real chip ids are terminal:/web:/<panel>:panel, or
   // for an image tab a file path, which is never its own directory.
   const activeChip = useAtomValue(activeChipAtom);
+  const barColor = (rows: Tab[]) => rows.find((t) => t.path === currentDirectory)?.color ?? "#000";
   const dotRef = useRef<HTMLSpanElement>(null);
   const place = useCallback(() => {
     const dot = dotRef.current;
     const box = listRef.current;
     if (!dot || !box) return;
+    box.querySelectorAll<HTMLElement>("[data-rail]").forEach((rail) => {
+      const bar = rail.querySelector<HTMLElement>(":scope > [data-rail-bar]");
+      const card = onFleet ? null : rail.querySelector<HTMLElement>(`[data-tab-path="${CSS.escape(currentDirectory)}"]`);
+      if (!bar) return;
+      if (!card?.offsetHeight) {
+        bar.style.opacity = "0";
+        return;
+      }
+      bar.style.transform = `translateY(${card.getBoundingClientRect().top - rail.getBoundingClientRect().top}px)`;
+      bar.style.height = `${card.offsetHeight}px`;
+      bar.style.opacity = "1";
+    });
     const target = activeChip ?? { dir: currentDirectory, id: currentDirectory };
     const chip = box.querySelector<HTMLElement>(
       `[data-tab-path="${CSS.escape(target.dir)}"] [data-chip-id="${CSS.escape(target.id)}"]`
@@ -437,7 +462,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const y = r.top - b.top + box.scrollTop + r.height / 2 - 5;
     dot.style.transform = `translate(${x}px, ${y}px)`;
     dot.style.opacity = "1";
-  }, [activeChip, currentDirectory]);
+  }, [activeChip, currentDirectory, onFleet]);
   // No dep array: rows change height and shift when any workspace gains or loses
   // a chip, with the selection unchanged, and the dot has to follow.
   useLayoutEffect(place);
@@ -796,7 +821,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           <span
             aria-hidden
             className="pointer-events-none absolute rounded-full"
-            style={{ left: 3, top: "50%", marginTop: -2, width: 4, height: 4, background: "var(--theme-accent)" }}
+            style={{ right: 3, top: "50%", marginTop: -2, width: 4, height: 4, background: "var(--theme-accent)" }}
           />
         )}
         {renderRow(tab, index, isPinned)}
@@ -873,7 +898,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                   active card's outline draws outside its box, and clipping crops
                   it off the first row (same reason as AnimatedChipList). */}
               <div className={`min-w-0 ${animate || shownPinned.length === 0 ? "overflow-hidden" : ""}`}>
-                {shownPinned.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), true))}
+                <Rail color="#000" bar={barColor(shownPinned)}>
+                  {shownPinned.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), true))}
+                </Rail>
               </div>
             </div>
           </>
@@ -881,7 +908,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         {pinned.length > 0 && tabs.length > 0 && (
           <div className="mx-2 mt-0 mb-2 h-px" style={{ background: "var(--theme-border)" }} />
         )}
-        <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
         {previewGroups.map((g) => {
           const collapsed = collapsedGroups.includes(g.name);
           const shown = shownRows(g.name, g.rows);
@@ -954,37 +980,26 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               <div
                 className={`grid mb-2 ${animate ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${shown.length === 0 ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
               >
-                {/* The rail is what says these rows belong to the header — ungrouped
-                    rows below start at the panel edge. last-child:mb-0 keeps it from
-                    overshooting into the next section's header. ml centers the
-                    rail on the caret's bottom vertex: px-2 (6px at the 75% root
-                    font-size) + half of StackCaret size={11}, less half the rail.
-                    pl = that ml + px-1 + the rail's width, less the card's mx-1,
-                    so the rail's right gutter matches its left, and py is that
-                    same 12.5px. */}
-                <div
-                  className={`relative min-w-0 ml-[9.5px] ${animate || shown.length === 0 ? "overflow-hidden" : ""}`}
+                <Rail
+                  color={color ? withAlpha(color, 0.5) : "var(--theme-border)"}
+                  bar={barColor(g.rows)}
+                  clip={animate || shown.length === 0}
                 >
-                  <span
-                    aria-hidden
-                    className="absolute inset-y-0 left-0 w-[4px] rounded-full"
-                    style={{ background: color ? withAlpha(color, 0.5) : "var(--theme-border)" }}
+                  <GroupRows
+                    rows={shown}
+                    members={g.rows}
+                    render={(tab) => renderWorkspace(tab, numbered.indexOf(tab), false)}
                   />
-                  {/* Padding here, not on the grid item: border-box floors that box at
-                      its padding, so the 0fr collapse would leave 25px behind. */}
-                  <div className="pl-[13.5px] py-[12.5px] [&>*:last-child>*>*]:mb-0">
-                    <GroupRows
-                      rows={shown}
-                      members={g.rows}
-                      render={(tab) => renderWorkspace(tab, numbered.indexOf(tab), false)}
-                    />
-                  </div>
-                </div>
+                </Rail>
               </div>
             </React.Fragment>
           );
         })}
-        {previewUngrouped.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), false))}
+        {previewUngrouped.length > 0 && (
+          <Rail color="#000" bar={barColor(previewUngrouped)}>
+            {previewUngrouped.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), false))}
+          </Rail>
+        )}
         {pinned.length === 0 && tabs.length === 0 && (
           <div className="px-3 py-2 text-xs" style={{ color: "var(--theme-fg-faint)" }}>
             No workspaces

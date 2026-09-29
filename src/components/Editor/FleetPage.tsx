@@ -220,7 +220,12 @@ export const ResultCard: React.FC<{ entry: Extract<HubEntry, { kind: "result" }>
         running {entry.cmd}…
       </span>
     );
-  if (!entry.items.length) return null;
+  if (!entry.items.length)
+    return entry.note ? (
+      <span className="self-start">
+        <Chip Icon={TerminalIcon} tone={MUTED}>{entry.note}</Chip>
+      </span>
+    ) : null;
   return (
     <div className="self-start w-full max-w-[450px]">
       <Results since={since.current} query="" settings={settings} status={status} results={entry.items} metadata={metadata} onRunCommand={onRunCommand} />

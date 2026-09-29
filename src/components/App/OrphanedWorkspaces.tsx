@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { XIcon } from "@phosphor-icons/react";
-import { StackCaret } from "../StackCaret";
+import { FolderOpenIcon, XIcon } from "@phosphor-icons/react";
 
 export interface OrphanedWorkspace {
   path: string;
@@ -16,18 +15,17 @@ interface OrphanedWorkspacesProps {
 
 export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans, onOpen, onClose }) => {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
-  // Fixed positioning, opening downward from the row: it sits in the scrollable
-  // workspace list, whose overflow clip would hide an absolutely-positioned menu.
+  // Fixed, opening upward: the left pane clips overflow, which would hide an absolute menu.
   const toggle = () => {
     if (open) {
       setOpen(false);
       return;
     }
     const r = ref.current?.getBoundingClientRect();
-    if (r) setPos({ left: r.left, top: r.bottom + 6 });
+    if (r) setPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - 348)), bottom: window.innerHeight - r.top + 6 });
     setOpen(true);
   };
 
@@ -50,20 +48,22 @@ export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans,
   if (orphans.length === 0) return null;
 
   return (
-    <div className="relative mx-1 mb-2 [-webkit-app-region:no-drag]" data-hint-group="sidebar-chrome" ref={ref}>
+    <div className="relative flex-shrink-0 [-webkit-app-region:no-drag]" data-hint-group="sidebar-chrome" ref={ref}>
       <button
         onClick={toggle}
         title={`${orphans.length} open ${orphans.length === 1 ? "directory" : "directories"} not open as a tab`}
-        className="group w-full flex items-center gap-2 rounded-md p-2 cursor-pointer transition-colors"
-        style={{ background: "rgba(0, 0, 0, 0.22)", color: "var(--theme-fg-muted)" }}
-        onMouseEnter={(e) => (e.currentTarget.style.background = "var(--theme-bg-hover)")}
-        onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(0, 0, 0, 0.22)")}
+        className="relative flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+        style={{
+          color: "var(--theme-fg-muted)",
+          background: "var(--theme-bg-surface)",
+          border: "1px solid var(--theme-border)",
+          borderRadius: 6,
+        }}
       >
-        <StackCaret open={open} size={14} />
-        <span className="truncate flex-1 text-left text-sm">Open Directories</span>
+        <FolderOpenIcon size={14} weight="bold" />
         <span
-          className="flex h-4 min-w-4 items-center justify-center rounded px-1 text-[10px] font-medium flex-shrink-0"
-          style={{ background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border)", color: "var(--theme-fg-muted)" }}
+          className="absolute -top-1.5 -right-1.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 text-[9px] font-medium leading-none"
+          style={{ background: "var(--theme-accent)", color: "var(--theme-bg)" }}
         >
           {orphans.length}
         </span>
@@ -72,7 +72,7 @@ export const OrphanedWorkspaces: React.FC<OrphanedWorkspacesProps> = ({ orphans,
         <div
           data-hint-group="overlay"
           className="fixed z-50 min-w-[200px] max-w-[340px] rounded-md shadow-lg py-1 dropdown-animate-in"
-          style={{ left: pos.left, top: pos.top, background: "var(--theme-bg-widget)", border: "1px solid var(--theme-border)" }}
+          style={{ left: pos.left, bottom: pos.bottom, background: "var(--theme-bg-widget)", border: "1px solid var(--theme-border)" }}
         >
           <div
             className="px-2 py-1 text-[10px] uppercase tracking-wide"

@@ -46,7 +46,7 @@ export type HubEntry =
       hop?: { sessionId: string; cwd: string };
       error?: string;
     }
-  | { id: string; kind: "result"; cmd: string; items: any[]; done: boolean };
+  | { id: string; kind: "result"; cmd: string; items: any[]; done: boolean; note?: string };
 
 export const hubThreadAtom = atom<HubEntry[]>([]);
 

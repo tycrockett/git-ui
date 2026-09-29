@@ -11,6 +11,7 @@ import {
 import { useSetAtom } from "jotai";
 import { openSettingsAtom } from "../../stores/editorStore";
 import type { LocStats } from "../../hooks/useGitStatus";
+import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 
 interface BranchInfo {
   hasRemote: boolean;
@@ -34,6 +35,9 @@ interface SidebarFooterProps {
   // ⌘T works even when the sidebar — and this footer — is hidden. The trigger
   // button lives here and shares its ref so outside-click dismissal behaves.
   commandTriggerRef: React.RefObject<HTMLButtonElement | null>;
+  orphanedWorkspaces: OrphanedWorkspace[];
+  onOpenOrphan: (path: string, name: string) => void;
+  onCloseOrphan: (path: string, name: string) => void;
 }
 
 const BRANCH_MENU_WIDTH = 256;
@@ -71,6 +75,9 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
   onResultsOpen,
   onResultsClose,
   commandTriggerRef,
+  orphanedWorkspaces,
+  onOpenOrphan,
+  onCloseOrphan,
 }) => {
   const [branchDropdownOpen, setBranchDropdownOpen] = useState(false);
   const [branchFilter, setBranchFilter] = useState("");
@@ -193,6 +200,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         >
           <GraphIcon size={14} weight="bold" />
         </button>
+        <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
 
         {currentBranch &&
           (prUrl ||

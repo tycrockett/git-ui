@@ -725,9 +725,6 @@ function App() {
                   onChipClick={handleChipClick}
                   prsByPath={prsByPath}
                   statuses={tabStatuses}
-                  orphanedWorkspaces={orphanedWorkspaces}
-                  onOpenOrphan={openOrphanAsTab}
-                  onCloseOrphan={closeOrphan}
                 />
               ) : sidebarMode === "search" ? (
                 <SearchPanel />
@@ -750,6 +747,9 @@ function App() {
               onResultsOpen={() => setResultsOpen(true)}
               onResultsClose={() => setResultsOpen(false)}
               commandTriggerRef={commandTriggerRef}
+              orphanedWorkspaces={orphanedWorkspaces}
+              onOpenOrphan={openOrphanAsTab}
+              onCloseOrphan={closeOrphan}
             />
           </div>
         )}

@@ -91,7 +91,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     if (id) void done.finally(() => settleResult({ id, items: [] }));
   };
 
-  const plan = ((): { say: string; send?: () => void; echo?: boolean; keyword?: string } => {
+  const plan = ((): { say: string; send?: () => void; echo?: boolean; keyword?: string; note?: string } => {
     const t = text.trim();
     if (!t) return { say: "/command · @handle message · #script · :keyword · shell" };
     if (t.startsWith(":")) {
@@ -143,7 +143,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       if (`/${word}` in custom) return { say: `runs /${word}`, send: () => runOrClose(t), echo: true };
       return { say: `no command /${word}` };
     }
-    return { say: "types into a terminal", send: () => runOrClose(`:${t}`), echo: true };
+    // Stays open, unlike other non-result commands, so the note card confirms the send.
+    return { say: "types into a terminal", send: () => void run(`:${t}`), echo: true, note: "sent to the terminal" };
   })();
 
   const say = thisTag && text.includes("{this}") && !plan.say.includes("{this}") ? `${plan.say} · ${thisTag}` : plan.say;
@@ -155,7 +156,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     if (plan.echo) {
       const id = nextId();
       post({ id: nextId(), kind: "say", from: ME, text: text.trim() });
-      post({ id, kind: "result", cmd: text.trim(), items: [], done: false });
+      post({ id, kind: "result", cmd: text.trim(), items: [], done: false, note: plan.note });
       pending.current = { id, startedAt: Date.now(), ran: false };
     }
     plan.send();
