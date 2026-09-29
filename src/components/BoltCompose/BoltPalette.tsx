@@ -63,7 +63,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
   }, [self, targets, settings?.home]);
   const thisTag = self ? `{this}=@${self.handle}${selfPath ? ` ${selfPath}` : ""}` : "";
 
-  // Registry first, then Bolt keywords, then custom commands: the same order `/` resolves in.
+  // Registry first, then custom commands: the same order `/` resolves in.
   const menu = useMemo(() => {
     const seen = new Set<string>();
     const out: { keyword: string; hint: string }[] = [];
@@ -73,10 +73,13 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       out.push({ keyword, hint });
     };
     for (const name of registry) add(name, HELP.get(name) ?? "");
-    for (const c of commands) add(c.keyword, [c.name, c.targets.slice(1).map((s) => `@${s}`).join(" ")].filter(Boolean).join(" · "));
     for (const [k, v] of Object.entries(custom)) add(k.replace(/^\//, ""), v);
     return out;
-  }, [registry, commands, custom]);
+  }, [registry, custom]);
+  const scriptMenu = useMemo(
+    () => commands.map((c) => ({ keyword: c.keyword, hint: [c.name, c.targets.slice(1).map((s) => `@${s}`).join(" ")].filter(Boolean).join(" · ") })),
+    [commands],
+  );
 
   // Closing unmounts the effect that settles the card, so a closing command settles its own.
   const runOrClose = (cmd: string) => {
@@ -90,8 +93,18 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
 
   const plan = ((): { say: string; send?: () => void; echo?: boolean; keyword?: string } => {
     const t = text.trim();
-    if (!t) return { say: "/command · @handle message · #script · :shell" };
-    if (t.startsWith(":")) return { say: "types into a terminal", send: () => runOrClose(t), echo: true };
+    if (!t) return { say: "/command · @handle message · #script · :keyword · shell" };
+    if (t.startsWith(":")) {
+      const rest = t.slice(1);
+      const m = matchCommand(self ? `@${self.handle} ${rest}` : rest, commands, handles);
+      if (!m) return { say: `no Bolt command :${rest.split(/\s/)[0]}` };
+      return {
+        say: `runs ${m.command.keyword} · ${m.command.targets.map((s) => `${s}=${m.bound[s] ? `@${m.bound[s]}` : "?"}`).join(" ")}`,
+        send: () => void (self ? compose({ text: rest, self }) : board(rest)),
+        keyword: m.command.keyword,
+        echo: true,
+      };
+    }
     if (isScript(t)) {
       const { nodes, errors } = parseScript(t);
       if (errors[0]) return { say: `line ${errors[0].line}: ${errors[0].message}` };
@@ -127,31 +140,14 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           },
         };
       if (registry.has(word)) return { say: `runs ${word}`, send: () => runOrClose(rest), echo: true };
-      // Checked here because both send paths fall back to a fork or a post when nothing matches.
-      const m = matchCommand(self ? `@${self.handle} ${rest}` : rest, commands, handles);
-      if (m)
-        return {
-          say: `runs ${m.command.keyword} · ${m.command.targets.map((s) => `${s}=${m.bound[s] ? `@${m.bound[s]}` : "?"}`).join(" ")}`,
-          send: () => void (self ? compose({ text: rest, self }) : board(rest)),
-          keyword: m.command.keyword,
-          echo: true,
-        };
       if (`/${word}` in custom) return { say: `runs /${word}`, send: () => runOrClose(t), echo: true };
       return { say: `no command /${word}` };
     }
-    const m = matchCommand(self ? `@${self.handle} ${t}` : t, commands, handles);
-    if (m)
-      return {
-        say: `runs ${m.command.keyword} · ${m.command.targets.map((s) => `${s}=${m.bound[s] ? `@${m.bound[s]}` : "?"}`).join(" ")}`,
-        send: () => void (self ? compose({ text: t, self }) : board(t)),
-        keyword: m.command.keyword,
-          echo: true,
-      };
-    return { say: "start with / @ # or :, or a Bolt command keyword" };
+    return { say: "types into a terminal", send: () => runOrClose(`:${t}`), echo: true };
   })();
 
   const say = thisTag && text.includes("{this}") && !plan.say.includes("{this}") ? `${plan.say} · ${thisTag}` : plan.say;
-  const lead = plan.keyword ? (new RegExp(`^\\s*/?${plan.keyword}(?=\\s|$)`).exec(text)?.[0].length ?? 0) : 0;
+  const lead = plan.keyword ? (new RegExp(`^\\s*:?${plan.keyword}(?=\\s|$)`).exec(text)?.[0].length ?? 0) : 0;
   const pending = useRef<{ id: string; startedAt: number; ran: boolean } | null>(null);
 
   const send = () => {
@@ -268,12 +264,13 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           onChange={setText}
           targets={["this"]}
           commands={menu}
+          scripts={scriptMenu}
           lead={lead}
           onEnter={send}
           showErrors={false}
           autoFocus
           minHeight={44}
-          placeholder="/command, @handle message, #script, or :shell"
+          placeholder="/command, @handle message, #script, :keyword, or a shell command"
           boxStyle={{ background: "transparent" }}
           fg="#fff"
           nodeColor={PREFIX_COLORS["#"]}

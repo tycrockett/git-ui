@@ -91,6 +91,7 @@ type Props = {
   targets: string[];
   keywords?: Array<{ keyword: string; hint: string }>;
   commands?: Array<{ keyword: string; hint: string }>;
+  scripts?: Array<{ keyword: string; hint: string }>;
   lead?: number;
   onEnter?: () => void;
   showErrors?: boolean;
@@ -109,6 +110,7 @@ export const ScriptEditor: React.FC<Props> = ({
   targets,
   keywords = [],
   commands,
+  scripts,
   lead = 0,
   onEnter,
   showErrors = true,
@@ -151,6 +153,12 @@ export const ScriptEditor: React.FC<Props> = ({
       return {
         from: 0,
         items: commands.filter((c) => c.keyword.startsWith(slash[1]) && c.keyword !== slash[1]).map((c) => ({ insert: `/${c.keyword} `, label: `/${c.keyword}`, hint: c.hint })),
+      };
+    const colon = scripts && /^:([\w-]*)$/.exec(before);
+    if (colon)
+      return {
+        from: 0,
+        items: scripts.filter((c) => c.keyword.startsWith(colon[1]) && c.keyword !== colon[1]).map((c) => ({ insert: `:${c.keyword} `, label: `:${c.keyword}`, hint: c.hint })),
       };
     const word = /(?:^|\n)[ \t]*#([\w-]*)$/.exec(before);
     if (word) {
