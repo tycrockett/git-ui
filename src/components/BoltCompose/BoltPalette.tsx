@@ -143,8 +143,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       if (`/${word}` in custom) return { say: `runs /${word}`, send: () => runOrClose(t), echo: true };
       return { say: `no command /${word}` };
     }
-    // Stays open, unlike other non-result commands, so the note card confirms the send.
-    return { say: "types into a terminal", send: () => void run(`:${t}`), echo: true, note: "sent to the terminal" };
+    return { say: "types into a terminal", send: () => runOrClose(`:${t}`), echo: true, note: "sent to the terminal" };
   })();
 
   const say = thisTag && text.includes("{this}") && !plan.say.includes("{this}") ? `${plan.say} · ${thisTag}` : plan.say;
