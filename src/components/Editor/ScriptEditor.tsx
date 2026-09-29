@@ -152,13 +152,13 @@ export const ScriptEditor: React.FC<Props> = ({
     if (slash)
       return {
         from: 0,
-        items: commands.filter((c) => c.keyword.startsWith(slash[1]) && c.keyword !== slash[1]).map((c) => ({ insert: `/${c.keyword} `, label: `/${c.keyword}`, hint: c.hint })),
+        items: commands.some((c) => c.keyword === slash[1]) ? [] : commands.filter((c) => c.keyword.startsWith(slash[1])).map((c) => ({ insert: `/${c.keyword} `, label: `/${c.keyword}`, hint: c.hint })),
       };
     const colon = scripts && /^:([\w-]*)$/.exec(before);
     if (colon)
       return {
         from: 0,
-        items: scripts.filter((c) => c.keyword.startsWith(colon[1]) && c.keyword !== colon[1]).map((c) => ({ insert: `:${c.keyword} `, label: `:${c.keyword}`, hint: c.hint })),
+        items: scripts.some((c) => c.keyword === colon[1]) ? [] : scripts.filter((c) => c.keyword.startsWith(colon[1])).map((c) => ({ insert: `:${c.keyword} `, label: `:${c.keyword}`, hint: c.hint })),
       };
     const word = /(?:^|\n)[ \t]*#([\w-]*)$/.exec(before);
     if (word) {
