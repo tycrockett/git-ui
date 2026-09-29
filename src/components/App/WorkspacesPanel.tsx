@@ -228,18 +228,20 @@ const GroupRows: React.FC<{
 // root font-size) + half of StackCaret size={11}, less half the rail. pl = that
 // ml + px-1 + the rail's width, less the card's mx-1, so the rail's right gutter
 // matches its left, and py is that same 12.5px. The bar is placed by `place`.
-const Rail: React.FC<{ color: string; bar?: string; clip?: boolean; children: React.ReactNode }> = ({ color, bar, clip, children }) => (
-  <div data-rail="" className={`relative min-w-0 ml-[9.5px] ${clip ? "overflow-hidden" : ""}`}>
-    <span aria-hidden className="absolute inset-y-0 left-0 w-[4px] rounded-full" style={{ background: color }} />
+const BAR_INSET = 6;
+
+const Rail: React.FC<{ color: string; bar: string; clip?: boolean; children: React.ReactNode }> = ({ color, bar, clip, children }) => (
+  <div data-rail="" className={`relative min-w-0 ml-[8.5px] ${clip ? "overflow-hidden" : ""}`}>
+    <span aria-hidden className="absolute inset-y-0 left-0 w-[6px] rounded-full" style={{ background: color }} />
     <span
       aria-hidden
       data-rail-bar=""
-      className="absolute left-0 top-0 w-[4px] rounded-full opacity-0 transition-[transform,height,opacity] duration-200 ease-out"
-      style={{ background: bar ?? "#000" }}
+      className="absolute left-0 top-0 w-[6px] rounded-full opacity-0 transition-[transform,height,opacity] duration-200 ease-out"
+      style={{ background: bar }}
     />
     {/* Padding here, not on the grid item: border-box floors that box at
         its padding, so the 0fr collapse would leave 25px behind. */}
-    <div className="pl-[13.5px] py-[12.5px] [&>*:last-child]:mb-0 [&>*:last-child>*>*]:mb-0">{children}</div>
+    <div className="pl-[14.5px] py-[12.5px] [&>*:last-child]:mb-0 [&>*:last-child>*>*]:mb-0">{children}</div>
   </div>
 );
 
@@ -425,7 +427,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   // workspace directory path. Real chip ids are terminal:/web:/<panel>:panel, or
   // for an image tab a file path, which is never its own directory.
   const activeChip = useAtomValue(activeChipAtom);
-  const barColor = (rows: Tab[]) => rows.find((t) => t.path === currentDirectory)?.color ?? "#000";
+  const barColor = (rows: Tab[]) => rows.find((t) => t.path === currentDirectory)?.color ?? "var(--theme-accent)";
   const dotRef = useRef<HTMLSpanElement>(null);
   const place = useCallback(() => {
     const dot = dotRef.current;
@@ -439,8 +441,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         bar.style.opacity = "0";
         return;
       }
-      bar.style.transform = `translateY(${card.getBoundingClientRect().top - rail.getBoundingClientRect().top}px)`;
-      bar.style.height = `${card.offsetHeight}px`;
+      bar.style.transform = `translateY(${card.getBoundingClientRect().top - rail.getBoundingClientRect().top + BAR_INSET}px)`;
+      bar.style.height = `${Math.max(0, card.offsetHeight - 2 * BAR_INSET)}px`;
       bar.style.opacity = "1";
     });
     const target = activeChip ?? { dir: currentDirectory, id: currentDirectory };
