@@ -100,6 +100,14 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
         send: () => void (self ? compose({ text: t, self }) : board(t)),
       };
     }
+    const bolt = t.match(/^@bolt(?:\s+|$)([\s\S]*)/);
+    if (bolt) {
+      const ask = bolt[1].trim();
+      if (!ask) return { say: "say what @bolt should do" };
+      const { to } = parsePost(ask, handles);
+      const forks = targets.find((t) => t.handle === to)?.members[0]?.sessionId;
+      return { say: forks ? `forks @${to}'s claude to do it` : to ? `asks a new claude in @${to} to do it` : "asks a new claude to do it", send: () => void chatBolt(ask), echo: true };
+    }
     if (t.startsWith("@")) {
       const post = parsePost(t, handles);
       if (!post.to) return { say: "address it with @handle" };
@@ -118,12 +126,6 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
             run("clear");
           },
         };
-      const ask = rest.slice(word.length).trim();
-      if (word === "bolt" && ask) {
-        const { to } = parsePost(ask, handles);
-        const forks = targets.find((t) => t.handle === to)?.members[0]?.sessionId;
-        return { say: forks ? `forks @${to}'s claude to do it` : to ? `asks a new claude in @${to} to do it` : "asks a new claude to do it", send: () => void chatBolt(ask), echo: true };
-      }
       if (registry.has(word)) return { say: `runs ${word}`, send: () => runOrClose(rest), echo: true };
       // Checked here because both send paths fall back to a fork or a post when nothing matches.
       const m = matchCommand(self ? `@${self.handle} ${rest}` : rest, commands, handles);
@@ -232,7 +234,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
   return (
     <div
       className="absolute inset-6 z-40 flex flex-col p-3 rounded-3xl shadow-2xl"
-      style={{ background: `linear-gradient(135deg, ${frame}, color-mix(in srgb, ${frame} 60%, black))`, color: "#fff" }}
+      style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${frame} 45%, black), color-mix(in srgb, ${frame} 80%, black))`, color: "#fff" }}
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) {
           e.preventDefault();

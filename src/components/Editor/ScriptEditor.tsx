@@ -221,6 +221,7 @@ export const ScriptEditor: React.FC<Props> = ({
       return {
         from: caret - at[1].length - 1,
         items: [
+          ...(commands && before === `@${at[1]}` && "bolt".startsWith(at[1].toLowerCase()) ? [{ insert: "@bolt ", label: "@bolt", hint: "ask claude to drive Bolt" }] : []),
           ...handles.filter((h) => h.handle.includes(at[1].toLowerCase())).slice(0, 8).map((h) => ({ insert: `@${h.handle} `, label: `@${h.handle}`, hint: h.label })),
           ...("board".startsWith(at[1].toLowerCase()) ? [{ insert: "@board:", label: "@board:", hint: "a board card" }] : []),
         ],
