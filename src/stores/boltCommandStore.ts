@@ -1,6 +1,6 @@
 import { atom, getDefaultStore } from "jotai";
 import { openWorkspaceTerminalAtom, terminalsByWorkspaceAtom, terminalStatusAtom } from "./editorStore";
-import { dispatchToTerminals, readiness } from "./terminalSendStore";
+import { dispatchToTerminals, pendingSendsAtom, readiness } from "./terminalSendStore";
 import {
   ME,
   boltForkAtom,
@@ -142,14 +142,18 @@ async function waitForClaude(sessionId: string) {
 }
 
 // Blocked counts as busy: a dialog the user answers in the terminal lets the node carry on.
-async function waitIdle(sessionId: string) {
+async function waitIdle(sessionId: string, text: string) {
   const start = Date.now();
   let seenBusy = false;
+  let delivered = false;
   let ticks = 0;
   for (;;) {
     await sleep(POLL_MS);
     const r = readiness(store.get(terminalStatusAtom)[sessionId]);
+    // A shell that closes after taking the text was closed by it, e.g. `exit`.
+    if (r === "gone" && delivered) return;
     if (r === "gone" && Date.now() - start > SETTLE_MS) throw new Error("the terminal closed");
+    if (r !== "gone") delivered = !store.get(pendingSendsAtom)[sessionId]?.includes(text);
     if (r !== "ready") {
       seenBusy = true;
       ticks = 0;
@@ -184,7 +188,7 @@ async function outputOf(sessionId: string, text: string): Promise<string> {
 
 async function type(sessionId: string, text: string) {
   dispatchToTerminals(store.get, store.set, [sessionId], text);
-  await waitIdle(sessionId);
+  await waitIdle(sessionId, text);
 }
 
 // The palette's own handlers against a target's directory, off-screen: nothing moves the window or fills its results.
