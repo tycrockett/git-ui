@@ -113,6 +113,19 @@ export const prune = async (context: CommandContext): Promise<void> => {
   }
 };
 
+const pullWithStats = async (
+  context: CommandContext,
+  fromBranch: string
+): Promise<string> => {
+  const before = await gitCommand(["rev-parse", "HEAD"], context.directory);
+  await exec(context, `git pull origin ${fromBranch}`, []);
+  const stat = await gitCommand(["diff", "--shortstat", before, "HEAD"], context.directory);
+  if (!stat) return "";
+  const adds = stat.match(/(\d+) insertion/)?.[1] ?? "0";
+  const dels = stat.match(/(\d+) deletion/)?.[1] ?? "0";
+  return ` +${adds} −${dels}`;
+};
+
 /**
  * Updates current branch from another branch (default or specified).
  * Checkout fromBranch, pull origin main, checkout back, merge fromBranch.
@@ -137,12 +150,12 @@ export const update = async (context: CommandContext): Promise<boolean> => {
         icon: "pulling",
       });
     }
-    await exec(context, `git pull origin ${fromBranch}`, []);
+    const stats = await pullWithStats(context, fromBranch);
     if (context.add) {
       context.add({
         type: "git-message",
         key: "gitPull",
-        message: `Pulled ${fromBranch}`,
+        message: `Pulled ${fromBranch}${stats}`,
         icon: "pull",
       });
     }
@@ -162,12 +175,12 @@ export const update = async (context: CommandContext): Promise<boolean> => {
         icon: "pulling",
       });
     }
-    await exec(pullContext, `git pull origin ${fromBranch}`, []);
+    const stats = await pullWithStats(pullContext, fromBranch);
     if (context.add) {
       context.add({
         type: "git-message",
         key: "gitPull",
-        message: `Pulled ${fromBranch}`,
+        message: `Pulled ${fromBranch}${stats}`,
         icon: "pull",
       });
     }
@@ -191,12 +204,12 @@ export const update = async (context: CommandContext): Promise<boolean> => {
         icon: "pulling",
       });
     }
-    await exec(context, `git pull origin ${fromBranch}`, []);
+    const stats = await pullWithStats(context, fromBranch);
     if (context.add) {
       context.add({
         type: "git-message",
         key: "gitPull",
-        message: `Pulled ${fromBranch}`,
+        message: `Pulled ${fromBranch}${stats}`,
         icon: "pull",
       });
     }
