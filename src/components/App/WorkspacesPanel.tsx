@@ -234,7 +234,7 @@ const Rail: React.FC<{ color: string; bar: string; clip?: boolean; children: Rea
     <span aria-hidden data-rail-track="" className="absolute inset-y-0 left-0 w-[6px] rounded-full overflow-hidden" style={{ background: color }}>
       <span
         data-rail-bar=""
-        className="absolute inset-x-0 top-0 opacity-0 transition-[transform,height] duration-200 ease-out"
+        className="absolute inset-x-0 top-0 rounded-full opacity-0 transition-[transform,height] duration-200 ease-out"
         style={{ background: bar }}
       />
     </span>
@@ -433,16 +433,24 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const box = listRef.current;
     if (!dot || !box) return;
     const card = onFleet ? null : box.querySelector<HTMLElement>(`[data-rail] [data-tab-path="${CSS.escape(currentDirectory)}"]`);
-    const cardTop = card?.offsetHeight ? card.getBoundingClientRect().top : null;
+    // The end cards of a rail stretch the bar over the rail's padding to its rounded end.
+    let span: { top: number; bottom: number } | null = null;
+    const rail = card?.offsetHeight ? card.closest<HTMLElement>("[data-rail]") : null;
+    if (card && rail) {
+      const r = card.getBoundingClientRect();
+      const t = rail.querySelector<HTMLElement>(":scope > [data-rail-track]")!.getBoundingClientRect();
+      const peers = [...rail.querySelectorAll<HTMLElement>("[data-tab-path]")].filter((el) => el.offsetHeight);
+      span = { top: peers[0] === card ? t.top : r.top, bottom: peers[peers.length - 1] === card ? t.bottom : r.bottom };
+    }
     box.querySelectorAll<HTMLElement>("[data-rail-track]").forEach((track) => {
       const bar = track.firstElementChild as HTMLElement | null;
       if (!bar) return;
-      if (cardTop === null) {
+      if (!span) {
         bar.style.opacity = "0";
         return;
       }
-      bar.style.transform = `translateY(${cardTop - track.getBoundingClientRect().top}px)`;
-      bar.style.height = `${card!.offsetHeight}px`;
+      bar.style.transform = `translateY(${span.top - track.getBoundingClientRect().top}px)`;
+      bar.style.height = `${span.bottom - span.top}px`;
       bar.style.opacity = "1";
     });
     const target = activeChip ?? { dir: currentDirectory, id: currentDirectory };
