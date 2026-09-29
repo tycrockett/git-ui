@@ -230,13 +230,14 @@ const GroupRows: React.FC<{
 // matches its left, and py is that same 12.5px. The bar is placed by `place`.
 const Rail: React.FC<{ color: string; bar: string; clip?: boolean; children: React.ReactNode }> = ({ color, bar, clip, children }) => (
   <div data-rail="" className={`relative min-w-0 ml-[8.5px] ${clip ? "overflow-hidden" : ""}`}>
-    <span aria-hidden className="absolute inset-y-0 left-0 w-[6px] rounded-full" style={{ background: color }} />
-    <span
-      aria-hidden
-      data-rail-bar=""
-      className="absolute left-0 top-0 w-[6px] rounded-full opacity-0 transition-[transform,height,opacity] duration-200 ease-out"
-      style={{ background: bar }}
-    />
+    {/* Every rail's bar tracks the same card, so clipped to their tracks they read as one bar passing behind the gaps. */}
+    <span aria-hidden data-rail-track="" className="absolute inset-y-0 left-0 w-[6px] rounded-full overflow-hidden" style={{ background: color }}>
+      <span
+        data-rail-bar=""
+        className="absolute inset-x-0 top-0 opacity-0 transition-[transform,height] duration-200 ease-out"
+        style={{ background: bar }}
+      />
+    </span>
     {/* Padding here, not on the grid item: border-box floors that box at
         its padding, so the 0fr collapse would leave 25px behind. */}
     <div className="pl-[14.5px] py-[12.5px] [&>*:last-child]:mb-0 [&>*:last-child>*>*]:mb-0">{children}</div>
@@ -425,22 +426,23 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   // workspace directory path. Real chip ids are terminal:/web:/<panel>:panel, or
   // for an image tab a file path, which is never its own directory.
   const activeChip = useAtomValue(activeChipAtom);
-  const barColor = (rows: Tab[]) => rows.find((t) => t.path === currentDirectory)?.color ?? "var(--theme-accent)";
+  const barColor = [...pinned, ...tabs].find((t) => t.path === currentDirectory)?.color ?? "var(--theme-accent)";
   const dotRef = useRef<HTMLSpanElement>(null);
   const place = useCallback(() => {
     const dot = dotRef.current;
     const box = listRef.current;
     if (!dot || !box) return;
-    box.querySelectorAll<HTMLElement>("[data-rail]").forEach((rail) => {
-      const bar = rail.querySelector<HTMLElement>(":scope > [data-rail-bar]");
-      const card = onFleet ? null : rail.querySelector<HTMLElement>(`[data-tab-path="${CSS.escape(currentDirectory)}"]`);
+    const card = onFleet ? null : box.querySelector<HTMLElement>(`[data-rail] [data-tab-path="${CSS.escape(currentDirectory)}"]`);
+    const cardTop = card?.offsetHeight ? card.getBoundingClientRect().top : null;
+    box.querySelectorAll<HTMLElement>("[data-rail-track]").forEach((track) => {
+      const bar = track.firstElementChild as HTMLElement | null;
       if (!bar) return;
-      if (!card?.offsetHeight) {
+      if (cardTop === null) {
         bar.style.opacity = "0";
         return;
       }
-      bar.style.transform = `translateY(${card.getBoundingClientRect().top - rail.getBoundingClientRect().top}px)`;
-      bar.style.height = `${card.offsetHeight}px`;
+      bar.style.transform = `translateY(${cardTop - track.getBoundingClientRect().top}px)`;
+      bar.style.height = `${card!.offsetHeight}px`;
       bar.style.opacity = "1";
     });
     const target = activeChip ?? { dir: currentDirectory, id: currentDirectory };
@@ -898,7 +900,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                   active card's outline draws outside its box, and clipping crops
                   it off the first row (same reason as AnimatedChipList). */}
               <div className={`min-w-0 ${animate || shownPinned.length === 0 ? "overflow-hidden" : ""}`}>
-                <Rail color="#000" bar={barColor(shownPinned)}>
+                <Rail color="#000" bar={barColor}>
                   {shownPinned.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), true))}
                 </Rail>
               </div>
@@ -982,7 +984,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               >
                 <Rail
                   color={color ? withAlpha(color, 0.5) : "var(--theme-border)"}
-                  bar={barColor(g.rows)}
+                  bar={barColor}
                   clip={animate || shown.length === 0}
                 >
                   <GroupRows
@@ -996,7 +998,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           );
         })}
         {previewUngrouped.length > 0 && (
-          <Rail color="#000" bar={barColor(previewUngrouped)}>
+          <Rail color="#000" bar={barColor}>
             {previewUngrouped.map((tab) => renderWorkspace(tab, numbered.indexOf(tab), false))}
           </Rail>
         )}
