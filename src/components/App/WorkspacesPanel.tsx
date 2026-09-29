@@ -229,9 +229,9 @@ const GroupRows: React.FC<{
 // ml + px-1 + the rail's width, less the card's mx-1, so the rail's right gutter
 // matches its left, and py is that same 12.5px. The bar is placed by `place`.
 const Rail: React.FC<{ color: string; bar: string; clip?: boolean; children: React.ReactNode }> = ({ color, bar, clip, children }) => (
-  <div data-rail="" className={`relative min-w-0 ml-[8.5px] ${clip ? "overflow-hidden" : ""}`}>
+  <div data-rail="" className={`relative min-w-0 ml-[7.5px] ${clip ? "overflow-hidden" : ""}`}>
     {/* Every rail's bar tracks the same card, so clipped to their tracks they read as one bar passing behind the gaps. */}
-    <span aria-hidden data-rail-track="" className="absolute inset-y-0 left-0 w-[6px] rounded-full overflow-hidden" style={{ background: color }}>
+    <span aria-hidden data-rail-track="" className="absolute inset-y-0 left-0 w-[8px] rounded-full overflow-hidden" style={{ background: color }}>
       <span
         data-rail-bar=""
         className="absolute inset-x-0 top-0 rounded-full opacity-0 transition-[transform,height] duration-200 ease-out"
@@ -240,7 +240,7 @@ const Rail: React.FC<{ color: string; bar: string; clip?: boolean; children: Rea
     </span>
     {/* Padding here, not on the grid item: border-box floors that box at
         its padding, so the 0fr collapse would leave 25px behind. */}
-    <div className="pl-[14.5px] py-[12.5px] [&>*:last-child]:mb-0 [&>*:last-child>*>*]:mb-0">{children}</div>
+    <div className="pl-[15.5px] py-[12.5px] [&>*:last-child]:mb-0 [&>*:last-child>*>*]:mb-0">{children}</div>
   </div>
 );
 
