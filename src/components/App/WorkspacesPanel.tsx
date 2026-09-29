@@ -228,8 +228,6 @@ const GroupRows: React.FC<{
 // root font-size) + half of StackCaret size={11}, less half the rail. pl = that
 // ml + px-1 + the rail's width, less the card's mx-1, so the rail's right gutter
 // matches its left, and py is that same 12.5px. The bar is placed by `place`.
-const BAR_INSET = 6;
-
 const Rail: React.FC<{ color: string; bar: string; clip?: boolean; children: React.ReactNode }> = ({ color, bar, clip, children }) => (
   <div data-rail="" className={`relative min-w-0 ml-[8.5px] ${clip ? "overflow-hidden" : ""}`}>
     <span aria-hidden className="absolute inset-y-0 left-0 w-[6px] rounded-full" style={{ background: color }} />
@@ -441,8 +439,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         bar.style.opacity = "0";
         return;
       }
-      bar.style.transform = `translateY(${card.getBoundingClientRect().top - rail.getBoundingClientRect().top + BAR_INSET}px)`;
-      bar.style.height = `${Math.max(0, card.offsetHeight - 2 * BAR_INSET)}px`;
+      bar.style.transform = `translateY(${card.getBoundingClientRect().top - rail.getBoundingClientRect().top}px)`;
+      bar.style.height = `${card.offsetHeight}px`;
       bar.style.opacity = "1";
     });
     const target = activeChip ?? { dir: currentDirectory, id: currentDirectory };
