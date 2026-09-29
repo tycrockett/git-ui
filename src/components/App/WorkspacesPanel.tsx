@@ -234,7 +234,7 @@ const Rail: React.FC<{ color: string; bar: string; clip?: boolean; children: Rea
     <span aria-hidden data-rail-track="" className="absolute inset-y-0 left-0 w-[8px] rounded-full overflow-hidden" style={{ background: color }}>
       <span
         data-rail-bar=""
-        className="absolute inset-x-0 top-0 rounded-full opacity-0 transition-[transform,height] duration-200 ease-out"
+        className="absolute inset-x-0 rounded-full opacity-0"
         style={{ background: bar }}
       />
     </span>
@@ -449,8 +449,19 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         bar.style.opacity = "0";
         return;
       }
-      bar.style.transform = `translateY(${span.top - track.getBoundingClientRect().top}px)`;
-      bar.style.height = `${span.bottom - span.top}px`;
+      const t = track.getBoundingClientRect();
+      const top = span.top - t.top;
+      const prev = bar.dataset.top === undefined ? top : Number(bar.dataset.top);
+      const lead = "220ms var(--ease-spring-soft)";
+      const trail = "380ms var(--ease-spring-soft) 60ms";
+      // Leading edge runs ahead and the trailing one catches up, so the bar stretches like CycleDots' goo.
+      bar.style.transition =
+        top > prev ? `bottom ${lead}, top ${trail}, opacity 200ms`
+        : top < prev ? `top ${lead}, bottom ${trail}, opacity 200ms`
+        : `top ${lead}, bottom ${lead}, opacity 200ms`;
+      bar.dataset.top = String(top);
+      bar.style.top = `${top}px`;
+      bar.style.bottom = `${t.bottom - span.bottom}px`;
       bar.style.opacity = "1";
     });
     const target = activeChip ?? { dir: currentDirectory, id: currentDirectory };
