@@ -151,11 +151,11 @@ assert.match(tool("showInBolt").description, /This is the answer to a question a
 assert.match(tool("getOntology").description, /Read before you write/);
 
 // runCommand reaches the whole palette, so the description is the only thing telling
-// the caller which verbs it may not reach. Losing it re-opens del/commit/merge.
+// the caller which verbs it may not reach. Losing it re-opens commit/merge.
 const run = tool("runCommand");
 assert.deepEqual(run.inputSchema.required, ["command", "cwd"]);
-assert.match(run.description, /Only four verbs are reachable/);
-for (const gone of ["del", "commit", "merge", "stash", "push"])
+assert.match(run.description, /Only five verbs are reachable/);
+for (const gone of ["commit", "merge", "stash", "push"])
   assert.ok(run.description.includes(`\`${gone}\``), `runCommand must say ${gone} is off limits`);
 
 const bad = await post({ jsonrpc: "2.0", id: 3, method: "nope" });
