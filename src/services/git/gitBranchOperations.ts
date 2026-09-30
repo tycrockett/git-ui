@@ -116,24 +116,29 @@ export const prune = async (context: CommandContext): Promise<void> => {
 const pullWithStats = async (
   context: CommandContext,
   fromBranch: string
-): Promise<string> => {
+): Promise<string | null> => {
   const before = await gitCommand(["rev-parse", "HEAD"], context.directory);
   try {
     await exec(context, `git pull origin ${fromBranch}`, []);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (!message.includes("would be overwritten by merge")) throw err;
+    if (!message.includes("would be overwritten by merge") || !context.add) throw err;
     const files = message
       .split("\n")
       .filter((line) => /^\s+\S/.test(line) && !line.includes("->"))
-      .map((line) => `  ${line.trim()}`);
-    throw new Error(
-      [
-        `Can't pull ${fromBranch}: ${context.directory} has uncommitted changes to files ${fromBranch} changed:`,
-        ...files,
-        `Commit or stash them in ${context.directory}, then run update again.`,
-      ].join("\n")
-    );
+      .map((line) => line.trim());
+    const folder = context.directory.split("/").pop();
+    context.add({
+      type: "conflict",
+      key: "pullBlocked",
+      message: `Can't pull ${fromBranch} — uncommitted changes in ${folder} would be overwritten`,
+      data: {
+        files,
+        directory: context.directory,
+        hint: `Commit or stash these in ${context.directory}, then run update again.`,
+      },
+    });
+    return null;
   }
   const stat = await gitCommand(["diff", "--shortstat", before, "HEAD"], context.directory);
   if (!stat) return "";
@@ -167,6 +172,7 @@ export const update = async (context: CommandContext): Promise<boolean> => {
       });
     }
     const stats = await pullWithStats(context, fromBranch);
+    if (stats === null) return false;
     if (context.add) {
       context.add({
         type: "git-message",
@@ -192,6 +198,7 @@ export const update = async (context: CommandContext): Promise<boolean> => {
       });
     }
     const stats = await pullWithStats(pullContext, fromBranch);
+    if (stats === null) return false;
     if (context.add) {
       context.add({
         type: "git-message",
@@ -221,6 +228,10 @@ export const update = async (context: CommandContext): Promise<boolean> => {
       });
     }
     const stats = await pullWithStats(context, fromBranch);
+    if (stats === null) {
+      await exec(context, `git checkout ${currentBranch}`, []);
+      return false;
+    }
     if (context.add) {
       context.add({
         type: "git-message",

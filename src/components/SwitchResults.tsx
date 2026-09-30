@@ -24,6 +24,7 @@ import {
   ArchiveIcon,
   XIcon,
   WarningIcon,
+  ArrowRightIcon,
   XCircleIcon,
 } from "@phosphor-icons/react";
 import { useMemo, useCallback, useState, useEffect } from "react";
@@ -964,6 +965,12 @@ export const Results = ({
               </p>
             ))}
           </div>
+          {result.data?.hint ? (
+            <div className="flex items-start gap-2 mt-2 pt-2 border-t border-white/10">
+              <ArrowRightIcon size={14} className="flex-shrink-0 mt-[3px] text-cyan-400" weight="bold" />
+              <p className="text-xs leading-5 break-words" style={{ color: "#fff" }}>{result.data.hint}</p>
+            </div>
+          ) : null}
         </div>
       ) : null}
       {result.type === "direct" ? (
