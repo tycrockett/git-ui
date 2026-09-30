@@ -171,7 +171,7 @@ export const deleteBranch = async (context: FullCommandContext): Promise<void> =
     // orphan, "Cancel" aborts the deletion entirely.
     if (context.requestCloseTab) {
       const tabName = worktreePath.split("/").pop() || branchToDelete;
-      context.requestCloseTab({ name: tabName, path: worktreePath }, performDeletion);
+      await context.requestCloseTab({ name: tabName, path: worktreePath }, performDeletion);
       return;
     }
 
