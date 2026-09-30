@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ArrowUpIcon, TerminalIcon, XIcon } from "@phosphor-icons/react";
-import { ME, boltPaletteAtom, cancelChoicesAtom, pickChoiceAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, postAtom, revealMemberAtom, settleResultAtom } from "../../stores/fleetStore";
+import { ME, boltPaletteAtom, pickChoiceAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, postAtom, revealMemberAtom, settleResultAtom } from "../../stores/fleetStore";
 import { boltCommandsAtom, chatBoltAtom, composeSendAtom, isScript, submitBoltAtom, type ComposeSelf } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
 import { createCommandRegistry, isNonResultCommand } from "../../services/commands";
@@ -34,7 +34,6 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
   const post = useSetAtom(postAtom);
   const settleResult = useSetAtom(settleResultAtom);
   const pickChoice = useSetAtom(pickChoiceAtom);
-  const cancelChoices = useSetAtom(cancelChoicesAtom);
   const setThread = useSetAtom(hubThreadAtom);
   const [text, setText] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
@@ -171,9 +170,6 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     setText("");
     refocus();
   };
-
-  // Closing the composer answers any card still waiting on it.
-  useEffect(() => () => cancelChoices(), [cancelChoices]);
 
   // Palette results are one shared record, so a run keeps only the items stamped after it started.
   useEffect(() => {

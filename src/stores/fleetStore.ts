@@ -507,8 +507,13 @@ export async function initHubThread(): Promise<() => void> {
     if (threadTimer) clearTimeout(threadTimer);
     threadTimer = setTimeout(flushHubThread, 500);
   });
+  // Keyed to the atom, not the Palette's unmount: StrictMode's dev remount would cancel a card the moment it opens.
+  const unsubPalette = store.sub(boltPaletteAtom, () => {
+    if (!store.get(boltPaletteAtom)) store.set(cancelChoicesAtom);
+  });
   return () => {
     unsub();
+    unsubPalette();
     window.removeEventListener("beforeunload", flushHubThread);
   };
 }
