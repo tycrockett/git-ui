@@ -100,12 +100,15 @@ function App() {
     onConfirm?: () => Promise<boolean>;
   } | null>(null);
 
+  const fromMcp = useRef(false);
   // Single entry point for opening the CloseTabModal — used by the tab's X
   // button, the cmd+shift+x shortcut, and commands (e.g. `del -b`). When
   // `onConfirm` is supplied it runs for both "Close all" and "Close tab"; only
   // "Cancel" skips it.
   const requestCloseTab = useCallback(
     (tab: Tab, onConfirm?: () => Promise<boolean>) => {
+      // Claude asked for the delete outright, so there is no one to answer the modal.
+      if (fromMcp.current) return closeAll({ tab: normalizeTab(tab), onConfirm });
       setCloseModal({ tab: normalizeTab(tab), onConfirm });
     },
     [],
@@ -311,7 +314,12 @@ function App() {
 
   useMcpBridge(async (cmd: string) => {
     lastCommandError.current = null;
-    await wrappedSubmit(cmd, setCmd);
+    fromMcp.current = true;
+    try {
+      await wrappedSubmit(cmd, setCmd);
+    } finally {
+      fromMcp.current = false;
+    }
     return lastCommandError.current;
   });
 
@@ -438,6 +446,10 @@ function App() {
     const m = closeModal;
     if (!m) return;
     setCloseModal(null);
+    await closeAll(m);
+  };
+
+  const closeAll = async (m: { tab: Tab; onConfirm?: () => Promise<boolean> }) => {
     const removed = dropTabFromSettings(m.tab);
     // Tear down the workspace while still in it (kills its live terminals)
     // before onConfirm switches the active directory away.
