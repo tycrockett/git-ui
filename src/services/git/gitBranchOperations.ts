@@ -118,7 +118,23 @@ const pullWithStats = async (
   fromBranch: string
 ): Promise<string> => {
   const before = await gitCommand(["rev-parse", "HEAD"], context.directory);
-  await exec(context, `git pull origin ${fromBranch}`, []);
+  try {
+    await exec(context, `git pull origin ${fromBranch}`, []);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (!message.includes("would be overwritten by merge")) throw err;
+    const files = message
+      .split("\n")
+      .filter((line) => /^\s+\S/.test(line) && !line.includes("->"))
+      .map((line) => `  ${line.trim()}`);
+    throw new Error(
+      [
+        `Can't pull ${fromBranch}: ${context.directory} has uncommitted changes to files ${fromBranch} changed:`,
+        ...files,
+        `Commit or stash them in ${context.directory}, then run update again.`,
+      ].join("\n")
+    );
+  }
   const stat = await gitCommand(["diff", "--shortstat", before, "HEAD"], context.directory);
   if (!stat) return "";
   const adds = stat.match(/(\d+) insertion/)?.[1] ?? "0";
