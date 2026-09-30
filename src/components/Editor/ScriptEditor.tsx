@@ -260,7 +260,15 @@ export const ScriptEditor: React.FC<Props> = ({
       const n = open.items.length;
       if (e.key === "ArrowDown") setSel((s) => (s + 1) % n);
       else if (e.key === "ArrowUp") setSel((s) => (s - 1 + n) % n);
-      else if (e.key === "Enter" || e.key === "Tab") accept(open.items[Math.min(sel, n - 1)]);
+      else if (e.key === "Enter" || e.key === "Tab") {
+        const s = open.items[Math.min(sel, n - 1)];
+        if (e.key === "Enter" && onEnter && !e.shiftKey && s.label === before) {
+          e.preventDefault();
+          onEnter();
+          return;
+        }
+        accept(s);
+      }
       else if (e.key === "Escape") setDismissedAt(open.from);
       else return;
       e.preventDefault();
