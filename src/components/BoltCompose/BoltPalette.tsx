@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ArrowUpIcon, TerminalIcon, XIcon } from "@phosphor-icons/react";
-import { ME, boltPaletteAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, postAtom, revealMemberAtom, settleResultAtom } from "../../stores/fleetStore";
+import { ME, boltPaletteAtom, cancelChoicesAtom, pickChoiceAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, postAtom, revealMemberAtom, settleResultAtom } from "../../stores/fleetStore";
 import { boltCommandsAtom, chatBoltAtom, composeSendAtom, isScript, submitBoltAtom, type ComposeSelf } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
 import { createCommandRegistry, isNonResultCommand } from "../../services/commands";
 import { normalizeTab } from "../../stores/directoryStore";
 import { helpGroups } from "../../services/commands/helpMetadata";
 import { ScriptEditor, PREFIX_COLORS } from "../Editor/ScriptEditor";
-import { JobCard, PostCard, ResultCard, useNow } from "../Editor/FleetPage";
+import { ChoiceCard, JobCard, PostCard, ResultCard, useNow } from "../Editor/FleetPage";
 
 const SHOWN = 60;
 const WELL = { background: "rgba(0,0,0,0.35)" };
@@ -33,6 +33,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
   const reveal = useSetAtom(revealMemberAtom);
   const post = useSetAtom(postAtom);
   const settleResult = useSetAtom(settleResultAtom);
+  const pickChoice = useSetAtom(pickChoiceAtom);
+  const cancelChoices = useSetAtom(cancelChoicesAtom);
   const setThread = useSetAtom(hubThreadAtom);
   const [text, setText] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
@@ -93,6 +95,13 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
 
   const plan = ((): { say: string; send?: () => void; echo?: boolean; keyword?: string; note?: string } => {
     const t = text.trim();
+    const open = thread.filter((e): e is Extract<typeof e, { kind: "choice" }> => e.kind === "choice" && !e.done);
+    const choice = open[open.length - 1];
+    if (choice) {
+      const option = choice.options.find((o) => o.key.toLowerCase() === t.toLowerCase());
+      if (option) return { say: `picks ${option.label}`, send: () => pickChoice({ id: choice.id, key: option.key }) };
+      if (!t) return { say: `${choice.title} · type ${choice.options.map((o) => o.key).join(" / ")}` };
+    }
     if (!t) return { say: "/command · @handle message · #script · :keyword · shell" };
     if (t.startsWith(":")) {
       const rest = t.slice(1);
@@ -163,6 +172,9 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     refocus();
   };
 
+  // Closing the composer answers any card still waiting on it.
+  useEffect(() => () => cancelChoices(), [cancelChoices]);
+
   // Palette results are one shared record, so a run keeps only the items stamped after it started.
   useEffect(() => {
     const p = pending.current;
@@ -204,6 +216,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
               <JobCard entry={e} now={now} />
             ) : e.kind === "result" ? (
               <ResultCard entry={e} onRunCommand={(c: string) => runRef.current(c)} metadata={metadata} />
+            ) : e.kind === "choice" ? (
+              <ChoiceCard entry={e} />
             ) : e.kind === "spawn" ? (
               <button
                 onClick={() => reveal({ cwd: e.cwd, sessionId: e.sessionId })}

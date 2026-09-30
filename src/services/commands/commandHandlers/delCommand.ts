@@ -4,7 +4,7 @@ import { deleteBranch } from "./branchCommand";
 import { dropStash } from "./stashCommand";
 
 // No prune flag here on purpose: deleting a branch with a worktree defers
-// behind CloseTabModal, so a chained prune would run before the delete lands.
+// behind the close-tab choice, so a chained prune would run before the delete lands.
 export const delCommand = async (
   context: FullCommandContext
 ): Promise<void> => {

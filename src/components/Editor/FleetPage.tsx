@@ -20,6 +20,7 @@ import {
   ME,
   openHopAtom,
   parsePost,
+  pickChoiceAtom,
   revealMemberAtom,
   type HubEntry,
   type HubStep,
@@ -233,6 +234,66 @@ export const ResultCard: React.FC<{ entry: Extract<HubEntry, { kind: "result" }>
   );
 };
 
+export const ChoiceCard: React.FC<{ entry: Extract<HubEntry, { kind: "choice" }> }> = ({ entry }) => {
+  const pick = useSetAtom(pickChoiceAtom);
+  const accent = "var(--theme-accent)";
+  return (
+    <Card>
+      <div className="flex items-center gap-2 px-3 pt-2.5 pb-2 min-w-0">
+        <Chip Icon={HandPalmIcon} tone={entry.done ? FG : "var(--theme-warning, #e5c07b)"}>
+          {entry.done ? (entry.picked ? "answered" : "cancelled") : `${entry.title} · needs you`}
+        </Chip>
+        {entry.detail && (
+          <span className="min-w-0 truncate text-[11px]" style={{ color: MUTED }} title={entry.detail}>
+            {entry.detail}
+          </span>
+        )}
+      </div>
+      {entry.options.map((o) => {
+        const chosen = entry.picked === o.key;
+        const tone = o.tone ?? accent;
+        return (
+          <button
+            key={o.key}
+            disabled={entry.done}
+            onClick={() => pick({ id: entry.id, key: o.key })}
+            title={o.hint}
+            className={`w-full px-3 py-1.5 flex items-center gap-2 min-w-0 text-left ${entry.done ? "" : "cursor-pointer hover:bg-white/10"}`}
+            style={{
+              borderTop: `1px solid ${LINE}`,
+              opacity: entry.done && !chosen ? 0.4 : 1,
+              background: chosen ? `color-mix(in srgb, ${tone} 24%, transparent)` : undefined,
+            }}
+          >
+            {o.image && (
+              <img
+                src={o.image}
+                alt=""
+                className="animate-hint-pop flex-shrink-0 rounded"
+                style={{ width: 96, height: 60, objectFit: "cover", objectPosition: "top left", border: `1px solid ${LINE}` }}
+              />
+            )}
+            <kbd
+              className="flex h-5 min-w-5 flex-shrink-0 items-center justify-center rounded-md border border-b-[3px] px-1 text-[10px] font-bold uppercase"
+              style={{ background: PANEL, borderColor: `color-mix(in srgb, ${tone} 50%, ${LINE})`, color: tone }}
+            >
+              {o.key}
+            </kbd>
+            <span className="flex-shrink-0 text-xs font-semibold" style={{ color: FG }}>
+              {o.label}
+            </span>
+            {o.hint && (
+              <span className="min-w-0 truncate text-[11px]" style={{ color: FAINT }}>
+                {o.hint}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </Card>
+  );
+};
+
 const bubbleOf = (entry: Extract<HubEntry, { kind: "say" | "ask" }>) => {
   const text = entry.text.trimStart();
   if (entry.kind === "say" && entry.error) return "color-mix(in srgb, var(--theme-error, #e06c75) 84%, white)";
@@ -368,6 +429,8 @@ export const FleetPage: React.FC<{ visible: boolean }> = ({ visible }) => {
                 <JobCard key={e.id} entry={e} now={now} />
               ) : e.kind === "result" ? (
                 <ResultCard key={e.id} entry={e} />
+              ) : e.kind === "choice" ? (
+                <ChoiceCard key={e.id} entry={e} />
               ) : e.kind === "spawn" ? (
                 <button
                   key={e.id}

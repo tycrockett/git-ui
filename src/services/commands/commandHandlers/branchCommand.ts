@@ -166,7 +166,7 @@ export const deleteBranch = async (context: FullCommandContext): Promise<void> =
       }
     };
 
-    // Defer to the CloseTabModal so the user chooses how the worktree tab
+    // Defer to the close-tab choice so the user chooses how the worktree tab
     // closes: "Close all" tears down the workspace, "Close tab" leaves it as an
     // orphan, "Cancel" aborts the deletion entirely.
     if (context.requestCloseTab) {

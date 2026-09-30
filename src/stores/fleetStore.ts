@@ -46,7 +46,10 @@ export type HubEntry =
       hop?: { sessionId: string; cwd: string };
       error?: string;
     }
-  | { id: string; kind: "result"; cmd: string; items: any[]; done: boolean; note?: string };
+  | { id: string; kind: "result"; cmd: string; items: any[]; done: boolean; note?: string }
+  | { id: string; kind: "choice"; title: string; detail?: string; options: ChoiceOption[]; picked?: string; done: boolean };
+
+export type ChoiceOption = { key: string; label: string; hint?: string; tone?: string; image?: string };
 
 export const hubThreadAtom = atom<HubEntry[]>([]);
 
@@ -473,12 +476,18 @@ let threadLoaded = false;
 export function flushHubThread() {
   if (threadTimer) clearTimeout(threadTimer);
   threadTimer = null;
-  if (threadLoaded) void window.store.write(THREAD_FILE, { entries: getDefaultStore().get(hubThreadAtom).slice(-THREAD_KEEP) });
+  if (!threadLoaded) return;
+  // Thumbnails are data URLs; saving them would bloat the file with pictures nobody can act on after a restart.
+  const entries = getDefaultStore()
+    .get(hubThreadAtom)
+    .slice(-THREAD_KEEP)
+    .map((e) => (e.kind === "choice" ? { ...e, options: e.options.map(({ image: _image, ...o }) => o) } : e));
+  void window.store.write(THREAD_FILE, { entries });
 }
 
 // Hops, approvals and palette runs live in memory, so anything mid-flight at shutdown comes back finished.
 const settle = (e: HubEntry): HubEntry => {
-  if (e.kind === "result") return e.done ? e : { ...e, done: true };
+  if (e.kind === "result" || e.kind === "choice") return e.done ? e : { ...e, done: true };
   if (e.kind !== "job") return e;
   const steps = e.steps.map((s) => (s.status === "done" || s.status === "failed" ? s : { ...s, status: "failed" as const }));
   return e.status === "running" ? { ...e, steps, delivered: true, status: "failed", error: e.error ?? "Bolt closed while this was running" } : { ...e, delivered: true };
@@ -505,6 +514,42 @@ export async function initHubThread(): Promise<() => void> {
 }
 
 export const boltPaletteAtom = atom<{ n: number; self: { handle: string; sessionId: string | null } | null } | null>(null);
+
+// Callbacks can't be saved with the thread, so an open choice's answer lives here until it's picked or cancelled.
+const choiceHandlers = new Map<string, { onPick: (key: string | null) => void; opened: boolean }>();
+
+export const askChoiceAtom = atom(
+  null,
+  (get, set, p: { title: string; detail?: string; options: ChoiceOption[]; onPick: (key: string | null) => void }) => {
+    const id = nextId();
+    const opened = !get(boltPaletteAtom);
+    choiceHandlers.set(id, { onPick: p.onPick, opened });
+    set(postAtom, { id, kind: "choice", title: p.title, detail: p.detail, options: p.options, done: false });
+    if (opened) set(boltPaletteAtom, { n: Date.now(), self: null });
+    return id;
+  },
+);
+
+export const pickChoiceAtom = atom(null, (get, set, p: { id: string; key: string }) => {
+  const handler = choiceHandlers.get(p.id);
+  if (!handler) return;
+  choiceHandlers.delete(p.id);
+  patch(get, set, p.id, (e) => (e.kind === "choice" ? { ...e, picked: p.key, done: true } : e));
+  if (handler.opened) set(boltPaletteAtom, null);
+  handler.onPick(p.key);
+});
+
+export const cancelChoicesAtom = atom(null, (get, set) => {
+  if (choiceHandlers.size === 0) return;
+  const open = [...choiceHandlers.entries()];
+  choiceHandlers.clear();
+  set(hubThreadAtom, get(hubThreadAtom).map((e) => (e.kind === "choice" && !e.done ? { ...e, done: true } : e)));
+  for (const [, h] of open) h.onPick(null);
+});
+
+export const patchChoiceImagesAtom = atom(null, (get, set, p: { id: string; images: Record<string, string> }) =>
+  patch(get, set, p.id, (e) => (e.kind === "choice" && !e.done ? { ...e, options: e.options.map((o) => (p.images[o.key] ? { ...o, image: p.images[o.key] } : o)) } : e)),
+);
 
 // What a terminal calls to reach the fleet. The answer goes back as the tool's result rather
 // than into its screen, so asking costs the caller nothing but the wait.

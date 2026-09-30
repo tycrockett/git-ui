@@ -9,7 +9,7 @@ import { useLspDiagnostics } from "./hooks/useLspDiagnostics";
 import { useMcpBridge } from "./hooks/useMcpBridge";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { usePorts } from "./common/usePorts";
-import { CloseTabModal, WorkspacesPanel, SidebarTabs, SidebarFooter, ResultsDropdown } from "./components/App";
+import { WorkspacesPanel, SidebarTabs, SidebarFooter, ResultsDropdown } from "./components/App";
 import {
   useCommandExecution,
   useKeyboardShortcuts,
@@ -49,7 +49,7 @@ import {
 import { EditorPanel, EmptyState } from "./components/Editor";
 import { BookmarkView } from "./components/BookmarkView";
 import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "./stores/bookmarkViewStore";
-import { boltPaletteAtom, enterFleetAtom, flushHubThread, ingestAsksAtom, initHubThread } from "./stores/fleetStore";
+import { askChoiceAtom, boltPaletteAtom, enterFleetAtom, patchChoiceImagesAtom, flushHubThread, ingestAsksAtom, initHubThread } from "./stores/fleetStore";
 import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
@@ -86,7 +86,7 @@ import { BoltPalette } from "./components/BoltCompose/BoltPalette";
 import { PrStatusBox } from "./components/PrStatus/PrStatusBox";
 import { PaneOverlay } from "./components/PaneOverlay/PaneOverlay";
 import { WorkspaceOverlay } from "./components/WorkspaceOverlay/WorkspaceOverlay";
-import { BrowserOverlay } from "./components/BrowserOverlay/BrowserOverlay";
+import { matchThumbnails } from "./services/browserThumbs";
 
 // The cmd+; Bolt palette replaced it; kept so it can come back.
 const SHOW_RESULTS_DROPDOWN = false;
@@ -95,20 +95,30 @@ function App() {
   const [settings, setSettings] = useAtom(settingsAtom);
   const [, closeWorkspace] = useAtom(closeWorkspaceAtom);
   const orphanedWorkspaces = useAtomValue(orphanedWorkspacesAtom);
-  const [closeModal, setCloseModal] = useState<{
-    tab: Tab;
-    onConfirm?: () => Promise<boolean>;
-  } | null>(null);
+  const askChoice = useSetAtom(askChoiceAtom);
 
-  // Single entry point for opening the CloseTabModal — used by the tab's X
-  // button, the cmd+shift+x shortcut, and commands (e.g. `del -b`). When
-  // `onConfirm` is supplied it runs for both "Close all" and "Close tab"; only
-  // "Cancel" skips it.
+  // Single entry point for the close-tab choice in the Bolt composer — used by
+  // the tab's X button, the cmd+shift+x shortcut, and commands (e.g. `del -b`).
+  // When `onConfirm` is supplied it runs for both "Close all" and "Close tab";
+  // only "Cancel" (or closing the composer) skips it.
   const requestCloseTab = useCallback(
-    (tab: Tab, onConfirm?: () => Promise<boolean>) => {
-      setCloseModal({ tab: normalizeTab(tab), onConfirm });
+    (raw: Tab, onConfirm?: () => Promise<boolean>) => {
+      const tab = normalizeTab(raw);
+      askChoice({
+        title: "Close tab",
+        detail: tab.name,
+        options: [
+          { key: "a", label: "Close all", hint: "Close the tab and all files & terminals in it", tone: "var(--theme-error)" },
+          { key: "s", label: "Close tab", hint: "Remove the tab but keep its files & terminals", tone: "var(--theme-accent)" },
+          { key: "d", label: "Cancel", hint: "Keep the tab", tone: "var(--theme-fg-muted)" },
+        ],
+        onPick: (key) => {
+          if (key === "a") void closeTabAll(tab, onConfirm);
+          else if (key === "s") void closeTabOnly(tab, onConfirm);
+        },
+      });
     },
-    [],
+    [askChoice],
   );
   const [cmd, setCmd] = useState<string>("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -140,6 +150,34 @@ function App() {
     void loadMru();
     void loadCommandHistory();
   }, [loadSettings, loadTheme, loadKeybindings, loadSession, loadTreeState, loadOntology, loadSnippets, loadMru, loadCommandHistory]);
+
+  // Window ids and titles go stale the moment anyone touches a browser, so the
+  // list is fetched per open rather than cached.
+  const patchChoiceImages = useSetAtom(patchChoiceImagesAtom);
+  useEffect(
+    () =>
+      window.browsers.onPick(async (url) => {
+        const list = await window.browsers.list().catch(() => []);
+        // Nothing to choose from (Automation permission denied, say) — a null target
+        // makes main fall back to the OS default rather than swallowing the open.
+        if (list.length === 0) return void window.browsers.open(null, url);
+        const id = askChoice({
+          title: "Open in",
+          detail: url,
+          options: list.map((t) => ({ key: t.key, label: t.app, hint: t.title })),
+          onPick: (key) => {
+            const target = list.find((t) => t.key === key);
+            if (target) void window.browsers.open(target, url);
+          },
+        });
+
+        // Thumbnails are strictly second: the card is already up, so a slow capture only delays the pictures.
+        if (!list.some((t) => t.windowId !== null)) return;
+        const sources = await window.browsers.thumbnails().catch(() => []);
+        patchChoiceImages({ id, images: matchThumbnails(list, sources) });
+      }),
+    [askChoice, patchChoiceImages],
+  );
 
   // LSP diagnostics listener
   useLspDiagnostics();
@@ -426,24 +464,18 @@ function App() {
 
   // The tab goes first so the strip reacts to the answer, not to the git work
   // behind it; onConfirm reporting false puts it back where it was.
-  const handleCloseTabOnly = async () => {
-    const m = closeModal;
-    if (!m) return;
-    setCloseModal(null);
-    const removed = dropTabFromSettings(m.tab);
-    if (m.onConfirm && (await m.onConfirm()) === false) restoreTabInSettings(removed);
+  const closeTabOnly = async (tab: Tab, onConfirm?: () => Promise<boolean>) => {
+    const removed = dropTabFromSettings(tab);
+    if (onConfirm && (await onConfirm()) === false) restoreTabInSettings(removed);
   };
 
-  const handleCloseAll = async () => {
-    const m = closeModal;
-    if (!m) return;
-    setCloseModal(null);
-    const removed = dropTabFromSettings(m.tab);
+  const closeTabAll = async (tab: Tab, onConfirm?: () => Promise<boolean>) => {
+    const removed = dropTabFromSettings(tab);
     // Tear down the workspace while still in it (kills its live terminals)
     // before onConfirm switches the active directory away.
     const activeDirectory = getDefaultStore().get(settingsAtom).directory;
-    closeWorkspace({ path: m.tab.path, activeDirectory });
-    if (m.onConfirm && (await m.onConfirm()) === false) restoreTabInSettings(removed);
+    closeWorkspace({ path: tab.path, activeDirectory });
+    if (onConfirm && (await onConfirm()) === false) restoreTabInSettings(removed);
   };
 
   const groups: string[] = useMemo(() => settings.groups || [], [settings.groups]);
@@ -825,13 +857,6 @@ function App() {
       <WorkspaceOverlay
         onSwitch={(path) => void wrappedSubmit(`cd ${path} --absolute`, setCmd)}
         onClose={requestCloseTab}
-      />
-      <BrowserOverlay />
-      <CloseTabModal
-        tab={closeModal?.tab ?? null}
-        onCloseAll={handleCloseAll}
-        onCloseTab={handleCloseTabOnly}
-        onCancel={() => setCloseModal(null)}
       />
     </div>
   );
