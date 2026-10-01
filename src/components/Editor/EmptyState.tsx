@@ -15,7 +15,7 @@ import {
   CodeIcon,
 } from "@phosphor-icons/react";
 
-const BOLT_PAGES: { label: string; page: BoltPage; icon: Icon }[] = [
+export const BOLT_PAGES: { label: string; page: BoltPage; icon: Icon }[] = [
   { label: "Board", page: "fleet", icon: ChatsCircleIcon },
   { label: "Scripts", page: "boltManager", icon: CodeIcon },
 ];

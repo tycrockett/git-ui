@@ -243,6 +243,7 @@ export function EditorPanel() {
               <EditorGroup
                 group={group}
                 isActive={group.id === columns.activeGroupId}
+                isLast={i === columns.groups.length - 1}
               />
             </div>
           </div>

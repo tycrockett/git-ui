@@ -16,7 +16,11 @@ import {
   termBg,
   isPanelMode,
   panelTabLabel,
+  liveColumnsDirAtom,
+  FLEET_DIR,
 } from "../../stores/editorStore";
+import { enterFleetAtom } from "../../stores/fleetStore";
+import { BOLT_PAGES } from "./EmptyState";
 import type { EditorGroup as EditorGroupData, PanelMode } from "../../stores/editorStore";
 import { MonacoEditor } from "./MonacoEditor";
 import { TerminalTab } from "./TerminalTab";
@@ -118,9 +122,12 @@ function TerminalTabInfo({
 interface EditorGroupProps {
   group: EditorGroupData;
   isActive: boolean;
+  isLast: boolean;
 }
 
-export function EditorGroup({ group, isActive }: EditorGroupProps) {
+export function EditorGroup({ group, isActive, isLast }: EditorGroupProps) {
+  const onBolt = useAtomValue(liveColumnsDirAtom) === FLEET_DIR;
+  const enterFleet = useSetAtom(enterFleetAtom);
   const [, setActiveGroup] = useAtom(setActiveGroupAtom);
   const [, switchTab] = useAtom(switchTabAtom);
   const [, closeTab] = useAtom(closeTabAtom);
@@ -398,6 +405,21 @@ export function EditorGroup({ group, isActive }: EditorGroupProps) {
             >
               <FloppyDisk size={14} />
             </button>
+          </div>
+        )}
+        {onBolt && isLast && (
+          <div data-hint-group="editor-tabs" className="flex items-center gap-0.5 px-2 flex-shrink-0">
+            {BOLT_PAGES.map(({ label, page, icon: PageIcon }) => (
+              <button
+                key={page}
+                onClick={() => enterFleet(page)}
+                className="p-1 cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+                style={{ color: "var(--theme-fg-muted)", borderRadius: 4 }}
+                title={label}
+              >
+                <PageIcon size={14} />
+              </button>
+            ))}
           </div>
         )}
       </div>
