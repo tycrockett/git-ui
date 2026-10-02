@@ -116,7 +116,21 @@ is("create group", strip(parseScript('#create group "feat x" with {wts} as $g').
 is("group needs tabs", parseScript('#create group "feat"').errors[0]?.message, 'expected #create group "name" with {wts} [as $g]');
 is("tab has no target-first form", parseScript('#create {t1} tab "/x"').errors.length, 1);
 is("old words are gone", parseScript("#createWorktrees {t1}").errors[0]?.message, "unknown #createWorktrees");
-is("git-fetch is the git action", (parseScript("#git-fetch {t1}").nodes[0] as any).action, "fetch");
+is("git-fetch runs the palette fetch", (parseScript("#git-fetch {t1}").nodes[0] as any).args, { command: "fetch", target: "{t1}" });
+is("ask typed forks", strip(parseScript('#ask {t1} "names?" as $n:string[]').nodes), [
+  { kind: "fetch", mode: "fork", target: "{t1}", prompt: "names?", into: "n", as: "string[]" },
+]);
+is("ask live", strip(parseScript('#ask live @api "x" as $n:boolean').nodes), [
+  { kind: "fetch", mode: "live", target: "@api", prompt: "x", into: "n", as: "boolean" },
+]);
+is("ask with no target is fresh and raw", strip(parseScript('#ask "sum {a}" as $n').nodes), [
+  { kind: "fetch", mode: "fresh", target: "", prompt: "sum {a}", into: "n" },
+]);
+is("untyped ask of a target is a headless send", strip(parseScript('#ask {t2} "{note}" as $r').nodes), [
+  { kind: "send", text: "{note}", target: "{t2}", mode: "headless", into: "r" },
+]);
+is("ask live needs a target", parseScript('#ask live "x"').errors[0]?.message, "#ask live needs a {target}");
+is("alert wait is approve", strip(parseScript('#alert "ok?" wait').nodes), [{ kind: "approve", say: "ok?" }]);
 is("run is palette", strip(parseScript("#run new x -bw").nodes), [{ kind: "in-app", action: "palette", args: { command: "new x -bw" } }]);
 is("run with a target", strip(parseScript('#run {t1} commit "{msg}"').nodes), [{ kind: "in-app", action: "palette", args: { command: 'commit "{msg}"', target: "{t1}" } }]);
 is("run with a handle", (parseScript("#run @api sync").nodes[0] as any).args, { command: "sync", target: "@api" });

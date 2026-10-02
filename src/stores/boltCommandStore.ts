@@ -22,9 +22,7 @@ import {
 import { addWorkspaceTabs, handleToolCall, runPalette } from "../hooks/useMcpBridge";
 import { normalizeTab, settingsAtom } from "./directoryStore";
 import { ontologyDirectoryAtom } from "./ontologyStore";
-import { update } from "../services/git/gitBranchOperations";
 import { createCommandContext, createCommandRegistry, executeCommand, parseCommand } from "../services/commands";
-import { fetch as gitFetch, push as gitPush } from "../services/git/gitRemoteOperations";
 import {
   answerTail,
   fill,
@@ -264,7 +262,6 @@ async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): P
     return `group ${name}: ${handles.join(", ")}`;
   }
   const member = membersOf(node.args.target ?? "", vars)[0];
-  const git = { directory: member.cwd, args: [], verbose: false };
   switch (node.action) {
     case "createWorktrees": {
       const out = await tool("createWorktrees", {
@@ -292,26 +289,22 @@ async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): P
       if (arg("command")) dispatchToTerminals(store.get, store.set, [sessionId], arg("command"));
       return `terminal opened in ${member.handle}${arg("command") ? `: ${arg("command")}` : ""}`;
     }
-    case "sync":
-      await update(git);
-      return `synced ${member.handle}`;
-    case "fetch":
-      await gitFetch(git);
-      return `fetched ${member.handle}`;
-    case "push":
-      await gitPush(git);
-      return `pushed ${member.handle}`;
   }
 }
 
 async function fetchNode(jobId: string, node: Extract<BoltNode, { kind: "fetch" }>, vars: Vars): Promise<string | string[]> {
-  const prompt = fill(node.prompt, vars) + answerTail(node.into, node.as);
+  const typed = node.as && node.into ? { key: node.into, as: node.as } : null;
+  const prompt = fill(node.prompt, vars) + (typed ? answerTail(typed.key, typed.as) : "");
+  const answer = (text: string, who: string) => {
+    if (!typed) return text;
+    const v = parseAnswer(text, typed.key, typed.as);
+    if (v === null) throw new Error(`no "${typed.key}" in ${who}: ${text.slice(-200)}`);
+    return v;
+  };
   if (node.mode === "fresh") {
     const hop = await runHop(store.get(settingsAtom).directory, prompt, null, jobId);
     if (hop.error) throw new Error(hop.error);
-    const v = parseAnswer(hop.text, node.into, node.as);
-    if (v === null) throw new Error(`no "${node.into}" in the answer: ${hop.text.slice(-200)}`);
-    return v;
+    return answer(hop.text, "the answer");
   }
   const member = membersOf(node.target, vars)[0];
   let text: string;
@@ -328,9 +321,7 @@ async function fetchNode(jobId: string, node: Extract<BoltNode, { kind: "fetch" 
     if (hop.error) throw new Error(hop.error);
     text = hop.text;
   }
-  const v = parseAnswer(text, node.into, node.as);
-  if (v === null) throw new Error(`no "${node.into}" in @${member.handle}'s answer: ${text.slice(-200)}`);
-  return v;
+  return answer(text, `@${member.handle}'s answer`);
 }
 
 function label(node: BoltNode, vars: Vars): string {
@@ -338,7 +329,7 @@ function label(node: BoltNode, vars: Vars): string {
     case "in-app":
       return `${node.action} ${fill(node.args.target || node.args.command || "", vars)}`.trim();
     case "fetch":
-      return `${node.mode === "fresh" ? "prompt" : `fetch ${fill(node.target, vars)}`} → ${node.into}: ${node.as}`;
+      return `ask${node.mode === "fresh" ? "" : ` ${fill(node.target, vars)}`}${node.into ? ` → ${node.into}${node.as ? `: ${node.as}` : ""}` : ""}`;
     case "send":
       return `send ${fill(node.target, vars)}: ${fill(node.text, vars)}`;
     case "read":
@@ -365,7 +356,7 @@ async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<v
         closeStep(jobId, at, "done", await inApp(node, vars));
       } else if (node.kind === "fetch") {
         const v = await fetchNode(jobId, node, vars);
-        vars[node.into] = v;
+        if (node.into) vars[node.into] = v;
         closeStep(jobId, at, "done", Array.isArray(v) ? JSON.stringify(v) : v);
       } else if (node.kind === "send") {
         const text = fill(node.text, vars);

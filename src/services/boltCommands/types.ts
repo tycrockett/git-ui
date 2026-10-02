@@ -1,10 +1,10 @@
-export type InAppAction = "createWorktrees" | "startAgents" | "terminal" | "tab" | "group" | "sync" | "fetch" | "push" | "palette";
+export type InAppAction = "createWorktrees" | "startAgents" | "terminal" | "tab" | "group" | "palette";
 
 export type FetchType = "string" | "string[]" | "number" | "boolean";
 
 export type BoltNode =
   | { id: string; kind: "in-app"; action: InAppAction; args: Record<string, string> }
-  | { id: string; kind: "fetch"; target: string; prompt: string; as: FetchType; into: string; mode: "fork" | "live" | "fresh" }
+  | { id: string; kind: "fetch"; target: string; prompt: string; as?: FetchType; into?: string; mode: "fork" | "live" | "fresh" }
   | { id: string; kind: "send"; target: string; text: string; mode: "terminal" | "headless"; into?: string }
   | { id: string; kind: "read"; target: string; into?: string }
   | { id: string; kind: "for-each"; over: string; item: string; body: BoltNode[] }
@@ -108,11 +108,8 @@ export type ScriptError = { line: number; message: string };
 
 type Item = { line: number; indent: number; word: string; rest: string };
 
-const ACTION_WORDS: Record<string, InAppAction> = {
-  sync: "sync",
-  "git-fetch": "fetch",
-  push: "push",
-};
+// Old git words, kept so saved scripts still parse; #run {t1} <command> is the spelling now.
+const GIT_WORDS: Record<string, string> = { sync: "sync", "git-fetch": "fetch", push: "push" };
 
 // One table for the parser and the editor's completion, so a word the menu offers is a word the parser reads.
 export const CREATE_OBJECTS: Record<string, { action: InAppAction; quoted: string; bare: boolean; target: boolean; keys: string[]; need: string[]; hint: string }> = {
@@ -126,6 +123,7 @@ export const CREATE_WORDS: Record<string, string> = { from: "parent", in: "group
 const CREATE_SYNTAX = 'expected #create {target} terminal | claude | worktree …, #create tab "path" or #create group "name" with …';
 
 const SYNTAX: Record<string, string> = {
+  ask: '#ask [live] [{t1}] "<question>" [as $var[:type]]',
   fetch: '#fetch [live] {t1} "<question>" as $var[:type]',
   prompt: '#prompt "<prompt>" as $var[:type]',
   send: '#send [headless] "<text>" to {t1} [as $var]',
@@ -133,7 +131,7 @@ const SYNTAX: Record<string, string> = {
   "for-each": "#for-each {list} as $item",
   if: "#if {var} empty | not-empty | = <value>",
   set: '#set $var "<value>"',
-  alert: '#alert "<message>"',
+  alert: '#alert "<message>" [wait]',
 };
 
 // `from main in my cut`: each word's value runs until the next word.
@@ -198,6 +196,15 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
     const m = (re: RegExp) => re.exec(rest);
     const bad = () => (fail(it, `expected ${SYNTAX[it.word]}`), null);
     if (!it.word) return fail(it, "a node starts with #, e.g. #fetch or #send"), null;
+    if (it.word === "ask") {
+      const f = m(/^(live\s+)?(?:([^\s"]+)\s+)?"([\s\S]*)"(?:\s+as\s+\$([\w.-]+)(?::(string\[\]|string|number|boolean))?)?$/i);
+      if (!f) return bad();
+      const [, live, target, prompt, into, as] = f;
+      if (live && !target) return fail(it, "#ask live needs a {target}"), null;
+      // An untyped ask of a target is a headless send, which fans out over a group.
+      if (target && !live && !as) return { id, kind: "send", text: prompt, target, mode: "headless", ...(into ? { into } : {}) };
+      return { id, kind: "fetch", mode: live ? "live" : target ? "fork" : "fresh", target: target ?? "", prompt, ...(into ? { into } : {}), ...(as ? { as: as as FetchType } : {}) };
+    }
     if (it.word === "fetch") {
       const f = m(/^(live\s+)?(\S+)\s+"([\s\S]*)"\s+as\s+\$([\w.-]+)(?::(string\[\]|string|number|boolean))?$/i);
       if (!f) return bad();
@@ -228,8 +235,9 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
     }
     if (it.word === "approve") return { id, kind: "approve", say: rest };
     if (it.word === "alert") {
-      const a = m(/^(["'])([\s\S]*)\1$/);
-      return a ? { id, kind: "alert", say: a[2] } : bad();
+      const a = m(/^(["'])([\s\S]*)\1(\s+wait)?$/);
+      if (!a) return bad();
+      return a[3] ? { id, kind: "approve", say: a[2] } : { id, kind: "alert", say: a[2] };
     }
     if (it.word === "set") {
       const f = m(/^\$([\w.-]+)\s+"([\s\S]*)"$/);
@@ -241,7 +249,6 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       return { id, kind: "in-app", action: "palette", args: { command: r[2], ...(r[1] ? { target: r[1] } : {}) } };
     }
     if (it.word === "else") return fail(it, "#else must follow an #if at the same indent"), null;
-    const action = ACTION_WORDS[it.word];
     if (it.word === "create") {
       const named = /\s+as\s+\$([\w.-]+)$/.exec(rest);
       const body = named ? rest.slice(0, named.index) : rest;
@@ -259,10 +266,11 @@ export function parseScript(script: string): { nodes: BoltNode[]; errors: Script
       if (lead.length > 1 || [...spec.need, ...Object.keys(args)].some((k) => !out[k])) return fail(it, `expected #create ${spec.hint}`), null;
       return { id, kind: "in-app", action: spec.action, args: out };
     }
-    if (!action) return fail(it, `unknown #${it.word}`), null;
+    const command = GIT_WORDS[it.word];
+    if (!command) return fail(it, `unknown #${it.word}`), null;
     const [target = "", ...more] = rest.split(/\s+/);
     if (!target || more.length) return fail(it, `expected #${it.word} {target}`), null;
-    return { id, kind: "in-app", action, args: { target } };
+    return { id, kind: "in-app", action: "palette", args: { command, target } };
   };
 
   return { nodes: block(0, 0).nodes, errors };

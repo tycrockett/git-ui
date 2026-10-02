@@ -7,21 +7,16 @@ import { helpGroups } from "../../services/commands/helpMetadata";
 const PALETTE = helpGroups.flatMap((g) => g.entries);
 
 const NODE_WORDS: Array<[string, string]> = [
-  ['fetch', '[live] {t1} "<question>" as $var:type'],
-  ["prompt", '"<prompt>" as $var:type — headless claude, no target'],
-  ['send', '[headless] "<text>" to {t1} [as $var] — as saves the output'],
+  ["ask", '[live] [{t1}] "<question>" [as $var[:type]] — no target asks a fresh claude, :type parses the answer'],
+  ["send", '"<text>" to {t1} [as $var] — types it into the terminal, as saves the output'],
   ["read", "{t1} [as $var] — latest claude message or shell output"],
   ["create", "{t1} terminal | claude | worktree …, tab \"path\", group \"name\""],
   ["for-each", "{list} as $item — indent the body"],
   ["if", "{var} empty | not-empty | = value"],
   ["else", "under an #if, same indent"],
-  ["approve", "<message> — waits for Continue"],
-  ["alert", '"<message>" — desktop notification, doesn\'t wait'],
+  ["alert", '"<message>" [wait] — desktop notification, wait holds for Continue'],
   ["set", '$var "<value>"'],
-  ["sync", "{t1}"],
-  ["git-fetch", "{t1}"],
-  ["push", "{t1}"],
-  ["run", "[{t1}] <palette command> — runs in t1, else the open workspace"],
+  ["run", "[{t1}] <palette command> — e.g. sync, fetch, push; runs in t1, else the open workspace"],
 ];
 const TYPES = ["string", "string[]", "number", "boolean"];
 const KEYWORD = "#38bdf8";
@@ -115,7 +110,7 @@ export const ScriptEditor: React.FC<Props> = ({
   onEnter,
   showErrors = true,
   autoFocus,
-  placeholder = '#fetch {t1} "write a handoff note for {t2}" as $note:string\n#send "{note}" to {t2}',
+  placeholder = '#ask {t1} "write a handoff note for {t2}" as $note:string\n#send "{note}" to {t2}',
   minHeight = 120,
   boxStyle = { background: "var(--theme-bg-surface)", border: "1px solid var(--theme-border)" },
   fg = "var(--theme-fg)",
