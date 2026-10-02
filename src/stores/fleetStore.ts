@@ -511,9 +511,12 @@ export async function initHubThread(): Promise<() => void> {
   const unsubPalette = store.sub(boltPaletteAtom, () => {
     if (!store.get(boltPaletteAtom)) store.set(cancelChoicesAtom);
   });
+  const directoryAtom = atom((get) => get(settingsAtom).directory);
+  const unsubDir = store.sub(directoryAtom, () => store.set(boltPaletteAtom, null));
   return () => {
     unsub();
     unsubPalette();
+    unsubDir();
     window.removeEventListener("beforeunload", flushHubThread);
   };
 }
