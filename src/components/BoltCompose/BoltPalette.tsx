@@ -162,7 +162,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     if (!plan.send) return;
     if (plan.echo) {
       const id = nextId();
-      post({ id: nextId(), kind: "say", from: ME, text: text.trim() });
+      post({ id: nextId(), kind: "say", from: ME, text: text.trim(), to: self && !text.trim().startsWith("@") ? self.handle : undefined });
       post({ id, kind: "result", cmd: text.trim(), items: [], done: false, note: plan.note });
       pending.current = { id, startedAt: Date.now(), ran: false };
     }

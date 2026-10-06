@@ -316,7 +316,7 @@ export const PostCard: React.FC<{ entry: Extract<HubEntry, { kind: "say" | "ask"
         style={{ background: mine ? bubbleOf(entry) : PANEL, boxShadow: ask ? "inset 0 0 0 1px var(--theme-warning, #e5c07b)" : undefined }}
       >
         {mine ? (
-          <div className="font-bold"><Painted text={entry.text} /></div>
+          <div className="font-bold"><Painted text={entry.kind === "say" && entry.to ? `@${entry.to} ${entry.text}` : entry.text} /></div>
         ) : (
           <div className="whitespace-pre-wrap break-words text-xs leading-5" style={{ color: MUTED }}>
             {entry.text}
