@@ -848,7 +848,11 @@ function App() {
       <HintOverlay />
       <BoltCompose />
       <PrStatusBox
+<<<<<<< Updated upstream
         pr={prDirectory === settings.directory ? pr : null}
+=======
+        pr={pr}
+>>>>>>> Stashed changes
         loading={prLoading}
         directory={settings.directory}
         onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}

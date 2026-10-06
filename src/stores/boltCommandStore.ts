@@ -219,7 +219,22 @@ async function runPaletteIn(member: HubMember, line: string): Promise<string> {
   return [`ran ${line} in ${member.handle}`, ...out].join("\n");
 }
 
-async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): Promise<string> {
+// `{:name}` runs the script whose keyword is name and splices its $return; ":calls" is unreachable by fill, so it carries the call chain.
+async function callScripts(jobId: string, text: string, vars: Vars): Promise<string> {
+  const calls = (vars[":calls"] as string[] | undefined) ?? [];
+  let out = text;
+  for (const [whole, name] of text.matchAll(/\{:([\w.-]+)\}/g)) {
+    const cmd = store.get(boltCommandsAtom).find((c) => c.keyword.toLowerCase() === name.toLowerCase());
+    if (!cmd) throw new Error(`no script :${name}`);
+    if (calls.includes(cmd.keyword)) throw new Error(`:${name} calls itself`);
+    const sub: Vars = { input: "", ":calls": [...calls, cmd.keyword] };
+    await runNodes(jobId, parseScript(cmd.script ?? "").nodes, sub);
+    out = out.replace(whole, paletteSafe(String(sub.return ?? "")));
+  }
+  return out;
+}
+
+async function inApp(jobId: string, node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): Promise<string> {
   const arg = (k: string) => fill(node.args[k] ?? "", vars).trim();
   const tool = async (name: string, args: Record<string, unknown>) => {
     const res = await handleToolCall(name, args);
@@ -228,7 +243,7 @@ async function inApp(node: Extract<BoltNode, { kind: "in-app" }>, vars: Vars): P
     return text;
   };
   if (node.action === "palette") {
-    const line = fill(node.args.command ?? "", vars, paletteSafe).trim();
+    const line = fill(await callScripts(jobId, node.args.command ?? "", vars), vars, paletteSafe).trim();
     if (!node.args.target) {
       const err = await runPalette(line);
       if (err) throw new Error(err);
@@ -353,7 +368,7 @@ async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<v
     const at = openStep(jobId, label(node, vars));
     try {
       if (node.kind === "in-app") {
-        closeStep(jobId, at, "done", await inApp(node, vars));
+        closeStep(jobId, at, "done", await inApp(jobId, node, vars));
       } else if (node.kind === "fetch") {
         const v = await fetchNode(jobId, node, vars);
         if (node.into) vars[node.into] = v;
