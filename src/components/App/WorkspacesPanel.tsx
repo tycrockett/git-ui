@@ -622,7 +622,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               style={{ color: "var(--row-fg-faint, var(--theme-fg-faint))", fontWeight: 400 }}
               title={created ? `Created ${new Date(created).toLocaleString()}` : undefined}
             >
-              {[repoName, showBranch && branch, created && formatAge(Date.now() - created)]
+              {[repoName, created && formatAge(Date.now() - created)]
                 .filter(Boolean)
                 .join(" · ")}
             </span>
@@ -688,6 +688,14 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             <span className="truncate min-w-0 text-sm">{tab.name}</span>
           </div>
         </div>
+        {showBranch && (
+          <div
+            className="truncate pl-4 pr-1 -mt-1.5 pb-1.5 text-[10px]"
+            style={{ color: "var(--row-fg-faint, var(--theme-fg-faint))" }}
+          >
+            {branch}
+          </div>
+        )}
       </>
     );
   };
