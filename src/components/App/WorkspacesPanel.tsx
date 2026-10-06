@@ -668,7 +668,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           </span>
         </div>
         <div
-          className="relative flex items-center gap-2 pl-4 pr-1 py-1.5"
+          className={`relative flex items-center gap-2 pl-4 pr-1 ${showBranch ? "pt-0.5" : "py-1.5"}`}
           style={{
             color: isActive ? activeColor : inactiveColor,
             fontWeight: isActive ? 600 : undefined,
@@ -690,7 +690,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         </div>
         {showBranch && (
           <div
-            className="truncate pl-4 pr-1 -mt-1.5 pb-1.5 text-[10px]"
+            className="truncate pl-4 pr-1 text-[10px] leading-[10px]"
             style={{ color: "var(--row-fg-faint, var(--theme-fg-faint))" }}
           >
             {branch}
