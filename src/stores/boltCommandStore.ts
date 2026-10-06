@@ -437,6 +437,21 @@ async function runNodes(jobId: string, nodes: BoltNode[], vars: Vars): Promise<v
   }
 }
 
+// A palette line's `{:name}`s run as a board job, so their steps show and a failure says why.
+export async function expandScripts(line: string): Promise<string> {
+  if (!/\{:[\w.-]+\}/.test(line)) return line;
+  const jobId = newId("run:");
+  store.set(postAtom, { id: jobId, kind: "job", ask: line, to: "palette", run: "palette", from: null, steps: [], status: "running", startedAt: Date.now() });
+  try {
+    const out = await callScripts(jobId, line, {});
+    patchJob(jobId, (e) => ({ ...e, status: "done", endedAt: Date.now() }));
+    return out;
+  } catch (err: any) {
+    patchJob(jobId, (e) => ({ ...e, status: "failed", error: err?.message || String(err), endedAt: Date.now() }));
+    throw err;
+  }
+}
+
 async function runScript(label: string, script: string, text: string, vars: Vars) {
   const jobId = newId("run:");
   store.set(postAtom, { id: jobId, kind: "job", ask: text, to: label, run: label, from: null, steps: [], status: "running", startedAt: Date.now() });

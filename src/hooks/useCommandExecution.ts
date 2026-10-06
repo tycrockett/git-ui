@@ -12,6 +12,7 @@ import { openTerminalAtom, liveColumnsDirAtom, switchWorkspaceAtom, FLEET_DIR } 
 import { refreshChangesAtom } from "../stores/changesStore";
 import { refreshExpandedAtom } from "../stores/fileTreeStore";
 import { gitStatusRefreshTriggerAtom } from "../stores/gitStatusTriggerStore";
+import { expandScripts } from "../stores/boltCommandStore";
 import type { CommandResult } from "../types/commands";
 import type { Tab } from "../types/app";
 
@@ -72,7 +73,7 @@ export const useCommandExecution = ({
   const [results, setResults] = useState<Record<string, CommandResult>>({});
   const runIdRef = useRef(0);
 
-  const submit = async (cmd: string, setCmd: (cmd: string) => void) => {
+  const submit = async (typed: string, setCmd: (cmd: string) => void) => {
     // Switching directories (tab clicks) and every command all funnel through
     // submit, so a newer submit bumps this run id and any in-flight command
     // becomes stale. Deferred writes gate on isStale() so a slow command can't
@@ -82,6 +83,15 @@ export const useCommandExecution = ({
     const isStale = () => myRun !== runIdRef.current;
     let emitted = false;
     setLoading(true);
+
+    let cmd: string;
+    try {
+      cmd = await expandScripts(typed);
+    } catch (error) {
+      if (!isStale()) setLoading(false);
+      onError?.(error instanceof Error ? error.message : String(error));
+      return;
+    }
 
     // Rewrite @path/to-file → edit path/to-file
     const normalized = cmd.trimStart().startsWith("@")
