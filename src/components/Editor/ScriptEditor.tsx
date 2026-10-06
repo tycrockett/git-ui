@@ -46,7 +46,7 @@ const pill = (color: string): React.CSSProperties => ({
 
 // `known` null paints every {var} as known: a posted script is read, not checked.
 // `lead` paints the first `lead` characters as a Bolt command keyword.
-export function paint(text: string, known: Set<string> | null, nodeColor: string, trailing = true, lead = 0, leadColor = KEYWORD): React.ReactNode[] {
+export function paint(text: string, known: Set<string> | null, nodeColor: string, trailing = true, lead = 0, leadColor = KEYWORD, handleStyle?: React.CSSProperties): React.ReactNode[] {
   const out: React.ReactNode[] = [];
   let last = lead;
   if (lead)
@@ -70,7 +70,7 @@ export function paint(text: string, known: Set<string> | null, nodeColor: string
           ? "#c084fc"
           : "#fbbf24";
     out.push(
-      <span key={at} style={pill(color)}>
+      <span key={at} style={handleStyle && !node && !use && !decl ? handleStyle : pill(color)}>
         {tok}
       </span>,
     );

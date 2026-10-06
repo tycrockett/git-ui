@@ -83,7 +83,7 @@ const Chip: React.FC<{ Icon: Icon; children: React.ReactNode; tone?: string }> =
 
 const Painted: React.FC<{ text: string }> = ({ text }) => (
   <div className="whitespace-pre-wrap break-words text-xs leading-5" style={{ color: FG, fontFamily: isScript(text) ? "var(--font-mono, ui-monospace, Menlo, monospace)" : undefined }}>
-    {paint(text, null, FG, false)}
+    {paint(text, null, FG, false, 0, undefined, { color: "#fff", fontWeight: 700 })}
   </div>
 );
 
