@@ -1,5 +1,5 @@
 import type { CommandContext } from "./gitUtils";
-import { exec } from "./gitUtils";
+import { exec, gitCommand } from "./gitUtils";
 import { getCurrentBranch } from "./gitOperations";
 
 /**
@@ -43,6 +43,8 @@ export const push = async (context: CommandContext, force = false): Promise<void
   const hasRemote = await hasRemoteBranch(currentBranch, context.directory);
   const verb = force ? "Force pushing" : "Pushing";
   const pastVerb = force ? "Force pushed" : "Pushed";
+  const count = parseInt(await gitCommand(["rev-list", "--count", "HEAD", "--not", "--remotes"], context.directory), 10) || 0;
+  const summary = count === 0 ? "nothing new" : `${count} commit${count === 1 ? "" : "s"}`;
 
   if (!hasRemote) {
     if (context.add) {
@@ -76,7 +78,7 @@ export const push = async (context: CommandContext, force = false): Promise<void
       context.add({
         type: "git-message",
         key: "gitPush",
-        message: `${pastVerb} ${currentBranch}`,
+        message: `${pastVerb} ${currentBranch} · ${summary}`,
         icon: "push",
       });
     }
@@ -94,7 +96,7 @@ export const push = async (context: CommandContext, force = false): Promise<void
       context.add({
         type: "git-message",
         key: "gitPush",
-        message: `${pastVerb} ${currentBranch}`,
+        message: `${pastVerb} ${currentBranch} · ${summary}`,
         icon: "push",
       });
     }
