@@ -934,6 +934,9 @@ export const Results = ({
             return <IconComponent size={14} className={`${iconColor} flex-shrink-0 mt-[3px]`} weight={iconWeight} />;
           })()}
           <p className="text-xs leading-5 whitespace-pre-wrap break-words" style={{ color: "#fff" }}>{result.message}</p>
+          {result.detail ? (
+            <p className="text-xs leading-5 ml-auto flex-shrink-0" style={{ color: "rgba(255,255,255,0.5)" }}>{result.detail}</p>
+          ) : null}
         </div>
       ) : null}
       {result.type === "conflict" ? (

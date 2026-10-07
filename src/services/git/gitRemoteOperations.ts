@@ -78,7 +78,8 @@ export const push = async (context: CommandContext, force = false): Promise<void
       context.add({
         type: "git-message",
         key: "gitPush",
-        message: `${pastVerb} ${currentBranch} · ${summary}`,
+        message: `${pastVerb} ${currentBranch}`,
+        detail: summary,
         icon: "push",
       });
     }
@@ -96,7 +97,8 @@ export const push = async (context: CommandContext, force = false): Promise<void
       context.add({
         type: "git-message",
         key: "gitPush",
-        message: `${pastVerb} ${currentBranch} · ${summary}`,
+        message: `${pastVerb} ${currentBranch}`,
+        detail: summary,
         icon: "push",
       });
     }
