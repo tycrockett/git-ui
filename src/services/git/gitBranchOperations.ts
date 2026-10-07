@@ -144,7 +144,7 @@ const pullWithStats = async (
   if (!stat) return "";
   const adds = stat.match(/(\d+) insertion/)?.[1] ?? "0";
   const dels = stat.match(/(\d+) deletion/)?.[1] ?? "0";
-  return ` +${adds} −${dels}`;
+  return `+${adds} −${dels}`;
 };
 
 /**
@@ -177,7 +177,8 @@ export const update = async (context: CommandContext): Promise<boolean> => {
       context.add({
         type: "git-message",
         key: "gitPull",
-        message: `Pulled ${fromBranch}${stats}`,
+        message: `Pulled ${fromBranch}`,
+        detail: stats,
         icon: "pull",
       });
     }
@@ -203,7 +204,8 @@ export const update = async (context: CommandContext): Promise<boolean> => {
       context.add({
         type: "git-message",
         key: "gitPull",
-        message: `Pulled ${fromBranch}${stats}`,
+        message: `Pulled ${fromBranch}`,
+        detail: stats,
         icon: "pull",
       });
     }
@@ -236,7 +238,8 @@ export const update = async (context: CommandContext): Promise<boolean> => {
       context.add({
         type: "git-message",
         key: "gitPull",
-        message: `Pulled ${fromBranch}${stats}`,
+        message: `Pulled ${fromBranch}`,
+        detail: stats,
         icon: "pull",
       });
     }
