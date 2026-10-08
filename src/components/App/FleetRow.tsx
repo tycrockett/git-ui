@@ -45,7 +45,7 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
         className="bolt-row mx-1 p-2 rounded-md cursor-pointer"
         style={{
           background: active ? "#5294b1" : "rgba(255, 255, 255, 0.035)",
-          boxShadow: active ? "0 1px 3px rgba(0, 0, 0, 0.35)" : undefined,
+          boxShadow: "0 1px 3px rgba(0, 0, 0, 0.35)",
           "--chip-scrim": "rgba(0, 0, 0, 0.35)",
           "--chip-fg": "rgba(255, 255, 255, 0.72)",
         } as React.CSSProperties}
