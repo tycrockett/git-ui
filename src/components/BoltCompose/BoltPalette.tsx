@@ -189,19 +189,17 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     if (!loading) refocus();
   }, [loading]);
 
-  const contentRef = useRef<HTMLDivElement>(null);
+  const pinned = useRef<string | null>(null);
 
-  // Cards grow after they mount (output landing, "show all"), so follow the content's height, not the thread.
   useEffect(() => {
+    const mine = thread.findLast((e) => e.kind === "say" && e.from === ME);
+    if (!mine || mine.id === pinned.current) return;
+    pinned.current = mine.id;
     const log = logRef.current;
-    const content = contentRef.current;
-    if (!log || !content) return;
-    const toBottom = () => (log.scrollTop = log.scrollHeight);
-    toBottom();
-    const ro = new ResizeObserver(toBottom);
-    ro.observe(content);
-    return () => ro.disconnect();
-  }, []);
+    const el = log?.querySelector<HTMLElement>(`[data-entry="${mine.id}"]`);
+    if (!log || !el) return;
+    log.scrollTop += el.getBoundingClientRect().top - log.getBoundingClientRect().top - 16;
+  }, [thread]);
 
   // Typing re-renders this component, so the thread is memoized and capped or every keystroke redraws it.
   const log = useMemo(
@@ -263,7 +261,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       <div
         ref={logRef}
         className="flex-1 min-h-0 overflow-y-auto rounded-2xl" style={{ background: "var(--theme-bg)" }}>
-        <div ref={contentRef} className="mx-auto w-full max-w-[720px] px-4 pt-4 pb-[35vh] flex flex-col gap-3">
+        <div className="mx-auto w-full max-w-[720px] px-4 pt-4 pb-[100vh] flex flex-col gap-3">
           {empty && <div className="text-xs leading-5 text-white/70">/ runs a command or a Bolt command, @handle posts to a terminal, # runs a script, : types into a terminal.</div>}
           {log}
         </div>
