@@ -443,6 +443,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       span = { top: peers[0] === card ? t.top : r.top, bottom: peers[peers.length - 1] === card ? t.bottom : r.bottom };
     }
     box.querySelectorAll<HTMLElement>("[data-rail-track]").forEach((track) => {
+      track.style.boxShadow = span && track.parentElement === rail ? "0 1px 3px rgba(0, 0, 0, 0.35)" : "";
       const bar = track.firstElementChild as HTMLElement | null;
       if (!bar) return;
       if (!span) {
