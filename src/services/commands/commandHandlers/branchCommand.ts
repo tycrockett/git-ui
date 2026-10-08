@@ -386,7 +386,7 @@ export const renameCommand = async (
   );
   const tabIndex = tabs.findIndex((t) => t.path === worktreePath);
   if (tabIndex !== -1) {
-    tabs[tabIndex] = { ...tabs[tabIndex], path: newWorktreePath };
+    tabs[tabIndex] = { ...tabs[tabIndex], name: newWorktreePath.split("/").pop() || newWorktreePath, path: newWorktreePath };
     context.setSettings({ ...context.settings, tabs });
   }
 
