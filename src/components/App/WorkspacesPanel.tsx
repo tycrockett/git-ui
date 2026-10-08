@@ -902,23 +902,25 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               data-hint-group="sidebar-chrome"
               onClick={() => togglePinnedSection(previewPinned.some((t) => chipped.has(t.path)))}
               title="Toggle pinned (⌘0)"
-              className="flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+              className="flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] bg-black"
               style={{ color: "var(--theme-fg-faint)" }}
             >
               <StackCaret open={!pinnedCollapsed} chips={pinnedCollapsed && !pinnedChippedCollapsed} size={11} />
-              <span className="text-[10px] font-medium uppercase tracking-wide">Pinned</span>
+              <span className="text-[10px] font-medium uppercase tracking-wide truncate">Pinned</span>
               <CountBadge
                 count={pinnedPartial ? shownPinned.length : pinned.length}
                 of={pinnedPartial ? pinned.length : undefined}
               />
-              {pinnedCollapsed && (
-                <StatusBadge
-                  summary={termSummary(
-                    previewPinned.filter((t) => !shownPinned.includes(t)).map((t) => t.path)
-                  )}
-                  where="pinned workspaces"
-                />
-              )}
+              <span className="ml-auto flex items-center gap-1 flex-shrink-0">
+                {pinnedCollapsed && (
+                  <StatusBadge
+                    summary={termSummary(
+                      previewPinned.filter((t) => !shownPinned.includes(t)).map((t) => t.path)
+                    )}
+                    where="pinned workspaces"
+                  />
+                )}
+              </span>
             </button>
             <div
               className={`grid ${animate ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${shownPinned.length === 0 ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
