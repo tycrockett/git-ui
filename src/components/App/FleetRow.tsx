@@ -42,7 +42,7 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
       <div
         onClick={() => enterFleet()}
         title="Bolt — the board and your Bolt commands"
-        className={`bolt-row ${loading ? "bolt-surge-loop" : active ? "bolt-surge" : ""} flex items-center gap-2.5 rounded-md px-3 py-2.5 cursor-pointer`}
+        className={`bolt-row ${loading ? "bolt-surge-loop" : active ? "bolt-surge" : ""} rounded-md cursor-pointer`}
         style={{
           background: loading
             ? `linear-gradient(55deg, transparent 35%, rgba(255, 255, 255, 0.6) 50%, transparent 65%) -30% 0 / 250% 100% no-repeat, linear-gradient(55deg, #9be5ff, ${ELECTRIC})`
@@ -51,25 +51,27 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
           fontWeight: active || loading ? 600 : undefined,
         }}
       >
-        <LightningIcon size={14} weight="fill" className={`flex-shrink-0 ${loading ? "bolt-strike" : ""}`} style={loading ? undefined : { color: "rgba(92, 211, 255, 0.7)" }} />
-        <span className="truncate text-sm font-bold" style={loading ? undefined : { color: "#fff" }}>Bolt</span>
-        {jobs.length === 0 && (
-          <span className="ml-auto text-[10px] opacity-50" style={{ color: "var(--theme-fg-muted)" }}>
-            {"⌘"}1
-          </span>
-        )}
-        {jobs.length > 0 && (
-          <span
-            className="ml-auto flex items-center gap-1 text-[10px]"
-            title={waiting ? "A run is waiting on you" : `${jobs.length} running`}
-            style={{ color: waiting ? "var(--theme-warning, #e5c07b)" : ON_ELECTRIC }}
-          >
-            {!waiting && <SpinnerIcon size={11} className="animate-spin" />}
-            {waiting ? "waiting" : jobs.length > 1 ? jobs.length : null}
-          </span>
-        )}
+        <div className="flex items-center gap-2.5 px-3 py-2.5">
+          <LightningIcon size={14} weight="fill" className={`flex-shrink-0 ${loading ? "bolt-strike" : ""}`} style={loading ? undefined : { color: "rgba(92, 211, 255, 0.7)" }} />
+          <span className="truncate text-sm font-bold" style={loading ? undefined : { color: "#fff" }}>Bolt</span>
+          {jobs.length === 0 && (
+            <span className="ml-auto text-[10px] opacity-50" style={{ color: "var(--theme-fg-muted)" }}>
+              {"⌘"}1
+            </span>
+          )}
+          {jobs.length > 0 && (
+            <span
+              className="ml-auto flex items-center gap-1 text-[10px]"
+              title={waiting ? "A run is waiting on you" : `${jobs.length} running`}
+              style={{ color: waiting ? "var(--theme-warning, #e5c07b)" : ON_ELECTRIC }}
+            >
+              {!waiting && <SpinnerIcon size={11} className="animate-spin" />}
+              {waiting ? "waiting" : jobs.length > 1 ? jobs.length : null}
+            </span>
+          )}
+        </div>
+        {children}
       </div>
-      {children && <div className="px-3">{children}</div>}
     </div>
   );
 };
