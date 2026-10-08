@@ -42,16 +42,21 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
       <div
         onClick={() => enterFleet()}
         title="Bolt — the board and your Bolt commands"
-        className={`bolt-row ${loading ? "bolt-surge-loop" : active ? "bolt-surge" : ""} rounded-md cursor-pointer`}
+        className="bolt-row rounded-md cursor-pointer"
         style={{
-          background: loading
-            ? `linear-gradient(55deg, transparent 35%, rgba(255, 255, 255, 0.6) 50%, transparent 65%) -30% 0 / 250% 100% no-repeat, linear-gradient(55deg, #9be5ff, ${ELECTRIC})`
-            : `linear-gradient(55deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%) -30% 0 / 250% 100% no-repeat, ${active ? "#5294b1" : "#2a2a2a"}`,
+          background: loading ? `linear-gradient(55deg, #9be5ff, ${ELECTRIC})` : active ? "#5294b1" : "#2a2a2a",
           color: loading ? ON_ELECTRIC : active ? "var(--theme-fg)" : "var(--theme-fg-muted)",
           fontWeight: active || loading ? 600 : undefined,
-        }}
+          "--chip-scrim": "rgba(0, 0, 0, 0.35)",
+          "--chip-fg": "rgba(255, 255, 255, 0.72)",
+        } as React.CSSProperties}
       >
-        <div className="flex items-center gap-2.5 px-3 py-2.5">
+        <div
+          className={`${loading ? "bolt-surge-loop" : active ? "bolt-surge" : ""} flex items-center gap-2.5 rounded-md px-3 py-2.5`}
+          style={{
+            background: `linear-gradient(55deg, transparent 35%, rgba(255, 255, 255, ${loading ? 0.6 : 0.35}) 50%, transparent 65%) -30% 0 / 250% 100% no-repeat, transparent`,
+          }}
+        >
           <LightningIcon size={14} weight="fill" className={`flex-shrink-0 ${loading ? "bolt-strike" : ""}`} style={loading ? undefined : { color: "rgba(92, 211, 255, 0.7)" }} />
           <span className="truncate text-sm font-bold" style={loading ? undefined : { color: "#fff" }}>Bolt</span>
           {jobs.length === 0 && (
