@@ -937,6 +937,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             </div>
           </>
         )}
+        {pinned.length > 0 && tabs.length > 0 && <div className="h-px mb-2" />}
         {previewGroups.map((g) => {
           const collapsed = collapsedGroups.includes(g.name);
           const shown = shownRows(g.name, g.rows);
