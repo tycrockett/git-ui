@@ -194,11 +194,12 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
   useEffect(() => {
     const mine = thread.findLast((e) => e.kind === "say" && e.from === ME);
     if (!mine || mine.id === pinned.current) return;
+    const opening = pinned.current === null;
     pinned.current = mine.id;
     const log = logRef.current;
     const el = log?.querySelector<HTMLElement>(`[data-entry="${mine.id}"]`);
     if (!log || !el) return;
-    log.scrollTop += el.getBoundingClientRect().top - log.getBoundingClientRect().top - 16;
+    log.scrollBy({ top: el.getBoundingClientRect().top - log.getBoundingClientRect().top - 16, behavior: opening ? "instant" : "smooth" });
   }, [thread]);
 
   // Typing re-renders this component, so the thread is memoized and capped or every keystroke redraws it.
