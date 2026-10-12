@@ -171,7 +171,7 @@ export const deleteBranch = async (context: FullCommandContext): Promise<void> =
     // orphan, "Cancel" aborts the deletion entirely.
     if (context.requestCloseTab) {
       const tabName = worktreePath.split("/").pop() || branchToDelete;
-      context.requestCloseTab({ name: tabName, path: worktreePath }, performDeletion);
+      await context.requestCloseTab({ name: tabName, path: worktreePath }, performDeletion);
       return;
     }
 
@@ -386,13 +386,7 @@ export const renameCommand = async (
   );
   const tabIndex = tabs.findIndex((t) => t.path === worktreePath);
   if (tabIndex !== -1) {
-    const oldBase = worktreePath.split("/").pop();
-    const keepName = tabs[tabIndex].name !== oldBase;
-    tabs[tabIndex] = {
-      ...tabs[tabIndex],
-      name: keepName ? tabs[tabIndex].name : newWorktreePath.split("/").pop() || newWorktreePath,
-      path: newWorktreePath,
-    };
+    tabs[tabIndex] = { ...tabs[tabIndex], name: newName, path: newWorktreePath };
     context.setSettings({ ...context.settings, tabs });
   }
 

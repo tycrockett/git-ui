@@ -101,9 +101,12 @@ function App() {
   // the tab's X button, the cmd+shift+x shortcut, and commands (e.g. `del -b`).
   // When `onConfirm` is supplied it runs for both "Close all" and "Close tab";
   // only "Cancel" (or closing the composer) skips it.
+  const fromMcp = useRef(false);
   const requestCloseTab = useCallback(
     (raw: Tab, onConfirm?: () => Promise<boolean>) => {
       const tab = normalizeTab(raw);
+      // Claude asked for the delete outright, so there is no one to answer the choice.
+      if (fromMcp.current) return void closeTabAll(tab, onConfirm);
       askChoice({
         title: "Close tab",
         detail: tab.name,
@@ -349,7 +352,12 @@ function App() {
 
   useMcpBridge(async (cmd: string) => {
     lastCommandError.current = null;
-    await wrappedSubmit(cmd, setCmd);
+    fromMcp.current = true;
+    try {
+      await wrappedSubmit(cmd, setCmd);
+    } finally {
+      fromMcp.current = false;
+    }
     return lastCommandError.current;
   });
 
