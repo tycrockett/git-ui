@@ -56,7 +56,6 @@ const CHECK_ICON: Record<CheckState, CheckStyle> = {
   passed: { Icon: CheckCircleIcon, color: "var(--theme-success)" },
 };
 
-<<<<<<< Updated upstream
 const BADGE_COLOR: Record<PrBadge, string> = {
   failed: "var(--theme-error)",
   running: "var(--theme-warning)",
@@ -71,8 +70,6 @@ const REVIEW_ICON: Record<string, CheckStyle> = {
   "no reviews": { Icon: SealQuestionIcon, color: "var(--theme-fg-faint)" },
 };
 
-=======
->>>>>>> Stashed changes
 export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
   pr,
   loading,
@@ -109,7 +106,6 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
 
   useEffect(() => setMergedPr(null), [directory]);
 
-<<<<<<< Updated upstream
   // The merged PR is gone from `usePr` the moment the refresh lands, so the card
   // renders off the snapshot until the user dismisses it.
   const card = pr ?? mergedPr;
@@ -146,16 +142,6 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
   const blocked = loading ? "Loading this directory's pull request" : mergeBlockedReason(card);
   const failure = mergeError(error);
   const admin = !loading && (needsAdmin(card) || failure.adminRequired);
-=======
-  const checks = checkCounts(pr.statusCheckRollup);
-  const comments = prComments(pr);
-  const review = reviewLabel(pr);
-  const reviewColor = REVIEW_COLOR[review] || "var(--theme-fg-muted)";
-  // A switch keeps the old PR on screen while the new one loads, and `directory`
-  // has already moved — merging then would land a PR the card isn't showing.
-  const mergeable = canMerge(pr) && !loading;
-  const blocked = loading ? "Loading this directory's pull request" : mergeBlockedReason(pr);
->>>>>>> Stashed changes
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(card.url);

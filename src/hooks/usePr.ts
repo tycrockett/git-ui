@@ -7,12 +7,8 @@ import { checkCounts, CHECK_POLL_MS } from "../services/git/prStatus";
 // The open PR for `branch` in `directory`, or null when there is none.
 // Merged and closed PRs are filtered out — a landed PR isn't worth an icon.
 // A switch keeps the previous PR on screen until the new fetch lands, so the
-<<<<<<< Updated upstream
 // icon doesn't blink; `loading` is how a caller knows it's showing the old one,
 // and `prDirectory` is the workspace `pr` actually came back for.
-=======
-// icon doesn't blink; `loading` is how a caller knows it's showing the old one.
->>>>>>> Stashed changes
 export const usePr = (
   directory: string,
   branch?: string
@@ -67,9 +63,5 @@ export const usePr = (
     return () => clearInterval(id);
   }, [running]);
 
-<<<<<<< Updated upstream
   return { pr, loading, prDirectory };
-=======
-  return { pr, loading };
->>>>>>> Stashed changes
 };
