@@ -924,7 +924,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               </span>
             </button>
             <div
-              className={`grid ${animate ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${shownPinned.length === 0 ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+              className={`grid ${animate ? "transition-[grid-template-rows,margin] duration-200 ease-out" : ""} ${shownPinned.length === 0 ? "grid-rows-[0fr] mt-0" : "grid-rows-[1fr] mt-1.5"}`}
             >
               {/* Only clip while the collapse runs, or while collapsed. At rest the
                   active card's outline draws outside its box, and clipping crops
@@ -1009,7 +1009,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               {/* 0fr only when nothing survived: a group still drawing a chipped card
                   has to stay measured, or the rail collapses out from under it. */}
               <div
-                className={`grid mb-2 ${animate ? "transition-[grid-template-rows] duration-200 ease-out" : ""} ${shown.length === 0 ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+                className={`grid mb-2 ${animate ? "transition-[grid-template-rows,margin] duration-200 ease-out" : ""} ${shown.length === 0 ? "grid-rows-[0fr] mt-0" : "grid-rows-[1fr] mt-1.5"}`}
               >
                 <Rail
                   color={color ? withAlpha(color, 0.5) : "var(--theme-border)"}
