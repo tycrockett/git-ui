@@ -167,8 +167,12 @@ function App() {
         const id = askChoice({
           title: "Open in",
           detail: url,
-          options: list.map((t) => ({ key: t.key, label: t.app, hint: t.title })),
+          options: [
+            ...list.map((t) => ({ key: t.key, label: t.app, hint: t.title })),
+            { key: "Y", label: "Copy link", hint: url },
+          ],
           onPick: (key) => {
+            if (key === "Y") return void navigator.clipboard.writeText(url);
             const target = list.find((t) => t.key === key);
             if (target) void window.browsers.open(target, url);
           },
