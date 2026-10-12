@@ -903,11 +903,11 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               data-hint-group="sidebar-chrome"
               onClick={() => togglePinnedSection(previewPinned.some((t) => chipped.has(t.path)))}
               title="Toggle pinned (⌘0)"
-              className="flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] bg-black"
-              style={{ color: "var(--theme-fg-faint)" }}
+              className="flex items-center gap-1 w-full px-2 py-1.5 rounded-md cursor-pointer transition-colors hover:!bg-[var(--theme-bg-hover)]"
+              style={{ color: "#fff", background: "rgba(255, 255, 255, 0.035)", boxShadow: "0 1px 3px rgba(0, 0, 0, 0.35)" }}
             >
               <StackCaret open={!pinnedCollapsed} chips={pinnedCollapsed && !pinnedChippedCollapsed} size={11} />
-              <span className="text-[10px] font-medium uppercase tracking-wide truncate">Pinned</span>
+              <span className="text-sm font-bold truncate">Pinned</span>
               <CountBadge
                 count={pinnedPartial ? shownPinned.length : pinned.length}
                 of={pinnedPartial ? pinned.length : undefined}
@@ -969,14 +969,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                   });
                 }}
                 title={`Toggle ${g.name}`}
-                className={`group/hdr flex items-center gap-1 w-full px-2 py-1 rounded-md cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)] ${color ? "" : "bg-black"}`}
+                className="group/hdr flex items-center gap-1 w-full px-2 py-1.5 rounded-md cursor-pointer transition-colors hover:!bg-[var(--theme-bg-hover)]"
                 style={{
-                  color: color ?? "var(--theme-fg-faint)",
-                  background: overGroup === g.name ? "var(--theme-bg-hover)" : undefined,
+                  color: color ?? "#fff",
+                  background: overGroup === g.name ? "var(--theme-bg-hover)" : "rgba(255, 255, 255, 0.035)",
+                  boxShadow: "0 1px 3px rgba(0, 0, 0, 0.35)",
                 }}
               >
                 <StackCaret open={!collapsed} chips={collapsed && !chippedCollapsed.includes(g.name)} size={11} />
-                <span className="text-[10px] font-medium uppercase tracking-wide truncate">{g.name}</span>
+                <span className="text-sm font-bold truncate">{g.name}</span>
                 <CountBadge
                   count={partial ? shown.length : g.rows.length}
                   of={partial ? g.rows.length : undefined}
