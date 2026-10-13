@@ -302,7 +302,7 @@ export const ScriptEditor: React.FC<Props> = ({
             ref={mark}
             style={
               focused && collapsed
-                ? { visibility: "visible", display: "inline-block", width: "1ch", height: 20, verticalAlign: "top", background: fg, mixBlendMode: "difference" }
+                ? { visibility: "visible", display: "inline-block", width: "1ch", height: "1.2em", verticalAlign: "text-top", background: "#fff" }
                 : undefined
             }
           />
