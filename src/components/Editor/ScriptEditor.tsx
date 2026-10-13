@@ -123,6 +123,7 @@ export const ScriptEditor: React.FC<Props> = ({
   const mirror = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLSpanElement>(null);
   const [caret, setCaret] = useState(0);
+  const [collapsed, setCollapsed] = useState(true);
   const [sel, setSel] = useState(0);
   const [dismissedAt, setDismissedAt] = useState(-1);
   const [focused, setFocused] = useState(false);
@@ -285,6 +286,7 @@ export const ScriptEditor: React.FC<Props> = ({
 
   const track = (el: HTMLTextAreaElement) => {
     setCaret(el.selectionStart);
+    setCollapsed(el.selectionStart === el.selectionEnd);
     setSel(0);
   };
 
@@ -296,7 +298,14 @@ export const ScriptEditor: React.FC<Props> = ({
         </div>
         <div ref={mirror} aria-hidden className="absolute inset-0 invisible" style={shared}>
           {before}
-          <span ref={mark} />
+          <span
+            ref={mark}
+            style={
+              focused && collapsed
+                ? { visibility: "visible", display: "inline-block", width: "1ch", height: 20, verticalAlign: "top", background: fg, mixBlendMode: "difference" }
+                : undefined
+            }
+          />
         </div>
         <textarea
           ref={ref}
@@ -313,7 +322,7 @@ export const ScriptEditor: React.FC<Props> = ({
           onBlur={() => setFocused(false)}
           onFocus={() => setFocused(true)}
           className="absolute inset-0 w-full h-full resize-none outline-none bg-transparent"
-          style={{ ...shared, color: "transparent", caretColor: fg, caretShape: "block" } as React.CSSProperties}
+          style={{ ...shared, color: "transparent", caretColor: "transparent" }}
         />
         {open && (
           <div
