@@ -302,10 +302,12 @@ export const ScriptEditor: React.FC<Props> = ({
             ref={mark}
             style={
               focused && collapsed
-                ? { visibility: "visible", display: "inline-block", width: "1ch", height: "1.2em", verticalAlign: "text-top", background: "#fff" }
+                ? { visibility: "visible", display: "inline-block", width: "1ch", height: "1.2em", verticalAlign: "text-top", lineHeight: "1.2em", background: "#fff", color: "#000" }
                 : undefined
             }
-          />
+          >
+            {focused && collapsed && value[caret] !== "\n" ? value[caret] : null}
+          </span>
         </div>
         <textarea
           ref={ref}
