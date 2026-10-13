@@ -313,7 +313,7 @@ export const ScriptEditor: React.FC<Props> = ({
           onBlur={() => setFocused(false)}
           onFocus={() => setFocused(true)}
           className="absolute inset-0 w-full h-full resize-none outline-none bg-transparent"
-          style={{ ...shared, color: "transparent", caretColor: fg }}
+          style={{ ...shared, color: "transparent", caretColor: fg, caretShape: "block" } as React.CSSProperties}
         />
         {open && (
           <div
