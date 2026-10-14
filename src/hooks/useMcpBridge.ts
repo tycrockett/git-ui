@@ -867,7 +867,8 @@ function handleGraph(name: string, args: any): McpToolResult {
     });
   }
   const graph = store.get(termGraphsAtom)[termId];
-  if (!graph?.nodes.length) return textResult("The graph is empty.");
+  if (!graph?.nodes.length)
+    return textResult(`The graph is empty.${graph?.landmark ? ` Landmark: ${graph.landmark.x},${graph.landmark.y}` : ""}`);
   const nodes = graph.nodes.map((n) =>
     [
       `- ${n.id === n.title ? n.title : `${n.title} (id ${n.id})`}`,
@@ -882,7 +883,8 @@ function handleGraph(name: string, args: any): McpToolResult {
       .join(""),
   );
   const edges = graph.edges.map((e) => `- ${e.id}${e.label ? ` (${e.label})` : ""}`);
-  return textResult(`Nodes:\n${nodes.join("\n")}${edges.length ? `\n\nEdges:\n${edges.join("\n")}` : ""}`);
+  const landmark = graph.landmark ? `\n\nLandmark: ${graph.landmark.x},${graph.landmark.y}` : "";
+  return textResult(`Nodes:\n${nodes.join("\n")}${edges.length ? `\n\nEdges:\n${edges.join("\n")}` : ""}${landmark}`);
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {

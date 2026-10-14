@@ -4,6 +4,7 @@ import {
   ReactFlow,
   Background,
   BackgroundVariant,
+  ViewportPortal,
   Handle,
   MarkerType,
   Position,
@@ -27,6 +28,7 @@ import {
   replaceGraphAtom,
   saveGraph,
   setGraphWidthAtom,
+  setLandmarkAtom,
   setNodeDescriptionAtom,
   termGraphAtom,
   upsertGraphAtom,
@@ -259,6 +261,7 @@ function GraphMenu({ termId, graph }: { termId: string; graph: TermGraph }) {
 function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
   const graph = useAtomValue(termGraphAtom(termId));
   const moveNode = useSetAtom(moveNodeAtom);
+  const setLandmark = useSetAtom(setLandmarkAtom);
   const [nodes, setNodes] = useState<FlowNode[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const reported = useRef("");
@@ -323,7 +326,20 @@ function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
             reportNodes(cwd, picked.map((p) => (p as FlowNode).data.node));
           }}
           multiSelectionKeyCode={["Meta", "Shift"]}
-          onPaneClick={() => setSelectedId(null)}
+          onPaneClick={(e) => {
+            setSelectedId(null);
+            if (!(e.metaKey || e.ctrlKey) || !flow) return setLandmark({ termId, landmark: null });
+            const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+            const at = { x: Math.round(p.x / GRID) * GRID, y: Math.round(p.y / GRID) * GRID };
+            setLandmark({ termId, landmark: at });
+            reported.current = "";
+            void window.mcp.selection({
+              filePath: `graph landmark @${at.x},${at.y}`,
+              selection: CARET,
+              text: `graph landmark at ${at.x},${at.y} — new nodes go here`,
+              cwd,
+            });
+          }}
           snapToGrid
           snapGrid={[GRID, GRID]}
           nodesConnectable={false}
@@ -332,6 +348,22 @@ function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={GRID} color="var(--theme-fg-muted)" size={0.8} />
+          {graph.landmark && (
+            <ViewportPortal>
+              <div
+                className="absolute rounded-full"
+                style={{
+                  left: graph.landmark.x - 6,
+                  top: graph.landmark.y - 6,
+                  width: 12,
+                  height: 12,
+                  border: "2px solid var(--theme-accent)",
+                  boxShadow: "0 0 0 4px color-mix(in srgb, var(--theme-accent) 25%, transparent)",
+                  pointerEvents: "none",
+                }}
+              />
+            </ViewportPortal>
+          )}
         </ReactFlow>
       </div>
       {selected && <NodeDetail key={selected.id} termId={termId} cwd={cwd} node={selected} />}
