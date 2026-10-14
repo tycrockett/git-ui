@@ -48,9 +48,9 @@ function TermNode({ data, selected }: NodeProps<FlowNode>) {
       style={{
         width: nodeWidth(n),
         minHeight: NODE_HEIGHT,
-        background: "var(--theme-bg-surface)",
+        background: n.color ? `color-mix(in srgb, ${n.color} 18%, var(--theme-bg-surface))` : "var(--theme-bg-surface)",
         color: "var(--theme-fg)",
-        border: `1px ${n.status === "explore" ? "dashed" : "solid"} ${selected || n.status === "explore" ? "var(--theme-accent)" : "var(--theme-border, var(--theme-fg-muted))"}`,
+        border: `1px ${n.status === "explore" ? "dashed" : "solid"} ${selected || n.status === "explore" ? "var(--theme-accent)" : (n.color ?? "var(--theme-border, var(--theme-fg-muted))")}`,
         opacity: n.status === "ignore" ? 0.4 : 1,
       }}
     >

@@ -873,6 +873,7 @@ function handleGraph(name: string, args: any): McpToolResult {
       `- ${n.id === n.title ? n.title : `${n.title} (id ${n.id})`}`,
       n.kind && ` [${n.kind}]`,
       n.status && ` {${n.status}}`,
+      n.color && ` (color ${n.color})`,
       ` @${n.x},${n.y}`,
       n.file && ` ${n.file}${n.line ? `:${n.line}` : ""}`,
       n.description && ` -- user note: ${n.description}`,

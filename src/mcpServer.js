@@ -676,6 +676,10 @@ class McpServer {
                       enum: ["explore", "ignore", ""],
                       description: "explore: worth digging into next. ignore: explored, a dead end. Empty string clears it.",
                     },
+                    color: {
+                      type: "string",
+                      description: "Any CSS color (#e5534b, teal) to tint the card. Empty string clears it. Only when the user asks.",
+                    },
                   },
                   required: ["title"],
                 },
