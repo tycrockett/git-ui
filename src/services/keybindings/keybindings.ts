@@ -162,6 +162,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+;", command: "bolt.palette" },
   { key: "cmd+shift+:", command: "bolt.board" },
   { key: "ctrl+shift+:", command: "bolt.board" },
+  { key: "cmd+shift+b", command: "whiteboard.open" },
+  { key: "ctrl+shift+b", command: "whiteboard.open" },
   { key: "cmd+`",  command: "editor.openTerminal" },
   { key: "ctrl+`", command: "editor.openTerminal" },
   { key: "cmd+shift+y",  command: "sidebar.nudgeWidth" },
@@ -285,6 +287,11 @@ export function createCommandHandlers(deps: {
     },
     "hints.bolt": () => {
       store.set(activateHintsAtom, ["bolt-node", "bolt", "bolt-card", "overlay"]);
+    },
+    "whiteboard.open": () => {
+      const directory = settingsRef.current?.directory;
+      // Lazy: editorStore imports this file, and a static whiteboardStore import makes a cycle.
+      if (directory) void import("../../stores/whiteboardStore").then((m) => store.set(m.openRecentBoardAtom, directory));
     },
     "bolt.board": () => {
       store.set(enterFleetAtom, "fleet");

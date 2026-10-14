@@ -13,6 +13,7 @@ import {
   LinkIcon,
   ChatsCircleIcon,
   CodeIcon,
+  ScribbleIcon,
 } from "@phosphor-icons/react";
 
 export const BOLT_PAGES: { label: string; page: BoltPage; icon: Icon }[] = [
@@ -25,6 +26,7 @@ const ACTIONS: { label: string; cmd: string; icon: Icon }[] = [
   { label: "Open Claude Code", cmd: ":c", icon: SparkleIcon },
   { label: "Changes", cmd: "changes", icon: GitDiffIcon },
   { label: "Bolt", cmd: "bolt", icon: LightningIcon },
+  { label: "Whiteboard", cmd: "whiteboard", icon: ScribbleIcon },
   { label: "Bookmarks", cmd: "bm", icon: BookmarkSimpleIcon },
   { label: "Repo config", cmd: "repo", icon: LinkIcon },
 ];

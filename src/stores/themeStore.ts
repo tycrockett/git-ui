@@ -125,3 +125,5 @@ export const themeAtom = atom(
     await window.store.write("theme.json", { theme: next });
   }
 );
+
+export const isDarkThemeAtom = atom((get) => THEME_REGISTRY[get(themeAtom)]?.data.base !== "vs");

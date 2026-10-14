@@ -79,6 +79,8 @@ export const useKeyboardShortcuts = ({
       const isTerminalFocused = document.activeElement?.closest('.xterm');
       if (isMonacoFocused && !e.metaKey && !e.ctrlKey) return;
       if (isTerminalFocused && !e.metaKey && !e.ctrlKey) return;
+      const isWhiteboardFocused = document.activeElement?.closest(".excalidraw");
+      if (isWhiteboardFocused && !e.metaKey && !e.ctrlKey) return;
       // This listener is capture-phase, so without a bail the autocomplete below
       // eats Space/Enter/Tab before the webview's URL bar ever sees them.
       if (document.activeElement?.hasAttribute("data-url-bar") && !e.metaKey && !e.ctrlKey) return;
@@ -176,6 +178,7 @@ export const useKeyboardShortcuts = ({
       const context: Record<string, boolean> = {
         terminalFocus: !!isTerminalFocused,
         editorFocus: !!isMonacoFocused,
+        whiteboardFocus: !!isWhiteboardFocused,
       };
 
       for (const binding of parsedKeybindings) {

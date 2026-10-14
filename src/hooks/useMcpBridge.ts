@@ -1,3 +1,4 @@
+import { handleWhiteboardTool } from "../services/whiteboard/tools";
 import { useEffect } from "react";
 import { getDefaultStore } from "jotai";
 import * as monaco from "monaco-editor";
@@ -136,6 +137,7 @@ export async function handleToolCall(name: string, args: any): Promise<McpToolRe
     case "readBoard":
       return handleReadBoard(args);
     default:
+      if (name.startsWith("whiteboard_")) return handleWhiteboardTool(name, args);
       return errorResult(`Unknown tool: ${name}`);
   }
 }

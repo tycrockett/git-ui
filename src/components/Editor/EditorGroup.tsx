@@ -33,9 +33,10 @@ import { BoltTab } from "./BoltTab";
 import { BoltManagerPage } from "./BoltManagerPage";
 import { WebTab } from "./WebTab";
 import { FleetPage } from "./FleetPage";
+import { WhiteboardTab } from "./WhiteboardTab";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { ErrorBoundary } from "../ErrorBoundary";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Globe, Link as LinkIcon } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Globe, Link as LinkIcon, Scribble } from "@phosphor-icons/react";
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
 export const webTabLabel = (url: string) => {
@@ -62,6 +63,7 @@ export const PANEL_ICONS: Record<PanelMode, { Icon: typeof GearSix; color: strin
   bolt: { Icon: GraphIcon, color: "#2dd4bf" },
   image: { Icon: FileImage, color: "#f472b6" },
   repoConfig: { Icon: LinkIcon, color: "#60a5fa" },
+  whiteboard: { Icon: Scribble, color: "#facc15" },
 };
 
 // Status-colored icon + live label for a terminal tab. Subscribes to the status
@@ -543,6 +545,12 @@ export function EditorGroup({ group, isActive, isLast }: EditorGroupProps) {
             .filter((tab) => tab.mode === "bolt")
             .map((tab) => (
               <BoltTab key={tab.id} visible={activeTab?.id === tab.id} groupActive={isActive} />
+            ))}
+          {/* Always mounted: Excalidraw's undo history lives in the component. */}
+          {group.tabs
+            .filter((tab) => tab.mode === "whiteboard" && tab.boardId)
+            .map((tab) => (
+              <WhiteboardTab key={tab.id} tab={tab} visible={activeTab?.id === tab.id} />
             ))}
           {group.tabs
             .filter((tab) => tab.mode === "boltManager")

@@ -18,7 +18,7 @@ import {
   type PaneAction,
 } from "../services/panes/paneActions";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "bolt" | "web" | "fleet" | "boltManager" | "repoConfig" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "bolt" | "web" | "fleet" | "boltManager" | "repoConfig" | "whiteboard" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -47,6 +47,8 @@ export type Tab = {
   terminalLabel?: string;
   terminalName?: string;
   url?: string;
+  boardId?: string;
+  boardDir?: string;
   isVirtual?: boolean;
   externallyChanged?: boolean;
   externalContent?: string;
@@ -450,6 +452,45 @@ export const openWebAtom = atom(null, (get, set, url: string) => {
     url,
     content: "",
     language: "plaintext",
+    isDirty: false,
+    diff: null,
+  };
+
+  const { state: ensured, groupId } = ensureGroup(state);
+  set(
+    columnsStateAtom,
+    updateGroup(ensured, groupId, (g) => ({
+      ...g,
+      tabs: [...g.tabs, newTab],
+      activeIndex: g.tabs.length,
+    }))
+  );
+});
+
+// filePath carries the board name so the panel label falls out of panelTabLabel like an image tab's.
+export const openWhiteboardAtom = atom(null, (get, set, board: { dir: string; id: string; name: string }) => {
+  const state = get(columnsStateAtom);
+  const id = `whiteboard:${board.id}`;
+
+  for (const group of state.groups) {
+    const existingIndex = group.tabs.findIndex((t) => t.id === id);
+    if (existingIndex !== -1) {
+      set(columnsStateAtom, {
+        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
+        activeGroupId: group.id,
+      });
+      return;
+    }
+  }
+
+  const newTab: Tab = {
+    id,
+    mode: "whiteboard",
+    filePath: board.name,
+    boardId: board.id,
+    boardDir: board.dir,
+    content: "",
+    language: "",
     isDirty: false,
     diff: null,
   };
@@ -1345,7 +1386,7 @@ export const termBg = (status: TermStatus): string =>
 // Every non-Monaco tab type that isn't a terminal or a web view. Chips for
 // these render off `mode` alone; the editor tab bar keys its icon off the same
 // list, so a mode missing here is a mode with no icon anywhere.
-const PANEL_MODES = ["settings", "debug", "changes", "bolt", "image", "repoConfig"] as const;
+const PANEL_MODES = ["settings", "debug", "changes", "bolt", "image", "repoConfig", "whiteboard"] as const;
 export type PanelMode = (typeof PANEL_MODES)[number];
 
 const PANEL_LABELS: Record<PanelMode, string> = {
@@ -1355,6 +1396,7 @@ const PANEL_LABELS: Record<PanelMode, string> = {
   bolt: "Bolt",
   image: "",
   repoConfig: "Repo config",
+  whiteboard: "",
 };
 
 export const isPanelMode = (mode: string): mode is PanelMode =>
@@ -1647,14 +1689,16 @@ type SerializedTab =
   // The panel carries nothing: what it shows lives in bolt.json.
   | { mode: "bolt" }
   // Same: changesStore re-resolves working-tree vs branch range on load.
-  | { mode: "changes" };
+  | { mode: "changes" }
+  | { mode: "whiteboard"; dir: string; id: string; name: string };
 
 const persistable = (tab: Tab) =>
   (tab.mode === "file" && !!tab.filePath) ||
   (tab.mode === "terminal" && !!tab.filePath) ||
   (tab.mode === "web" && !!tab.url) ||
   tab.mode === "bolt" ||
-  tab.mode === "changes";
+  tab.mode === "changes" ||
+  (tab.mode === "whiteboard" && !!tab.boardId);
 
 type SerializedGroup = {
   tabs: SerializedTab[];
@@ -1708,6 +1752,8 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
         tabs.push({ mode: "bolt" });
       } else if (tab.mode === "changes") {
         tabs.push({ mode: "changes" });
+      } else if (tab.mode === "whiteboard" && tab.boardId && tab.boardDir) {
+        tabs.push({ mode: "whiteboard", dir: tab.boardDir, id: tab.boardId, name: tab.filePath });
       } else if (i < group.activeIndex) {
         activeOffset++;
       }
@@ -1849,6 +1895,18 @@ async function restoreSession(
           id: PANEL_IDS.changes,
           mode: "changes",
           filePath: "",
+          content: "",
+          language: "",
+          isDirty: false,
+          diff: null,
+        });
+      } else if (st.mode === "whiteboard") {
+        tabs.push({
+          id: `whiteboard:${st.id}`,
+          mode: "whiteboard",
+          filePath: st.name,
+          boardId: st.id,
+          boardDir: st.dir,
           content: "",
           language: "",
           isDirty: false,

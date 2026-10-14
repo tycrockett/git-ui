@@ -154,6 +154,7 @@ contextBridge.exposeInMainWorld("search", {
   execute: (opts) => ipcRenderer.invoke("search:execute", opts),
   cancel: (sessionId) => ipcRenderer.invoke("search:cancel", { sessionId }),
   definition: (opts) => ipcRenderer.invoke("search:definition", opts),
+  names: (opts) => ipcRenderer.invoke("search:names", opts),
   onResult: (callback) => {
     const handler = (_event, data) => callback(data);
     ipcRenderer.on("search:result", handler);
