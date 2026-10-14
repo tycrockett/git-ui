@@ -1,3 +1,4 @@
+import { initWhiteboardListeners } from "./stores/whiteboardStore";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { dropTab, loadSettingsAtom, restoreTab, settingsAtom, type RemovedTab } from "./stores/directoryStore";
 import { loadOntologyAtom, initOntologyListeners } from "./stores/ontologyStore";
@@ -201,6 +202,7 @@ function App() {
     initSessionListeners();
     initTreeListeners();
     initOntologyListeners();
+    initWhiteboardListeners();
     initMruListeners();
     initCommandHistoryListeners();
     const store = getDefaultStore();

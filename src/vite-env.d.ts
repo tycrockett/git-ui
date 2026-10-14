@@ -247,6 +247,10 @@ interface Window {
       symbol: string;
       cwd: string;
     }) => Promise<Array<{ filePath: string; line: number; column: number; text: string }>>;
+    names: (opts: {
+      cwd: string;
+      patterns: Array<{ kind: string; source: string; flags?: string }>;
+    }) => Promise<{ results: Array<{ kind: string; path: string; line: number; name: string }> }>;
   };
   watch: {
     start: (directory: string) => Promise<boolean>;

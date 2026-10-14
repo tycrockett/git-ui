@@ -1861,6 +1861,59 @@ ipcMain.handle("search:definition", async (_event, { symbol, cwd }) => {
   });
 });
 
+// JS regexes over git ls-files, not rg: Finder-launched Bolt often has no rg on PATH.
+ipcMain.handle("search:names", async (_event, payload) => {
+  const { cwd, patterns } = payload || {};
+  if (
+    typeof cwd !== "string" || !path.isAbsolute(cwd) || !fsSync.existsSync(cwd) ||
+    !Array.isArray(patterns) || patterns.length > 80 ||
+    !patterns.every((p) => p && typeof p.kind === "string" && typeof p.source === "string" && p.source.length < 300 && /^[imsu]*$/.test(p.flags || ""))
+  ) throw new Error("search:names: expected { cwd: absolute dir, patterns: {kind, source, flags}[] }");
+
+  const compiled = patterns.map((p) => ({ kind: p.kind, re: new RegExp(p.source, (p.flags || "") + "g") }));
+  const listed = await spawnOff("git", ["ls-files", "-co", "--exclude-standard"], { cwd, shell: false });
+  let files = listed.code === 0 ? listed.stdout.split("\n").filter(Boolean) : null;
+  if (!files) {
+    files = [];
+    const walk = async (d) => {
+      let entries;
+      try { entries = await fs.readdir(d, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        if (SKIP_DIRS.has(e.name) || files.length > 20000) continue;
+        const full = path.join(d, e.name);
+        if (e.isDirectory()) await walk(full);
+        else if (e.isFile()) files.push(path.relative(cwd, full));
+      }
+    };
+    await walk(cwd);
+  }
+
+  const results = [];
+  const deadline = Date.now() + 4000;
+  for (const rel of files) {
+    if (results.length >= 5000 || Date.now() > deadline) break;
+    if (isBinaryFile(rel) || /(^|\/)(node_modules|dist|build)\//.test(rel) || /package-lock\.json$|\.min\.js$/.test(rel)) continue;
+    let content;
+    try {
+      const full = path.join(cwd, rel);
+      if ((await fs.stat(full)).size > 512 * 1024) continue;
+      content = await fs.readFile(full, "utf8");
+    } catch { continue; }
+    const lines = content.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      for (const { kind, re } of compiled) {
+        re.lastIndex = 0;
+        let m;
+        while ((m = re.exec(lines[i])) && results.length < 5000) {
+          if (m[1]) results.push({ kind, path: rel, line: i + 1, name: m[1] });
+          if (m[0].length === 0) re.lastIndex++;
+        }
+      }
+    }
+  }
+  return { results };
+});
+
 ipcMain.handle("search:cancel", async (_event, { sessionId }) => {
   const proc = searchProcesses.get(sessionId);
   if (proc) {

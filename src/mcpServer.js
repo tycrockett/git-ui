@@ -4,6 +4,7 @@ import http from "http";
 import fs from "fs";
 import path from "path";
 import os from "os";
+import { WHITEBOARD_TOOLS, WHITEBOARD_TIMEOUT } from "./whiteboardTools.js";
 
 const LOCK_DIR = path.join(os.homedir(), ".claude", "ide");
 const REQUEST_TIMEOUT = 10000;
@@ -1114,6 +1115,7 @@ class McpServer {
             required: ["cwd"],
           },
         },
+        ...WHITEBOARD_TOOLS,
       ],
     };
   }
@@ -1146,7 +1148,10 @@ class McpServer {
     return this._requestRenderer(
       "mcp:tool-call",
       { name, arguments: args },
-      name === "askFleet" ? ASK_FLEET_TIMEOUT : slow ? RUN_COMMAND_TIMEOUT * batch : REQUEST_TIMEOUT,
+      name === "askFleet" ? ASK_FLEET_TIMEOUT
+        : slow ? RUN_COMMAND_TIMEOUT * batch
+        : name.startsWith("whiteboard_") ? WHITEBOARD_TIMEOUT
+        : REQUEST_TIMEOUT,
     );
   }
 
