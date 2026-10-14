@@ -10,6 +10,7 @@ export const NODE_STATUSES: NodeStatus[] = ["explore", "ignore"];
 export type GraphNode = {
   id: string;
   status?: NodeStatus;
+  color?: string;
   title: string;
   kind?: string;
   description?: string;
@@ -75,6 +76,8 @@ export function merge(graph: TermGraph, input: { nodes?: NodeInput[]; edges?: Ed
     if (typeof raw.description === "string") next.description = raw.description;
     if (typeof raw.file === "string") next.file = raw.file;
     if (typeof raw.line === "number") next.line = raw.line;
+    if (raw.color === "") delete next.color;
+    else if (typeof raw.color === "string") next.color = raw.color;
     if (raw.status === "") delete next.status;
     else if (NODE_STATUSES.includes(raw.status as NodeStatus)) next.status = raw.status as NodeStatus;
     if (!prev && typeof raw.x !== "number") unplaced.add(id);
