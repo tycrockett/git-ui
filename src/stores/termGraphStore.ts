@@ -22,7 +22,9 @@ export type GraphNode = {
 
 export type GraphEdge = { id: string; from: string; to: string; label?: string };
 
-export type TermGraph = { open: boolean; width: number; nodes: GraphNode[]; edges: GraphEdge[] };
+export type Landmark = { x: number; y: number };
+
+export type TermGraph = { open: boolean; width: number; nodes: GraphNode[]; edges: GraphEdge[]; landmark?: Landmark };
 
 export type NodeInput = Omit<Partial<GraphNode>, "status"> & { title?: string; status?: string };
 export type EdgeInput = { from: string; to: string; label?: string };
@@ -55,6 +57,24 @@ export function place(nodes: GraphNode[], edges: GraphEdge[], unplaced: Set<stri
     const p = g.node(n.id);
     return { ...n, x: snap(p.x - nodeWidth(n) / 2), y: snap(p.y - NODE_HEIGHT / 2) };
   });
+}
+
+// New nodes keep their own left-to-right shape, centered on the landmark instead of beside the rest.
+export function placeAround(nodes: GraphNode[], edges: GraphEdge[], unplaced: Set<string>, at: Landmark): GraphNode[] {
+  const fresh = nodes.filter((n) => unplaced.has(n.id));
+  const laid = place(
+    fresh,
+    edges.filter((e) => unplaced.has(e.from) && unplaced.has(e.to)),
+    unplaced,
+  );
+  const minX = Math.min(...laid.map((n) => n.x));
+  const minY = Math.min(...laid.map((n) => n.y));
+  const maxX = Math.max(...laid.map((n) => n.x + nodeWidth(n)));
+  const maxY = Math.max(...laid.map((n) => n.y + NODE_HEIGHT));
+  const dx = snap(at.x - (minX + maxX) / 2);
+  const dy = snap(at.y - (minY + maxY) / 2);
+  const byId = new Map(laid.map((n) => [n.id, { ...n, x: n.x + dx, y: n.y + dy }]));
+  return nodes.map((n) => byId.get(n.id) ?? n);
 }
 
 export function merge(graph: TermGraph, input: { nodes?: NodeInput[]; edges?: EdgeInput[] }): TermGraph {
@@ -94,6 +114,9 @@ export function merge(graph: TermGraph, input: { nodes?: NodeInput[]; edges?: Ed
     if (i === -1) edges.push(next);
     else edges[i] = next;
   }
+  const landmark = graph.landmark;
+  if (landmark && unplaced.size > 0)
+    return { ...graph, open: true, nodes: placeAround(nodes, edges, unplaced, landmark), edges, landmark: undefined };
   return { ...graph, open: true, nodes: place(nodes, edges, unplaced), edges };
 }
 
@@ -134,6 +157,13 @@ export const setNodeDescriptionAtom = atom(
         nodes: g.nodes.map((n) => (n.id === payload.nodeId ? { ...n, description: payload.description || undefined } : n)),
       }),
     }),
+);
+
+export const setLandmarkAtom = atom(null, (_get, set, payload: { termId: string; landmark: Landmark | null }) =>
+  set(update, {
+    termId: payload.termId,
+    fn: (g) => ({ ...g, landmark: payload.landmark ? { x: snap(payload.landmark.x), y: snap(payload.landmark.y) } : undefined }),
+  }),
 );
 
 export const moveNodeAtom = atom(
