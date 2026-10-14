@@ -22,6 +22,7 @@ import {
 import { addWorkspaceTabs, handleToolCall, runPalette } from "../hooks/useMcpBridge";
 import { normalizeTab, settingsAtom } from "./directoryStore";
 import { ontologyDirectoryAtom } from "./ontologyStore";
+import { gitStatusRefreshTriggerAtom } from "./gitStatusTriggerStore";
 import { createCommandContext, createCommandRegistry, executeCommand, parseCommand } from "../services/commands";
 import {
   answerTail,
@@ -215,6 +216,7 @@ async function runPaletteIn(member: HubMember, line: string): Promise<string> {
     line,
   );
   await executeCommand(command, context, createCommandRegistry());
+  store.set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
   if (errors.length) throw new Error(errors.join("; "));
   return [`ran ${line} in ${member.handle}`, ...out].join("\n");
 }
