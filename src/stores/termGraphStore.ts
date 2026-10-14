@@ -4,8 +4,12 @@ import dagre from "dagre";
 
 export const GRID = 20;
 
+export type NodeStatus = "explore" | "ignore";
+export const NODE_STATUSES: NodeStatus[] = ["explore", "ignore"];
+
 export type GraphNode = {
   id: string;
+  status?: NodeStatus;
   title: string;
   kind?: string;
   description?: string;
@@ -19,7 +23,7 @@ export type GraphEdge = { id: string; from: string; to: string; label?: string }
 
 export type TermGraph = { open: boolean; width: number; nodes: GraphNode[]; edges: GraphEdge[] };
 
-export type NodeInput = Partial<GraphNode> & { title?: string };
+export type NodeInput = Omit<Partial<GraphNode>, "status"> & { title?: string; status?: string };
 export type EdgeInput = { from: string; to: string; label?: string };
 
 const EMPTY: TermGraph = { open: false, width: 420, nodes: [], edges: [] };
@@ -71,6 +75,8 @@ export function merge(graph: TermGraph, input: { nodes?: NodeInput[]; edges?: Ed
     if (typeof raw.description === "string") next.description = raw.description;
     if (typeof raw.file === "string") next.file = raw.file;
     if (typeof raw.line === "number") next.line = raw.line;
+    if (raw.status === "") delete next.status;
+    else if (NODE_STATUSES.includes(raw.status as NodeStatus)) next.status = raw.status as NodeStatus;
     if (!prev && typeof raw.x !== "number") unplaced.add(id);
     if (i === -1) nodes.push(next);
     else nodes[i] = next;
