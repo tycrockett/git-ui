@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   ReactFlow,
@@ -19,6 +19,7 @@ import { DotsThreeVertical } from "@phosphor-icons/react";
 import {
   GRID,
   NODE_HEIGHT,
+  NODE_STATUSES,
   moveNodeAtom,
   nodeWidth,
   readSavedGraphs,
@@ -28,6 +29,7 @@ import {
   setGraphWidthAtom,
   setNodeDescriptionAtom,
   termGraphAtom,
+  upsertGraphAtom,
   type GraphNode,
   type SavedGraph,
   type TermGraph,
@@ -48,7 +50,8 @@ function TermNode({ data, selected }: NodeProps<FlowNode>) {
         minHeight: NODE_HEIGHT,
         background: "var(--theme-bg-surface)",
         color: "var(--theme-fg)",
-        border: `1px solid ${selected ? "var(--theme-accent)" : "var(--theme-border, var(--theme-fg-muted))"}`,
+        border: `1px ${n.status === "explore" ? "dashed" : "solid"} ${selected || n.status === "explore" ? "var(--theme-accent)" : "var(--theme-border, var(--theme-fg-muted))"}`,
+        opacity: n.status === "ignore" ? 0.4 : 1,
       }}
     >
       <Handle type="target" position={Position.Left} style={hidden} />
@@ -57,7 +60,7 @@ function TermNode({ data, selected }: NodeProps<FlowNode>) {
           {n.kind}
         </span>
       )}
-      <span className="truncate">{n.title}</span>
+      <span className={`truncate ${n.status === "ignore" ? "line-through" : ""}`}>{n.title}</span>
       {n.description && (
         <span className="text-[10px] font-sans leading-snug py-1 whitespace-pre-wrap" style={{ color: "var(--theme-fg-muted)" }}>
           {n.description}
@@ -72,13 +75,33 @@ const nodeTypes = { term: TermNode };
 
 const CARET = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
 
-function reportNode(cwd: string, n: GraphNode) {
-  const line = Math.max(0, (n.line ?? 1) - 1);
-  const filePath = n.file ? (n.file.startsWith("/") ? n.file : `${cwd}/${n.file}`) : `graph: ${n.title}`;
+const describe = (n: GraphNode) =>
+  [
+    `graph node "${n.title}"`,
+    n.kind && `[${n.kind}]`,
+    n.status && `{${n.status}}`,
+    n.file && `${n.file}${n.line ? `:${n.line}` : ""}`,
+    n.description,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+function reportNodes(cwd: string, ns: GraphNode[]) {
+  if (ns.length === 0) return void window.mcp.selection({ selection: CARET, cwd });
+  const n = ns[0];
+  if (ns.length === 1 && n.file) {
+    const line = Math.max(0, (n.line ?? 1) - 1);
+    return void window.mcp.selection({
+      filePath: n.file.startsWith("/") ? n.file : `${cwd}/${n.file}`,
+      selection: { start: { line, character: 0 }, end: { line, character: 0 } },
+      text: describe(n),
+      cwd,
+    });
+  }
   void window.mcp.selection({
-    filePath,
-    selection: { start: { line, character: 0 }, end: { line, character: 0 } },
-    text: [`graph node "${n.title}"`, n.kind && `[${n.kind}]`, n.description].filter(Boolean).join(" "),
+    filePath: `graph: ${ns.map((x) => x.title).join(", ")}`,
+    selection: CARET,
+    text: ns.map(describe).join("\n"),
     cwd,
   });
 }
@@ -86,6 +109,7 @@ function reportNode(cwd: string, n: GraphNode) {
 function NodeDetail({ termId, cwd, node }: { termId: string; cwd: string; node: GraphNode }) {
   const setDescription = useSetAtom(setNodeDescriptionAtom);
   const removeNodes = useSetAtom(removeFromGraphAtom);
+  const upsert = useSetAtom(upsertGraphAtom);
   const openAtLine = useSetAtom(openFileAtLineAtom);
   const openFile = useSetAtom(openFileAtom);
   const [description, setDraft] = useState(node.description ?? "");
@@ -114,6 +138,16 @@ function NodeDetail({ termId, cwd, node }: { termId: string; cwd: string; node: 
             Open
           </button>
         )}
+        {NODE_STATUSES.map((s) => (
+          <button
+            key={s}
+            className={button}
+            style={node.status === s ? { background: "var(--theme-accent)", color: "var(--theme-bg)" } : buttonStyle}
+            onClick={() => upsert({ termId, nodes: [{ id: node.id, status: node.status === s ? "" : s }] })}
+          >
+            {s === "explore" ? "Explore" : "Ignore"}
+          </button>
+        ))}
         <button className={button} style={buttonStyle} onClick={() => removeNodes({ termId, nodeIds: [node.id] })}>
           Remove
         </button>
@@ -227,6 +261,7 @@ function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
   const moveNode = useSetAtom(moveNodeAtom);
   const [nodes, setNodes] = useState<FlowNode[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const reported = useRef("");
   const [flow, setFlow] = useState<ReactFlowInstance<FlowNode> | null>(null);
 
   useEffect(() => {
@@ -247,18 +282,23 @@ function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
 
   const edges = useMemo<Edge[]>(
     () =>
-      graph.edges.map((e) => ({
-        id: e.id,
-        source: e.from,
-        target: e.to,
-        label: e.label,
-        type: "step",
-        style: { stroke: "var(--theme-fg-muted)", strokeWidth: 1.25 },
-        labelStyle: { fill: "var(--theme-fg-muted)", fontSize: 10 },
-        labelBgStyle: { fill: "var(--theme-bg)" },
-        markerEnd: { type: MarkerType.ArrowClosed, color: "var(--theme-fg-muted)" },
-      })),
-    [graph.edges],
+      graph.edges.map((e) => {
+        const hot = e.from === selectedId || e.to === selectedId;
+        const color = hot ? "var(--theme-accent)" : "var(--theme-fg-muted)";
+        return {
+          id: e.id,
+          source: e.from,
+          target: e.to,
+          label: e.label,
+          type: "step",
+          zIndex: hot ? 1 : 0,
+          style: { stroke: color, strokeWidth: 1.25 },
+          labelStyle: { fill: color, fontSize: 10 },
+          labelBgStyle: { fill: "var(--theme-bg)" },
+          markerEnd: { type: MarkerType.ArrowClosed, color },
+        };
+      }),
+    [graph.edges, selectedId],
   );
 
   const selected = graph.nodes.find((n) => n.id === selectedId);
@@ -275,10 +315,14 @@ function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
           nodeTypes={nodeTypes}
           onNodesChange={(changes: NodeChange<FlowNode>[]) => setNodes((ns) => applyNodeChanges(changes, ns))}
           onNodeDragStop={(_, n) => moveNode({ termId, nodeId: n.id, x: n.position.x, y: n.position.y })}
-          onNodeClick={(e, n) => {
-            setSelectedId(n.id);
-            if (e.shiftKey) reportNode(cwd, n.data.node);
+          onNodeClick={(_, n) => setSelectedId(n.id)}
+          onSelectionChange={({ nodes: picked }) => {
+            const key = picked.map((p) => p.id).sort().join("\0");
+            if (key === reported.current) return;
+            reported.current = key;
+            reportNodes(cwd, picked.map((p) => (p as FlowNode).data.node));
           }}
+          multiSelectionKeyCode={["Meta", "Shift"]}
           onPaneClick={() => setSelectedId(null)}
           snapToGrid
           snapGrid={[GRID, GRID]}
