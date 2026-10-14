@@ -653,7 +653,7 @@ class McpServer {
         {
           name: "graphUpsert",
           description:
-            "Draw nodes and edges in the graph panel attached to YOUR terminal: it opens to the right of the terminal you are running in, and it belongs to that terminal alone. The user drives this exploration, so add exactly what they ask for -- \"create nodes for these 3 things\" is three nodes -- and never fill the graph in on your own.\n\nA node's title is the concrete name from the code: a table, function, class, file, endpoint or job exactly as it is spelled there (mobile_line, createInvoice, POST /transfers), never a paraphrase. kind is one lowercase word for what it is (table, function, endpoint, worker, component). file and line point at its definition, repo-relative. Leave description empty: explanations belong in your reply in the session, and the description is the user's to write. Edges say how one feeds the next; label them only when the label adds something (writes, calls, emits).\n\nNodes are matched by id, which defaults to the title, so re-sending a node updates it and an edge needs both ends to exist. Bolt lays new nodes out left to right on a grid; nodes the user has moved stay where they are. Call graphRead first when adding to a graph you did not just draw.",
+            "Draw nodes and edges in the graph panel attached to YOUR terminal: it opens to the right of the terminal you are running in, and it belongs to that terminal alone. The user drives this exploration, so add exactly what they ask for -- \"create nodes for these 3 things\" is three nodes -- and never fill the graph in on your own.\n\nA node's title is the concrete name from the code: a table, function, class, file, endpoint or job exactly as it is spelled there (mobile_line, createInvoice, POST /transfers), never a paraphrase. kind is one lowercase word for what it is (table, function, endpoint, worker, component). file and line point at its definition, repo-relative. Leave description empty: explanations belong in your reply in the session, and the description is the user's to write. Edges say how one feeds the next; label them only when the label adds something (writes, calls, emits).\n\nNodes are matched by id, which defaults to the title, so re-sending a node updates it and an edge needs both ends to exist. Bolt lays new nodes out left to right on a grid; nodes the user has moved stay where they are. Send x and y (top-left corner in px, snapped to the grid) only when the user asks for a layout, such as aligning nodes; graphRead reports each node's current position. Call graphRead first when adding to a graph you did not just draw.",
           inputSchema: {
             type: "object",
             properties: {
@@ -669,6 +669,8 @@ class McpServer {
                     kind: { type: "string" },
                     file: { type: "string" },
                     line: { type: "number" },
+                    x: { type: "number" },
+                    y: { type: "number" },
                   },
                   required: ["title"],
                 },
