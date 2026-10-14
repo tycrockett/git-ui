@@ -22,7 +22,6 @@ import {
   GitDiffIcon,
   LinkIcon,
   GraphIcon,
-  ScribbleIcon,
   PlusIcon,
   ListBulletsIcon,
   TrashIcon,
@@ -251,12 +250,6 @@ export const helpGroups: HelpGroup[] = [
         description: "Open a browser tab, optionally at a URL",
         icon: GlobeIcon,
         flags: [{ flag: "-o" }],
-      },
-      {
-        name: "whiteboard",
-        description: "Open a whiteboard: <name>, new <name>, checkpoint <name>, restore [name]",
-        icon: ScribbleIcon,
-        flags: [],
       },
       {
         name: "todo",

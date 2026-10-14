@@ -41,7 +41,6 @@ import { helpCommand } from "./commandHandlers/helpCommand";
 import { todoCommand } from "./commandHandlers/todoCommand";
 import { terminalCommand } from "./commandHandlers/terminalCommand";
 import { webCommand } from "./commandHandlers/webCommand";
-import { whiteboardCommand } from "./commandHandlers/whiteboardCommand";
 import { editCommand } from "./commandHandlers/editCommand";
 import { debugCommand } from "./commandHandlers/debugCommand";
 import { notesCommand } from "./commandHandlers/notesCommand";
@@ -249,12 +248,6 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       type: "built-in",
       execute: async (context) => {
         await webCommand(context);
-      },
-    },
-    whiteboard: {
-      type: "built-in",
-      execute: async (context) => {
-        await whiteboardCommand(context);
       },
     },
     // Below `tab`/`todo`/`terminal` on purpose — they own the `t` prefix.

@@ -45,7 +45,6 @@
     "vite": "^5.4.21"
   },
   "dependencies": {
-    "@excalidraw/excalidraw": "^0.18.1",
     "@monaco-editor/react": "^4.7.0",
     "@phosphor-icons/react": "^2.1.10",
     "@react-three/drei": "^10.7.8",

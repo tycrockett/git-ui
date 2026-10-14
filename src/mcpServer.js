@@ -4,7 +4,6 @@ import http from "http";
 import fs from "fs";
 import path from "path";
 import os from "os";
-import { WHITEBOARD_TOOLS, WHITEBOARD_TIMEOUT } from "./whiteboardTools.js";
 
 const LOCK_DIR = path.join(os.homedir(), ".claude", "ide");
 const REQUEST_TIMEOUT = 10000;
@@ -652,6 +651,72 @@ class McpServer {
           },
         },
         {
+          name: "graphUpsert",
+          description:
+            "Draw nodes and edges in the graph panel attached to YOUR terminal: it opens to the right of the terminal you are running in, and it belongs to that terminal alone. The user drives this exploration, so add exactly what they ask for -- \"create nodes for these 3 things\" is three nodes -- and never fill the graph in on your own.\n\nA node's title is the concrete name from the code: a table, function, class, file, endpoint or job exactly as it is spelled there (mobile_line, createInvoice, POST /transfers), never a paraphrase. kind is one lowercase word for what it is (table, function, endpoint, worker, component). file and line point at its definition, repo-relative. Leave description empty: explanations belong in your reply in the session, and the description is the user's to write. Edges say how one feeds the next; label them only when the label adds something (writes, calls, emits).\n\nNodes are matched by id, which defaults to the title, so re-sending a node updates it and an edge needs both ends to exist. Bolt lays new nodes out left to right on a grid; nodes the user has moved stay where they are. Call graphRead first when adding to a graph you did not just draw.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              cwd: { type: "string", description: "Your own working directory; Bolt uses it to find your terminal." },
+              sessionId: { type: "string", description: "Your Claude session id, if you know it. Makes finding your terminal exact." },
+              nodes: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    id: { type: "string", description: "Defaults to title." },
+                    title: { type: "string", description: "The exact name from the code." },
+                    kind: { type: "string" },
+                    file: { type: "string" },
+                    line: { type: "number" },
+                  },
+                  required: ["title"],
+                },
+              },
+              edges: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    from: { type: "string", description: "Source node id." },
+                    to: { type: "string", description: "Target node id." },
+                    label: { type: "string" },
+                  },
+                  required: ["from", "to"],
+                },
+              },
+            },
+            required: ["cwd"],
+          },
+        },
+        {
+          name: "graphRead",
+          description:
+            "Read the graph panel attached to your terminal: its nodes (with any description the user wrote on them) and edges. Read it before adding to a graph, and when the user asks about a node by name.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              cwd: { type: "string", description: "Your own working directory; Bolt uses it to find your terminal." },
+              sessionId: { type: "string", description: "Your Claude session id, if you know it." },
+            },
+            required: ["cwd"],
+          },
+        },
+        {
+          name: "graphRemove",
+          description: "Remove nodes (and every edge touching them) or single edges from the graph panel attached to your terminal. Only when the user asks.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              cwd: { type: "string", description: "Your own working directory; Bolt uses it to find your terminal." },
+              sessionId: { type: "string", description: "Your Claude session id, if you know it." },
+              nodeIds: { type: "array", items: { type: "string" } },
+              edgeIds: { type: "array", items: { type: "string" }, description: "As graphRead reports them: from->to." },
+            },
+            required: ["cwd"],
+          },
+        },
+        {
           name: "upsertContainers",
           description:
             "Create or update Containers in Bolt's model of this repo, so the user can see the shape of the system they are working on. Bolt does not draw a file tree or a call graph: it draws an AI-maintained semantic model made of Containers (units of responsibility), Components (typed ontology objects), Ports (a container's semantic boundary) and typed Relationships. Draw when the user asks, or when this repo has no model yet for the area you are working in. Otherwise leave the model standing: reading more code, tracing something or answering a question is not a reason to redraw. A question about a container is a question — answer it and call showInBolt to point at it.\n\nWHAT A CONTAINER IS. An AI-defined cohesive unit of software responsibility: the components an engineer would want to understand, discuss, plan against or change together. A container is NOT required to correspond to a directory, file, class, package, service or deployment boundary, and you must not recreate the repository's directory structure through containers. Ask: which pieces of this software work together to accomplish one recognisable responsibility, and would likely need to be reasoned about together when that responsibility changes?\n\nBOUNDARY SIGNALS, in descending importance. 1. Shared responsibility — they collectively accomplish one recognisable behaviour or outcome. 2. Shared change surface — a feature or a bug would commonly require reasoning about them together. 3. Shared business concept — they operate around the same business concept. 4. Execution relationship — they call, trigger, send to, receive from or otherwise execute together. 5. Shared state — they read or write the same important state. 6. Structural proximity — they sit in the same module or directory. Treat proximity as supporting evidence only, never as the primary reason for clustering.\n\nHIERARCHY. Prefer a shallow hierarchy: Domain, then Container, then an optional sub-container, then Components. Avoid arbitrary nesting. Use a sub-container only when it materially improves understanding — 'Carrier Submission' splitting into 'Standard Carrier Integration' and 'Progressive Integration' because Progressive genuinely behaves differently, not because two folders exist.\n\nPORTS ARE THE BOUNDARY. inputPorts and outputPorts name the meaningful information, events, resources or control entering and leaving the responsibility — 'Quote Request' in, 'Quote Received' and 'Submission Failed' out. Name each port's componentIds: the internals that consume an input or produce an output. Bolt stands each port on the container's own border as a gate — ways in on the north side, ways out on the south — and routes every relationship crossing that border through the gate whose componentIds name the internal it touches. Crossings sharing a gate bundle into one road, so a boundary reads as one visible thing instead of a fan of wires; a crossing no port names goes over the line unremarked. A container with no ports is a black box the user cannot read from the outside, so give every container the ports it actually has.\n\nreasoning IS NOT DECORATION. One sentence on why these components belong together, in terms of the signals above. It is what lets you, or the next session, decide later whether the cluster still holds.\n\nRE-CLUSTERING. Container boundaries are interpretations, not facts. Split, merge, rename or reorganise them as your understanding improves — but because the semantic understanding changed, never because the repository structure changed. Components and their code references survive it: move a component by naming it in the new container's componentIds and Bolt takes it out of the old one and tells you it did.\n\nPLANNING USES THE SAME MODEL. A plan does not create plan nodes. It creates proposed Containers, Components, Ports and Relationships with state 'proposed', beside the discovered ones, and they transition through 'hardened', 'implementing' and 'implemented' as the work lands. Never build a second representation of planned work.\n\nPATCH SEMANTICS. Send only what changes. A field you omit is left alone; a field you send replaces what was there; an empty string clears prose and an empty array clears a list. A container you name by an id that does not exist yet is created, and then it needs a name.\n\nBUDGET. name 2-5 words, and it names the responsibility, not the mechanism: 'Carrier Submission', never 'submitQuote() and friends'. purpose one sentence. description 1-3 sentences. reasoning one sentence. Nothing here reproduces the source.",
@@ -1115,7 +1180,6 @@ class McpServer {
             required: ["cwd"],
           },
         },
-        ...WHITEBOARD_TOOLS,
       ],
     };
   }
@@ -1148,10 +1212,7 @@ class McpServer {
     return this._requestRenderer(
       "mcp:tool-call",
       { name, arguments: args },
-      name === "askFleet" ? ASK_FLEET_TIMEOUT
-        : slow ? RUN_COMMAND_TIMEOUT * batch
-        : name.startsWith("whiteboard_") ? WHITEBOARD_TIMEOUT
-        : REQUEST_TIMEOUT,
+      name === "askFleet" ? ASK_FLEET_TIMEOUT : slow ? RUN_COMMAND_TIMEOUT * batch : REQUEST_TIMEOUT,
     );
   }
 

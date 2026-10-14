@@ -1,0 +1,148 @@
+import { atom } from "jotai";
+import { atomFamily } from "jotai/utils";
+import dagre from "dagre";
+
+export const GRID = 20;
+
+export type GraphNode = {
+  id: string;
+  title: string;
+  kind?: string;
+  description?: string;
+  file?: string;
+  line?: number;
+  x: number;
+  y: number;
+};
+
+export type GraphEdge = { id: string; from: string; to: string; label?: string };
+
+export type TermGraph = { open: boolean; width: number; nodes: GraphNode[]; edges: GraphEdge[] };
+
+export type NodeInput = Partial<GraphNode> & { title?: string };
+export type EdgeInput = { from: string; to: string; label?: string };
+
+const EMPTY: TermGraph = { open: false, width: 420, nodes: [], edges: [] };
+
+const snap = (n: number) => Math.round(n / GRID) * GRID;
+
+export const nodeWidth = (n: Pick<GraphNode, "title">) => Math.max(6, Math.ceil((n.title.length * 7.5 + 28) / GRID)) * GRID;
+export const NODE_HEIGHT = 2 * GRID;
+
+// Keyed by pty session id; editorStore re-keys it when a restored terminal gets a new id.
+export const termGraphsAtom = atom<Record<string, TermGraph>>({});
+
+export const termGraphAtom = atomFamily((termId: string) => atom((get) => get(termGraphsAtom)[termId] ?? EMPTY));
+
+const edgeId = (e: EdgeInput) => `${e.from}->${e.to}`;
+
+// Only nodes without a position are placed, so a node the user dragged stays put.
+export function place(nodes: GraphNode[], edges: GraphEdge[], unplaced: Set<string>): GraphNode[] {
+  if (unplaced.size === 0) return nodes;
+  const g = new dagre.graphlib.Graph();
+  g.setGraph({ rankdir: "LR", nodesep: GRID * 2, ranksep: GRID * 4 });
+  g.setDefaultEdgeLabel(() => ({}));
+  for (const n of nodes) g.setNode(n.id, { width: nodeWidth(n), height: NODE_HEIGHT });
+  for (const e of edges) g.setEdge(e.from, e.to);
+  dagre.layout(g);
+  return nodes.map((n) => {
+    if (!unplaced.has(n.id)) return n;
+    const p = g.node(n.id);
+    return { ...n, x: snap(p.x - nodeWidth(n) / 2), y: snap(p.y - NODE_HEIGHT / 2) };
+  });
+}
+
+export function merge(graph: TermGraph, input: { nodes?: NodeInput[]; edges?: EdgeInput[] }): TermGraph {
+  const nodes = [...graph.nodes];
+  const unplaced = new Set<string>();
+  for (const raw of input.nodes ?? []) {
+    const id = String(raw.id ?? raw.title ?? "").trim();
+    if (!id) continue;
+    const i = nodes.findIndex((n) => n.id === id);
+    const prev = i === -1 ? null : nodes[i];
+    const next: GraphNode = {
+      ...prev,
+      id,
+      title: String(raw.title ?? prev?.title ?? id),
+      x: typeof raw.x === "number" ? snap(raw.x) : (prev?.x ?? 0),
+      y: typeof raw.y === "number" ? snap(raw.y) : (prev?.y ?? 0),
+    };
+    if (typeof raw.kind === "string") next.kind = raw.kind;
+    if (typeof raw.description === "string") next.description = raw.description;
+    if (typeof raw.file === "string") next.file = raw.file;
+    if (typeof raw.line === "number") next.line = raw.line;
+    if (!prev && typeof raw.x !== "number") unplaced.add(id);
+    if (i === -1) nodes.push(next);
+    else nodes[i] = next;
+  }
+  const ids = new Set(nodes.map((n) => n.id));
+  const edges = [...graph.edges];
+  for (const e of input.edges ?? []) {
+    if (!ids.has(e.from) || !ids.has(e.to)) continue;
+    const id = edgeId(e);
+    const i = edges.findIndex((x) => x.id === id);
+    const next = { id, from: e.from, to: e.to, ...(e.label ? { label: e.label } : {}) };
+    if (i === -1) edges.push(next);
+    else edges[i] = next;
+  }
+  return { ...graph, open: true, nodes: place(nodes, edges, unplaced), edges };
+}
+
+export function remove(graph: TermGraph, nodeIds: string[] = [], edgeIds: string[] = []): TermGraph {
+  const gone = new Set(nodeIds);
+  const cut = new Set(edgeIds);
+  return {
+    ...graph,
+    nodes: graph.nodes.filter((n) => !gone.has(n.id)),
+    edges: graph.edges.filter((e) => !cut.has(e.id) && !gone.has(e.from) && !gone.has(e.to)),
+  };
+}
+
+const update = atom(null, (get, set, payload: { termId: string; fn: (g: TermGraph) => TermGraph }) => {
+  const all = get(termGraphsAtom);
+  set(termGraphsAtom, { ...all, [payload.termId]: payload.fn(all[payload.termId] ?? EMPTY) });
+});
+
+export const upsertGraphAtom = atom(
+  null,
+  (_get, set, payload: { termId: string; nodes?: NodeInput[]; edges?: EdgeInput[] }) =>
+    set(update, { termId: payload.termId, fn: (g) => merge(g, payload) }),
+);
+
+export const removeFromGraphAtom = atom(
+  null,
+  (_get, set, payload: { termId: string; nodeIds?: string[]; edgeIds?: string[] }) =>
+    set(update, { termId: payload.termId, fn: (g) => remove(g, payload.nodeIds, payload.edgeIds) }),
+);
+
+export const setNodeDescriptionAtom = atom(
+  null,
+  (_get, set, payload: { termId: string; nodeId: string; description: string }) =>
+    set(update, {
+      termId: payload.termId,
+      fn: (g) => ({
+        ...g,
+        nodes: g.nodes.map((n) => (n.id === payload.nodeId ? { ...n, description: payload.description || undefined } : n)),
+      }),
+    }),
+);
+
+export const moveNodeAtom = atom(
+  null,
+  (_get, set, payload: { termId: string; nodeId: string; x: number; y: number }) =>
+    set(update, {
+      termId: payload.termId,
+      fn: (g) => ({
+        ...g,
+        nodes: g.nodes.map((n) => (n.id === payload.nodeId ? { ...n, x: snap(payload.x), y: snap(payload.y) } : n)),
+      }),
+    }),
+);
+
+export const setGraphWidthAtom = atom(null, (_get, set, payload: { termId: string; width: number }) =>
+  set(update, { termId: payload.termId, fn: (g) => ({ ...g, width: Math.max(240, Math.round(payload.width)) }) }),
+);
+
+export const toggleGraphAtom = atom(null, (_get, set, termId: string) =>
+  set(update, { termId, fn: (g) => ({ ...g, open: !g.open }) }),
+);

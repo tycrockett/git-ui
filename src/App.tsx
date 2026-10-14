@@ -1,4 +1,3 @@
-import { initWhiteboardListeners } from "./stores/whiteboardStore";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { dropTab, loadSettingsAtom, restoreTab, settingsAtom, type RemovedTab } from "./stores/directoryStore";
 import { loadOntologyAtom, initOntologyListeners } from "./stores/ontologyStore";
@@ -88,6 +87,7 @@ import { PrStatusBox } from "./components/PrStatus/PrStatusBox";
 import { PaneOverlay } from "./components/PaneOverlay/PaneOverlay";
 import { WorkspaceOverlay } from "./components/WorkspaceOverlay/WorkspaceOverlay";
 import { matchThumbnails } from "./services/browserThumbs";
+import { termGraphsAtom } from "./stores/termGraphStore";
 
 // The cmd+; Bolt palette replaced it; kept so it can come back.
 const SHOW_RESULTS_DROPDOWN = false;
@@ -199,11 +199,11 @@ function App() {
     initSessionListeners();
     initTreeListeners();
     initOntologyListeners();
-    initWhiteboardListeners();
     initMruListeners();
     initCommandHistoryListeners();
     const store = getDefaultStore();
     const unsubEditor = store.sub(columnsStateAtom, debouncedSaveSession);
+    const unsubGraphs = store.sub(termGraphsAtom, debouncedSaveSession);
     const unsubTree = store.sub(treeStateAtom, debouncedSaveTreeState);
     const unsubMru = store.sub(mruListAtom, debouncedSaveMru);
     const unsubHistory = store.sub(commandHistoryAtom, debouncedSaveCommandHistory);
@@ -229,6 +229,7 @@ function App() {
 
     return () => {
       unsubEditor();
+      unsubGraphs();
       unsubTree();
       unsubMru();
       unsubHistory();

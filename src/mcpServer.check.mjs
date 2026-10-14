@@ -38,12 +38,15 @@ const tool = (name) => {
 // sendToTerminals must keep its name: the renderer switch in useMcpBridge is matched
 // on it, and a silent rename would make the agent spawn terminals again.
 tool("sendToTerminals");
-for (const n of ["getContext", "getSelection", "getSnapshot", "createShapes", "updateShapes", "deleteShapes", "connectShapes", "groupShapes", "addText", "focusRegion", "attachCodeReference", "getCodeReferences", "proposeChanges", "annotate"])
-  assert.ok(/^[a-zA-Z0-9_-]{1,64}$/.test(tool(`whiteboard_${n}`).name));
 // askFleet is matched on by the same switch, and it is the only way a terminal reaches the
 // Fleet thread -- renamed and unmatched, a child's question vanishes with no error anywhere.
 const ask = tool("askFleet");
 assert.deepEqual(ask.inputSchema.required, ["cwd", "text"], "askFleet must demand the caller's cwd: there is no per-caller identity on the connection");
+
+for (const name of ["graphUpsert", "graphRead", "graphRemove"]) {
+  // The panel belongs to the caller's terminal, and cwd is how the caller is found.
+  assert.ok(tool(name).inputSchema.required.includes("cwd"), `${name} must require cwd`);
+}
 
 for (const name of [
   "upsertContainers",
