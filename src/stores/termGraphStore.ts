@@ -146,3 +146,23 @@ export const setGraphWidthAtom = atom(null, (_get, set, payload: { termId: strin
 export const toggleGraphAtom = atom(null, (_get, set, termId: string) =>
   set(update, { termId, fn: (g) => ({ ...g, open: !g.open }) }),
 );
+
+export const replaceGraphAtom = atom(
+  null,
+  (_get, set, payload: { termId: string; nodes: GraphNode[]; edges: GraphEdge[] }) =>
+    set(update, { termId: payload.termId, fn: (g) => ({ ...g, open: true, nodes: payload.nodes, edges: payload.edges }) }),
+);
+
+export type SavedGraph = { nodes: GraphNode[]; edges: GraphEdge[]; savedAt: number };
+
+const SAVED_FILE = "graphs.json";
+
+export async function readSavedGraphs(): Promise<Record<string, SavedGraph>> {
+  return ((await window.store.read(SAVED_FILE)) as Record<string, SavedGraph> | null) ?? {};
+}
+
+export async function saveGraph(name: string, graph: TermGraph): Promise<void> {
+  const saved = await readSavedGraphs();
+  saved[name] = { nodes: graph.nodes, edges: graph.edges, savedAt: Date.now() };
+  await window.store.write(SAVED_FILE, saved);
+}

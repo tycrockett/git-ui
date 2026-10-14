@@ -15,19 +15,24 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
+import { DotsThreeVertical } from "@phosphor-icons/react";
 import {
   GRID,
   NODE_HEIGHT,
   moveNodeAtom,
   nodeWidth,
+  readSavedGraphs,
   removeFromGraphAtom,
+  replaceGraphAtom,
+  saveGraph,
   setGraphWidthAtom,
   setNodeDescriptionAtom,
   termGraphAtom,
   type GraphNode,
+  type SavedGraph,
+  type TermGraph,
 } from "../../stores/termGraphStore";
 import { openFileAtLineAtom, openFileAtom } from "../../stores/editorStore";
-import { queueSubmit } from "../../stores/terminalSendStore";
 
 type FlowNode = Node<{ node: GraphNode }, "term">;
 
@@ -65,7 +70,18 @@ function TermNode({ data, selected }: NodeProps<FlowNode>) {
 
 const nodeTypes = { term: TermNode };
 
-const where = (n: GraphNode) => (n.file ? ` (${n.file}${n.line ? `:${n.line}` : ""})` : "");
+const CARET = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+
+function reportNode(cwd: string, n: GraphNode) {
+  const line = Math.max(0, (n.line ?? 1) - 1);
+  const filePath = n.file ? (n.file.startsWith("/") ? n.file : `${cwd}/${n.file}`) : `graph: ${n.title}`;
+  void window.mcp.selection({
+    filePath,
+    selection: { start: { line, character: 0 }, end: { line, character: 0 } },
+    text: [`graph node "${n.title}"`, n.kind && `[${n.kind}]`, n.description].filter(Boolean).join(" "),
+    cwd,
+  });
+}
 
 function NodeDetail({ termId, cwd, node }: { termId: string; cwd: string; node: GraphNode }) {
   const setDescription = useSetAtom(setNodeDescriptionAtom);
@@ -73,18 +89,8 @@ function NodeDetail({ termId, cwd, node }: { termId: string; cwd: string; node: 
   const openAtLine = useSetAtom(openFileAtLineAtom);
   const openFile = useSetAtom(openFileAtom);
   const [description, setDraft] = useState(node.description ?? "");
-  const [question, setQuestion] = useState("");
   useEffect(() => setDraft(node.description ?? ""), [node.id, node.description]);
 
-  const send = (text: string) => {
-    void queueSubmit(termId, text);
-    setQuestion("");
-  };
-  const ask = () => question.trim() && send(`About graph node "${node.title}"${where(node)}: ${question.trim()}`);
-  const branch = () =>
-    send(
-      `Branch off graph node "${node.title}"${where(node)}: ${question.trim() || "what does it connect to?"} Add what you find as nodes and edges with graphUpsert, connected from "${node.id}".`,
-    );
   const open = () => {
     if (!node.file) return;
     const filePath = node.file.startsWith("/") ? node.file : `${cwd}/${node.file}`;
@@ -121,22 +127,97 @@ function NodeDetail({ termId, cwd, node }: { termId: string; cwd: string; node: 
         className="rounded px-2 py-1 resize-none outline-none"
         style={{ background: "var(--theme-bg)", color: "var(--theme-fg)" }}
       />
-      <div className="flex items-center gap-1.5">
-        <input
-          placeholder="Ask about this node…"
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && ask()}
-          className="flex-1 rounded px-2 py-1 outline-none"
-          style={{ background: "var(--theme-bg)", color: "var(--theme-fg)" }}
-        />
-        <button className={button} style={buttonStyle} onClick={ask}>
-          Ask
-        </button>
-        <button className={button} style={buttonStyle} onClick={branch}>
-          Branch
-        </button>
-      </div>
+    </div>
+  );
+}
+
+function GraphMenu({ termId, graph }: { termId: string; graph: TermGraph }) {
+  const replaceGraph = useSetAtom(replaceGraphAtom);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [saved, setSaved] = useState<Record<string, SavedGraph>>({});
+
+  const toggle = () => {
+    if (!open) void readSavedGraphs().then(setSaved);
+    setOpen(!open);
+  };
+  const save = async () => {
+    const n = name.trim();
+    if (!n || !graph.nodes.length) return;
+    await saveGraph(n, graph);
+    setName("");
+    setOpen(false);
+  };
+  const load = (g: SavedGraph) => {
+    replaceGraph({ termId, nodes: g.nodes, edges: g.edges });
+    setOpen(false);
+  };
+
+  const row = "w-full text-left px-2 py-1 rounded cursor-pointer truncate hover:bg-[var(--theme-bg)]";
+  const names = Object.keys(saved).sort((a, b) => saved[b].savedAt - saved[a].savedAt);
+  return (
+    <div className="absolute top-2 left-2 z-10 text-xs">
+      <button
+        onClick={toggle}
+        className="p-1 rounded cursor-pointer"
+        style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
+        title="Graph actions"
+      >
+        <DotsThreeVertical size={14} weight="bold" />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0" onClick={() => setOpen(false)} />
+          <div
+            className="absolute mt-1 w-56 p-1 rounded flex flex-col gap-0.5 shadow-lg"
+            style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)", border: "1px solid var(--theme-border, var(--theme-bg))" }}
+          >
+            <div className="flex gap-1 p-1">
+              <input
+                autoFocus
+                placeholder="Save as…"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && void save()}
+                className="flex-1 min-w-0 rounded px-2 py-1 outline-none"
+                style={{ background: "var(--theme-bg)", color: "var(--theme-fg)" }}
+              />
+              <button
+                onClick={() => void save()}
+                disabled={!name.trim() || !graph.nodes.length}
+                className="px-2 rounded cursor-pointer disabled:opacity-40 disabled:cursor-default"
+                style={{ background: "var(--theme-bg)" }}
+              >
+                Save
+              </button>
+            </div>
+            {names.length > 0 && (
+              <>
+                <div className="px-2 pt-1 text-[10px]" style={{ color: "var(--theme-fg-muted)" }}>
+                  Load
+                </div>
+                {names.map((n) => (
+                  <button key={n} className={row} onClick={() => load(saved[n])}>
+                    {n}
+                  </button>
+                ))}
+              </>
+            )}
+            {graph.nodes.length > 0 && (
+              <button
+                className={row}
+                style={{ color: "var(--theme-fg-muted)" }}
+                onClick={() => {
+                  replaceGraph({ termId, nodes: [], edges: [] });
+                  setOpen(false);
+                }}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -182,16 +263,22 @@ function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
 
   const selected = graph.nodes.find((n) => n.id === selectedId);
 
+  useEffect(() => () => void window.mcp.selection({ selection: CARET, cwd }), [cwd]);
+
   return (
     <div className="h-full flex flex-col" style={{ background: "var(--theme-bg)" }}>
-      <div className="flex-1 min-h-0">
+      <div className="flex-1 min-h-0 relative">
+        <GraphMenu termId={termId} graph={graph} />
         <ReactFlow
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
           onNodesChange={(changes: NodeChange<FlowNode>[]) => setNodes((ns) => applyNodeChanges(changes, ns))}
           onNodeDragStop={(_, n) => moveNode({ termId, nodeId: n.id, x: n.position.x, y: n.position.y })}
-          onNodeClick={(_, n) => setSelectedId(n.id)}
+          onNodeClick={(e, n) => {
+            setSelectedId(n.id);
+            if (e.shiftKey) reportNode(cwd, n.data.node);
+          }}
           onPaneClick={() => setSelectedId(null)}
           snapToGrid
           snapGrid={[GRID, GRID]}
