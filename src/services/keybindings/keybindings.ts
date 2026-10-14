@@ -24,6 +24,7 @@ import { bucketByGroup, numberedRows } from "../workspaces/workspaceActions";
 import { activateHintsAtom } from "../../stores/hintStore";
 import { boltPaletteAtom, composeRequestAtom, enterFleetAtom, hubTargetsAtom } from "../../stores/fleetStore";
 import { activatePaneOverlayAtom } from "../../stores/paneOverlayStore";
+import { toggleGraphAtom } from "../../stores/termGraphStore";
 import { activateWorkspaceOverlayAtom } from "../../stores/workspaceOverlayStore";
 import type { Tab } from "../../types/app";
 
@@ -162,8 +163,8 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+;", command: "bolt.palette" },
   { key: "cmd+shift+:", command: "bolt.board" },
   { key: "ctrl+shift+:", command: "bolt.board" },
-  { key: "cmd+shift+b", command: "whiteboard.open" },
-  { key: "ctrl+shift+b", command: "whiteboard.open" },
+  { key: "cmd+shift+b", command: "terminal.toggleGraph" },
+  { key: "ctrl+shift+b", command: "terminal.toggleGraph" },
   { key: "cmd+`",  command: "editor.openTerminal" },
   { key: "ctrl+`", command: "editor.openTerminal" },
   { key: "cmd+shift+y",  command: "sidebar.nudgeWidth" },
@@ -288,10 +289,9 @@ export function createCommandHandlers(deps: {
     "hints.bolt": () => {
       store.set(activateHintsAtom, ["bolt-node", "bolt", "bolt-card", "overlay"]);
     },
-    "whiteboard.open": () => {
-      const directory = settingsRef.current?.directory;
-      // Lazy: editorStore imports this file, and a static whiteboardStore import makes a cycle.
-      if (directory) void import("../../stores/whiteboardStore").then((m) => store.set(m.openRecentBoardAtom, directory));
+    "terminal.toggleGraph": () => {
+      const focused = store.get(focusedTerminalAtom);
+      if (focused) store.set(toggleGraphAtom, focused);
     },
     "bolt.board": () => {
       store.set(enterFleetAtom, "fleet");

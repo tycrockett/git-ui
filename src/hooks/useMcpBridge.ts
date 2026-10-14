@@ -1,4 +1,3 @@
-import { handleWhiteboardTool } from "../services/whiteboard/tools";
 import { useEffect } from "react";
 import { getDefaultStore } from "jotai";
 import * as monaco from "monaco-editor";
@@ -13,7 +12,9 @@ import {
   openWorkspaceTerminalAtom,
   terminalStatusAtom,
   terminalsByWorkspaceAtom,
+  focusedTerminalAtom,
 } from "../stores/editorStore";
+import { removeFromGraphAtom, termGraphsAtom, upsertGraphAtom } from "../stores/termGraphStore";
 import { askFleetAtom, hubTargetsAtom, hubThreadAtom, memberForCwd } from "../stores/fleetStore";
 import {
   applyComponentsAtom,
@@ -136,8 +137,11 @@ export async function handleToolCall(name: string, args: any): Promise<McpToolRe
       return handleAskFleet(args);
     case "readBoard":
       return handleReadBoard(args);
+    case "graphUpsert":
+    case "graphRead":
+    case "graphRemove":
+      return handleGraph(name, args);
     default:
-      if (name.startsWith("whiteboard_")) return handleWhiteboardTool(name, args);
       return errorResult(`Unknown tool: ${name}`);
   }
 }
@@ -814,6 +818,68 @@ function handleReadBoard(args: any): McpToolResult {
     return [];
   });
   return textResult(lines.slice(-limit).join("\n\n") || "The board is empty.");
+}
+
+// The connection carries no per-pty identity, so the caller's terminal is inferred: its own
+// claude session when it names one, else the claude terminal in its cwd, and among several
+// the one streaming right now -- a tool call only ever arrives mid-turn.
+function callerTerminal(args: any): string | null {
+  const status = store.get(terminalStatusAtom);
+  const claimed = typeof args?.sessionId === "string" ? args.sessionId.trim() : "";
+  const pid = claimed ? store.get(liveSessionsAtom).find((s) => s.sessionId === claimed)?.pid : undefined;
+  if (pid) {
+    const hit = Object.entries(status).find(([, info]) => info.claudePid === pid);
+    if (hit) return hit[0];
+  }
+  const cwd = cwdOf(args);
+  const terminals = Object.values(store.get(terminalsByWorkspaceAtom))
+    .flat()
+    .filter((t) => status[t.sessionId]?.claudePid);
+  const claude = terminals.map((t) => t.sessionId);
+  const here = terminals
+    .filter((t) => {
+      const tcwd = trimSlash(t.cwd);
+      return !!cwd && !!tcwd && (cwd === tcwd || cwd.startsWith(tcwd + "/"));
+    })
+    .map((t) => t.sessionId);
+  const streaming = (ids: string[]) => ids.filter((id) => status[id]?.status === "claude");
+  const focused = store.get(focusedTerminalAtom);
+  if (here.length === 1) return here[0];
+  if (streaming(here).length === 1) return streaming(here)[0];
+  if (focused && here.includes(focused)) return focused;
+  if (here.length === 0 && streaming(claude).length === 1) return streaming(claude)[0];
+  return null;
+}
+
+function handleGraph(name: string, args: any): McpToolResult {
+  const termId = callerTerminal(args);
+  if (!termId)
+    return errorResult("Could not tell which Bolt terminal you are running in. Pass your cwd, and your sessionId if you know it.");
+  if (name === "graphUpsert") {
+    const nodes = Array.isArray(args?.nodes) ? args.nodes : [];
+    const edges = Array.isArray(args?.edges) ? args.edges : [];
+    store.set(upsertGraphAtom, { termId, nodes, edges });
+  } else if (name === "graphRemove") {
+    store.set(removeFromGraphAtom, {
+      termId,
+      nodeIds: Array.isArray(args?.nodeIds) ? args.nodeIds : [],
+      edgeIds: Array.isArray(args?.edgeIds) ? args.edgeIds : [],
+    });
+  }
+  const graph = store.get(termGraphsAtom)[termId];
+  if (!graph?.nodes.length) return textResult("The graph is empty.");
+  const nodes = graph.nodes.map((n) =>
+    [
+      `- ${n.id === n.title ? n.title : `${n.title} (id ${n.id})`}`,
+      n.kind && ` [${n.kind}]`,
+      n.file && ` ${n.file}${n.line ? `:${n.line}` : ""}`,
+      n.description && ` -- user note: ${n.description}`,
+    ]
+      .filter(Boolean)
+      .join(""),
+  );
+  const edges = graph.edges.map((e) => `- ${e.id}${e.label ? ` (${e.label})` : ""}`);
+  return textResult(`Nodes:\n${nodes.join("\n")}${edges.length ? `\n\nEdges:\n${edges.join("\n")}` : ""}`);
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {

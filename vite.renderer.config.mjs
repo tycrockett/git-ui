@@ -10,14 +10,13 @@ export default defineConfig({
     ? { port: Number(process.env.BOLT_VITE_PORT), strictPort: true }
     : undefined,
   optimizeDeps: {
-    include: ["monaco-editor", "@excalidraw/excalidraw"],
+    include: ["monaco-editor"],
   },
   build: {
     rollupOptions: {
       output: {
         manualChunks: {
           monaco: ["monaco-editor"],
-          excalidraw: ["@excalidraw/excalidraw"],
         },
       },
     },

@@ -24,6 +24,7 @@ import { BOLT_PAGES } from "./EmptyState";
 import type { EditorGroup as EditorGroupData, PanelMode } from "../../stores/editorStore";
 import { MonacoEditor } from "./MonacoEditor";
 import { TerminalTab } from "./TerminalTab";
+import { TermGraphSplit } from "./TermGraphPanel";
 import { SettingsTab } from "./SettingsTab";
 import { RepoConfigTab } from "./RepoConfigTab";
 import { DebugTab } from "./DebugTab";
@@ -33,10 +34,9 @@ import { BoltTab } from "./BoltTab";
 import { BoltManagerPage } from "./BoltManagerPage";
 import { WebTab } from "./WebTab";
 import { FleetPage } from "./FleetPage";
-import { WhiteboardTab } from "./WhiteboardTab";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { ErrorBoundary } from "../ErrorBoundary";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Globe, Link as LinkIcon, Scribble } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Globe, Link as LinkIcon } from "@phosphor-icons/react";
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
 export const webTabLabel = (url: string) => {
@@ -63,7 +63,6 @@ export const PANEL_ICONS: Record<PanelMode, { Icon: typeof GearSix; color: strin
   bolt: { Icon: GraphIcon, color: "#2dd4bf" },
   image: { Icon: FileImage, color: "#f472b6" },
   repoConfig: { Icon: LinkIcon, color: "#60a5fa" },
-  whiteboard: { Icon: Scribble, color: "#facc15" },
 };
 
 // Status-colored icon + live label for a terminal tab. Subscribes to the status
@@ -546,12 +545,6 @@ export function EditorGroup({ group, isActive, isLast }: EditorGroupProps) {
             .map((tab) => (
               <BoltTab key={tab.id} visible={activeTab?.id === tab.id} groupActive={isActive} />
             ))}
-          {/* Always mounted: Excalidraw's undo history lives in the component. */}
-          {group.tabs
-            .filter((tab) => tab.mode === "whiteboard" && tab.boardId)
-            .map((tab) => (
-              <WhiteboardTab key={tab.id} tab={tab} visible={activeTab?.id === tab.id} />
-            ))}
           {group.tabs
             .filter((tab) => tab.mode === "boltManager")
             .map((tab) => (
@@ -572,18 +565,20 @@ export function EditorGroup({ group, isActive, isLast }: EditorGroupProps) {
             .filter((tab) => tab.mode === "terminal" && tab.terminalSessionId)
             .map((tab) => {
               const tabIndex = group.tabs.indexOf(tab);
+              const visible = activeTab?.id === tab.id;
               return (
-                <TerminalTab
-                  key={tab.id}
-                  sessionId={tab.terminalSessionId!}
-                  visible={activeTab?.id === tab.id}
-                  groupActive={isActive}
-                  cwd={tab.filePath}
-                  onExit={() => {
-                    setActiveGroup(group.id);
-                    closeTab(tabIndex);
-                  }}
-                />
+                <TermGraphSplit key={tab.id} termId={tab.terminalSessionId!} cwd={tab.filePath} visible={visible}>
+                  <TerminalTab
+                    sessionId={tab.terminalSessionId!}
+                    visible={visible}
+                    groupActive={isActive}
+                    cwd={tab.filePath}
+                    onExit={() => {
+                      setActiveGroup(group.id);
+                      closeTab(tabIndex);
+                    }}
+                  />
+                </TermGraphSplit>
               );
             })}
         </ErrorBoundary>

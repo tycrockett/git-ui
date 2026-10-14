@@ -6,6 +6,7 @@ import { settingsAtom } from "./directoryStore";
 import { getTerminalBuffer, pendingScrollback, replayOnMount } from "../services/terminalBuffer";
 import { getWebviewScroll, setWebviewScroll } from "../services/webviewScroll";
 import { addToMruAtom } from "./mruStore";
+import { termGraphsAtom, type TermGraph } from "./termGraphStore";
 import { gitStatusRefreshTriggerAtom } from "./gitStatusTriggerStore";
 import {
   adjacentGroupIndex,
@@ -18,7 +19,7 @@ import {
   type PaneAction,
 } from "../services/panes/paneActions";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "bolt" | "web" | "fleet" | "boltManager" | "repoConfig" | "whiteboard" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "bolt" | "web" | "fleet" | "boltManager" | "repoConfig" | "none";
 
 type EditorState = {
   mode: EditorMode;
@@ -47,8 +48,6 @@ export type Tab = {
   terminalLabel?: string;
   terminalName?: string;
   url?: string;
-  boardId?: string;
-  boardDir?: string;
   isVirtual?: boolean;
   externallyChanged?: boolean;
   externalContent?: string;
@@ -452,45 +451,6 @@ export const openWebAtom = atom(null, (get, set, url: string) => {
     url,
     content: "",
     language: "plaintext",
-    isDirty: false,
-    diff: null,
-  };
-
-  const { state: ensured, groupId } = ensureGroup(state);
-  set(
-    columnsStateAtom,
-    updateGroup(ensured, groupId, (g) => ({
-      ...g,
-      tabs: [...g.tabs, newTab],
-      activeIndex: g.tabs.length,
-    }))
-  );
-});
-
-// filePath carries the board name so the panel label falls out of panelTabLabel like an image tab's.
-export const openWhiteboardAtom = atom(null, (get, set, board: { dir: string; id: string; name: string }) => {
-  const state = get(columnsStateAtom);
-  const id = `whiteboard:${board.id}`;
-
-  for (const group of state.groups) {
-    const existingIndex = group.tabs.findIndex((t) => t.id === id);
-    if (existingIndex !== -1) {
-      set(columnsStateAtom, {
-        ...updateGroup(state, group.id, (g) => ({ ...g, activeIndex: existingIndex })),
-        activeGroupId: group.id,
-      });
-      return;
-    }
-  }
-
-  const newTab: Tab = {
-    id,
-    mode: "whiteboard",
-    filePath: board.name,
-    boardId: board.id,
-    boardDir: board.dir,
-    content: "",
-    language: "",
     isDirty: false,
     diff: null,
   };
@@ -1386,7 +1346,7 @@ export const termBg = (status: TermStatus): string =>
 // Every non-Monaco tab type that isn't a terminal or a web view. Chips for
 // these render off `mode` alone; the editor tab bar keys its icon off the same
 // list, so a mode missing here is a mode with no icon anywhere.
-const PANEL_MODES = ["settings", "debug", "changes", "bolt", "image", "repoConfig", "whiteboard"] as const;
+const PANEL_MODES = ["settings", "debug", "changes", "bolt", "image", "repoConfig"] as const;
 export type PanelMode = (typeof PANEL_MODES)[number];
 
 const PANEL_LABELS: Record<PanelMode, string> = {
@@ -1396,7 +1356,6 @@ const PANEL_LABELS: Record<PanelMode, string> = {
   bolt: "Bolt",
   image: "",
   repoConfig: "Repo config",
-  whiteboard: "",
 };
 
 export const isPanelMode = (mode: string): mode is PanelMode =>
@@ -1684,21 +1643,19 @@ export const diffExternalChangeAtom = atom(null, (get, set, tabId: string) => {
 
 type SerializedTab =
   | { mode: "file"; filePath: string }
-  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string; label?: string; name?: string }
+  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string; label?: string; name?: string; graph?: TermGraph }
   | { mode: "web"; url: string; scrollY?: number }
   // The panel carries nothing: what it shows lives in bolt.json.
   | { mode: "bolt" }
   // Same: changesStore re-resolves working-tree vs branch range on load.
-  | { mode: "changes" }
-  | { mode: "whiteboard"; dir: string; id: string; name: string };
+  | { mode: "changes" };
 
 const persistable = (tab: Tab) =>
   (tab.mode === "file" && !!tab.filePath) ||
   (tab.mode === "terminal" && !!tab.filePath) ||
   (tab.mode === "web" && !!tab.url) ||
   tab.mode === "bolt" ||
-  tab.mode === "changes" ||
-  (tab.mode === "whiteboard" && !!tab.boardId);
+  tab.mode === "changes";
 
 type SerializedGroup = {
   tabs: SerializedTab[];
@@ -1737,6 +1694,8 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
         if (tab.terminalName) entry.name = tab.terminalName;
         if (tab.terminalSessionId) {
           entry.daemonSessionId = tab.terminalSessionId;
+          const graph = getDefaultStore().get(termGraphsAtom)[tab.terminalSessionId];
+          if (graph?.nodes.length) entry.graph = graph;
           const lines = getTerminalBuffer(tab.terminalSessionId, 100);
           if (lines.length > 0) {
             entry.scrollback = lines.join("\n");
@@ -1752,8 +1711,6 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
         tabs.push({ mode: "bolt" });
       } else if (tab.mode === "changes") {
         tabs.push({ mode: "changes" });
-      } else if (tab.mode === "whiteboard" && tab.boardId && tab.boardDir) {
-        tabs.push({ mode: "whiteboard", dir: tab.boardDir, id: tab.boardId, name: tab.filePath });
       } else if (i < group.activeIndex) {
         activeOffset++;
       }
@@ -1877,6 +1834,10 @@ async function restoreSession(
             terminalLabel: st.label,
             terminalName: st.name,
           });
+          if (st.graph) {
+            const store = getDefaultStore();
+            store.set(termGraphsAtom, { ...store.get(termGraphsAtom), [sessionId]: st.graph });
+          }
         } catch {
           // PTY spawn/attach failed — skip
         }
@@ -1900,19 +1861,7 @@ async function restoreSession(
           isDirty: false,
           diff: null,
         });
-      } else if (st.mode === "whiteboard") {
-        tabs.push({
-          id: `whiteboard:${st.id}`,
-          mode: "whiteboard",
-          filePath: st.name,
-          boardId: st.id,
-          boardDir: st.dir,
-          content: "",
-          language: "",
-          isDirty: false,
-          diff: null,
-        });
-      } else if (["flow", "flows", "plan", "agents"].includes((st as { mode: string }).mode)) {
+      } else if (["flow", "flows", "plan", "agents", "whiteboard"].includes((st as { mode: string }).mode)) {
         // Written before the flow and plan panels became one. Skipped rather than
         // left to the file branch below, which would read an undefined path and take
         // the whole column with it when this was its only tab.
