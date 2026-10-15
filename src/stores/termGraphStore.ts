@@ -168,12 +168,15 @@ export const setLandmarkAtom = atom(null, (_get, set, payload: { termId: string;
 
 export const moveNodeAtom = atom(
   null,
-  (_get, set, payload: { termId: string; nodeId: string; x: number; y: number }) =>
+  (_get, set, payload: { termId: string; moves: { nodeId: string; x: number; y: number }[] }) =>
     set(update, {
       termId: payload.termId,
       fn: (g) => ({
         ...g,
-        nodes: g.nodes.map((n) => (n.id === payload.nodeId ? { ...n, x: snap(payload.x), y: snap(payload.y) } : n)),
+        nodes: g.nodes.map((n) => {
+          const m = payload.moves.find((m) => m.nodeId === n.id);
+          return m ? { ...n, x: snap(m.x), y: snap(m.y) } : n;
+        }),
       }),
     }),
 );
