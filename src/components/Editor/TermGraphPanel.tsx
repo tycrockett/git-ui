@@ -37,6 +37,7 @@ import {
   type TermGraph,
 } from "../../stores/termGraphStore";
 import { openFileAtLineAtom, openFileAtom } from "../../stores/editorStore";
+import { kindIcon } from "./boltIcons";
 
 type FlowNode = Node<{ node: GraphNode }, "term">;
 
@@ -44,6 +45,7 @@ const hidden = { opacity: 0, width: 1, height: 1, minWidth: 0, minHeight: 0, bor
 
 function TermNode({ data, selected }: NodeProps<FlowNode>) {
   const n = data.node;
+  const KindIcon = kindIcon(n.kind);
   return (
     <div
       className="rounded px-3 font-mono text-xs flex flex-col justify-center"
@@ -58,7 +60,8 @@ function TermNode({ data, selected }: NodeProps<FlowNode>) {
     >
       <Handle type="target" position={Position.Left} style={hidden} />
       {n.kind && (
-        <span className="text-[10px] leading-tight" style={{ color: "var(--theme-fg-muted)" }}>
+        <span className="text-[10px] leading-tight flex items-center gap-1" style={{ color: "var(--theme-fg-muted)" }}>
+          {KindIcon && <KindIcon size={10} />}
           {n.kind}
         </span>
       )}
