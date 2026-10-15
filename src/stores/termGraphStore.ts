@@ -24,7 +24,7 @@ export type GraphEdge = { id: string; from: string; to: string; label?: string }
 
 export type Landmark = { x: number; y: number };
 
-export type TermGraph = { open: boolean; width: number; nodes: GraphNode[]; edges: GraphEdge[]; landmark?: Landmark };
+export type TermGraph = { open: boolean; width: number; nodes: GraphNode[]; edges: GraphEdge[]; landmark?: Landmark; name?: string };
 
 export type NodeInput = Omit<Partial<GraphNode>, "status"> & { title?: string; status?: string };
 export type EdgeInput = { from: string; to: string; label?: string };
@@ -191,8 +191,15 @@ export const toggleGraphAtom = atom(null, (_get, set, termId: string) =>
 
 export const replaceGraphAtom = atom(
   null,
-  (_get, set, payload: { termId: string; nodes: GraphNode[]; edges: GraphEdge[] }) =>
-    set(update, { termId: payload.termId, fn: (g) => ({ ...g, open: true, nodes: payload.nodes, edges: payload.edges }) }),
+  (_get, set, payload: { termId: string; nodes: GraphNode[]; edges: GraphEdge[]; name?: string }) =>
+    set(update, {
+      termId: payload.termId,
+      fn: (g) => ({ ...g, open: true, nodes: payload.nodes, edges: payload.edges, name: payload.name }),
+    }),
+);
+
+export const setGraphNameAtom = atom(null, (_get, set, payload: { termId: string; name: string }) =>
+  set(update, { termId: payload.termId, fn: (g) => ({ ...g, name: payload.name }) }),
 );
 
 export type SavedGraph = { nodes: GraphNode[]; edges: GraphEdge[]; savedAt: number };
@@ -207,4 +214,11 @@ export async function saveGraph(name: string, graph: TermGraph): Promise<void> {
   const saved = await readSavedGraphs();
   saved[name] = { nodes: graph.nodes, edges: graph.edges, savedAt: Date.now() };
   await window.store.write(SAVED_FILE, saved);
+}
+
+export function uniqueGraphName(base: string, taken: Record<string, unknown>): string {
+  if (!(base in taken)) return base;
+  let i = 2;
+  while (`${base} ${i}` in taken) i++;
+  return `${base} ${i}`;
 }
