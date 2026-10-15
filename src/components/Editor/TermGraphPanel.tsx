@@ -217,21 +217,19 @@ function GraphMenu({ termId, graph }: { termId: string; graph: TermGraph }) {
   const names = Object.keys(saved).sort((a, b) => saved[b].savedAt - saved[a].savedAt);
   return (
     <div className="absolute top-2 left-2 z-10 text-xs">
-      <div className="flex items-center gap-2">
-        <button
-          onClick={toggle}
-          className="p-1 rounded cursor-pointer"
-          style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
-          title="Graph actions"
-        >
-          <DotsThreeVertical size={14} weight="bold" />
-        </button>
+      <button
+        onClick={toggle}
+        className="p-1 rounded cursor-pointer flex items-center gap-1.5"
+        style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
+        title="Graph actions"
+      >
+        <DotsThreeVertical size={14} weight="bold" />
         {graph.name && (
-          <span className="truncate max-w-48" style={{ color: "var(--theme-fg-muted)" }} title="Auto-saved">
+          <span className="truncate max-w-48 pr-1" style={{ color: "var(--theme-fg-muted)" }}>
             {graph.name}
           </span>
         )}
-      </div>
+      </button>
       {open && (
         <>
           <div className="fixed inset-0" onClick={() => setOpen(false)} />
