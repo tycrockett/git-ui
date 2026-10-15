@@ -59,3 +59,18 @@ export const TYPE_ICONS: Record<OntologyType, Icon> = {
   infrastructure: HardDrives,
   human_role: UserCircle,
 };
+
+const KIND_ALIASES: Record<string, OntologyType> = {
+  table: "db_table",
+  endpoint: "api_endpoint",
+  component: "ui_surface",
+  column: "db_column",
+  job: "scheduled_job",
+  vendor: "external_vendor",
+};
+
+export function kindIcon(kind?: string): Icon | undefined {
+  const k = kind?.trim().toLowerCase();
+  if (!k) return undefined;
+  return TYPE_ICONS[k as OntologyType] ?? TYPE_ICONS[KIND_ALIASES[k]];
+}

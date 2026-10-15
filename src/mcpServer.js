@@ -666,7 +666,11 @@ class McpServer {
                   properties: {
                     id: { type: "string", description: "Defaults to title." },
                     title: { type: "string", description: "The exact name from the code." },
-                    kind: { type: "string" },
+                    kind: {
+                      type: "string",
+                      description:
+                        "Free text. These words also draw an icon: domain, capability, workflow, business_entity, business_rule, service, function, api_endpoint, endpoint, event, queue, trigger, scheduled_job, job, worker, ui_surface, component, database, db_table, table, db_column, column, model, variable, cache, file, external_vendor, vendor, external_api, config, infrastructure, human_role.",
+                    },
                     file: { type: "string" },
                     line: { type: "number" },
                     x: { type: "number" },
