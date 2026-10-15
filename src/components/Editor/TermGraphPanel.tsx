@@ -27,10 +27,12 @@ import {
   removeFromGraphAtom,
   replaceGraphAtom,
   saveGraph,
+  setGraphNameAtom,
   setGraphWidthAtom,
   setLandmarkAtom,
   setNodeDescriptionAtom,
   termGraphAtom,
+  uniqueGraphName,
   upsertGraphAtom,
   type GraphNode,
   type SavedGraph,
@@ -170,8 +172,26 @@ function NodeDetail({ termId, cwd, node }: { termId: string; cwd: string; node: 
   );
 }
 
+function useAutoSave(termId: string, graph: TermGraph) {
+  const setName = useSetAtom(setGraphNameAtom);
+  const hasNodes = graph.nodes.length > 0;
+  const firstTitle = graph.nodes[0]?.title;
+
+  useEffect(() => {
+    if (graph.name || !firstTitle) return;
+    void readSavedGraphs().then((saved) => setName({ termId, name: uniqueGraphName(firstTitle, saved) }));
+  }, [termId, graph.name, firstTitle, setName]);
+
+  useEffect(() => {
+    if (!graph.name || !hasNodes) return;
+    const t = setTimeout(() => void saveGraph(graph.name!, graph), 1000);
+    return () => clearTimeout(t);
+  }, [graph.name, graph.nodes, graph.edges, hasNodes]);
+}
+
 function GraphMenu({ termId, graph }: { termId: string; graph: TermGraph }) {
   const replaceGraph = useSetAtom(replaceGraphAtom);
+  const setGraphName = useSetAtom(setGraphNameAtom);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [saved, setSaved] = useState<Record<string, SavedGraph>>({});
@@ -184,11 +204,12 @@ function GraphMenu({ termId, graph }: { termId: string; graph: TermGraph }) {
     const n = name.trim();
     if (!n || !graph.nodes.length) return;
     await saveGraph(n, graph);
+    setGraphName({ termId, name: n });
     setName("");
     setOpen(false);
   };
-  const load = (g: SavedGraph) => {
-    replaceGraph({ termId, nodes: g.nodes, edges: g.edges });
+  const load = (name: string, g: SavedGraph) => {
+    replaceGraph({ termId, nodes: g.nodes, edges: g.edges, name });
     setOpen(false);
   };
 
@@ -196,14 +217,21 @@ function GraphMenu({ termId, graph }: { termId: string; graph: TermGraph }) {
   const names = Object.keys(saved).sort((a, b) => saved[b].savedAt - saved[a].savedAt);
   return (
     <div className="absolute top-2 left-2 z-10 text-xs">
-      <button
-        onClick={toggle}
-        className="p-1 rounded cursor-pointer"
-        style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
-        title="Graph actions"
-      >
-        <DotsThreeVertical size={14} weight="bold" />
-      </button>
+      <div className="flex items-center gap-2">
+        <button
+          onClick={toggle}
+          className="p-1 rounded cursor-pointer"
+          style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
+          title="Graph actions"
+        >
+          <DotsThreeVertical size={14} weight="bold" />
+        </button>
+        {graph.name && (
+          <span className="truncate max-w-48" style={{ color: "var(--theme-fg-muted)" }} title="Auto-saved">
+            {graph.name}
+          </span>
+        )}
+      </div>
       {open && (
         <>
           <div className="fixed inset-0" onClick={() => setOpen(false)} />
@@ -236,7 +264,7 @@ function GraphMenu({ termId, graph }: { termId: string; graph: TermGraph }) {
                   Load
                 </div>
                 {names.map((n) => (
-                  <button key={n} className={row} onClick={() => load(saved[n])}>
+                  <button key={n} className={row} onClick={() => load(n, saved[n])}>
                     {n}
                   </button>
                 ))}
@@ -263,6 +291,7 @@ function GraphMenu({ termId, graph }: { termId: string; graph: TermGraph }) {
 
 function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
   const graph = useAtomValue(termGraphAtom(termId));
+  useAutoSave(termId, graph);
   const moveNode = useSetAtom(moveNodeAtom);
   const setLandmark = useSetAtom(setLandmarkAtom);
   const [nodes, setNodes] = useState<FlowNode[]>([]);
