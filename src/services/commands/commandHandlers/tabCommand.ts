@@ -1,6 +1,7 @@
 import type { FullCommandContext } from "../../../types/commands";
 import type { Tab } from "../../../types/app";
 import { regroup } from "../../workspaces/workspaceActions";
+import { tabNameFor } from "../../../stores/directoryStore";
 
 const getFlag = (args: string[], flag: string): string | undefined => {
   const index = args.indexOf(flag);
@@ -110,8 +111,17 @@ export const tabCommand = async (
   }
 
   // Default: add current directory as a tab
-  const name = getFlag(context.args, "--name") || context.directory.split("/").pop() || context.directory;
+  const newName = getFlag(context.args, "--name");
+  const name = newName || tabNameFor(context.directory);
   const tabs = (context.settings.tabs || []).map(normalize);
+  const pinned = (context.settings.pinned || []).map(normalize);
+
+  if (newName && [...tabs, ...pinned].some((t) => t.path === context.directory)) {
+    const rename = (t: Tab): Tab => (t.path === context.directory ? { ...t, name } : t);
+    context.setSettings({ ...context.settings, tabs: tabs.map(rename), pinned: pinned.map(rename) });
+    context.add?.({ type: "message", key: "tabRename", message: `Renamed tab to ${name}` });
+    return null;
+  }
 
   // Don't add duplicate paths
   if (tabs.some((t) => t.path === context.directory)) {
