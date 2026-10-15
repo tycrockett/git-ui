@@ -35,7 +35,7 @@ import {
   type WriteResult,
 } from "../stores/ontologyStore";
 import { mcpRefusal } from "../services/commands";
-import { normalizeTab, settingsAtom } from "../stores/directoryStore";
+import { normalizeTab, settingsAtom, tabNameFor } from "../stores/directoryStore";
 import { byRecency, queueSubmit } from "../stores/terminalSendStore";
 import { groupKey } from "../services/workspaces/workspaceActions";
 import { getBranchStatus, getRepoName } from "../services/git";
@@ -635,7 +635,7 @@ export async function addWorkspaceTabs(paths: string[], group: string | null) {
   for (const path of paths) {
     if (taken.has(path)) continue;
     taken.add(path);
-    tabs.push({ name: path.split("/").pop() || path, path, ...(group ? { group } : {}) });
+    tabs.push({ name: tabNameFor(path), path, ...(group ? { group } : {}) });
   }
   const groups = settings.groups || [];
   await store.set(settingsAtom, {

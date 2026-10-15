@@ -62,6 +62,12 @@ export const settingsAtom = atom(
   }
 );
 
+// Cut worktrees are named <project>--<branch>; the tab shows just <branch>.
+export const tabNameFor = (path: string) => {
+  const leaf = path.split("/").pop() || path;
+  return leaf.split("--").pop() || leaf;
+};
+
 // Legacy settings.json stores tabs as raw path strings.
 export const normalizeTab = (t: any): Tab =>
   typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
