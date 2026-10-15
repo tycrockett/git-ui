@@ -61,7 +61,7 @@ function TermNode({ data, selected }: NodeProps<FlowNode>) {
       <Handle type="target" position={Position.Left} style={hidden} />
       {n.kind && (
         <span className="text-[10px] leading-tight flex items-center gap-1" style={{ color: "var(--theme-fg-muted)" }}>
-          {KindIcon && <KindIcon size={10} />}
+          {KindIcon && <KindIcon size={14} />}
           {n.kind}
         </span>
       )}
