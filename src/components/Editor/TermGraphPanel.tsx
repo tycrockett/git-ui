@@ -317,7 +317,9 @@ function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
           edges={edges}
           nodeTypes={nodeTypes}
           onNodesChange={(changes: NodeChange<FlowNode>[]) => setNodes((ns) => applyNodeChanges(changes, ns))}
-          onNodeDragStop={(_, n) => moveNode({ termId, nodeId: n.id, x: n.position.x, y: n.position.y })}
+          onNodeDragStop={(_, _n, dragged) =>
+            moveNode({ termId, moves: dragged.map((d) => ({ nodeId: d.id, x: d.position.x, y: d.position.y })) })
+          }
           onNodeClick={(_, n) => setSelectedId(n.id)}
           onSelectionChange={({ nodes: picked }) => {
             const key = picked.map((p) => p.id).sort().join("\0");
