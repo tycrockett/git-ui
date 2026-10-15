@@ -2,6 +2,7 @@ import { getDefaultStore } from "jotai";
 import type { FullCommandContext } from "../../../types/commands";
 import { gitStatusRefreshTriggerAtom } from "../../../stores/gitStatusTriggerStore";
 import { openWebAtom } from "../../../stores/editorStore";
+import { tabNameFor } from "../../../stores/directoryStore";
 import { getFlags, getFlag, getPrForBranch } from "../../git/gitUtils";
 import { exec } from "../../git/gitUtils";
 import {
@@ -170,7 +171,7 @@ export const deleteBranch = async (context: FullCommandContext): Promise<void> =
     // closes: "Close all" tears down the workspace, "Close tab" leaves it as an
     // orphan, "Cancel" aborts the deletion entirely.
     if (context.requestCloseTab) {
-      const tabName = worktreePath.split("/").pop() || branchToDelete;
+      const tabName = tabNameFor(worktreePath);
       context.requestCloseTab({ name: tabName, path: worktreePath }, performDeletion);
       return;
     }
@@ -317,7 +318,7 @@ export const newCommand = async (
   // No color — a worktree reads as part of its repo via the sidebar's repo-name
   // badge (WorkspacesPanel), which looks the parent's color up live.
   tabs.push({
-    name: worktreePath.split("/").pop() || targetBranch,
+    name: tabNameFor(worktreePath),
     path: worktreePath,
   });
   context.setSettings({ ...context.settings, directory: worktreePath, tabs });
@@ -386,11 +387,11 @@ export const renameCommand = async (
   );
   const tabIndex = tabs.findIndex((t) => t.path === worktreePath);
   if (tabIndex !== -1) {
-    const oldBase = worktreePath.split("/").pop();
+    const oldBase = tabNameFor(worktreePath);
     const keepName = tabs[tabIndex].name !== oldBase;
     tabs[tabIndex] = {
       ...tabs[tabIndex],
-      name: keepName ? tabs[tabIndex].name : newWorktreePath.split("/").pop() || newWorktreePath,
+      name: keepName ? tabs[tabIndex].name : tabNameFor(newWorktreePath),
       path: newWorktreePath,
     };
     context.setSettings({ ...context.settings, tabs });
