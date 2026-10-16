@@ -271,6 +271,30 @@ export const refreshChangesAtom = atom(null, async (_get, set) => {
   await set(loadChangedFilesAtom);
 });
 
+export type RecentCommit = { hash: string; subject: string };
+
+export async function loadRecentCommits(dir: string): Promise<RecentCommit[]> {
+  const result: GitResult = await window.cli.git(["log", "-n", "30", "--format=%H%x09%s"], dir);
+  return (result.stdout || "")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const tab = line.indexOf("\t");
+      return { hash: line.slice(0, tab), subject: line.slice(tab + 1) };
+    });
+}
+
+// null hands the mode back to resolveChangesModeAtom.
+export const pickCommitAtom = atom(null, async (_get, set, hash: string | null) => {
+  if (hash) {
+    set(changesPinnedAtom, true);
+    set(changesCommitAtom, hash);
+    return;
+  }
+  set(changesPinnedAtom, false);
+  await set(refreshChangesAtom);
+});
+
 export const loadFileChangeDataAtom = atom(null, async (get, set, index: number) => {
   const settings = get(settingsAtom);
   const dir = settings.directory;

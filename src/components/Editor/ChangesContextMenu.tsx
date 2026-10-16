@@ -39,10 +39,10 @@ export function ChangesContextMenu({
     <div
       ref={menuRef}
       className="fixed z-50 dropdown-animate-in"
-      style={{ left: x, top: y, minWidth: 180 }}
+      style={{ left: x, top: y, minWidth: 180, maxWidth: 420 }}
     >
       <div
-        className="rounded-md py-1 shadow-lg"
+        className="rounded-md py-1 shadow-lg max-h-96 overflow-y-auto"
         style={{
           background: "var(--theme-bg-surface)",
           border: "1px solid var(--theme-border)",
@@ -53,7 +53,7 @@ export function ChangesContextMenu({
           return (
             <button
               key={item.label}
-              className="w-full text-left px-3 py-1.5 text-xs cursor-pointer transition-colors hover:bg-[var(--theme-bg-hover)]"
+              className="w-full text-left px-3 py-1.5 text-xs cursor-pointer truncate transition-colors hover:bg-[var(--theme-bg-hover)]"
               style={{ color: isArmed ? "var(--theme-error, #e06c75)" : "var(--theme-fg-muted)" }}
               onClick={() => {
                 if (item.confirm && !isArmed) {

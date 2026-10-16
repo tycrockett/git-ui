@@ -23,7 +23,7 @@ export const BOLT_PAGES: { label: string; page: BoltPage; icon: Icon }[] = [
 const ACTIONS: { label: string; cmd: string; icon: Icon }[] = [
   { label: "Terminal", cmd: "terminal", icon: TerminalWindowIcon },
   { label: "Open Claude Code", cmd: ":c", icon: SparkleIcon },
-  { label: "Changes", cmd: "changes", icon: GitDiffIcon },
+  { label: "Changes", cmd: "diff", icon: GitDiffIcon },
   { label: "Bolt", cmd: "bolt", icon: LightningIcon },
   { label: "Bookmarks", cmd: "bm", icon: BookmarkSimpleIcon },
   { label: "Repo config", cmd: "repo", icon: LinkIcon },

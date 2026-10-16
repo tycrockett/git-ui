@@ -33,7 +33,7 @@ export const changesCommand = async (
       context.add?.({
         type: "error",
         key: "changesError",
-        message: "Usage: changes --commit <hash>",
+        message: "Usage: diff --commit <hash>",
       });
       return;
     }

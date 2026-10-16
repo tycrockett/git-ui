@@ -172,7 +172,7 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
         await updateCommand(context);
       },
     },
-    changes: {
+    diff: {
       type: "built-in",
       execute: async (context) => {
         await changesCommand(context);
