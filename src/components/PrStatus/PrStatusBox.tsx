@@ -413,7 +413,6 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
           {comments.map((c, i) => (
             <details
               key={i}
-              open={!c.resolved}
               className="group animate-rise-in rounded-md"
               style={{
                 animationDelay: `calc(${i} * var(--juice-stagger))`,
@@ -423,36 +422,44 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
                 opacity: c.resolved ? 0.55 : 1,
               }}
             >
-              <summary className="flex items-baseline gap-2 list-none cursor-pointer">
-                <span style={{ color: "var(--theme-accent)" }}>{c.author}</span>
-                {c.state === "CHANGES_REQUESTED" && (
-                  <span style={{ color: "var(--theme-error)", fontSize: 10 }}>changes requested</span>
-                )}
-                {c.state === "APPROVED" && (
-                  <span style={{ color: "var(--theme-success)", fontSize: 10 }}>approved</span>
-                )}
-                {c.resolved !== undefined && (
-                  <span
-                    className="px-1.5 rounded-full"
-                    style={{
-                      fontSize: 10,
-                      color: c.resolved ? "var(--theme-success)" : "var(--theme-warning)",
-                      border: `1px solid ${c.resolved ? "var(--theme-success)" : "var(--theme-warning)"}`,
-                    }}
-                  >
-                    {c.resolved ? "resolved" : "unresolved"}
+              <summary className="list-none cursor-pointer">
+                <div className="flex items-baseline gap-2">
+                  <span style={{ color: "var(--theme-accent)" }}>{c.author}</span>
+                  {c.state === "CHANGES_REQUESTED" && (
+                    <span style={{ color: "var(--theme-error)", fontSize: 10 }}>changes requested</span>
+                  )}
+                  {c.state === "APPROVED" && (
+                    <span style={{ color: "var(--theme-success)", fontSize: 10 }}>approved</span>
+                  )}
+                  {c.resolved !== undefined && (
+                    <span
+                      className="px-1.5 rounded-full"
+                      style={{
+                        fontSize: 10,
+                        color: c.resolved ? "var(--theme-success)" : "var(--theme-warning)",
+                        border: `1px solid ${c.resolved ? "var(--theme-success)" : "var(--theme-warning)"}`,
+                      }}
+                    >
+                      {c.resolved ? "resolved" : "unresolved"}
+                    </span>
+                  )}
+                  {c.resolved !== undefined && (
+                    <CaretDownIcon
+                      size={9}
+                      weight="bold"
+                      className="transition-transform group-open:rotate-180"
+                    />
+                  )}
+                  <span className="ml-auto flex-shrink-0" style={{ color: "var(--theme-fg-faint)", fontSize: 10 }}>
+                    {commentTime(c.at)}
                   </span>
-                )}
-                {c.resolved !== undefined && (
-                  <CaretDownIcon
-                    size={9}
-                    weight="bold"
-                    className="transition-transform group-open:rotate-180"
-                  />
-                )}
-                <span className="ml-auto flex-shrink-0" style={{ color: "var(--theme-fg-faint)", fontSize: 10 }}>
-                  {commentTime(c.at)}
-                </span>
+                </div>
+                <div
+                  className="mt-1 line-clamp-2 group-open:hidden"
+                  style={{ color: "var(--theme-fg-faint)", overflowWrap: "anywhere" }}
+                >
+                  {c.body.replace(/\s+/g, " ").trim()}
+                </div>
               </summary>
               {c.path && (
                 <div
