@@ -27,6 +27,8 @@ import {
   revertFileToBaseAtom,
   getMergeBase,
   parseRange,
+  loadRecentCommits,
+  pickCommitAtom,
   type ChangedFile,
   type FileChangeData,
 } from "../../stores/changesStore";
@@ -349,6 +351,27 @@ function FileListPanel({
   const [confirmDiscardIndex, setConfirmDiscardIndex] = useState<number | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; index: number } | null>(null);
   const [baseRef, setBaseRef] = useState<string | null>(null);
+  const [commitMenu, setCommitMenu] = useState<{ x: number; y: number; items: ChangesMenuItem[] } | null>(null);
+  const [, pickCommit] = useAtom(pickCommitAtom);
+
+  const openCommitMenu = useCallback(
+    async (e: React.MouseEvent) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const commits = directory ? await loadRecentCommits(directory) : [];
+      setCommitMenu({
+        x: rect.left,
+        y: rect.bottom + 2,
+        items: [
+          { label: "Working tree / branch", action: () => pickCommit(null) },
+          ...commits.map((c) => ({
+            label: `${c.hash.slice(0, 7)} ${c.subject}`,
+            action: () => pickCommit(c.hash),
+          })),
+        ],
+      });
+    },
+    [directory, pickCommit]
+  );
   const [localNotesHeight, setLocalNotesHeight] = useState(notesHeight);
   const notesHeightRef = useRef(notesHeight);
 
@@ -533,7 +556,13 @@ function FileListPanel({
           borderBottom: "1px solid var(--theme-border)",
         }}
       >
-        <span>{title} ({files.length})</span>
+        <button
+          onClick={openCommitMenu}
+          className="cursor-pointer hover:opacity-80 truncate"
+          title="Pick a commit"
+        >
+          {title} ({files.length}) \u25BE
+        </button>
         <button
           onClick={onRefresh}
           className="cursor-pointer hover:opacity-80 text-xs px-1"
@@ -667,6 +696,14 @@ function FileListPanel({
           y={menu.y}
           items={menuItems}
           onClose={() => setMenu(null)}
+        />
+      )}
+      {commitMenu && (
+        <ChangesContextMenu
+          x={commitMenu.x}
+          y={commitMenu.y}
+          items={commitMenu.items}
+          onClose={() => setCommitMenu(null)}
         />
       )}
     </div>
