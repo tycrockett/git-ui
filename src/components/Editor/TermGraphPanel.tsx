@@ -272,12 +272,13 @@ function GraphMenu({ termId, graph }: { termId: string; graph: TermGraph }) {
               <button
                 className={row}
                 style={{ color: "var(--theme-fg-muted)" }}
-                onClick={() => {
+                onClick={async () => {
+                  if (graph.name) await saveGraph(graph.name, graph);
                   replaceGraph({ termId, nodes: [], edges: [] });
                   setOpen(false);
                 }}
               >
-                Clear
+                New
               </button>
             )}
           </div>
