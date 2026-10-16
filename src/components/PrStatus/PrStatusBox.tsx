@@ -364,7 +364,13 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
         </div>
       )}
 
-      <div className="flex-shrink-0 flex items-center gap-3 mt-2">
+      <details
+        className="group mt-2 flex-shrink-0 flex flex-col min-h-0 [&::details-content]:min-h-0 [&::details-content]:flex [&::details-content]:flex-col"
+        style={{ maxHeight: "33%" }}
+      >
+        <summary
+          className={`list-none flex items-center gap-3 ${rollup.length > 0 ? "cursor-pointer" : "pointer-events-none"}`}
+        >
         <span
           className="flex items-center gap-1"
           style={{ color: summary ? CHECK_ICON[summary].color : "var(--theme-fg-faint)" }}
@@ -383,21 +389,22 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
           <ChatCircleIcon size={12} weight="bold" />
           {comments.length}
         </span>
-      </div>
+
+        {rollup.length > 0 && (
+          <CaretDownIcon
+            size={9}
+            weight="bold"
+            className="transition-transform group-open:rotate-180"
+            style={{ color: "var(--theme-fg-muted)" }}
+          />
+        )}
+        </summary>
 
       {rollup.length > 0 && (
-        <details
-          className="group mt-2.5 pt-2.5 flex-shrink-0 flex flex-col min-h-0 [&::details-content]:min-h-0 [&::details-content]:overflow-y-auto [&::details-content]:overscroll-contain"
-          style={{ borderTop: "1px solid var(--theme-border)", maxHeight: "33%" }}
-        >
-          <summary
-            className="list-none cursor-pointer flex items-center gap-1"
-            style={{ color: "var(--theme-fg-muted)" }}
+          <div
+            className="mt-2.5 pt-2.5 min-h-0 flex flex-col gap-1.5 overflow-y-auto overscroll-contain"
+            style={{ borderTop: "1px solid var(--theme-border)" }}
           >
-            {rollup.length} Jobs
-            <CaretDownIcon size={9} weight="bold" className="transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="mt-1.5 flex flex-col gap-1.5">
           {rollup.map((c, i) => {
             const { Icon, color, spin } = CHECK_ICON[checkState(c)];
             const url = checkUrl(c);
@@ -425,8 +432,8 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
             );
           })}
           </div>
-        </details>
       )}
+      </details>
 
       {comments.length > 0 && (
         <div
