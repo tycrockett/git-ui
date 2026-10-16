@@ -372,10 +372,18 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
       </div>
 
       {rollup.length > 0 && (
-        <div
-          className="mt-2.5 pt-2.5 flex-shrink-0 flex flex-col gap-1.5 overflow-y-auto overscroll-contain"
+        <details
+          className="group mt-2.5 pt-2.5 flex-shrink-0 flex flex-col min-h-0"
           style={{ borderTop: "1px solid var(--theme-border)", maxHeight: "33%" }}
         >
+          <summary
+            className="list-none cursor-pointer flex items-center gap-1"
+            style={{ color: "var(--theme-fg-muted)" }}
+          >
+            {rollup.length} Jobs
+            <CaretDownIcon size={9} weight="bold" className="transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="mt-1.5 min-h-0 flex flex-col gap-1.5 overflow-y-auto overscroll-contain">
           {rollup.map((c, i) => {
             const { Icon, color, spin } = CHECK_ICON[checkState(c)];
             const url = checkUrl(c);
@@ -402,7 +410,8 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
               </button>
             );
           })}
-        </div>
+          </div>
+        </details>
       )}
 
       {comments.length > 0 && (
