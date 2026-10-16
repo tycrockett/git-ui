@@ -194,7 +194,7 @@ export const replaceGraphAtom = atom(
   (_get, set, payload: { termId: string; nodes: GraphNode[]; edges: GraphEdge[]; name?: string }) =>
     set(update, {
       termId: payload.termId,
-      fn: (g) => ({ ...g, open: true, nodes: payload.nodes, edges: payload.edges, name: payload.name }),
+      fn: (g) => ({ ...g, open: true, nodes: payload.nodes, edges: payload.edges, name: payload.name, landmark: undefined }),
     }),
 );
 
