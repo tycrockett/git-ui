@@ -21,6 +21,10 @@ const g2 = merge(moved, { nodes: [{ title: "mobile_line", kind: "view" }, { titl
 const line2 = g2.nodes.find((n) => n.id === "mobile_line")!;
 assert.deepEqual([line2.x, line2.y, line2.kind, line2.description], [1000, 1000, "view", "mine"], "update keeps position and user note");
 
+const bent = { ...g2, edges: g2.edges.map((e) => ({ ...e, centerX: 300, centerY: 40 })) };
+const g2b = merge(bent, { edges: [{ from: "createLine", to: "mobile_line", label: "reads" }] });
+assert.deepEqual([g2b.edges[0].label, g2b.edges[0].centerX, g2b.edges[0].centerY], ["reads", 300, 40], "re-sent edge keeps its bend");
+
 const g3 = remove(g2, ["mobile_line"]);
 assert.equal(g3.nodes.length, 3);
 assert.equal(g3.edges.length, 0, "removing a node removes its edges");

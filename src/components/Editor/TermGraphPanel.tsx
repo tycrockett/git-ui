@@ -3,13 +3,18 @@ import { useAtomValue, useSetAtom } from "jotai";
 import {
   ReactFlow,
   Background,
+  BaseEdge,
+  EdgeLabelRenderer,
   BackgroundVariant,
   ViewportPortal,
   Handle,
   MarkerType,
   Position,
   applyNodeChanges,
+  getSmoothStepPath,
+  useReactFlow,
   type Edge,
+  type EdgeProps,
   type Node,
   type NodeChange,
   type NodeProps,
@@ -28,9 +33,11 @@ import {
   replaceGraphAtom,
   saveGraph,
   setGraphNameAtom,
+  setEdgeBendAtom,
   setGraphWidthAtom,
   setLandmarkAtom,
   setNodeDescriptionAtom,
+  snap,
   termGraphAtom,
   uniqueGraphName,
   upsertGraphAtom,
@@ -79,6 +86,59 @@ function TermNode({ data, selected }: NodeProps<FlowNode>) {
 }
 
 const nodeTypes = { term: TermNode };
+
+type FlowEdge = Edge<{ termId: string; label?: string; color: string; centerX?: number; centerY?: number }, "bend">;
+
+function BendEdge({ id, data, markerEnd, style, ...p }: EdgeProps<FlowEdge>) {
+  const setBend = useSetAtom(setEdgeBendAtom);
+  const { screenToFlowPosition } = useReactFlow();
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const bend = drag ?? (data?.centerX !== undefined ? { x: data.centerX, y: data.centerY! } : undefined);
+  const [path, labelX, labelY] = getSmoothStepPath({ ...p, borderRadius: 0, centerX: bend?.x, centerY: bend?.y });
+
+  const startDrag = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    let at: { x: number; y: number } | null = null;
+    const onMove = (ev: MouseEvent) => {
+      const f = screenToFlowPosition({ x: ev.clientX, y: ev.clientY });
+      at = { x: snap(f.x), y: snap(f.y) };
+      setDrag(at);
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      if (at && data) setBend({ termId: data.termId, edgeId: id, bend: at });
+      setDrag(null);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  return (
+    <>
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} />
+      <EdgeLabelRenderer>
+        <div
+          onMouseDown={startDrag}
+          onDoubleClick={() => data && setBend({ termId: data.termId, edgeId: id, bend: null })}
+          title="Drag to move the bend, double-click to reset"
+          className={`nodrag nopan absolute cursor-move font-mono ${data?.label ? "px-1 text-[10px]" : "w-2 h-2 rounded-full opacity-0 hover:opacity-100"}`}
+          style={{
+            transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            pointerEvents: "all",
+            color: data?.color,
+            background: data?.label ? "var(--theme-bg)" : data?.color,
+          }}
+        >
+          {data?.label}
+        </div>
+      </EdgeLabelRenderer>
+    </>
+  );
+}
+
+const edgeTypes = { bend: BendEdge };
 
 const CARET = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
 
@@ -314,7 +374,7 @@ function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
     );
   }, [graph.nodes]);
 
-  const edges = useMemo<Edge[]>(
+  const edges = useMemo<FlowEdge[]>(
     () =>
       graph.edges.map((e) => {
         const hot = e.from === selectedId || e.to === selectedId;
@@ -323,16 +383,14 @@ function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
           id: e.id,
           source: e.from,
           target: e.to,
-          label: e.label,
-          type: "step",
+          type: "bend",
+          data: { termId, label: e.label, color, centerX: e.centerX, centerY: e.centerY },
           zIndex: hot ? 1 : 0,
           style: { stroke: color, strokeWidth: 1.25 },
-          labelStyle: { fill: color, fontSize: 10 },
-          labelBgStyle: { fill: "var(--theme-bg)" },
           markerEnd: { type: MarkerType.ArrowClosed, color },
         };
       }),
-    [graph.edges, selectedId],
+    [graph.edges, selectedId, termId],
   );
 
   const selected = graph.nodes.find((n) => n.id === selectedId);
@@ -347,6 +405,7 @@ function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           onNodesChange={(changes: NodeChange<FlowNode>[]) => setNodes((ns) => applyNodeChanges(changes, ns))}
           onNodeDragStop={(_, _n, dragged) =>
             moveNode({ termId, moves: dragged.map((d) => ({ nodeId: d.id, x: d.position.x, y: d.position.y })) })

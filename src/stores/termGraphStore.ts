@@ -20,7 +20,7 @@ export type GraphNode = {
   y: number;
 };
 
-export type GraphEdge = { id: string; from: string; to: string; label?: string };
+export type GraphEdge = { id: string; from: string; to: string; label?: string; centerX?: number; centerY?: number };
 
 export type Landmark = { x: number; y: number };
 
@@ -31,7 +31,7 @@ export type EdgeInput = { from: string; to: string; label?: string };
 
 const EMPTY: TermGraph = { open: false, width: 420, nodes: [], edges: [] };
 
-const snap = (n: number) => Math.round(n / GRID) * GRID;
+export const snap = (n: number) => Math.round(n / GRID) * GRID;
 
 export const nodeWidth = (n: Pick<GraphNode, "title">) => Math.max(6, Math.ceil((n.title.length * 7.5 + 28) / GRID)) * GRID;
 export const NODE_HEIGHT = 2 * GRID;
@@ -110,9 +110,9 @@ export function merge(graph: TermGraph, input: { nodes?: NodeInput[]; edges?: Ed
     if (!ids.has(e.from) || !ids.has(e.to)) continue;
     const id = edgeId(e);
     const i = edges.findIndex((x) => x.id === id);
-    const next = { id, from: e.from, to: e.to, ...(e.label ? { label: e.label } : {}) };
+    const next: GraphEdge = { id, from: e.from, to: e.to, ...(e.label ? { label: e.label } : {}) };
     if (i === -1) edges.push(next);
-    else edges[i] = next;
+    else edges[i] = { ...next, centerX: edges[i].centerX, centerY: edges[i].centerY };
   }
   const landmark = graph.landmark;
   if (landmark && unplaced.size > 0)
@@ -177,6 +177,22 @@ export const moveNodeAtom = atom(
           const m = payload.moves.find((m) => m.nodeId === n.id);
           return m ? { ...n, x: snap(m.x), y: snap(m.y) } : n;
         }),
+      }),
+    }),
+);
+
+export const setEdgeBendAtom = atom(
+  null,
+  (_get, set, payload: { termId: string; edgeId: string; bend: { x: number; y: number } | null }) =>
+    set(update, {
+      termId: payload.termId,
+      fn: (g) => ({
+        ...g,
+        edges: g.edges.map((e) =>
+          e.id !== payload.edgeId
+            ? e
+            : { ...e, centerX: payload.bend ? snap(payload.bend.x) : undefined, centerY: payload.bend ? snap(payload.bend.y) : undefined },
+        ),
       }),
     }),
 );
