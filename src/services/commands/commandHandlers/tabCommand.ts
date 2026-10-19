@@ -19,6 +19,35 @@ export const tabCommand = async (
 
   if (subcommand === "group") {
     const groups: string[] = context.settings.groups || [];
+    const flagAt = context.args.indexOf("--name");
+
+    if (flagAt !== -1) {
+      const newName = context.args.slice(flagAt + 1).join(" ").trim();
+      const tabs: Tab[] = (context.settings.tabs || []).map(normalize);
+      const old = tabs.find((t) => t.path === context.directory)?.group;
+
+      if (!newName) {
+        context.add?.({ type: "error", key: "tabGroup", message: "Usage: tab group --name <new-name>" });
+        return null;
+      }
+      if (!old) {
+        context.add?.({ type: "error", key: "tabGroup", message: "Current tab has no group" });
+        return null;
+      }
+      if (groups.includes(newName)) {
+        context.add?.({ type: "error", key: "tabGroup", message: `Group ${newName} already exists` });
+        return null;
+      }
+
+      context.setSettings({
+        ...context.settings,
+        groups: groups.map((g) => (g === old ? newName : g)),
+        tabs: tabs.map((t) => (t.group === old ? { ...t, group: newName } : t)),
+      });
+      context.add?.({ type: "message", key: "tabGroup", message: `Renamed group ${old} to ${newName}` });
+      return null;
+    }
+
     const name = context.args.slice(1).join(" ").trim();
 
     if (!name) {
