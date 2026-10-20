@@ -26,7 +26,19 @@ export type Landmark = { x: number; y: number };
 
 export type TermPage = "graph" | "transcript";
 
-export type TermGraph = { open: boolean; width: number; nodes: GraphNode[]; edges: GraphEdge[]; landmark?: Landmark; name?: string; page?: TermPage };
+// share is the panel's fraction of the terminal + panel width (1/3 when unset); width is the old px size, kept only because saved sessions carry it.
+export type TermGraph = {
+  open: boolean;
+  width: number;
+  share?: number;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  landmark?: Landmark;
+  name?: string;
+  page?: TermPage;
+};
+
+export const DEFAULT_SHARE = 1 / 3;
 
 export type NodeInput = Omit<Partial<GraphNode>, "status"> & { title?: string; status?: string };
 export type EdgeInput = { from: string; to: string; label?: string };
@@ -199,8 +211,8 @@ export const setEdgeBendAtom = atom(
     }),
 );
 
-export const setGraphWidthAtom = atom(null, (_get, set, payload: { termId: string; width: number }) =>
-  set(update, { termId: payload.termId, fn: (g) => ({ ...g, width: Math.max(240, Math.round(payload.width)) }) }),
+export const setGraphShareAtom = atom(null, (_get, set, payload: { termId: string; share: number }) =>
+  set(update, { termId: payload.termId, fn: (g) => ({ ...g, share: Math.min(0.85, Math.max(0.15, payload.share)) }) }),
 );
 
 export const setGraphPageAtom = atom(null, (_get, set, payload: { termId: string; page: TermPage }) =>
@@ -209,6 +221,10 @@ export const setGraphPageAtom = atom(null, (_get, set, payload: { termId: string
 
 export const toggleGraphAtom = atom(null, (_get, set, termId: string) =>
   set(update, { termId, fn: (g) => ({ ...g, open: !g.open }) }),
+);
+
+export const openGraphAtom = atom(null, (_get, set, termId: string) =>
+  set(update, { termId, fn: (g) => (g.open ? g : { ...g, open: true }) }),
 );
 
 export const replaceGraphAtom = atom(
