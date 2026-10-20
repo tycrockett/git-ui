@@ -2,7 +2,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { shellWrites, tailTranscript, transcriptEvents } from "../claudeTranscript.js";
+import { shellPaths, shellWrites, tailTranscript, transcriptEvents } from "../claudeTranscript.js";
 import { EMPTY_TRANSCRIPT as empty, applyEvents, busy, columns, shortDir } from "./transcriptStore";
 
 let failed = 0;
@@ -225,6 +225,38 @@ is("the Bash card keeps its command", shelled.nodes.find((n) => n.id === "tool:B
 is("planes: agent → Bash, then Bash → file", shelled.pulses.map((p) => `${p.edgeId} @${p.delay}`), ["main->tool:Bash @0", "tool:Bash->tool:Bash:/repo/src/x.ts @500"]);
 const shellDone = applyEvents(shelled, [{ type: "result", from: "main", id: "b9" }], 0);
 is("its result frees the Bash card and the file", busy(shellDone).size, 0);
+
+// --- files and folders a shell command names ---
+
+const repo = mkdtempSync(join(tmpdir(), "shell-"));
+mkdirSync(join(repo, "pkg", "src"), { recursive: true });
+writeFileSync(join(repo, "a.ts"), "");
+writeFileSync(join(repo, "pkg", "b.ts"), "");
+is("cat, grep and ls name their file and folder", shellPaths("cat a.ts && grep -rn 'x|y' pkg/src | head -3 && ls pkg", repo), [
+  join(repo, "a.ts"),
+  join(repo, "pkg/src"),
+  join(repo, "pkg"),
+]);
+is("cd moves later paths and is shown itself", shellPaths("cd pkg && cat b.ts", repo), [join(repo, "pkg"), join(repo, "pkg/b.ts")]);
+is("paths that don't exist, flags, the cwd and 2>&1 are skipped", shellPaths("npx tsc -p . 2>&1 nope.ts", repo), []);
+is("a written file is a write, not a read too", shellPaths("cat a.ts > pkg/b.ts", repo), [join(repo, "a.ts")]);
+is("< reads its file", shellPaths("wc -l < a.ts", repo), [join(repo, "a.ts")]);
+
+const readRec = { ...use("r1", "Bash", { command: "cd pkg && cat b.ts" }), cwd: repo };
+const readEvents = transcriptEvents(readRec, "main") as TranscriptEvent[];
+is("a Bash call that reads is a tool, then a shell read per path", readEvents.slice(1).map((e) => `${e.type}:${(e as { file: string }).file}`), [
+  `read:${join(repo, "pkg")}`,
+  `read:${join(repo, "pkg/b.ts")}`,
+]);
+const reading = applyEvents(empty, readEvents, 0);
+is("read paths hang off the Bash card", reading.edges.length, 3);
+is("no plane leaves Bash for a read", reading.pulses.map((p) => p.edgeId), ["main->tool:Bash"]);
+const readDone = applyEvents(reading, [{ type: "result", from: "main", id: "r1" }], 0);
+is("its result flies back from the first path, then to the agent", readDone.pulses.slice(1).map((p) => `${p.edgeId} ${p.reverse}`), [
+  `tool:Bash->tool:Bash:${join(repo, "pkg")} true`,
+  "main->tool:Bash true",
+]);
+is("its result frees the Bash card and its paths", busy(readDone).size, 0);
 
 // --- tailing the files ---
 
