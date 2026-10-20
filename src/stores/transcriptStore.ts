@@ -63,7 +63,8 @@ const COLORS: Record<PulseKind, string> = {
 };
 
 const basename = (p: string) => p.split("/").pop() || p;
-const dirname = (p: string) => p.split("/").slice(0, -1).join("/");
+// The last two folders above the file; the full path is on the card's hover.
+export const shortDir = (p: string) => p.split("/").slice(0, -1).filter(Boolean).slice(-2).join("/");
 
 let pulseSeq = 0;
 
@@ -127,7 +128,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         const toolId = `tool:${e.tool}`;
         callTool(e.from, e.id, { id: toolId, column: "tool", kind: e.tool, title: e.tool, detail: basename(e.file) }, e.type);
         const fileId = `tool:${e.tool}:${e.file}`;
-        upsert({ id: fileId, column: "file", kind: e.tool, title: basename(e.file), detail: dirname(e.file), file: e.file });
+        upsert({ id: fileId, column: "file", kind: e.tool, title: basename(e.file), detail: shortDir(e.file), file: e.file });
         touch(fileId);
         calls[e.id].file = link(toolId, fileId);
         // A write carries on to its file now; a read's content comes back from the file with the result.
