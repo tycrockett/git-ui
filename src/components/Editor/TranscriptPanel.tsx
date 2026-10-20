@@ -8,7 +8,6 @@ import {
   resetTranscriptAtom,
   transcriptAtom,
   type CardNode,
-  type Column,
   type Pulse,
 } from "../../stores/transcriptStore";
 import { openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
@@ -61,12 +60,12 @@ function cardIcon(card: CardNode): Icon | undefined {
 }
 
 type Point = { x: number; y: number };
-type Flight = { id: string; d: string };
+type Flight = { id: string; a: Point; b: Point };
 
 // A dot running forward lights its card on arrival; one running back lights it as it leaves.
 function hitAnimation(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnimationOptions] {
   const [frames, opts] = hitFrames(pulse, el);
-  return [frames, { ...opts, delay: pulse.delay + (pulse.reverse ? 0 : PULSE_MS * 0.8) }];
+  return [frames, { ...opts, delay: pulse.delay + (pulse.reverse ? 0 : PULSE_MS * 0.95) }];
 }
 
 function hitFrames(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnimationOptions] {
@@ -149,53 +148,80 @@ function Card({
 }
 
 // SMIL begin times are relative to the SVG's load, so each dot starts itself on mount.
-function PulseDot({ path, pulse }: { path: string; pulse: Pulse }) {
+function Plane({ path, pulse, lag, scale, alpha }: { path: string; pulse: Pulse; lag: number; scale: number; alpha: number }) {
   const motion = useRef<SVGAnimateMotionElement>(null);
   const fade = useRef<SVGAnimateElement>(null);
   useEffect(() => {
     const timer = setTimeout(() => {
       motion.current?.beginElement();
       fade.current?.beginElement();
-    }, pulse.delay);
+    }, pulse.delay + lag);
     return () => clearTimeout(timer);
-  }, [pulse.delay]);
+  }, [pulse.delay, lag]);
   return (
-    <circle r={4} fill={pulse.color} opacity={0}>
-      <animateMotion
-        ref={motion}
-        dur={`${PULSE_MS}ms`}
-        begin="indefinite"
-        fill="freeze"
-        path={path}
-        keyPoints={pulse.reverse ? "1;0" : "0;1"}
-        keyTimes="0;1"
-        calcMode="linear"
-      />
-      <animate
-        ref={fade}
-        attributeName="opacity"
-        values="1;1;0"
-        keyTimes="0;0.8;1"
-        dur={`${PULSE_MS}ms`}
-        begin="indefinite"
-        fill="freeze"
-      />
-    </circle>
+    <g opacity={alpha}>
+      <path d="M-4,-3 L4,0 L-4,3 L-2,0 Z" transform={`scale(${scale})`} fill={pulse.color} opacity={0}>
+        <animateMotion
+          ref={motion}
+          dur={`${PULSE_MS}ms`}
+          begin="indefinite"
+          fill="freeze"
+          path={path}
+          rotate={pulse.reverse ? "auto-reverse" : "auto"}
+          keyPoints={pulse.reverse ? "1;0" : "0;1"}
+          keyTimes="0;1"
+          calcMode="spline"
+          keySplines="0.4 0 0.2 1"
+        />
+        <animate
+          ref={fade}
+          attributeName="opacity"
+          values="1;1;0"
+          keyTimes="0;0.9;1"
+          dur={`${PULSE_MS}ms`}
+          begin="indefinite"
+          fill="freeze"
+        />
+      </path>
+    </g>
   );
 }
 
-// A dot's flight between two cards: a shallow arc that lifts off the straight line.
-const arc = (a: Point, b: Point) => {
+// A small plane with two fading copies trailing it along the same flight.
+function PulseDot({ path, pulse }: { path: string; pulse: Pulse }) {
+  return (
+    <>
+      <Plane path={path} pulse={pulse} lag={80} scale={0.55} alpha={0.25} />
+      <Plane path={path} pulse={pulse} lag={40} scale={0.75} alpha={0.5} />
+      <Plane path={path} pulse={pulse} lag={0} scale={1} alpha={1} />
+    </>
+  );
+}
+
+// Flies like a plane: banks out wide from a's center, enters a holding circle around b,
+// and spirals in to b's center. side picks which way it banks, so two dots on one route don't overlap.
+function flightPath(a: Point, b: Point, side: 1 | -1) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const lift = Math.min(40, Math.hypot(dx, dy) * 0.2);
   const len = Math.hypot(dx, dy) || 1;
-  const cx = (a.x + b.x) / 2 + (dy / len) * lift;
-  const cy = (a.y + b.y) / 2 - (Math.abs(dx) / len) * lift;
-  return `M${a.x},${a.y} Q${cx},${cy} ${b.x},${b.y}`;
-};
-// Between two cards in one column the dot swings out to the right instead of through the cards between.
-const swing = (a: Point, b: Point) => `M${a.x},${a.y} C${a.x + 28},${a.y} ${b.x + 28},${b.y} ${b.x},${b.y}`;
+  const ux = dx / len;
+  const uy = dy / len;
+  const nx = -uy * side;
+  const ny = ux * side;
+  const R = 18;
+  const bank = Math.max(40, len * 0.35);
+  const at = (r: number) => `${b.x + nx * r},${b.y + ny * r}`;
+  const c1 = `${a.x + ux * len * 0.25 + nx * bank},${a.y + uy * len * 0.25 + ny * bank}`;
+  const c2 = `${b.x + nx * R - ux * len * 0.25 + nx * bank * 0.6},${b.y + ny * R - uy * len * 0.25 + ny * bank * 0.6}`;
+  // Same turning direction as the bank, so the spiral continues the curve it arrived on.
+  const sweep = side === -1 ? 1 : 0;
+  return (
+    `M${a.x},${a.y} C${c1} ${c2} ${at(R)}` +
+    ` A${(R + 10) / 2},${(R + 10) / 2} 0 0 ${sweep} ${at(-10)}` +
+    ` A7,7 0 0 ${sweep} ${at(4)}` +
+    ` A2,2 0 0 ${sweep} ${b.x},${b.y}`
+  );
+}
 
 export function TranscriptPanel({ termId }: { termId: string }) {
   const t = useAtomValue(transcriptAtom(termId));
@@ -237,30 +263,22 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     const root = box.current;
     if (!root) return;
     const origin = root.getBoundingClientRect();
-    const columnOf = new Map(t.nodes.map((n) => [n.id, n.column]));
-    const anchor = (id: string, side: "left" | "right" | "bottom") => {
+    // A card's center, held inside its column's visible area so a scrolled-off card is reached at the edge.
+    const center = (id: string) => {
       const el = cardEls.current.get(id);
       if (!el) return null;
       const r = el.getBoundingClientRect();
       const clip = el.closest("[data-scroll]")?.getBoundingClientRect();
-      if (side === "bottom") return { x: r.left + r.width / 2 - origin.left, y: r.bottom - origin.top };
       const mid = r.top + r.height / 2;
       const y = clip ? Math.min(Math.max(mid, clip.top + 2), clip.bottom - 2) : mid;
-      return { x: (side === "left" ? r.left : r.right) - origin.left, y: y - origin.top };
+      return { x: r.left + r.width / 2 - origin.left, y: y - origin.top };
     };
     const next: Flight[] = [];
     for (const e of t.edges) {
       if (!pulsing.has(e.id)) continue;
-      const to: Column = columnOf.get(e.to) ?? "agent";
-      const from: Column = columnOf.get(e.from) ?? "agent";
-      // Agents sit leftmost, so dots reach them on their right; tools and files on their left.
-      const sameColumn = from === to;
-      const toSide = sameColumn || to === "agent" ? "right" : "left";
-      const fromSide = from === "root" ? "bottom" : "right";
-      const a = anchor(e.from, fromSide);
-      const b = anchor(e.to, toSide);
-      if (!a || !b) continue;
-      next.push({ id: e.id, d: sameColumn ? swing(a, b) : arc(a, b) });
+      const a = center(e.from);
+      const b = center(e.to);
+      if (a && b) next.push({ id: e.id, a, b });
     }
     setFlights(next);
   }, [t.nodes, t.edges, pulsing]);
@@ -360,7 +378,9 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       </div>
       <svg className="absolute inset-0 w-full h-full pointer-events-none overflow-visible">
         {flights.flatMap((f) =>
-          t.pulses.filter((p) => p.edgeId === f.id).map((p) => <PulseDot key={p.id} path={f.d} pulse={p} />),
+          t.pulses
+            .filter((p) => p.edgeId === f.id)
+            .map((p) => <PulseDot key={p.id} path={flightPath(f.a, f.b, p.id % 2 ? 1 : -1)} pulse={p} />),
         )}
       </svg>
     </div>

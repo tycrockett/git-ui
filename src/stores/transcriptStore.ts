@@ -39,7 +39,7 @@ export type Transcript = {
   pulses: Pulse[];
 };
 
-export const PULSE_MS = 900;
+export const PULSE_MS = 1300;
 
 const ROOT: CardNode = { id: "main", column: "root", title: "claude" };
 export const EMPTY_TRANSCRIPT: Transcript = {
