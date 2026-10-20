@@ -32,25 +32,45 @@ import {
 } from "@phosphor-icons/react";
 
 const COLUMNS = [
-  {
-    key: "agent",
-    label: "Agents",
-    icon: UsersThree,
-    color: "var(--theme-accent)",
-  },
-  {
-    key: "tool",
-    label: "Tools / Actions",
-    icon: Wrench,
-    color: "var(--theme-warning)",
-  },
-  {
-    key: "file",
-    label: "Files / Resources",
-    icon: FileText,
-    color: "var(--theme-success)",
-  },
+  { key: "agent", label: "Agents", icon: UsersThree, color: "var(--tx-agent)", align: "safe center" },
+  { key: "tool", label: "Tools / Actions", icon: Wrench, color: "var(--tx-tool)", align: "safe center" },
+  { key: "file", label: "Files / Resources", icon: FileText, color: "var(--tx-file)", align: "flex-start" },
 ] as const;
+
+// The panel's palette, derived from the active theme so it reads as a dark dashboard on dark themes and stays legible on light ones.
+const TOKENS = {
+  "--tx-canvas": "color-mix(in srgb, var(--theme-bg) 88%, black)",
+  "--tx-card": "color-mix(in srgb, var(--theme-bg-surface) 94%, var(--theme-fg))",
+  "--tx-card-hover": "color-mix(in srgb, var(--theme-bg-surface) 90%, var(--theme-fg))",
+  "--tx-line": "color-mix(in srgb, var(--theme-fg) 9%, transparent)",
+  "--tx-line-hover": "color-mix(in srgb, var(--theme-fg) 16%, transparent)",
+  "--tx-text": "var(--theme-fg)",
+  "--tx-text-2": "var(--theme-fg-muted)",
+  "--tx-text-3": "color-mix(in srgb, var(--theme-fg-muted) 70%, transparent)",
+  "--tx-shadow": "0 1px 2px rgb(0 0 0 / 0.25), 0 4px 12px rgb(0 0 0 / 0.18)",
+  "--tx-agent": "color-mix(in srgb, var(--theme-accent) 70%, #7c6cf0)",
+  "--tx-tool": "var(--theme-warning)",
+  "--tx-file": "var(--theme-success)",
+} as React.CSSProperties;
+
+const CARD_COLOR: Record<CardNode["column"], string> = {
+  root: "var(--theme-accent)",
+  agent: "var(--tx-agent)",
+  tool: "var(--tx-tool)",
+  file: "var(--tx-file)",
+};
+
+const STYLES = `
+  .transcript-card {
+    background-image: linear-gradient(180deg, color-mix(in srgb, white 2.5%, transparent), transparent);
+    transition: background-color 0.15s, border-color 0.15s;
+  }
+  .transcript-card:hover { background-color: var(--tx-card-hover) !important; border-color: var(--tx-line-hover) !important; }
+  @keyframes transcript-busy {
+    0%, 100% { box-shadow: var(--tx-shadow), 0 0 0 1px color-mix(in srgb, var(--theme-accent) 25%, transparent); }
+    50% { box-shadow: var(--tx-shadow), 0 0 0 1px color-mix(in srgb, var(--theme-accent) 45%, transparent), 0 0 14px color-mix(in srgb, var(--theme-accent) 25%, transparent); }
+  }
+`;
 
 function ago(at: number | undefined, now: number) {
   if (!at) return "";
@@ -157,7 +177,7 @@ function Card({
     if (hit && el.current) el.current.animate(...hitAnimation(hit, el.current));
   }, [hit]);
   const root = card.column === "root";
-  const muted = { color: "var(--theme-fg-muted)" };
+  const tint = CARD_COLOR[card.column];
   return (
     <div
       ref={(node) => {
@@ -166,51 +186,48 @@ function Card({
       }}
       onClick={card.file ? onOpen : undefined}
       title={[card.kind, card.file ?? label].filter(Boolean).join(" ")}
-      className="shrink-0 rounded-md p-2 flex gap-2 items-start text-xs"
+      className="transcript-card shrink-0 px-2.5 py-2 flex gap-2.5 items-start"
       style={{
-        background: root
-          ? "color-mix(in srgb, var(--theme-accent) 8%, var(--theme-bg-surface))"
-          : "var(--theme-bg-surface)",
-        color: "var(--theme-fg)",
-        border: `1px solid ${root ? "var(--theme-accent)" : "var(--theme-border, var(--theme-fg-muted))"}`,
-        opacity: done ? 0.45 : 1,
+        borderRadius: 10,
+        backgroundColor: root
+          ? "color-mix(in srgb, var(--theme-accent) 10%, var(--tx-card))"
+          : active
+            ? "var(--tx-card-hover)"
+            : "var(--tx-card)",
+        border: `1px solid ${root ? "color-mix(in srgb, var(--theme-accent) 60%, transparent)" : "var(--tx-line)"}`,
+        boxShadow: "var(--tx-shadow)",
+        color: "var(--tx-text)",
+        opacity: done ? 0.7 : 1,
         cursor: card.file ? "pointer" : "default",
         animation: active ? "transcript-busy 1.4s ease-in-out infinite" : undefined,
       }}
     >
       <span
-        className="shrink-0 w-7 h-7 rounded-md flex items-center justify-center"
-        style={{
-          background: "color-mix(in srgb, var(--theme-fg) 7%, transparent)",
-        }}
+        className="shrink-0 w-7 h-7 flex items-center justify-center"
+        style={{ borderRadius: 8, background: `color-mix(in srgb, ${tint} 14%, transparent)` }}
       >
-        <CardIcon
-          size={16}
-          style={{
-            color: root ? "var(--theme-accent)" : "var(--theme-fg-muted)",
-          }}
-        />
+        <CardIcon size={16} style={{ color: tint }} />
       </span>
       <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-        <span className="truncate font-medium">
+        <span className="truncate text-[12.5px] font-medium leading-tight">
           {root ? "Claude" : label}
           {root && <span style={{ color: "var(--theme-accent)" }}> (main session)</span>}
         </span>
         {card.detail && (
           <span
-            className={`font-mono text-[10px] ${card.column === "tool" ? "whitespace-pre-wrap break-all line-clamp-6" : "truncate"}`}
-            style={muted}
+            className={`font-mono text-[10.5px] leading-snug ${card.column === "tool" ? "whitespace-pre-wrap break-all line-clamp-3" : "truncate"}`}
+            style={{ color: "var(--tx-text-2)" }}
           >
             {card.detail}
           </span>
         )}
         {card.said && (
-          <span title={card.said} className="line-clamp-2 text-[10px] leading-snug" style={muted}>
+          <span title={card.said} className="line-clamp-2 text-[11px] leading-snug" style={{ color: "var(--tx-text-2)" }}>
             {lastLines(card.said)}
           </span>
         )}
         {when && (
-          <span className="self-end text-[10px]" style={muted}>
+          <span className="self-end text-[10px]" style={{ color: "var(--tx-text-3)" }}>
             {when}
           </span>
         )}
@@ -452,34 +469,34 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     );
 
   return (
-    <div ref={box} className="h-full relative flex flex-col gap-3 p-2" style={{ background: "var(--theme-bg)" }}>
-      <style>{`@keyframes transcript-busy {
-        0%, 100% { border-color: var(--theme-border, var(--theme-fg-muted)); box-shadow: 0 0 0 0 transparent; }
-        50% { border-color: var(--theme-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-accent) 35%, transparent); }
-      }`}</style>
+    <div ref={box} className="h-full relative flex flex-col gap-3 p-2" style={{ ...TOKENS, background: "var(--tx-canvas)" }}>
+      <style>{STYLES}</style>
       <div className="grid grid-cols-3 gap-3 flex-1 min-h-0">
-        {COLUMNS.map(({ key, label, icon: ColumnIcon, color }) => {
+        {COLUMNS.map(({ key, label, icon: ColumnIcon, color, align }) => {
           const list = key === "agent" ? [cols.root, ...cols.agent] : cols[key];
           return (
             <div
               key={key}
-              className="flex flex-col min-h-0 min-w-0 rounded-lg"
+              className="flex flex-col min-h-0 min-w-0"
               style={{
-                background: `color-mix(in srgb, ${color} 5%, var(--theme-bg))`,
-                border: `1px solid color-mix(in srgb, ${color} 25%, transparent)`,
+                borderRadius: 12,
+                background: `linear-gradient(180deg, color-mix(in srgb, ${color} 7%, var(--tx-canvas)), color-mix(in srgb, ${color} 3%, var(--tx-canvas)))`,
+                border: `1px solid color-mix(in srgb, ${color} 18%, transparent)`,
               }}
             >
-              <div className="flex items-center gap-2 px-3 py-2 shrink-0">
-                <ColumnIcon size={16} style={{ color }} />
-                <span className="text-xs font-medium" style={{ color }}>
+              <div className="flex items-center gap-2 px-3 py-2.5 shrink-0">
+                <span
+                  className="w-[22px] h-[22px] flex items-center justify-center"
+                  style={{ borderRadius: 6, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
+                >
+                  <ColumnIcon size={14} style={{ color }} />
+                </span>
+                <span className="text-[12px] font-semibold" style={{ color }}>
                   {label}
                 </span>
                 <span
-                  className="text-[10px] px-1.5 rounded"
-                  style={{
-                    color: "var(--theme-fg-muted)",
-                    border: "1px solid var(--theme-border, var(--theme-fg-muted))",
-                  }}
+                  className="text-[10px] px-1.5 rounded-full"
+                  style={{ color: "var(--tx-text-2)", border: "1px solid var(--tx-line)" }}
                 >
                   {list.length}
                 </span>
@@ -488,7 +505,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                 data-scroll
                 className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-1.5 px-2 pb-2 pt-0.5"
                 // "safe" falls back to the top once a column overflows, so its first cards stay reachable.
-                style={{ justifyContent: "safe center" }}
+                style={{ justifyContent: align }}
               >
                 {list.map(card)}
               </div>
