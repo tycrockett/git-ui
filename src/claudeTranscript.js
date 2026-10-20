@@ -4,10 +4,10 @@ import fs from "fs/promises";
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
-// One line for a tool card: what this call was for.
+// What this call was for, shown wrapped on its tool card.
 function summary(input) {
   const text = input.command || input.description || input.pattern || input.query || input.url || input.skill || "";
-  return String(text).split("\n")[0].slice(0, 120);
+  return String(text).trim().slice(0, 400);
 }
 
 export function transcriptFile(sessionId, cwd) {
