@@ -32,9 +32,9 @@ import {
 } from "@phosphor-icons/react";
 
 const COLUMNS = [
-  { key: "agent", label: "Agents", icon: UsersThree, color: "var(--tx-agent)", align: "safe center" },
-  { key: "tool", label: "Tools / Actions", icon: Wrench, color: "var(--tx-tool)", align: "safe center" },
-  { key: "file", label: "Files / Resources", icon: FileText, color: "var(--tx-file)", align: "safe center" },
+  { key: "agent", label: "Agents", icon: UsersThree, color: "var(--tx-agent)", wide: false },
+  { key: "tool", label: "Tools / Actions", icon: Wrench, color: "var(--tx-tool)", wide: false },
+  { key: "file", label: "Files / Resources", icon: FileText, color: "var(--tx-file)", wide: true },
 ] as const;
 
 // The panel's palette, derived from the active theme so it reads as a dark dashboard on dark themes and stays legible on light ones.
@@ -387,27 +387,29 @@ export function TranscriptPanel({ termId }: { termId: string }) {
 
   // When a column reorders, each card slides from where it was to where it is now; flights are re-measured
   // every frame while that runs, so dots in the air still land on their card.
-  const tops = useRef(new Map<string, number>());
+  const spots = useRef(new Map<string, { top: number; left: number }>());
   useLayoutEffect(() => {
-    const next = new Map<string, number>();
+    const next = new Map<string, { top: number; left: number }>();
     let moved = false;
     for (const [id, el] of cardEls.current) {
       const top = el.offsetTop;
-      next.set(id, top);
-      const before = tops.current.get(id);
-      if (before === undefined || before === top) continue;
+      const left = el.offsetLeft;
+      next.set(id, { top, left });
+      const before = spots.current.get(id);
+      if (!before || (before.top === top && before.left === left)) continue;
       moved = true;
-      const up = before > top;
+      const from = `translate(${before.left - left}px, ${before.top - top}px)`;
+      const up = before.top > top || (before.top === top && before.left > left);
       el.style.position = "relative";
       el.style.zIndex = up ? "2" : "1";
       el.animate(
         up
           ? [
-              { transform: `translateY(${before - top}px)` },
-              { transform: "translateY(0) scale(1.04)", offset: 0.7 },
+              { transform: from },
+              { transform: "translate(0, 0) scale(1.04)", offset: 0.7 },
               { transform: "none" },
             ]
-          : [{ transform: `translateY(${before - top}px)` }, { transform: "none" }],
+          : [{ transform: from }, { transform: "none" }],
         {
           duration: up ? 450 : 350,
           easing: "cubic-bezier(.2,.8,.2,1)",
@@ -417,7 +419,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
         el.style.zIndex = "";
       };
     }
-    tops.current = next;
+    spots.current = next;
     if (!moved) return;
     let frame = 0;
     const end = performance.now() + 500;
@@ -474,13 +476,13 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   return (
     <div ref={box} className="h-full relative flex flex-col gap-3 p-2" style={{ ...TOKENS, background: "var(--tx-canvas)" }}>
       <style>{STYLES}</style>
-      <div className="grid grid-cols-3 gap-3 flex-1 min-h-0">
-        {COLUMNS.map(({ key, label, icon: ColumnIcon, color, align }) => {
+      <div className="grid grid-cols-2 grid-rows-2 gap-3 flex-1 min-h-0">
+        {COLUMNS.map(({ key, label, icon: ColumnIcon, color, wide }) => {
           const list = key === "agent" ? [cols.root, ...cols.agent] : cols[key];
           return (
             <div
               key={key}
-              className="flex flex-col min-h-0 min-w-0"
+              className={`flex flex-col min-h-0 min-w-0 ${wide ? "col-span-2" : ""}`}
               style={{
                 borderRadius: 12,
                 background: `linear-gradient(180deg, color-mix(in srgb, ${color} 7%, var(--tx-canvas)), color-mix(in srgb, ${color} 3%, var(--tx-canvas)))`,
@@ -506,9 +508,11 @@ export function TranscriptPanel({ termId }: { termId: string }) {
               </div>
               <div
                 data-scroll
-                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-1.5 px-2 pb-2 pt-0.5"
+                className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex gap-1.5 px-2 pb-2 pt-0.5 ${
+                  wide ? "flex-row flex-wrap [&>*]:w-[240px]" : "flex-col"
+                }`}
                 // "safe" falls back to the top once a column overflows, so its first cards stay reachable.
-                style={{ justifyContent: align }}
+                style={wide ? { justifyContent: "center", alignContent: "safe center" } : { justifyContent: "safe center" }}
               >
                 {list.map(card)}
               </div>
