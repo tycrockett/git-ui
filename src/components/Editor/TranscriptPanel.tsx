@@ -34,7 +34,7 @@ import {
 const COLUMNS = [
   { key: "agent", label: "Agents", icon: UsersThree, color: "var(--tx-agent)", align: "safe center" },
   { key: "tool", label: "Tools / Actions", icon: Wrench, color: "var(--tx-tool)", align: "safe center" },
-  { key: "file", label: "Files / Resources", icon: FileText, color: "var(--tx-file)", align: "flex-start" },
+  { key: "file", label: "Files / Resources", icon: FileText, color: "var(--tx-file)", align: "safe center" },
 ] as const;
 
 // The panel's palette, derived from the active theme so it reads as a dark dashboard on dark themes and stays legible on light ones.
