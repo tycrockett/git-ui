@@ -2,8 +2,8 @@ import { atom } from "jotai";
 import { atomFamily } from "jotai/utils";
 import type { GraphEdge } from "./termGraphStore";
 
-// Files share the tools column: a Read or Edit is a tool call that names its file.
-export type Column = "root" | "tool" | "agent" | "mcp";
+// Agents call tools (built-in or MCP, whose ids start with "mcp:"), and file tools reach their files.
+export type Column = "root" | "agent" | "tool" | "file";
 
 export type CardNode = {
   id: string;
@@ -17,7 +17,11 @@ export type CardNode = {
 
 export type PulseKind = "spawn" | "read" | "write" | "message" | "mcp" | "tool";
 
-export type Pulse = { id: number; edgeId: string; reverse: boolean; kind: PulseKind; color: string; at: number };
+// delay staggers the hops of one call, so agent → Read → file plays as a chain.
+export type Pulse = { id: number; edgeId: string; reverse: boolean; kind: PulseKind; color: string; at: number; delay: number };
+
+// A call waiting on its result: the agent → tool edge, plus the tool → file edge for a read or write.
+export type Call = { edge: string; file?: string; kind: "read" | "write" | "tool" | "mcp" };
 
 export type Transcript = {
   // In order of first appearance, which is the order each column stacks in.
@@ -25,8 +29,8 @@ export type Transcript = {
   edges: GraphEdge[];
   done: string[];
   names: Record<string, string>;
-  // Tool and MCP calls still waiting on their result: toolUseId → edge the reply pulses back along.
-  calls: Record<string, string>;
+  // toolUseId → the call still waiting on its result.
+  calls: Record<string, Call>;
   // Node id → seq of the last event that touched it; columns sort on it, newest first.
   touched: Record<string, number>;
   seq: number;
@@ -72,7 +76,9 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   const touched = { ...t.touched };
   let seq = t.seq;
   const touch = (id: string) => (touched[id] = ++seq);
-  const pulses = t.pulses.filter((p) => now - p.at < PULSE_MS * 2);
+  const pulses = t.pulses.filter((p) => now - p.at < PULSE_MS * 4);
+  // A call and its result can land in the same batch; the result's dots wait for the call's to finish.
+  const late = new Map<string, number>();
 
   const upsert = (n: CardNode) => nodes.set(n.id, { ...nodes.get(n.id), ...n });
   const set = (id: string, patch: Partial<CardNode>) => nodes.set(id, { ...nodes.get(id)!, ...patch });
@@ -87,8 +93,19 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
     upsert({ id, column: "agent", title: "agent", kind: "agent", parent: "main" });
     link("main", id);
   };
-  const pulse = (edgeId: string, reverse: boolean, kind: PulseKind) =>
-    !quiet && pulses.push({ id: ++pulseSeq, edgeId, reverse, kind, color: COLORS[kind], at: now });
+  // An interrupted call never gets its result, so a new turn or a finished agent clears what it left pending.
+  const dropCalls = (from: string) => {
+    for (const [id, call] of Object.entries(calls)) if (call.edge.startsWith(`${from}->`)) delete calls[id];
+  };
+  const pulse = (edgeId: string, reverse: boolean, kind: PulseKind, delay = 0) =>
+    !quiet && pulses.push({ id: ++pulseSeq, edgeId, reverse, kind, color: COLORS[kind], at: now, delay });
+  const callTool = (from: string, callId: string, card: CardNode, kind: Call["kind"]) => {
+    upsert(card);
+    touch(card.id);
+    calls[callId] = { edge: link(from, card.id), kind };
+    pulse(calls[callId].edge, false, kind === "mcp" ? "mcp" : kind === "write" ? "write" : "tool");
+    late.set(callId, PULSE_MS);
+  };
 
   for (const e of events) {
     ensureAgent(e.from);
@@ -105,10 +122,17 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
       }
       case "read":
       case "write": {
-        const id = `tool:${e.tool}:${e.file}`;
-        upsert({ id, column: "tool", kind: e.tool, title: basename(e.file), detail: dirname(e.file), file: e.file });
-        touch(id);
-        pulse(link(e.from, id), e.type === "read", e.type);
+        const toolId = `tool:${e.tool}`;
+        callTool(e.from, e.id, { id: toolId, column: "tool", kind: e.tool, title: e.tool, detail: basename(e.file) }, e.type);
+        const fileId = `tool:${e.tool}:${e.file}`;
+        upsert({ id: fileId, column: "file", kind: e.tool, title: basename(e.file), detail: dirname(e.file), file: e.file });
+        touch(fileId);
+        calls[e.id].file = link(toolId, fileId);
+        // A write carries on to its file now; a read's content comes back from the file with the result.
+        if (e.type === "write") {
+          pulse(calls[e.id].file!, false, "write", PULSE_MS);
+          late.set(e.id, PULSE_MS * 2);
+        }
         break;
       }
       case "message": {
@@ -118,33 +142,32 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         pulse(link(e.from, to), false, "message");
         break;
       }
-      case "tool": {
+      case "tool":
         set(e.from, { detail: e.name });
-        const id = `tool:${e.name}`;
-        upsert({ id, column: "tool", title: e.name, detail: e.detail || undefined });
-        touch(id);
-        calls[e.id] = link(e.from, id);
-        pulse(calls[e.id], false, "tool");
+        callTool(e.from, e.id, { id: `tool:${e.name}`, column: "tool", kind: e.name, title: e.name, detail: e.detail || undefined }, "tool");
         break;
-      }
-      case "mcp": {
-        const id = `mcp:${e.server}`;
-        upsert({ id, column: "mcp", title: e.server, detail: e.tool });
-        touch(id);
-        calls[e.id] = link(e.from, id);
-        pulse(calls[e.id], false, "mcp");
+      case "mcp":
+        callTool(e.from, e.id, { id: `mcp:${e.server}`, column: "tool", kind: "mcp", title: e.server, detail: e.tool }, "mcp");
         break;
-      }
       case "result": {
-        const edgeId = calls[e.id];
-        if (!edgeId) break;
+        const call = calls[e.id];
+        if (!call) break;
         delete calls[e.id];
-        const to = edges.find((x) => x.id === edgeId)!.to;
-        touch(to);
-        pulse(edgeId, true, nodes.get(to)?.column === "mcp" ? "mcp" : "tool");
+        const wait = late.get(e.id) ?? 0;
+        const to = (edgeId: string) => edges.find((x) => x.id === edgeId)!.to;
+        touch(to(call.edge));
+        if (call.kind === "read" && call.file) {
+          touch(to(call.file));
+          pulse(call.file, true, "read", wait);
+          pulse(call.edge, true, "read", wait + PULSE_MS);
+        } else pulse(call.edge, true, call.kind === "mcp" ? "mcp" : "tool", wait);
         break;
       }
+      case "turn":
+        dropCalls(e.from);
+        break;
       case "done": {
+        dropCalls(e.from);
         done.add(e.from);
         set(e.from, { detail: undefined });
         const up = edges.find((x) => x.to === e.from);
@@ -157,13 +180,26 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   return { nodes: [...nodes.values()], edges, done: [...done], names, calls, touched, seq, pulses };
 }
 
+// Tools and files with a call still waiting on its result, plus agents that haven't finished.
+export function busy(t: Transcript): Set<string> {
+  const to = new Map(t.edges.map((e) => [e.id, e.to]));
+  const out = new Set<string>();
+  for (const call of Object.values(t.calls)) {
+    out.add(to.get(call.edge)!);
+    if (call.file) out.add(to.get(call.file)!);
+  }
+  const done = new Set(t.done);
+  for (const n of t.nodes) if (n.column === "agent" && !done.has(n.id)) out.add(n.id);
+  return out;
+}
+
 export type Columns = Record<Exclude<Column, "root">, CardNode[]> & { root: CardNode };
 
 // Each column newest-touched first.
 export function columns(t: Transcript): Columns {
   const by = (c: Column) =>
     t.nodes.filter((n) => n.column === c).sort((a, b) => (t.touched[b.id] ?? 0) - (t.touched[a.id] ?? 0));
-  return { root: t.nodes.find((n) => n.column === "root")!, tool: by("tool"), agent: by("agent"), mcp: by("mcp") };
+  return { root: t.nodes.find((n) => n.column === "root")!, agent: by("agent"), tool: by("tool"), file: by("file") };
 }
 
 export const transcriptsAtom = atom<Record<string, Transcript>>({});
