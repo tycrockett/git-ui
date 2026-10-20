@@ -171,7 +171,7 @@ function Plane({ path, pulse, lag, scale, alpha }: { path: string; pulse: Pulse;
           keyPoints={pulse.reverse ? "1;0" : "0;1"}
           keyTimes="0;1"
           calcMode="spline"
-          keySplines="0.4 0 0.2 1"
+          keySplines="0.4 0 1 1"
         />
         <animate
           ref={fade}
