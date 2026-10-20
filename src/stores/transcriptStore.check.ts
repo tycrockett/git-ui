@@ -2,7 +2,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { tailTranscript, transcriptEvents } from "../claudeTranscript.js";
+import { shellWrites, tailTranscript, transcriptEvents } from "../claudeTranscript.js";
 import { EMPTY_TRANSCRIPT as empty, applyEvents, busy, columns, shortDir } from "./transcriptStore";
 
 let failed = 0;
@@ -196,6 +196,35 @@ is("an event carries its record's time", stamped[0].at, Date.parse("2026-10-20T1
 const aged = applyEvents(empty, stamped, Date.parse("2026-10-20T17:05:00.000Z"));
 is("a card's time is when it happened, not when it was replayed", aged.seenAt["tool:Bash"], Date.parse("2026-10-20T17:00:00.000Z"));
 is("an event without a time falls back to now", applyEvents(empty, [{ type: "tool", from: "main", id: "x", name: "Bash", detail: "" }], 42).seenAt["tool:Bash"], 42);
+
+// --- files a shell command writes ---
+
+const cwd = "/repo";
+is("sed -i writes its files", shellWrites("sed -i '' 's/a/b/' src/x.ts lib/y.js", cwd), ["/repo/src/x.ts", "/repo/lib/y.js"]);
+is("a redirect writes its target", shellWrites("echo hi > out.txt 2>&1", cwd), ["/repo/out.txt"]);
+is("appending and tee write too", shellWrites("echo a >> log.md | tee -a /tmp/t.txt", cwd), ["/repo/log.md", "/tmp/t.txt"]);
+is("stderr to stdout and /dev/null are not files", shellWrites("npx tsc -p . 2>&1 | tail -3 > /dev/null", cwd), []);
+is("reading commands write nothing", shellWrites("grep -c foo src/a.ts && cat src/b.ts | head", cwd), []);
+is("cat > file <<EOF writes the file, not the JSX inside", shellWrites("cat > notes.md <<'EOF'\n<div> a > b.ts\nEOF", cwd), ["/repo/notes.md"]);
+is(
+  "a Python here-doc that opens for writing writes its path literals",
+  shellWrites(`python3 - <<'EOF'\np="src/a.ts"\ns=open(p).read()\nopen(p,"w").write(s.replace("x", "<b>y</b>"))\nEOF`, cwd),
+  ["/repo/src/a.ts"],
+);
+is("a Python here-doc that only reads writes nothing", shellWrites(`python3 - <<'EOF'\nprint(open("src/a.ts").read())\nEOF`, cwd), []);
+is("~ is home", shellWrites("echo x > ~/n.txt", cwd)[0].endsWith("/n.txt") && !shellWrites("echo x > ~/n.txt", cwd)[0].startsWith("/repo"), true);
+
+const bashRec = { ...use("b9", "Bash", { command: "sed -i '' 's/a/b/' src/x.ts" }), cwd };
+is("a Bash call that writes is a tool, then a shell write", transcriptEvents(bashRec, "main"), [
+  { type: "tool", from: "main", id: "b9", name: "Bash", detail: "sed -i '' 's/a/b/' src/x.ts" },
+  { type: "write", from: "main", id: "b9", tool: "Bash", file: "/repo/src/x.ts", shell: true },
+]);
+const shelled = applyEvents(empty, transcriptEvents(bashRec, "main") as TranscriptEvent[], 0);
+is("the shell write's file hangs off the Bash card", shelled.edges.map((e) => e.id), ["main->tool:Bash", "tool:Bash->tool:Bash:/repo/src/x.ts"]);
+is("the Bash card keeps its command", shelled.nodes.find((n) => n.id === "tool:Bash")?.detail, "sed -i '' 's/a/b/' src/x.ts");
+is("planes: agent → Bash, then Bash → file", shelled.pulses.map((p) => `${p.edgeId} @${p.delay}`), ["main->tool:Bash @0", "tool:Bash->tool:Bash:/repo/src/x.ts @500"]);
+const shellDone = applyEvents(shelled, [{ type: "result", from: "main", id: "b9" }], 0);
+is("its result frees the Bash card and the file", busy(shellDone).size, 0);
 
 // --- tailing the files ---
 

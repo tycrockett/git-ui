@@ -38,7 +38,7 @@ type SessionBrief = {
 
 type TranscriptEvent = { at?: number } & (
   | { type: "spawn"; from: string; id: string; title: string; kind: string; name?: string }
-  | { type: "read" | "write"; from: string; id: string; tool: string; file: string }
+  | { type: "read" | "write"; from: string; id: string; tool: string; file: string; shell?: boolean }
   | { type: "message"; from: string; to: string }
   | { type: "tool"; from: string; id: string; name: string; detail: string }
   | { type: "mcp"; from: string; id: string; server: string; tool: string }
