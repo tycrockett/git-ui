@@ -50,11 +50,11 @@ import { openFileAtLineAtom, openFileAtom } from "../../stores/editorStore";
 import { kindIcon } from "./boltIcons";
 import { TranscriptPanel } from "./TranscriptPanel";
 
-export type FlowNode = Node<{ node: GraphNode }, "term">;
+type FlowNode = Node<{ node: GraphNode }, "term">;
 
 const hidden = { opacity: 0, width: 1, height: 1, minWidth: 0, minHeight: 0, border: 0 };
 
-export function TermNode({ data, selected }: NodeProps<FlowNode>) {
+function TermNode({ data, selected }: NodeProps<FlowNode>) {
   const n = data.node;
   const KindIcon = kindIcon(n.kind);
   return (

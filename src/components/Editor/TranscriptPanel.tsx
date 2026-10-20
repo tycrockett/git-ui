@@ -1,22 +1,51 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
-  ReactFlow,
-  Background,
-  BaseEdge,
-  BackgroundVariant,
-  MarkerType,
-  getSmoothStepPath,
-  type Edge,
-  type EdgeProps,
-  type ReactFlowInstance,
-} from "@xyflow/react";
-import { GRID } from "../../stores/termGraphStore";
-import { PULSE_MS, applyTailEventsAtom, resetTranscriptAtom, transcriptAtom, type Pulse } from "../../stores/transcriptStore";
+  PULSE_MS,
+  applyTailEventsAtom,
+  columns,
+  resetTranscriptAtom,
+  transcriptAtom,
+  type CardNode,
+  type Column,
+  type Pulse,
+} from "../../stores/transcriptStore";
 import { openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
-import { TermNode, type FlowNode } from "./TermGraphPanel";
 
-type PulseFlowEdge = Edge<{ pulses: Pulse[] }, "pulse">;
+const COLUMNS = [
+  ["file", "files"],
+  ["agent", "agents"],
+  ["mcp", "mcp"],
+] as const;
+
+type Point = { x: number; y: number };
+type Line = { id: string; d: string; full: boolean };
+
+function Card({ card, done, onRef, onOpen }: { card: CardNode; done: boolean; onRef: (el: HTMLElement | null) => void; onOpen: () => void }) {
+  const label = card.column === "agent" && card.kind ? `${card.kind}: ${card.title}` : card.title;
+  return (
+    <div
+      ref={onRef}
+      onClick={card.file ? onOpen : undefined}
+      title={card.file ?? label}
+      className="shrink-0 rounded px-2 py-1.5 font-mono text-xs flex flex-col"
+      style={{
+        background: "var(--theme-bg-surface)",
+        color: "var(--theme-fg)",
+        border: `1px solid ${card.column === "root" ? "var(--theme-accent)" : "var(--theme-border, var(--theme-fg-muted))"}`,
+        opacity: done ? 0.45 : 1,
+        cursor: card.file ? "pointer" : "default",
+      }}
+    >
+      <span className="truncate">{label}</span>
+      {card.detail && (
+        <span className="truncate text-[10px]" style={{ color: "var(--theme-fg-muted)" }}>
+          {card.detail}
+        </span>
+      )}
+    </div>
+  );
+}
 
 // SMIL begin times are relative to the SVG's load, so each dot starts itself on mount.
 function PulseDot({ path, pulse }: { path: string; pulse: Pulse }) {
@@ -51,18 +80,12 @@ function PulseDot({ path, pulse }: { path: string; pulse: Pulse }) {
   );
 }
 
-function PulseEdge({ id, data, markerEnd, style, ...p }: EdgeProps<PulseFlowEdge>) {
-  const [path] = getSmoothStepPath({ ...p, borderRadius: 0 });
-  return (
-    <>
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} />
-      {data?.pulses.map((pulse) => <PulseDot key={pulse.id} path={path} pulse={pulse} />)}
-    </>
-  );
-}
-
-const nodeTypes = { term: TermNode };
-const edgeTypes = { pulse: PulseEdge };
+const across = (a: Point, b: Point) => {
+  const mx = (a.x + b.x) / 2;
+  return `M${a.x},${a.y} C${mx},${a.y} ${mx},${b.y} ${b.x},${b.y}`;
+};
+// Agent to agent stays in one column, so it bows out to the left instead of crossing cards.
+const bow = (a: Point, b: Point) => `M${a.x},${a.y} C${a.x - 28},${a.y} ${b.x - 28},${b.y} ${b.x},${b.y}`;
 
 export function TranscriptPanel({ termId }: { termId: string }) {
   const t = useAtomValue(transcriptAtom(termId));
@@ -70,7 +93,9 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const apply = useSetAtom(applyTailEventsAtom);
   const reset = useSetAtom(resetTranscriptAtom);
   const openFile = useSetAtom(openFileAtom);
-  const [flow, setFlow] = useState<ReactFlowInstance<FlowNode> | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const cardEls = useRef(new Map<string, HTMLElement>());
+  const [lines, setLines] = useState<Line[]>([]);
 
   useEffect(() => window.claude.onTail((p) => p.termId === termId && apply(p)), [termId, apply]);
 
@@ -82,34 +107,66 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     return () => void window.claude.tailStop(termId);
   }, [termId, claudePid, reset]);
 
-  useEffect(() => {
-    if (flow) requestAnimationFrame(() => void flow.fitView({ padding: 0.2, duration: 200 }));
-  }, [flow, t.nodes.length]);
-
+  const cols = useMemo(() => columns(t), [t]);
   const done = useMemo(() => new Set(t.done), [t.done]);
-  const nodes = useMemo<FlowNode[]>(
-    () =>
-      t.nodes.map((n) => ({
-        id: n.id,
-        type: "term",
-        position: { x: n.x, y: n.y },
-        data: { node: n },
-        style: done.has(n.id) ? { opacity: 0.45 } : undefined,
-      })),
-    [t.nodes, done],
+  const pulsing = useMemo(() => new Set(t.pulses.map((p) => p.edgeId)), [t.pulses]);
+
+  // Lines are drawn over the columns from the cards' live positions, so they follow scrolling.
+  const measure = useCallback(() => {
+    const root = box.current;
+    if (!root) return;
+    const origin = root.getBoundingClientRect();
+    const columnOf = new Map(t.nodes.map((n) => [n.id, n.column]));
+    const anchor = (id: string, side: "left" | "right") => {
+      const el = cardEls.current.get(id);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const clip = el.closest("[data-scroll]")?.getBoundingClientRect();
+      const mid = r.top + r.height / 2;
+      const y = clip ? Math.min(Math.max(mid, clip.top + 2), clip.bottom - 2) : mid;
+      return { x: (side === "left" ? r.left : r.right) - origin.left, y: y - origin.top, seen: y === mid };
+    };
+    const next: Line[] = [];
+    for (const e of t.edges) {
+      const to: Column = columnOf.get(e.to) ?? "agent";
+      const [fromSide, toSide] = to === "file" ? (["left", "right"] as const) : to === "mcp" ? (["right", "left"] as const) : (["left", "left"] as const);
+      const a = anchor(e.from, fromSide);
+      const b = anchor(e.to, toSide);
+      if (!a || !b) continue;
+      const full = a.seen && b.seen;
+      if (!full && !pulsing.has(e.id)) continue;
+      next.push({ id: e.id, d: to === "agent" ? bow(a, b) : across(a, b), full });
+    }
+    setLines(next);
+  }, [t.nodes, t.edges, pulsing]);
+
+  useLayoutEffect(measure, [measure, cols]);
+
+  useEffect(() => {
+    const root = box.current;
+    if (!root) return;
+    let frame = 0;
+    const later = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+    const ro = new ResizeObserver(later);
+    ro.observe(root);
+    root.addEventListener("scroll", later, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      root.removeEventListener("scroll", later, true);
+    };
+  }, [measure]);
+
+  const ref = (id: string) => (el: HTMLElement | null) => {
+    if (el) cardEls.current.set(id, el);
+    else cardEls.current.delete(id);
+  };
+  const card = (c: CardNode) => (
+    <Card key={c.id} card={c} done={done.has(c.id)} onRef={ref(c.id)} onOpen={() => c.file && void openFile(c.file)} />
   );
-  const edges = useMemo<PulseFlowEdge[]>(() => {
-    const color = "var(--theme-fg-muted)";
-    return t.edges.map((e) => ({
-      id: e.id,
-      source: e.from,
-      target: e.to,
-      type: "pulse",
-      data: { pulses: t.pulses.filter((p) => p.edgeId === e.id) },
-      style: { stroke: color, strokeWidth: 1.25 },
-      markerEnd: { type: MarkerType.ArrowClosed, color },
-    }));
-  }, [t.edges, t.pulses]);
 
   if (!claudePid && t.nodes.length <= 1)
     return (
@@ -119,19 +176,35 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     );
 
   return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      nodeTypes={nodeTypes}
-      edgeTypes={edgeTypes}
-      nodesDraggable={false}
-      nodesConnectable={false}
-      deleteKeyCode={null}
-      onNodeClick={(_, n) => n.data.node.file && void openFile(n.data.node.file)}
-      onInit={setFlow}
-      proOptions={{ hideAttribution: true }}
-    >
-      <Background variant={BackgroundVariant.Dots} gap={GRID} color="var(--theme-fg-muted)" size={0.8} />
-    </ReactFlow>
+    <div ref={box} className="h-full relative flex flex-col gap-3 p-2" style={{ background: "var(--theme-bg)" }}>
+      <div className="grid grid-cols-3 gap-6 shrink-0">
+        <div />
+        {card(cols.root)}
+      </div>
+      <div className="grid grid-cols-3 gap-6 flex-1 min-h-0">
+        {COLUMNS.map(([key, label]) => (
+          <div key={key} className="flex flex-col min-h-0 min-w-0 gap-1">
+            <div className="text-[10px] uppercase tracking-wider shrink-0" style={{ color: "var(--theme-fg-muted)" }}>
+              {label} {cols[key].length > 0 && cols[key].length}
+            </div>
+            <div data-scroll className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-1.5">
+              {cols[key].map(card)}
+            </div>
+          </div>
+        ))}
+      </div>
+      <svg className="absolute inset-0 w-full h-full pointer-events-none overflow-visible">
+        {lines.map((l) => (
+          <g key={l.id}>
+            <path d={l.d} fill="none" stroke="var(--theme-fg-muted)" strokeWidth={1} opacity={l.full ? 0.5 : 0.25} />
+            {t.pulses
+              .filter((p) => p.edgeId === l.id)
+              .map((p) => (
+                <PulseDot key={p.id} path={l.d} pulse={p} />
+              ))}
+          </g>
+        ))}
+      </svg>
+    </div>
   );
 }

@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { tailTranscript, transcriptEvents } from "../claudeTranscript.js";
-import { applyEvents, type Transcript } from "./transcriptStore";
+import { EMPTY_TRANSCRIPT as empty, applyEvents, columns } from "./transcriptStore";
 
 let failed = 0;
 const is = (what: string, got: unknown, want: unknown) => {
@@ -43,8 +43,6 @@ is("tool_result is a result", transcriptEvents({ type: "user", message: { role: 
 
 // --- events → canvas ---
 
-const empty: Transcript = { nodes: [{ id: "main", title: "claude", kind: "session", x: 0, y: 0 }], edges: [], done: [], names: {}, calls: {}, pulses: [] };
-
 const nested = applyEvents(
   empty,
   [
@@ -75,9 +73,36 @@ const mcp = applyEvents(
   ],
   0,
 );
-is("an mcp call adds one server card", mcp.nodes.find((n) => n.id === "mcp:bolt")?.description, "graphUpsert");
+is("an mcp call adds one server card", mcp.nodes.find((n) => n.id === "mcp:bolt")?.detail, "graphUpsert");
 is("the call pulses out and its result pulses back", mcp.pulses.map((p) => `${p.edgeId}${p.reverse ? " back" : ""}`), ["main->mcp:bolt", "main->mcp:bolt back"]);
 is("a returned call is forgotten", mcp.calls, {});
+
+// --- columns ---
+
+const board = applyEvents(
+  empty,
+  [
+    { type: "read", from: "main", file: "/a/one.ts" },
+    { type: "spawn", from: "main", id: "t1", title: "Scan", kind: "Explore" },
+    { type: "write", from: "t1", file: "/a/two.ts" },
+    { type: "mcp", from: "t1", id: "m1", server: "bolt", tool: "graphUpsert" },
+    { type: "mcp", from: "main", id: "m2", server: "linear", tool: "list_issues" },
+    { type: "spawn", from: "main", id: "t2", title: "Other", kind: "Plan" },
+  ],
+  0,
+  true,
+);
+const ids = (cs: { id: string }[]) => cs.map((c) => c.id);
+const cols = columns(board);
+is("claude is the root", cols.root.id, "main");
+is("files newest first", ids(cols.file), ["file:/a/two.ts", "file:/a/one.ts"]);
+is("agents newest first", ids(cols.agent), ["t2", "t1"]);
+is("mcp newest first", ids(cols.mcp), ["mcp:linear", "mcp:bolt"]);
+const again = columns(applyEvents(board, [{ type: "read", from: "t1", file: "/a/one.ts" }], 0));
+is("touching an old file moves it to the top", ids(again.file), ["file:/a/one.ts", "file:/a/two.ts"]);
+is("the agent that touched it moves up too", ids(again.agent), ["t1", "t2"]);
+const back = columns(applyEvents(board, [{ type: "result", from: "t1", id: "m1" }], 0));
+is("an mcp result moves its server up", ids(back.mcp), ["mcp:bolt", "mcp:linear"]);
 
 // --- tailing the files ---
 
