@@ -40,14 +40,15 @@ const COLUMNS = [
 // The panel's palette, derived from the active theme so it reads as a dark dashboard on dark themes and stays legible on light ones.
 const TOKENS = {
   "--tx-canvas": "color-mix(in srgb, var(--theme-bg) 88%, black)",
-  "--tx-card": "color-mix(in srgb, var(--theme-bg-surface) 94%, var(--theme-fg))",
-  "--tx-card-hover": "color-mix(in srgb, var(--theme-bg-surface) 90%, var(--theme-fg))",
-  "--tx-line": "color-mix(in srgb, var(--theme-fg) 9%, transparent)",
-  "--tx-line-hover": "color-mix(in srgb, var(--theme-fg) 16%, transparent)",
+  "--tx-card": "color-mix(in srgb, var(--theme-bg-surface) 96%, var(--theme-fg))",
+  "--tx-card-hover": "color-mix(in srgb, var(--theme-bg-surface) 92%, var(--theme-fg))",
+  "--tx-line": "color-mix(in srgb, var(--theme-fg) 6%, transparent)",
+  "--tx-line-hover": "color-mix(in srgb, var(--theme-fg) 12%, transparent)",
+  // Mixed toward the background rather than fixed greys, so the three text levels hold on light themes too.
   "--tx-text": "var(--theme-fg)",
-  "--tx-text-2": "var(--theme-fg-muted)",
-  "--tx-text-3": "color-mix(in srgb, var(--theme-fg-muted) 70%, transparent)",
-  "--tx-shadow": "0 1px 2px rgb(0 0 0 / 0.25), 0 4px 12px rgb(0 0 0 / 0.18)",
+  "--tx-text-2": "color-mix(in srgb, var(--theme-fg) 62%, var(--theme-bg))",
+  "--tx-text-3": "color-mix(in srgb, var(--theme-fg) 48%, var(--theme-bg))",
+  "--tx-shadow": "0 1px 2px rgb(0 0 0 / 0.2), 0 2px 6px rgb(0 0 0 / 0.12)",
   "--tx-agent": "color-mix(in srgb, var(--theme-accent) 70%, #7c6cf0)",
   "--tx-tool": "var(--theme-warning)",
   "--tx-file": "var(--theme-success)",
@@ -186,7 +187,7 @@ function Card({
       }}
       onClick={card.file ? onOpen : undefined}
       title={[card.kind, card.file ?? label].filter(Boolean).join(" ")}
-      className="transcript-card shrink-0 px-2.5 py-2 flex gap-2.5 items-start"
+      className="transcript-card shrink-0 p-2.5 flex gap-2.5 items-start leading-[1.35]"
       style={{
         borderRadius: 10,
         backgroundColor: root
@@ -208,27 +209,29 @@ function Card({
       >
         <CardIcon size={16} style={{ color: tint }} />
       </span>
-      <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-        <span className="truncate text-[12.5px] font-medium leading-tight">
-          {root ? "Claude" : label}
-          {root && <span style={{ color: "var(--theme-accent)" }}> (main session)</span>}
+      <span className="flex-1 min-w-0 flex flex-col gap-px">
+        <span className="flex items-baseline gap-2 min-w-0">
+          <span className="truncate flex-1 text-[12px] font-semibold">
+            {root ? "Claude" : label}
+            {root && <span style={{ color: "var(--theme-accent)" }}> (main session)</span>}
+          </span>
+          {when && (
+            <span className="shrink-0 text-[10px]" style={{ color: "var(--tx-text-3)" }}>
+              {when}
+            </span>
+          )}
         </span>
         {card.detail && (
           <span
-            className={`font-mono text-[10.5px] leading-snug ${card.column === "tool" ? "whitespace-pre-wrap break-all line-clamp-3" : "truncate"}`}
+            className={`font-mono text-[11px] ${card.column === "tool" ? "whitespace-pre-wrap break-all line-clamp-3" : "truncate"}`}
             style={{ color: "var(--tx-text-2)" }}
           >
             {card.detail}
           </span>
         )}
         {card.said && (
-          <span title={card.said} className="line-clamp-2 text-[11px] leading-snug" style={{ color: "var(--tx-text-2)" }}>
+          <span title={card.said} className="line-clamp-2 text-[11px]" style={{ color: "var(--tx-text-2)" }}>
             {lastLines(card.said)}
-          </span>
-        )}
-        {when && (
-          <span className="self-end text-[10px]" style={{ color: "var(--tx-text-3)" }}>
-            {when}
           </span>
         )}
       </span>
@@ -491,11 +494,11 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                 >
                   <ColumnIcon size={14} style={{ color }} />
                 </span>
-                <span className="text-[12px] font-semibold" style={{ color }}>
+                <span className="text-[14px] font-semibold" style={{ color }}>
                   {label}
                 </span>
                 <span
-                  className="text-[10px] px-1.5 rounded-full"
+                  className="text-[11px] px-1.5 rounded-full"
                   style={{ color: "var(--tx-text-2)", border: "1px solid var(--tx-line)" }}
                 >
                   {list.length}
