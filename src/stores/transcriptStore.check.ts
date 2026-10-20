@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { shellPaths, shellWrites, tailTranscript, transcriptEvents } from "../claudeTranscript.js";
-import { EMPTY_TRANSCRIPT as empty, applyEvents, busy, columns, shortDir } from "./transcriptStore";
+import { EMPTY_TRANSCRIPT as empty, PULSE_MS, applyEvents, busy, columns, shortDir } from "./transcriptStore";
 
 let failed = 0;
 const is = (what: string, got: unknown, want: unknown) => {
@@ -74,7 +74,7 @@ const nested = applyEvents(
 is("a subagent seen before its spawn re-parents", nested.edges.map((e) => e.id).sort(), ["main->t1", "t1->t2", "t2->tool:Read", "tool:Read->tool:Read:/x/y.ts"]);
 is("spawn names the early placeholder", nested.nodes.find((n) => n.id === "t2")?.title, "Deep");
 is("done is recorded", nested.done, ["t2"]);
-is("live events pulse", nested.pulses.length, 4);
+is("live events pulse, the early placeholder too", nested.pulses.length, 5);
 const colors = applyEvents(
   empty,
   [
@@ -85,7 +85,7 @@ const colors = applyEvents(
   ],
   0,
 ).pulses.map((p) => p.kind);
-is("every dot of a read is a read, every dot of a write a write", colors, ["read", "read", "read", "write", "write", "write"]);
+is("every dot of a read is a read, every dot of a write a write", colors, ["read", "read", "read", "write", "write", "write", "write"]);
 is("done pulses back up its spawn edge", nested.pulses.at(-1)!.edgeId + (nested.pulses.at(-1)!.reverse ? " back" : ""), "t1->t2 back");
 
 const replayed = applyEvents(empty, [{ type: "write", from: "main", id: "w1", tool: "Write", file: "/a.ts" }], 0, true);
@@ -179,9 +179,22 @@ const wrote = applyEvents(
   0,
 );
 is(
-  "a write runs agent → Edit → file, and a result in the same batch waits for it",
+  "a write runs agent → Edit → file and back, and a result in the same batch waits for it",
   wrote.pulses.map((p) => `${p.edgeId}${p.reverse ? " back" : ""} @${p.delay}`),
-  ["main->tool:Edit @0", "tool:Edit->tool:Edit:/a.ts @500", "main->tool:Edit back @1000"],
+  ["main->tool:Edit @0", "tool:Edit->tool:Edit:/a.ts @500", "tool:Edit->tool:Edit:/a.ts back @1000", "main->tool:Edit back @1500"],
+);
+const parallel = applyEvents(
+  empty,
+  [
+    { type: "write", from: "main", id: "w1", tool: "Write", file: "/a.ts" },
+    { type: "write", from: "main", id: "w2", tool: "Write", file: "/b.ts" },
+  ],
+  0,
+);
+is(
+  "parallel calls on one edge fly as separate planes",
+  parallel.pulses.filter((p) => p.edgeId === "main->tool:Write").map((p) => p.delay),
+  [0, PULSE_MS / 3],
 );
 
 const talked = applyEvents(board, [{ type: "say", from: "t1", text: "Now the store." }], 0);
@@ -225,6 +238,15 @@ is("the Bash card keeps its command", shelled.nodes.find((n) => n.id === "tool:B
 is("planes: agent → Bash, then Bash → file", shelled.pulses.map((p) => `${p.edgeId} @${p.delay}`), ["main->tool:Bash @0", "tool:Bash->tool:Bash:/repo/src/x.ts @500"]);
 const shellDone = applyEvents(shelled, [{ type: "result", from: "main", id: "b9" }], 0);
 is("its result frees the Bash card and the file", busy(shellDone).size, 0);
+const twoRec = { ...use("b8", "Bash", { command: "echo a > x.ts && echo b > y.ts" }), cwd };
+const two = applyEvents(empty, transcriptEvents(twoRec, "main") as TranscriptEvent[], 0);
+is("two shell writes keep both files busy", [...busy(two)].sort(), ["tool:Bash", "tool:Bash:/repo/x.ts", "tool:Bash:/repo/y.ts"]);
+const twoDone = applyEvents(two, [{ type: "result", from: "main", id: "b8" }], 0);
+is("both files fly back, then Bash to the agent", twoDone.pulses.slice(two.pulses.length).map((p) => `${p.edgeId} @${p.delay}`), [
+  "tool:Bash->tool:Bash:/repo/x.ts @0",
+  "tool:Bash->tool:Bash:/repo/y.ts @0",
+  "main->tool:Bash @500",
+]);
 
 // --- files and folders a shell command names ---
 
@@ -250,10 +272,15 @@ is("a Bash call that reads is a tool, then a shell read per path", readEvents.sl
 ]);
 const reading = applyEvents(empty, readEvents, 0);
 is("read paths hang off the Bash card", reading.edges.length, 3);
-is("no plane leaves Bash for a read", reading.pulses.map((p) => p.edgeId), ["main->tool:Bash"]);
+is("a plane leaves Bash for each read path", reading.pulses.map((p) => `${p.edgeId} @${p.delay}`), [
+  "main->tool:Bash @0",
+  `tool:Bash->tool:Bash:${join(repo, "pkg")} @500`,
+  `tool:Bash->tool:Bash:${join(repo, "pkg/b.ts")} @500`,
+]);
 const readDone = applyEvents(reading, [{ type: "result", from: "main", id: "r1" }], 0);
-is("its result flies back from the first path, then to the agent", readDone.pulses.slice(1).map((p) => `${p.edgeId} ${p.reverse}`), [
+is("its result flies back from every path, then to the agent", readDone.pulses.slice(reading.pulses.length).map((p) => `${p.edgeId} ${p.reverse}`), [
   `tool:Bash->tool:Bash:${join(repo, "pkg")} true`,
+  `tool:Bash->tool:Bash:${join(repo, "pkg/b.ts")} true`,
   "main->tool:Bash true",
 ]);
 is("its result frees the Bash card and its paths", busy(readDone).size, 0);

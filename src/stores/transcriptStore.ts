@@ -22,8 +22,8 @@ export type PulseKind = "spawn" | "read" | "write" | "message" | "mcp" | "tool";
 // delay staggers the hops of one call, so agent → Read → file plays as a chain.
 export type Pulse = { id: number; edgeId: string; reverse: boolean; kind: PulseKind; color: string; at: number; delay: number };
 
-// A call waiting on its result: the agent → tool edge, plus the tool → file edge for a read or write.
-export type Call = { edge: string; file?: string; kind: "read" | "write" | "tool" | "mcp" };
+// A call waiting on its result: the agent → tool edge, plus the tool → file edges for a read or write.
+export type Call = { edge: string; files?: string[]; kind: "read" | "write" | "tool" | "mcp" };
 
 export type Transcript = {
   // In order of first appearance, which is the order each column stacks in.
@@ -102,14 +102,21 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   const ensureAgent = (id: string) => {
     if (nodes.has(id)) return;
     upsert({ id, column: "agent", title: "agent", kind: "agent", parent: "main" });
-    link("main", id);
+    pulse(link("main", id), false, "spawn");
   };
   // An interrupted call never gets its result, so a new turn or a finished agent clears what it left pending.
   const dropCalls = (from: string) => {
     for (const [id, call] of Object.entries(calls)) if (call.edge.startsWith(`${from}->`)) delete calls[id];
   };
-  const pulse = (edgeId: string, reverse: boolean, kind: PulseKind, delay = 0) =>
-    !quiet && pulses.push({ id: ++pulseSeq, edgeId, reverse, kind, color: COLORS[kind], at: now, delay });
+  // Parallel calls on one edge would fly stacked as one plane, so each extra one trails the last.
+  const stacked = new Map<string, number>();
+  const pulse = (edgeId: string, reverse: boolean, kind: PulseKind, delay = 0) => {
+    if (quiet) return;
+    const key = `${edgeId} ${reverse} ${delay}`;
+    const n = stacked.get(key) ?? 0;
+    stacked.set(key, n + 1);
+    pulses.push({ id: ++pulseSeq, edgeId, reverse, kind, color: COLORS[kind], at: now, delay: delay + (n * PULSE_MS) / 3 });
+  };
   const callTool = (from: string, callId: string, card: CardNode, kind: Call["kind"]) => {
     upsert(card);
     touch(card.id);
@@ -136,28 +143,24 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
       case "write": {
         const toolId = `tool:${e.tool}`;
         const fileId = `tool:${e.tool}:${e.file}`;
-        // A shell write rides on its Bash call: the Bash card already got its plane, so only Bash → file flies.
-        // A shell read flies nothing now; its result comes back from the first one, unless the call writes.
+        // A shell path rides on its Bash call: the Bash card already got its plane, so only Bash → path flies.
         if (e.shell) {
           upsert({ id: fileId, column: "file", kind: e.tool, title: basename(e.file), detail: shortDir(e.file), file: e.file });
           touch(fileId);
           const edge = link(toolId, fileId);
-          if (e.type === "read") {
-            if (calls[e.id] && !calls[e.id].file) calls[e.id] = { ...calls[e.id], file: edge, kind: "read" };
-            break;
-          }
-          if (calls[e.id]) calls[e.id].file = edge;
-          pulse(edge, false, "write", PULSE_MS);
+          const call = calls[e.id];
+          if (call) calls[e.id] = { ...call, files: [...(call.files ?? []), edge], kind: call.kind === "write" || e.type === "write" ? "write" : "read" };
+          pulse(edge, false, e.type, PULSE_MS);
           late.set(e.id, PULSE_MS * 2);
           break;
         }
         callTool(e.from, e.id, { id: toolId, column: "tool", kind: e.tool, title: e.tool, detail: basename(e.file) }, e.type);
         upsert({ id: fileId, column: "file", kind: e.tool, title: basename(e.file), detail: shortDir(e.file), file: e.file });
         touch(fileId);
-        calls[e.id].file = link(toolId, fileId);
+        calls[e.id].files = [link(toolId, fileId)];
         // A write carries on to its file now; a read's content comes back from the file with the result.
         if (e.type === "write") {
-          pulse(calls[e.id].file!, false, "write", PULSE_MS);
+          pulse(calls[e.id].files![0], false, "write", PULSE_MS);
           late.set(e.id, PULSE_MS * 2);
         }
         break;
@@ -183,10 +186,12 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         const wait = late.get(e.id) ?? 0;
         const to = (edgeId: string) => edges.find((x) => x.id === edgeId)!.to;
         touch(to(call.edge));
-        if (call.kind === "read" && call.file) {
-          touch(to(call.file));
-          pulse(call.file, true, "read", wait);
-          pulse(call.edge, true, "read", wait + PULSE_MS);
+        if (call.files?.length) {
+          for (const f of call.files) {
+            touch(to(f));
+            pulse(f, true, call.kind, wait);
+          }
+          pulse(call.edge, true, call.kind, wait + PULSE_MS);
         } else pulse(call.edge, true, call.kind, wait);
         break;
       }
@@ -216,7 +221,7 @@ export function busy(t: Transcript): Set<string> {
   const out = new Set<string>();
   for (const call of Object.values(t.calls)) {
     out.add(to.get(call.edge)!);
-    if (call.file) out.add(to.get(call.file)!);
+    for (const f of call.files ?? []) out.add(to.get(f)!);
   }
   const done = new Set(t.done);
   for (const n of t.nodes) if (n.column === "agent" && !done.has(n.id)) out.add(n.id);
