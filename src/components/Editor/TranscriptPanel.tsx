@@ -126,7 +126,10 @@ function Card({
         <span className="truncate">{label}</span>
       </span>
       {card.detail && (
-        <span className="truncate text-[10px]" style={{ color: "var(--theme-fg-muted)" }}>
+        <span
+          className={`text-[10px] ${card.column === "tool" ? "whitespace-pre-wrap break-all line-clamp-6" : "truncate"}`}
+          style={{ color: "var(--theme-fg-muted)" }}
+        >
           {card.detail}
         </span>
       )}

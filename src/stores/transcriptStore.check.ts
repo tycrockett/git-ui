@@ -30,9 +30,10 @@ is("Agent is a spawn", transcriptEvents(use("t1", "Agent", { description: "Scan"
   { type: "spawn", from: "main", id: "t1", title: "Scan", kind: "Explore" },
 ]);
 is("Edit is a write", transcriptEvents(use("t2", "Edit", { file_path: "/a/b.ts" }), "t1"), [{ type: "write", from: "t1", id: "t2", tool: "Edit", file: "/a/b.ts" }]);
-is("Bash shows its command's first line, not its description", transcriptEvents(use("t3", "Bash", { command: "ls -la\nrm x", description: "List files" }), "main"), [
-  { type: "tool", from: "main", id: "t3", name: "Bash", detail: "ls -la" },
+is("Bash shows its whole command, not its description", transcriptEvents(use("t3", "Bash", { command: "ls -la\nrm x", description: "List files" }), "main"), [
+  { type: "tool", from: "main", id: "t3", name: "Bash", detail: "ls -la\nrm x" },
 ]);
+is("a huge command is capped", (transcriptEvents(use("t4", "Bash", { command: "x".repeat(1000) }), "main")[0] as { detail: string }).detail.length, 400);
 is("subagent end_turn says its text, then is done", transcriptEvents(said("ok"), "t1"), [
   { type: "say", from: "t1", text: "ok" },
   { type: "done", from: "t1" },
