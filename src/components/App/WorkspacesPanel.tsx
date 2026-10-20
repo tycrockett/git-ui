@@ -804,6 +804,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     // Only ever true for a workspace with nothing running -- one with terminals resolves
     // to its chips instead, and they carry their own ring.
     const wsSelected = selectedWorkspaces.includes(tab.path);
+    const chips: Chip[] = [...(pr ? [{ id: `pr:${pr.number}`, isPr: true as const }] : []), ...terms, ...webs, ...panels];
     return (
       <div
         key={tab.path}
@@ -818,7 +819,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           e.stopPropagation();
           setColorMenu({ x: e.clientX, y: e.clientY, paths: [tab.path], color: tab.color, tab, isPinned });
         }}
-        className="group relative rounded-md transition-colors cursor-pointer mb-2 mx-1 p-2"
+        className={`group relative rounded-md transition-colors cursor-pointer mb-2 mx-1 px-2 pt-2 ${chips.length ? "pb-2" : "pb-3"}`}
         style={{
           background: isActive ? activeBg : inactiveBg,
           opacity: isDragging ? 0.4 : 1,
@@ -856,7 +857,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         )}
         {renderRow(tab, index, isPinned)}
         <AnimatedChipList
-          chips={[...(pr ? [{ id: `pr:${pr.number}`, isPr: true as const }] : []), ...terms, ...webs, ...panels]}
+          chips={chips}
           renderChip={(c) =>
             "isPr" in c
               ? renderPr(tab.path)
