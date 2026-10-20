@@ -9,15 +9,23 @@ export type Transcript = {
   edges: GraphEdge[];
   done: string[];
   names: Record<string, string>;
+  // MCP calls still waiting on their result: toolUseId → edge the reply pulses back along.
+  calls: Record<string, string>;
   pulses: Pulse[];
 };
 
 export const PULSE_MS = 900;
 
 const ROOT: GraphNode = { id: "main", title: "claude", kind: "session", x: 0, y: 0 };
-const EMPTY: Transcript = { nodes: [ROOT], edges: [], done: [], names: {}, pulses: [] };
+const EMPTY: Transcript = { nodes: [ROOT], edges: [], done: [], names: {}, calls: {}, pulses: [] };
 
-const COLORS = { spawn: "var(--theme-accent)", read: "var(--theme-fg-muted)", write: "var(--theme-accent)", message: "var(--theme-accent)" };
+const COLORS = {
+  spawn: "var(--theme-accent)",
+  read: "var(--theme-fg-muted)",
+  write: "var(--theme-accent)",
+  message: "var(--theme-accent)",
+  mcp: "var(--theme-accent)",
+};
 
 const basename = (p: string) => p.split("/").pop() || p;
 
@@ -30,6 +38,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   let edges = [...t.edges];
   const done = new Set(t.done);
   const names = { ...t.names };
+  const calls = { ...t.calls };
   const pulses = t.pulses.filter((p) => now - p.at < PULSE_MS * 2);
   const unplaced = new Set<string>();
 
@@ -81,6 +90,20 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         nodes.set(e.from, { ...n, description: e.name });
         break;
       }
+      case "mcp": {
+        const id = `mcp:${e.server}`;
+        addNode({ id, title: e.server, kind: "mcp", description: e.tool });
+        calls[e.id] = link(e.from, id);
+        pulse(calls[e.id], false, COLORS.mcp);
+        break;
+      }
+      case "result": {
+        const edgeId = calls[e.id];
+        if (!edgeId) break;
+        delete calls[e.id];
+        pulse(edgeId, true, COLORS.mcp);
+        break;
+      }
       case "done": {
         done.add(e.from);
         const n = nodes.get(e.from)!;
@@ -93,7 +116,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   }
 
   const all = [...nodes.values()];
-  return { nodes: place(all, edges, unplaced), edges, done: [...done], names, pulses };
+  return { nodes: place(all, edges, unplaced), edges, done: [...done], names, calls, pulses };
 }
 
 export const transcriptsAtom = atom<Record<string, Transcript>>({});

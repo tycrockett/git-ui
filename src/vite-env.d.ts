@@ -41,6 +41,8 @@ type TranscriptEvent =
   | { type: "read" | "write"; from: string; file: string }
   | { type: "message"; from: string; to: string }
   | { type: "tool"; from: string; name: string }
+  | { type: "mcp"; from: string; id: string; server: string; tool: string }
+  | { type: "result"; from: string; id: string }
   | { type: "done"; from: string };
 
 type ClaudeSession = {
