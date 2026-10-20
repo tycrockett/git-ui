@@ -33,11 +33,17 @@ is("Edit is a write", transcriptEvents(use("t2", "Edit", { file_path: "/a/b.ts" 
 is("Bash is a tool", transcriptEvents(use("t3", "Bash", { command: "ls" }), "main"), [{ type: "tool", from: "main", name: "Bash" }]);
 is("subagent end_turn is done", transcriptEvents(said("ok"), "t1"), [{ type: "done", from: "t1" }]);
 is("main end_turn is not done", transcriptEvents(said("ok"), "main"), []);
-is("user records are skipped", transcriptEvents({ type: "user", message: { role: "user", content: "hi" } }, "main"), []);
+is("a typed user turn is skipped", transcriptEvents({ type: "user", message: { role: "user", content: "hi" } }, "main"), []);
+is("mcp tool splits server from tool", transcriptEvents(use("m1", "mcp__claude_ai_Linear__list_issues", {}), "main"), [
+  { type: "mcp", from: "main", id: "m1", server: "claude_ai_Linear", tool: "list_issues" },
+]);
+is("tool_result is a result", transcriptEvents({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "m1" }] } }, "main"), [
+  { type: "result", from: "main", id: "m1" },
+]);
 
 // --- events → canvas ---
 
-const empty: Transcript = { nodes: [{ id: "main", title: "claude", kind: "session", x: 0, y: 0 }], edges: [], done: [], names: {}, pulses: [] };
+const empty: Transcript = { nodes: [{ id: "main", title: "claude", kind: "session", x: 0, y: 0 }], edges: [], done: [], names: {}, calls: {}, pulses: [] };
 
 const nested = applyEvents(
   empty,
@@ -59,6 +65,19 @@ const replayed = applyEvents(empty, [{ type: "write", from: "main", file: "/a.ts
 is("replay does not pulse", replayed.pulses.length, 0);
 const later = applyEvents(nested, [{ type: "tool", from: "t2", name: "Grep" }], 0);
 is("an event from a done agent wakes it", later.done, []);
+
+const mcp = applyEvents(
+  empty,
+  [
+    { type: "mcp", from: "main", id: "m1", server: "bolt", tool: "graphUpsert" },
+    { type: "result", from: "main", id: "m1" },
+    { type: "result", from: "main", id: "not-mcp" },
+  ],
+  0,
+);
+is("an mcp call adds one server card", mcp.nodes.find((n) => n.id === "mcp:bolt")?.description, "graphUpsert");
+is("the call pulses out and its result pulses back", mcp.pulses.map((p) => `${p.edgeId}${p.reverse ? " back" : ""}`), ["main->mcp:bolt", "main->mcp:bolt back"]);
+is("a returned call is forgotten", mcp.calls, {});
 
 // --- tailing the files ---
 

@@ -10,8 +10,10 @@ export function transcriptFile(sessionId, cwd) {
 
 // `from` is "main" for the session itself, else the toolUseId of the Agent call that spawned it.
 export function transcriptEvents(rec, from) {
+  const msg = rec?.message;
+  if (rec?.type === "user" && Array.isArray(msg?.content))
+    return msg.content.filter((b) => b?.type === "tool_result" && b.tool_use_id).map((b) => ({ type: "result", from, id: b.tool_use_id }));
   if (rec?.type !== "assistant") return [];
-  const msg = rec.message;
   const out = [];
   for (const b of msg?.content || []) {
     if (b?.type !== "tool_use") continue;
@@ -22,6 +24,10 @@ export function transcriptEvents(rec, from) {
     else if (WRITE_TOOLS.has(b.name) && (input.file_path || input.notebook_path))
       out.push({ type: "write", from, file: input.file_path || input.notebook_path });
     else if (b.name === "SendMessage" && input.to) out.push({ type: "message", from, to: String(input.to) });
+    else if (b.name?.startsWith("mcp__")) {
+      const [, server, ...tool] = b.name.split("__");
+      out.push({ type: "mcp", from, id: b.id, server, tool: tool.join("__") });
+    }
     else out.push({ type: "tool", from, name: b.name });
   }
   if (from !== "main" && msg?.stop_reason === "end_turn" && out.length === 0) out.push({ type: "done", from });
