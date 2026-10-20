@@ -191,11 +191,8 @@ const parallel = applyEvents(
   ],
   0,
 );
-is(
-  "parallel calls on one edge fly as separate planes",
-  parallel.pulses.filter((p) => p.edgeId === "main->tool:Write").map((p) => p.delay),
-  [0, PULSE_MS / 3],
-);
+const gap = parallel.pulses.filter((p) => p.edgeId === "main->tool:Write").map((p) => p.delay);
+is("parallel planes from one card trail by a random gap", gap[0] === 0 && gap[1] >= PULSE_MS * 0.15 && gap[1] <= PULSE_MS * 0.5, true);
 
 const talked = applyEvents(board, [{ type: "say", from: "t1", text: "Now the store." }], 0);
 is("say sets the card's text", talked.nodes.find((n) => n.id === "t1")?.said, "Now the store.");
@@ -272,11 +269,12 @@ is("a Bash call that reads is a tool, then a shell read per path", readEvents.sl
 ]);
 const reading = applyEvents(empty, readEvents, 0);
 is("read paths hang off the Bash card", reading.edges.length, 3);
-is("a plane leaves Bash for each read path", reading.pulses.map((p) => `${p.edgeId} @${p.delay}`), [
-  "main->tool:Bash @0",
-  `tool:Bash->tool:Bash:${join(repo, "pkg")} @500`,
-  `tool:Bash->tool:Bash:${join(repo, "pkg/b.ts")} @500`,
+is("a plane leaves Bash for each read path", reading.pulses.map((p) => p.edgeId), [
+  "main->tool:Bash",
+  `tool:Bash->tool:Bash:${join(repo, "pkg")}`,
+  `tool:Bash->tool:Bash:${join(repo, "pkg/b.ts")}`,
 ]);
+is("the second leaves Bash after the first", reading.pulses[2].delay > reading.pulses[1].delay, true);
 const readDone = applyEvents(reading, [{ type: "result", from: "main", id: "r1" }], 0);
 is("its result flies back from every path, then to the agent", readDone.pulses.slice(reading.pulses.length).map((p) => `${p.edgeId} ${p.reverse}`), [
   `tool:Bash->tool:Bash:${join(repo, "pkg")} true`,
