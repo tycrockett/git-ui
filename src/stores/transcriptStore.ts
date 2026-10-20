@@ -13,6 +13,8 @@ export type CardNode = {
   detail?: string;
   file?: string;
   parent?: string;
+  // The tail of what this agent last wrote.
+  said?: string;
 };
 
 export type PulseKind = "spawn" | "read" | "write" | "message" | "mcp" | "tool";
@@ -165,6 +167,9 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
       }
       case "turn":
         dropCalls(e.from);
+        break;
+      case "say":
+        set(e.from, { said: e.text });
         break;
       case "done": {
         dropCalls(e.from);
