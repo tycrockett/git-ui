@@ -4,6 +4,12 @@ import fs from "fs/promises";
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
+// One line for a tool card: what this call was for.
+function summary(input) {
+  const text = input.description || input.command || input.pattern || input.query || input.url || input.skill || "";
+  return String(text).split("\n")[0].slice(0, 120);
+}
+
 export function transcriptFile(sessionId, cwd) {
   return path.join(os.homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${sessionId}.jsonl`);
 }
@@ -20,15 +26,15 @@ export function transcriptEvents(rec, from) {
     const input = b.input || {};
     if (b.name === "Agent" || b.name === "Task")
       out.push({ type: "spawn", from, id: b.id, title: input.description || "agent", kind: input.subagent_type || "agent", name: input.name });
-    else if (b.name === "Read" && input.file_path) out.push({ type: "read", from, file: input.file_path });
+    else if (b.name === "Read" && input.file_path) out.push({ type: "read", from, tool: b.name, file: input.file_path });
     else if (WRITE_TOOLS.has(b.name) && (input.file_path || input.notebook_path))
-      out.push({ type: "write", from, file: input.file_path || input.notebook_path });
+      out.push({ type: "write", from, tool: b.name, file: input.file_path || input.notebook_path });
     else if (b.name === "SendMessage" && input.to) out.push({ type: "message", from, to: String(input.to) });
     else if (b.name?.startsWith("mcp__")) {
       const [, server, ...tool] = b.name.split("__");
       out.push({ type: "mcp", from, id: b.id, server, tool: tool.join("__") });
     }
-    else out.push({ type: "tool", from, name: b.name });
+    else out.push({ type: "tool", from, id: b.id, name: b.name, detail: summary(input) });
   }
   if (from !== "main" && msg?.stop_reason === "end_turn" && out.length === 0) out.push({ type: "done", from });
   return out;
