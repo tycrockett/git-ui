@@ -163,7 +163,7 @@ is("pending calls light the tool and its file, plus live agents", [...busy(runni
 const answered = applyEvents(running, [{ type: "result", from: "t1", id: "r1" }], 0);
 is("a result frees its card", busy(answered).has("tool:Read:/a.ts"), false);
 const back2 = answered.pulses.slice(running.pulses.length).map((p) => `${p.edgeId}${p.reverse ? " back" : ""} @${p.delay}`);
-is("a read's result comes back from the file, then on to the agent", back2, ["tool:Read->tool:Read:/a.ts back @0", "t1->tool:Read back @1300"]);
+is("a read's result comes back from the file, then on to the agent", back2, ["tool:Read->tool:Read:/a.ts back @0", "t1->tool:Read back @500"]);
 const interrupted = applyEvents(running, [{ type: "turn", from: "main" }], 0);
 is("a new turn drops that agent's pending calls only", [...busy(interrupted)].sort(), ["t1", "tool:Read", "tool:Read:/a.ts"]);
 const finished = applyEvents(running, [{ type: "done", from: "t1" }], 0);
@@ -180,7 +180,7 @@ const wrote = applyEvents(
 is(
   "a write runs agent → Edit → file, and a result in the same batch waits for it",
   wrote.pulses.map((p) => `${p.edgeId}${p.reverse ? " back" : ""} @${p.delay}`),
-  ["main->tool:Edit @0", "tool:Edit->tool:Edit:/a.ts @1300", "main->tool:Edit back @2600"],
+  ["main->tool:Edit @0", "tool:Edit->tool:Edit:/a.ts @500", "main->tool:Edit back @1000"],
 );
 
 const talked = applyEvents(board, [{ type: "say", from: "t1", text: "Now the store." }], 0);
