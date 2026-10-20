@@ -342,10 +342,10 @@ export function TranscriptPanel({ termId }: { termId: string }) {
         0%, 100% { border-color: var(--theme-border, var(--theme-fg-muted)); box-shadow: 0 0 0 0 transparent; }
         50% { border-color: var(--theme-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-accent) 35%, transparent); }
       }`}</style>
-      <div className="grid grid-cols-3 gap-6 shrink-0">{card(cols.root)}</div>
       <div className="grid grid-cols-3 gap-6 flex-1 min-h-0">
         {COLUMNS.map((key) => (
-          <div key={key} className="flex flex-col min-h-0 min-w-0 gap-1">
+          <div key={key} className="flex flex-col min-h-0 min-w-0 gap-1.5">
+            {key === "agent" && <div className="shrink-0 px-1 pt-1">{card(cols.root)}</div>}
             <div
               data-scroll
               className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-1.5 p-1"
