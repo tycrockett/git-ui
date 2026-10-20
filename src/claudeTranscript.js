@@ -10,6 +10,41 @@ function summary(input) {
   return String(text).trim().slice(0, 400);
 }
 
+// A file path with an extension, e.g. src/a.ts, ./x.md, /abs/y.json.
+const FILE = /^(?:~|\.{1,2})?\/?[\w@.+-]+(?:\/[\w@.+-]+)*\.[A-Za-z0-9]{1,8}$/;
+const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n([\s\S]*?)\n\s*\2\s*(?=\n|$)/g;
+const unquote = (t) => t.replace(/^['"]|['"]$/g, "");
+
+// Files a shell command writes, best guess: redirects, tee, sed -i, and Python here-docs that open a file for writing.
+// ponytail: regex heuristics; misses cd-relative paths, mv/cp targets and writes from scripts it can't see.
+export function shellWrites(command, cwd) {
+  const bodies = [];
+  const shell = String(command || "").replace(HEREDOC, (_m, _q, _tag, body) => {
+    bodies.push(body);
+    return "\n";
+  });
+  const found = new Set();
+  const add = (raw) => {
+    const p = unquote(raw);
+    if (!FILE.test(p) || p.startsWith("/dev/")) return;
+    const abs = p.startsWith("~/") ? path.join(os.homedir(), p.slice(2)) : path.resolve(cwd || "/", p);
+    found.add(abs);
+  };
+  for (const m of shell.matchAll(/(?:^|[^<>&\d-])>>?\s*("[^"]+"|'[^']+'|[^\s|;&)<>]+)/g)) add(m[1]);
+  for (const m of shell.matchAll(/\btee\s+(?:-a\s+)?("[^"]+"|'[^']+'|[^\s|;&]+)/g)) add(m[1]);
+  for (const m of shell.matchAll(/\bsed\s+(?:-[a-zA-Z]*\s+)*-i\b[^|;&\n]*/g)) {
+    for (const t of m[0].match(/'[^']*'|"[^"]*"|\S+/g).slice(1)) if (!/^['"]/.test(t) && !t.startsWith("-")) add(t);
+  }
+  if (/\bpython3?\b/.test(shell)) {
+    for (const body of bodies) {
+      if (!/open\([^)]*,\s*['"][wa]/.test(body)) continue;
+      // Only paths that are assigned or passed first to a call (p = "...", edit("...", open("...")), not text inside the edit.
+      for (const m of body.matchAll(/(?:^|[^=!<>])=\s*["']([^"'\s]+)["']|\b\w+\(\s*["']([^"'\s]+)["']/gm)) add(m[1] ?? m[2]);
+    }
+  }
+  return [...found];
+}
+
 export function transcriptFile(sessionId, cwd) {
   return path.join(os.homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${sessionId}.jsonl`);
 }
@@ -23,6 +58,16 @@ export function transcriptEvents(rec, from) {
 }
 
 function recordEvents(rec, from) {
+  const events = toolEvents(rec, from);
+  // A shell command that writes files gets a write per file, after its own tool event.
+  for (const b of rec?.type === "assistant" ? rec.message?.content || [] : []) {
+    if (b?.type !== "tool_use" || b.name !== "Bash") continue;
+    for (const file of shellWrites(b.input?.command, rec.cwd)) events.push({ type: "write", from, id: b.id, tool: "Bash", file, shell: true });
+  }
+  return events;
+}
+
+function toolEvents(rec, from) {
   const msg = rec?.message;
   if (rec?.type === "user") {
     const content = Array.isArray(msg?.content) ? msg.content : [];

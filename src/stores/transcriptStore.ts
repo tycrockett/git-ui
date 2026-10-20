@@ -135,8 +135,18 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
       case "read":
       case "write": {
         const toolId = `tool:${e.tool}`;
-        callTool(e.from, e.id, { id: toolId, column: "tool", kind: e.tool, title: e.tool, detail: basename(e.file) }, e.type);
         const fileId = `tool:${e.tool}:${e.file}`;
+        // A shell write rides on its Bash call: the Bash card already got its plane, so only Bash → file flies.
+        if (e.shell) {
+          upsert({ id: fileId, column: "file", kind: e.tool, title: basename(e.file), detail: shortDir(e.file), file: e.file });
+          touch(fileId);
+          const edge = link(toolId, fileId);
+          if (calls[e.id]) calls[e.id].file = edge;
+          pulse(edge, false, "write", PULSE_MS);
+          late.set(e.id, PULSE_MS * 2);
+          break;
+        }
+        callTool(e.from, e.id, { id: toolId, column: "tool", kind: e.tool, title: e.tool, detail: basename(e.file) }, e.type);
         upsert({ id: fileId, column: "file", kind: e.tool, title: basename(e.file), detail: shortDir(e.file), file: e.file });
         touch(fileId);
         calls[e.id].file = link(toolId, fileId);
