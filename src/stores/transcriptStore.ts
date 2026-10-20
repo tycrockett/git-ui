@@ -54,12 +54,12 @@ export const EMPTY_TRANSCRIPT: Transcript = {
 };
 
 const COLORS: Record<PulseKind, string> = {
-  spawn: "var(--theme-accent)",
-  read: "var(--theme-info)",
-  write: "var(--theme-warning)",
-  message: "var(--theme-accent)",
-  mcp: "var(--theme-accent)",
-  tool: "var(--theme-fg-muted)",
+  spawn: "var(--theme-info)",
+  read: "var(--theme-warning)",
+  write: "var(--theme-success)",
+  message: "var(--theme-info)",
+  mcp: "var(--theme-info)",
+  tool: "var(--theme-info)",
 };
 
 const basename = (p: string) => p.split("/").pop() || p;

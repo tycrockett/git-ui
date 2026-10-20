@@ -70,7 +70,7 @@ function hitAnimation(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnima
 
 function hitFrames(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnimationOptions] {
   const css = getComputedStyle(el);
-  const color = pulse.kind === "write" ? css.getPropertyValue("--theme-warning") : pulse.kind === "read" ? css.getPropertyValue("--theme-info") : pulse.color;
+  const color = pulse.kind === "write" ? css.getPropertyValue("--theme-success") : pulse.kind === "read" ? css.getPropertyValue("--theme-warning") : pulse.color;
   const base = { transform: "none", boxShadow: "0 0 0 0 transparent" };
   const lit = { boxShadow: `0 0 0 2px ${color}`, background: `color-mix(in srgb, ${color} 22%, var(--theme-bg-surface))` };
   if (pulse.kind === "write")
@@ -160,7 +160,7 @@ function Plane({ path, pulse, lag, scale, alpha }: { path: string; pulse: Pulse;
   }, [pulse.delay, lag]);
   return (
     <g opacity={alpha}>
-      <path d="M-4,-3 L4,0 L-4,3 L-2,0 Z" transform={`scale(${scale})`} fill={pulse.color} opacity={0}>
+      <path d="M-8,-6 L8,0 L-8,6 L-4,0 Z" transform={`scale(${scale})`} fill={pulse.color} opacity={0}>
         <animateMotion
           ref={motion}
           dur={`${PULSE_MS}ms`}
@@ -198,8 +198,8 @@ function PulseDot({ path, pulse }: { path: string; pulse: Pulse }) {
   );
 }
 
-// Flies like a plane: banks out wide from a's center, enters a holding circle around b,
-// and spirals in to b's center. side picks which way it banks, so two dots on one route don't overlap.
+// Flies like a plane: banks out wide from a's center and comes in to land on b's center.
+// side picks which way it banks, so two dots on one route don't overlap.
 function flightPath(a: Point, b: Point, side: 1 | -1) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -208,19 +208,10 @@ function flightPath(a: Point, b: Point, side: 1 | -1) {
   const uy = dy / len;
   const nx = -uy * side;
   const ny = ux * side;
-  const R = 18;
   const bank = Math.max(40, len * 0.35);
-  const at = (r: number) => `${b.x + nx * r},${b.y + ny * r}`;
   const c1 = `${a.x + ux * len * 0.25 + nx * bank},${a.y + uy * len * 0.25 + ny * bank}`;
-  const c2 = `${b.x + nx * R - ux * len * 0.25 + nx * bank * 0.6},${b.y + ny * R - uy * len * 0.25 + ny * bank * 0.6}`;
-  // Same turning direction as the bank, so the spiral continues the curve it arrived on.
-  const sweep = side === -1 ? 1 : 0;
-  return (
-    `M${a.x},${a.y} C${c1} ${c2} ${at(R)}` +
-    ` A${(R + 10) / 2},${(R + 10) / 2} 0 0 ${sweep} ${at(-10)}` +
-    ` A7,7 0 0 ${sweep} ${at(4)}` +
-    ` A2,2 0 0 ${sweep} ${b.x},${b.y}`
-  );
+  const c2 = `${b.x - ux * len * 0.25 + nx * bank * 0.6},${b.y - uy * len * 0.25 + ny * bank * 0.6}`;
+  return `M${a.x},${a.y} C${c1} ${c2} ${b.x},${b.y}`;
 }
 
 export function TranscriptPanel({ termId }: { termId: string }) {
