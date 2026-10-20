@@ -353,7 +353,12 @@ export function TranscriptPanel({ termId }: { termId: string }) {
             <div className="text-[10px] uppercase tracking-wider shrink-0" style={{ color: "var(--theme-fg-muted)" }}>
               {label} {cols[key].length > 0 && cols[key].length}
             </div>
-            <div data-scroll className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-1.5 p-1">
+            <div
+              data-scroll
+              className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-1.5 p-1"
+              // "safe" falls back to the top once a column overflows, so its first cards stay reachable.
+              style={{ justifyContent: "safe center" }}
+            >
               {cols[key].map(card)}
             </div>
           </div>
