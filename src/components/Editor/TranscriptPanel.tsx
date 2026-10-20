@@ -211,7 +211,7 @@ function Card({
       </span>
       <span className="flex-1 min-w-0 flex flex-col gap-px">
         <span className="flex items-baseline gap-2 min-w-0">
-          <span className="truncate flex-1 text-[12px] font-semibold">
+          <span className="truncate flex-1 text-[8.5px] font-semibold">
             {root ? "Claude" : label}
             {root && <span style={{ color: "var(--theme-accent)" }}> (main session)</span>}
           </span>
