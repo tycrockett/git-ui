@@ -74,6 +74,17 @@ is("a subagent seen before its spawn re-parents", nested.edges.map((e) => e.id).
 is("spawn names the early placeholder", nested.nodes.find((n) => n.id === "t2")?.title, "Deep");
 is("done is recorded", nested.done, ["t2"]);
 is("live events pulse", nested.pulses.length, 4);
+const colors = applyEvents(
+  empty,
+  [
+    { type: "read", from: "main", id: "r1", tool: "Read", file: "/a.ts" },
+    { type: "result", from: "main", id: "r1" },
+    { type: "write", from: "main", id: "w1", tool: "Edit", file: "/a.ts" },
+    { type: "result", from: "main", id: "w1" },
+  ],
+  0,
+).pulses.map((p) => p.kind);
+is("every dot of a read is a read, every dot of a write a write", colors, ["read", "read", "read", "write", "write", "write"]);
 is("done pulses back up its spawn edge", nested.pulses.at(-1)!.edgeId + (nested.pulses.at(-1)!.reverse ? " back" : ""), "t1->t2 back");
 
 const replayed = applyEvents(empty, [{ type: "write", from: "main", id: "w1", tool: "Write", file: "/a.ts" }], 0, true);
