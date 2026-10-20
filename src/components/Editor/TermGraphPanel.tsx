@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
+import { selectAtom } from "jotai/utils";
 import {
   ReactFlow,
   Background,
@@ -27,6 +28,7 @@ import {
   NODE_HEIGHT,
   NODE_STATUSES,
   moveNodeAtom,
+  openGraphAtom,
   nodeWidth,
   readSavedGraphs,
   removeFromGraphAtom,
@@ -35,7 +37,7 @@ import {
   setGraphNameAtom,
   setEdgeBendAtom,
   setGraphPageAtom,
-  setGraphWidthAtom,
+  setGraphShareAtom,
   setLandmarkAtom,
   setNodeDescriptionAtom,
   snap,
@@ -45,8 +47,9 @@ import {
   type GraphNode,
   type SavedGraph,
   type TermGraph,
+  DEFAULT_SHARE,
 } from "../../stores/termGraphStore";
-import { openFileAtLineAtom, openFileAtom } from "../../stores/editorStore";
+import { openFileAtLineAtom, openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
 import { kindIcon } from "./boltIcons";
 import { TranscriptPanel } from "./TranscriptPanel";
 
@@ -478,15 +481,29 @@ export function TermGraphSplit({
   children: ReactNode;
 }) {
   const graph = useAtomValue(termGraphAtom(termId));
-  const setWidth = useSetAtom(setGraphWidthAtom);
+  const setShare = useSetAtom(setGraphShareAtom);
   const setPage = useSetAtom(setGraphPageAtom);
-  const page = graph.page ?? "graph";
+  const page = graph.page ?? "transcript";
+  const share = graph.share ?? DEFAULT_SHARE;
+  const split = useRef<HTMLDivElement>(null);
+
+  // A claude starting in this terminal opens the panel once; closing it with cmd+t sticks until the next claude.
+  const claudePid = useAtomValue(
+    useMemo(() => selectAtom(terminalStatusAtom, (s) => s[termId]?.claudePid ?? null), [termId]),
+  );
+  const openGraph = useSetAtom(openGraphAtom);
+  const openedFor = useRef<number | null>(null);
+  useEffect(() => {
+    if (!claudePid || claudePid === openedFor.current) return;
+    openedFor.current = claudePid;
+    openGraph(termId);
+  }, [claudePid, termId, openGraph]);
 
   const startDrag = (e: React.MouseEvent) => {
     e.preventDefault();
     const startX = e.clientX;
-    const startWidth = graph.width;
-    const onMove = (ev: MouseEvent) => setWidth({ termId, width: startWidth - (ev.clientX - startX) });
+    const total = split.current?.getBoundingClientRect().width || 1;
+    const onMove = (ev: MouseEvent) => setShare({ termId, share: share - (ev.clientX - startX) / total });
     const onUp = () => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
@@ -496,7 +513,7 @@ export function TermGraphSplit({
   };
 
   return (
-    <div className="absolute inset-0 flex" style={{ display: visible ? "flex" : "none" }}>
+    <div ref={split} className="absolute inset-0 flex" style={{ display: visible ? "flex" : "none" }}>
       <div className="relative flex-1 min-w-0">{children}</div>
       {graph.open && (
         <>
@@ -505,7 +522,7 @@ export function TermGraphSplit({
             className="w-1 cursor-col-resize shrink-0"
             style={{ background: "var(--theme-bg-surface)" }}
           />
-          <div className="shrink-0 min-w-0 flex flex-col" style={{ width: graph.width, background: "var(--theme-bg)" }}>
+          <div className="shrink-0 min-w-0 flex flex-col" style={{ width: `${share * 100}%`, background: "var(--theme-bg)" }}>
             <div className="flex shrink-0 text-xs" style={{ borderBottom: "1px solid var(--theme-bg-surface)" }}>
               {(["graph", "transcript"] as const).map((p) => (
                 <button
