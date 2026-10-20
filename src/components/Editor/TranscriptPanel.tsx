@@ -12,8 +12,10 @@ import {
 } from "../../stores/transcriptStore";
 import { openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
 import {
+  Asterisk,
   Eye,
   FilePlus,
+  FileText,
   Globe,
   ListChecks,
   MagnifyingGlass,
@@ -24,11 +26,40 @@ import {
   Robot,
   Sparkle,
   Terminal,
+  UsersThree,
   Wrench,
   type Icon,
 } from "@phosphor-icons/react";
 
-const COLUMNS = ["agent", "tool", "file"] as const;
+const COLUMNS = [
+  {
+    key: "agent",
+    label: "Agents",
+    icon: UsersThree,
+    color: "var(--theme-accent)",
+  },
+  {
+    key: "tool",
+    label: "Tools / Actions",
+    icon: Wrench,
+    color: "var(--theme-warning)",
+  },
+  {
+    key: "file",
+    label: "Files / Resources",
+    icon: FileText,
+    color: "var(--theme-success)",
+  },
+] as const;
+
+function ago(at: number | undefined, now: number) {
+  if (!at) return "";
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 45) return "just now";
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86400)}d ago`;
+}
 
 const TOOL_ICONS: Record<string, Icon> = {
   Read: Eye,
@@ -48,8 +79,8 @@ const TOOL_ICONS: Record<string, Icon> = {
   Skill: Sparkle,
 };
 
-function cardIcon(card: CardNode): Icon | undefined {
-  if (card.column === "root") return undefined;
+function cardIcon(card: CardNode): Icon {
+  if (card.column === "root") return Asterisk;
   if (card.id.startsWith("mcp:")) return Plug;
   if (card.column === "agent") return Robot;
   return TOOL_ICONS[card.kind ?? ""] ?? Wrench;
@@ -62,7 +93,10 @@ type Flight = { id: string; a: Point; b: Point };
 function hitAnimation(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnimationOptions] {
   const name = pulse.color.match(/var\((--[^)]+)\)/)?.[1];
   const color = name ? getComputedStyle(el).getPropertyValue(name) : pulse.color;
-  const glow = { boxShadow: `0 0 0 2px ${color}`, background: `color-mix(in srgb, ${color} 22%, var(--theme-bg-surface))` };
+  const glow = {
+    boxShadow: `0 0 0 2px ${color}`,
+    background: `color-mix(in srgb, ${color} 22%, var(--theme-bg-surface))`,
+  };
   const rest = { transform: "none", boxShadow: "0 0 0 0 transparent" };
   return [
     [
@@ -79,13 +113,20 @@ function hitAnimation(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnima
 }
 
 // The card has room for two lines, so show the end of what was said, not the start.
-const lastLines = (text: string) => text.split("\n").filter((l) => l.trim()).slice(-2).join(" ").slice(-160);
+const lastLines = (text: string) =>
+  text
+    .split("\n")
+    .filter((l) => l.trim())
+    .slice(-2)
+    .join(" ")
+    .slice(-160);
 
 function Card({
   card: latest,
   done,
   active,
   hit,
+  when,
   onRef,
   onOpen,
 }: {
@@ -93,6 +134,7 @@ function Card({
   done: boolean;
   active: boolean;
   hit?: Pulse;
+  when: string;
   onRef: (el: HTMLElement | null) => void;
   onOpen: () => void;
 }) {
@@ -114,6 +156,8 @@ function Card({
   useEffect(() => {
     if (hit && el.current) el.current.animate(...hitAnimation(hit, el.current));
   }, [hit]);
+  const root = card.column === "root";
+  const muted = { color: "var(--theme-fg-muted)" };
   return (
     <div
       ref={(node) => {
@@ -122,39 +166,73 @@ function Card({
       }}
       onClick={card.file ? onOpen : undefined}
       title={[card.kind, card.file ?? label].filter(Boolean).join(" ")}
-      className="shrink-0 rounded px-2 py-1.5 font-mono text-xs flex flex-col"
+      className="shrink-0 rounded-md p-2 flex gap-2 items-start text-xs"
       style={{
-        background: "var(--theme-bg-surface)",
+        background: root
+          ? "color-mix(in srgb, var(--theme-accent) 8%, var(--theme-bg-surface))"
+          : "var(--theme-bg-surface)",
         color: "var(--theme-fg)",
-        border: `1px solid ${card.column === "root" ? "var(--theme-accent)" : "var(--theme-border, var(--theme-fg-muted))"}`,
+        border: `1px solid ${root ? "var(--theme-accent)" : "var(--theme-border, var(--theme-fg-muted))"}`,
         opacity: done ? 0.45 : 1,
         cursor: card.file ? "pointer" : "default",
         animation: active ? "transcript-busy 1.4s ease-in-out infinite" : undefined,
       }}
     >
-      <span className="truncate flex items-center gap-1.5">
-        {CardIcon && <CardIcon size={13} className="shrink-0" style={{ color: "var(--theme-fg-muted)" }} />}
-        <span className="truncate">{label}</span>
+      <span
+        className="shrink-0 w-7 h-7 rounded-md flex items-center justify-center"
+        style={{
+          background: "color-mix(in srgb, var(--theme-fg) 7%, transparent)",
+        }}
+      >
+        <CardIcon
+          size={16}
+          style={{
+            color: root ? "var(--theme-accent)" : "var(--theme-fg-muted)",
+          }}
+        />
       </span>
-      {card.detail && (
-        <span
-          className={`text-[10px] ${card.column === "tool" ? "whitespace-pre-wrap break-all line-clamp-6" : "truncate"}`}
-          style={{ color: "var(--theme-fg-muted)" }}
-        >
-          {card.detail}
+      <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+        <span className="truncate font-medium">
+          {root ? "Claude" : label}
+          {root && <span style={{ color: "var(--theme-accent)" }}> (main session)</span>}
         </span>
-      )}
-      {card.said && (
-        <span title={card.said} className="line-clamp-2 font-sans text-[10px] leading-snug mt-0.5" style={{ color: "var(--theme-fg-muted)" }}>
-          {lastLines(card.said)}
-        </span>
-      )}
+        {card.detail && (
+          <span
+            className={`font-mono text-[10px] ${card.column === "tool" ? "whitespace-pre-wrap break-all line-clamp-6" : "truncate"}`}
+            style={muted}
+          >
+            {card.detail}
+          </span>
+        )}
+        {card.said && (
+          <span title={card.said} className="line-clamp-2 text-[10px] leading-snug" style={muted}>
+            {lastLines(card.said)}
+          </span>
+        )}
+        {when && (
+          <span className="self-end text-[10px]" style={muted}>
+            {when}
+          </span>
+        )}
+      </span>
     </div>
   );
 }
 
 // SMIL begin times are relative to the SVG's load, so each dot starts itself on mount.
-function Plane({ path, pulse, lag, scale, alpha }: { path: string; pulse: Pulse; lag: number; scale: number; alpha: number }) {
+function Plane({
+  path,
+  pulse,
+  lag,
+  scale,
+  alpha,
+}: {
+  path: string;
+  pulse: Pulse;
+  lag: number;
+  scale: number;
+  alpha: number;
+}) {
   const motion = useRef<SVGAnimateMotionElement>(null);
   const fade = useRef<SVGAnimateElement>(null);
   useEffect(() => {
@@ -240,6 +318,12 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   }, [termId, claudePid, reset]);
 
   const cols = useMemo(() => columns(t), [t]);
+  // Re-renders every 15s so "2m ago" keeps counting while nothing new arrives.
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
   const done = useMemo(() => new Set(t.done), [t.done]);
   const active = useMemo(() => busy(t), [t]);
   const pulsing = useMemo(() => new Set(t.pulses.map((p) => p.edgeId)), [t.pulses]);
@@ -298,9 +382,17 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       el.style.zIndex = up ? "2" : "1";
       el.animate(
         up
-          ? [{ transform: `translateY(${before - top}px)` }, { transform: "translateY(0) scale(1.04)", offset: 0.7 }, { transform: "none" }]
+          ? [
+              { transform: `translateY(${before - top}px)` },
+              { transform: "translateY(0) scale(1.04)", offset: 0.7 },
+              { transform: "none" },
+            ]
           : [{ transform: `translateY(${before - top}px)` }, { transform: "none" }],
-        { duration: up ? 450 : 350, easing: "cubic-bezier(.2,.8,.2,1)", composite: "add" },
+        {
+          duration: up ? 450 : 350,
+          easing: "cubic-bezier(.2,.8,.2,1)",
+          composite: "add",
+        },
       ).onfinish = () => {
         el.style.zIndex = "";
       };
@@ -340,7 +432,16 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     else cardEls.current.delete(id);
   };
   const card = (c: CardNode) => (
-    <Card key={c.id} card={c} done={done.has(c.id)} active={active.has(c.id)} hit={hits.get(c.id)} onRef={ref(c.id)} onOpen={() => c.file && void openFile(c.file)} />
+    <Card
+      key={c.id}
+      card={c}
+      done={done.has(c.id)}
+      active={active.has(c.id)}
+      hit={hits.get(c.id)}
+      when={ago(t.seenAt[c.id], now)}
+      onRef={ref(c.id)}
+      onOpen={() => c.file && void openFile(c.file)}
+    />
   );
 
   if (!claudePid && t.nodes.length <= 1)
@@ -356,19 +457,44 @@ export function TranscriptPanel({ termId }: { termId: string }) {
         0%, 100% { border-color: var(--theme-border, var(--theme-fg-muted)); box-shadow: 0 0 0 0 transparent; }
         50% { border-color: var(--theme-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-accent) 35%, transparent); }
       }`}</style>
-      <div className="grid grid-cols-3 gap-6 flex-1 min-h-0">
-        {COLUMNS.map((key) => (
-          <div key={key} className="flex flex-col min-h-0 min-w-0 gap-1.5">
+      <div className="grid grid-cols-3 gap-3 flex-1 min-h-0">
+        {COLUMNS.map(({ key, label, icon: ColumnIcon, color }) => {
+          const list = key === "agent" ? [cols.root, ...cols.agent] : cols[key];
+          return (
             <div
-              data-scroll
-              className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-1.5 p-1"
-              // "safe" falls back to the top once a column overflows, so its first cards stay reachable.
-              style={{ justifyContent: "safe center" }}
+              key={key}
+              className="flex flex-col min-h-0 min-w-0 rounded-lg"
+              style={{
+                background: `color-mix(in srgb, ${color} 5%, var(--theme-bg))`,
+                border: `1px solid color-mix(in srgb, ${color} 25%, transparent)`,
+              }}
             >
-              {(key === "agent" ? [cols.root, ...cols.agent] : cols[key]).map(card)}
+              <div className="flex items-center gap-2 px-3 py-2 shrink-0">
+                <ColumnIcon size={16} style={{ color }} />
+                <span className="text-xs font-medium" style={{ color }}>
+                  {label}
+                </span>
+                <span
+                  className="text-[10px] px-1.5 rounded"
+                  style={{
+                    color: "var(--theme-fg-muted)",
+                    border: "1px solid var(--theme-border, var(--theme-fg-muted))",
+                  }}
+                >
+                  {list.length}
+                </span>
+              </div>
+              <div
+                data-scroll
+                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-1.5 px-2 pb-2 pt-0.5"
+                // "safe" falls back to the top once a column overflows, so its first cards stay reachable.
+                style={{ justifyContent: "safe center" }}
+              >
+                {list.map(card)}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <svg className="absolute inset-0 w-full h-full pointer-events-none overflow-visible">
         {flights.flatMap((f) =>

@@ -35,6 +35,8 @@ export type Transcript = {
   calls: Record<string, Call>;
   // Node id → seq of the last event that touched it; columns sort on it, newest first.
   touched: Record<string, number>;
+  // Node id → when (ms) the last event that touched it happened, for the card's "2m ago".
+  seenAt: Record<string, number>;
   seq: number;
   pulses: Pulse[];
 };
@@ -49,6 +51,7 @@ export const EMPTY_TRANSCRIPT: Transcript = {
   names: {},
   calls: {},
   touched: {},
+  seenAt: {},
   seq: 0,
   pulses: [],
 };
@@ -78,7 +81,12 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   const calls = { ...t.calls };
   const touched = { ...t.touched };
   let seq = t.seq;
-  const touch = (id: string) => (touched[id] = ++seq);
+  const seenAt = { ...t.seenAt };
+  let when = now;
+  const touch = (id: string) => {
+    touched[id] = ++seq;
+    seenAt[id] = when;
+  };
   const pulses = t.pulses.filter((p) => now - p.at < PULSE_MS * 4);
   // A call and its result can land in the same batch; the result's dots wait for the call's to finish.
   const late = new Map<string, number>();
@@ -111,6 +119,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   };
 
   for (const e of events) {
+    when = e.at ?? now;
     ensureAgent(e.from);
     if (e.type !== "done") done.delete(e.from);
     touch(e.from);
@@ -183,7 +192,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
     }
   }
 
-  return { nodes: [...nodes.values()], edges, done: [...done], names, calls, touched, seq, pulses };
+  return { nodes: [...nodes.values()], edges, done: [...done], names, calls, touched, seenAt, seq, pulses };
 }
 
 // Tools and files with a call still waiting on its result, plus agents that haven't finished.
