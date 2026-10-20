@@ -108,14 +108,16 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   const dropCalls = (from: string) => {
     for (const [id, call] of Object.entries(calls)) if (call.edge.startsWith(`${from}->`)) delete calls[id];
   };
-  // Parallel calls on one edge would fly stacked as one plane, so each extra one trails the last.
-  const stacked = new Map<string, number>();
+  // Planes leaving one card at once would fly in lockstep, so each extra one trails the last by a random gap.
+  const launched = new Map<string, number>();
   const pulse = (edgeId: string, reverse: boolean, kind: PulseKind, delay = 0) => {
     if (quiet) return;
-    const key = `${edgeId} ${reverse} ${delay}`;
-    const n = stacked.get(key) ?? 0;
-    stacked.set(key, n + 1);
-    pulses.push({ id: ++pulseSeq, edgeId, reverse, kind, color: COLORS[kind], at: now, delay: delay + (n * PULSE_MS) / 3 });
+    const edge = edges.find((x) => x.id === edgeId);
+    const key = `${edge ? (reverse ? edge.to : edge.from) : edgeId} ${delay}`;
+    const prev = launched.get(key);
+    const offset = prev === undefined ? 0 : prev + PULSE_MS * (0.15 + Math.random() * 0.35);
+    launched.set(key, offset);
+    pulses.push({ id: ++pulseSeq, edgeId, reverse, kind, color: COLORS[kind], at: now, delay: delay + offset });
   };
   const callTool = (from: string, callId: string, card: CardNode, kind: Call["kind"]) => {
     upsert(card);
