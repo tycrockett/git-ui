@@ -345,14 +345,13 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       <div className="grid grid-cols-3 gap-6 flex-1 min-h-0">
         {COLUMNS.map((key) => (
           <div key={key} className="flex flex-col min-h-0 min-w-0 gap-1.5">
-            {key === "agent" && <div className="shrink-0 px-1 pt-1">{card(cols.root)}</div>}
             <div
               data-scroll
               className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-1.5 p-1"
               // "safe" falls back to the top once a column overflows, so its first cards stay reachable.
               style={{ justifyContent: "safe center" }}
             >
-              {cols[key].map(card)}
+              {(key === "agent" ? [cols.root, ...cols.agent] : cols[key]).map(card)}
             </div>
           </div>
         ))}
