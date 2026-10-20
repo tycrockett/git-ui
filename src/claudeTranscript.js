@@ -6,7 +6,7 @@ const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
 // One line for a tool card: what this call was for.
 function summary(input) {
-  const text = input.description || input.command || input.pattern || input.query || input.url || input.skill || "";
+  const text = input.command || input.description || input.pattern || input.query || input.url || input.skill || "";
   return String(text).split("\n")[0].slice(0, 120);
 }
 
@@ -17,8 +17,13 @@ export function transcriptFile(sessionId, cwd) {
 // `from` is "main" for the session itself, else the toolUseId of the Agent call that spawned it.
 export function transcriptEvents(rec, from) {
   const msg = rec?.message;
-  if (rec?.type === "user" && Array.isArray(msg?.content))
-    return msg.content.filter((b) => b?.type === "tool_result" && b.tool_use_id).map((b) => ({ type: "result", from, id: b.tool_use_id }));
+  if (rec?.type === "user") {
+    const content = Array.isArray(msg?.content) ? msg.content : [];
+    const results = content.filter((b) => b?.type === "tool_result" && b.tool_use_id);
+    if (results.length) return results.map((b) => ({ type: "result", from, id: b.tool_use_id }));
+    // A typed prompt or an "[Request interrupted by user]" starts a new turn, so nothing from the last one is still running.
+    return typeof msg?.content === "string" || content.some((b) => b?.type === "text") ? [{ type: "turn", from }] : [];
+  }
   if (rec?.type !== "assistant") return [];
   const out = [];
   for (const b of msg?.content || []) {
@@ -26,9 +31,9 @@ export function transcriptEvents(rec, from) {
     const input = b.input || {};
     if (b.name === "Agent" || b.name === "Task")
       out.push({ type: "spawn", from, id: b.id, title: input.description || "agent", kind: input.subagent_type || "agent", name: input.name });
-    else if (b.name === "Read" && input.file_path) out.push({ type: "read", from, tool: b.name, file: input.file_path });
+    else if (b.name === "Read" && input.file_path) out.push({ type: "read", from, id: b.id, tool: b.name, file: input.file_path });
     else if (WRITE_TOOLS.has(b.name) && (input.file_path || input.notebook_path))
-      out.push({ type: "write", from, tool: b.name, file: input.file_path || input.notebook_path });
+      out.push({ type: "write", from, id: b.id, tool: b.name, file: input.file_path || input.notebook_path });
     else if (b.name === "SendMessage" && input.to) out.push({ type: "message", from, to: String(input.to) });
     else if (b.name?.startsWith("mcp__")) {
       const [, server, ...tool] = b.name.split("__");
