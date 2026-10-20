@@ -82,7 +82,7 @@ function hitAnimation(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnima
 const lastLines = (text: string) => text.split("\n").filter((l) => l.trim()).slice(-2).join(" ").slice(-160);
 
 function Card({
-  card,
+  card: latest,
   done,
   active,
   hit,
@@ -97,6 +97,17 @@ function Card({
   onOpen: () => void;
 }) {
   const el = useRef<HTMLDivElement | null>(null);
+  // What the card shows catches up to the transcript when the plane carrying the change lands.
+  const [card, setCard] = useState(latest);
+  useEffect(() => {
+    const wait = hit ? hit.at + hit.delay + PULSE_MS * 0.95 - Date.now() : 0;
+    if (wait <= 0) {
+      setCard(latest);
+      return;
+    }
+    const timer = setTimeout(() => setCard(latest), wait);
+    return () => clearTimeout(timer);
+  }, [latest, hit]);
   // Tool and file cards say what they are with the icon; agents keep their type in words.
   const label = card.column === "agent" && card.kind ? `${card.kind}: ${card.title}` : card.title;
   const CardIcon = cardIcon(card);
