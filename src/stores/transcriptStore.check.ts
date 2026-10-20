@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { tailTranscript, transcriptEvents } from "../claudeTranscript.js";
-import { EMPTY_TRANSCRIPT as empty, applyEvents, busy, columns } from "./transcriptStore";
+import { EMPTY_TRANSCRIPT as empty, applyEvents, busy, columns, shortDir } from "./transcriptStore";
 
 let failed = 0;
 const is = (what: string, got: unknown, want: unknown) => {
@@ -187,6 +187,9 @@ is(
 const talked = applyEvents(board, [{ type: "say", from: "t1", text: "Now the store." }], 0);
 is("say sets the card's text", talked.nodes.find((n) => n.id === "t1")?.said, "Now the store.");
 is("say moves the agent to the top", ids(columns(talked).agent)[0], "t1");
+
+is("a file card shows its last two folders", shortDir("/Users/me/repo/src/stores/a.ts"), "src/stores");
+is("a shallow file shows what it has", shortDir("/a.ts"), "");
 
 // --- tailing the files ---
 
