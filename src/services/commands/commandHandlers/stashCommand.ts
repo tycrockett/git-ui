@@ -101,13 +101,22 @@ export const resetCommand = async (
     return;
   }
 
-  await exec(context, "git", ["reset", "--hard"]);
+  const branch = context.args.find((a) => !a.startsWith("-"));
+  let target: string[] = [];
+  if (branch) {
+    await exec(context, "git", ["fetch", "origin"]);
+    const base = await exec(context, "git", ["merge-base", "HEAD", `origin/${branch}`]);
+    target = [base.stdout.trim()];
+  }
+  await exec(context, "git", ["reset", "--hard", ...target]);
   await exec(context, "git", ["clean", "-fd"]);
   if (context.add) {
     context.add({
       type: "message",
       key: "reset",
-      message: "Reset complete (hard reset + clean)",
+      message: branch
+        ? `Reset to where this branch left origin/${branch} (hard reset + clean)`
+        : "Reset complete (hard reset + clean)",
     });
   }
 };

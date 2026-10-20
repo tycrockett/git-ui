@@ -317,6 +317,12 @@ Help.reset = helpPage("Reset", [
     runs: ["git reset --hard", "git clean -fd"],
     note: "Destructive and unrecoverable — discards all changes and removes untracked files. The --hard flag is the confirmation; reset alone does nothing.",
   },
+  {
+    title: "Drop every commit on this branch",
+    usage: "reset --hard <branch-name>",
+    runs: ["git fetch origin", "git merge-base HEAD origin/<branch-name>", "git reset --hard <merge-base>", "git clean -fd"],
+    note: "Destructive — moves the branch back to where it split from origin/<branch-name>, dropping its commits and all uncommitted work. git reflog can recover the commits.",
+  },
 ]);
 
 Help.rename = helpPage("Rename", [
