@@ -36,7 +36,7 @@ type SessionBrief = {
   messages: Array<{ role: "user" | "assistant"; text: string }>;
 };
 
-type TranscriptEvent =
+type TranscriptEvent = { at?: number } & (
   | { type: "spawn"; from: string; id: string; title: string; kind: string; name?: string }
   | { type: "read" | "write"; from: string; id: string; tool: string; file: string }
   | { type: "message"; from: string; to: string }
@@ -45,7 +45,8 @@ type TranscriptEvent =
   | { type: "result"; from: string; id: string }
   | { type: "turn"; from: string }
   | { type: "say"; from: string; text: string }
-  | { type: "done"; from: string };
+  | { type: "done"; from: string }
+);
 
 type ClaudeSession = {
   pid: number;

@@ -15,7 +15,14 @@ export function transcriptFile(sessionId, cwd) {
 }
 
 // `from` is "main" for the session itself, else the toolUseId of the Agent call that spawned it.
+// Each event carries `at`, the record's own time, so a replayed card shows how long ago it really happened.
 export function transcriptEvents(rec, from) {
+  const at = Date.parse(rec?.timestamp);
+  const events = recordEvents(rec, from);
+  return Number.isNaN(at) ? events : events.map((e) => ({ ...e, at }));
+}
+
+function recordEvents(rec, from) {
   const msg = rec?.message;
   if (rec?.type === "user") {
     const content = Array.isArray(msg?.content) ? msg.content : [];

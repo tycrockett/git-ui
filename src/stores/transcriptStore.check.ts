@@ -191,6 +191,12 @@ is("say moves the agent to the top", ids(columns(talked).agent)[0], "t1");
 is("a file card shows its last two folders", shortDir("/Users/me/repo/src/stores/a.ts"), "src/stores");
 is("a shallow file shows what it has", shortDir("/a.ts"), "");
 
+const stamped = transcriptEvents({ ...use("s1", "Bash", { command: "ls" }), timestamp: "2026-10-20T17:00:00.000Z" }, "main");
+is("an event carries its record's time", stamped[0].at, Date.parse("2026-10-20T17:00:00.000Z"));
+const aged = applyEvents(empty, stamped, Date.parse("2026-10-20T17:05:00.000Z"));
+is("a card's time is when it happened, not when it was replayed", aged.seenAt["tool:Bash"], Date.parse("2026-10-20T17:00:00.000Z"));
+is("an event without a time falls back to now", applyEvents(empty, [{ type: "tool", from: "main", id: "x", name: "Bash", detail: "" }], 42).seenAt["tool:Bash"], 42);
+
 // --- tailing the files ---
 
 const dir = mkdtempSync(join(tmpdir(), "transcript-"));
