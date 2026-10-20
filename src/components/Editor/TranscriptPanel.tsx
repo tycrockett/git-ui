@@ -62,28 +62,24 @@ function cardIcon(card: CardNode): Icon | undefined {
 type Point = { x: number; y: number };
 type Flight = { id: string; a: Point; b: Point };
 
-// A dot running forward lights its card on arrival; one running back lights it as it leaves.
+// The card a plane lands on wobbles like jelly and glows in the plane's color.
 function hitAnimation(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnimationOptions] {
-  const [frames, opts] = hitFrames(pulse, el);
-  return [frames, { ...opts, delay: pulse.delay + (pulse.reverse ? 0 : PULSE_MS * 0.95) }];
-}
-
-function hitFrames(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnimationOptions] {
-  const css = getComputedStyle(el);
-  const color = pulse.kind === "write" ? css.getPropertyValue("--theme-success") : pulse.kind === "read" ? css.getPropertyValue("--theme-warning") : pulse.color;
-  const base = { transform: "none", boxShadow: "0 0 0 0 transparent" };
-  const lit = { boxShadow: `0 0 0 2px ${color}`, background: `color-mix(in srgb, ${color} 22%, var(--theme-bg-surface))` };
-  if (pulse.kind === "write")
-    return [
-      [base, { ...lit, transform: "scale(1.04)" }, { ...lit, transform: "scale(0.99)" }, base],
-      { duration: 650, easing: "ease-out" },
-    ];
-  if (pulse.kind === "read")
-    return [
-      [base, { ...lit, transform: "translateX(3px)" }, base],
-      { duration: 500, easing: "ease-out" },
-    ];
-  return [[base, lit, base], { duration: 500, easing: "ease-out" }];
+  const name = pulse.color.match(/var\((--[^)]+)\)/)?.[1];
+  const color = name ? getComputedStyle(el).getPropertyValue(name) : pulse.color;
+  const glow = { boxShadow: `0 0 0 2px ${color}`, background: `color-mix(in srgb, ${color} 22%, var(--theme-bg-surface))` };
+  const rest = { transform: "none", boxShadow: "0 0 0 0 transparent" };
+  return [
+    [
+      rest,
+      { ...glow, transform: "scale(1.07, 0.93)", offset: 0.25 },
+      { ...glow, transform: "scale(0.95, 1.05)", offset: 0.4 },
+      { transform: "scale(1.03, 0.97)", offset: 0.55 },
+      { transform: "scale(0.99, 1.01)", offset: 0.7 },
+      { transform: "scale(1.01, 0.99)", offset: 0.85 },
+      rest,
+    ],
+    { duration: 550, delay: pulse.delay + PULSE_MS * 0.95, easing: "ease-out" },
+  ];
 }
 
 // The card has room for two lines, so show the end of what was said, not the start.
@@ -237,13 +233,13 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const done = useMemo(() => new Set(t.done), [t.done]);
   const active = useMemo(() => busy(t), [t]);
   const pulsing = useMemo(() => new Set(t.pulses.map((p) => p.edgeId)), [t.pulses]);
-  // The card each line points at animates with that line's newest dot.
+  // Each card animates with the newest plane that lands on it: the target going out, the source coming back.
   const hits = useMemo(() => {
-    const to = new Map(t.edges.map((e) => [e.id, e.to]));
+    const ends = new Map(t.edges.map((e) => [e.id, e]));
     const out = new Map<string, Pulse>();
     for (const p of t.pulses) {
-      const id = to.get(p.edgeId);
-      if (id) out.set(id, p);
+      const e = ends.get(p.edgeId);
+      if (e) out.set(p.reverse ? e.from : e.to, p);
     }
     return out;
   }, [t.edges, t.pulses]);
