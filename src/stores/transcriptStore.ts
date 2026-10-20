@@ -137,10 +137,15 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         const toolId = `tool:${e.tool}`;
         const fileId = `tool:${e.tool}:${e.file}`;
         // A shell write rides on its Bash call: the Bash card already got its plane, so only Bash → file flies.
+        // A shell read flies nothing now; its result comes back from the first one, unless the call writes.
         if (e.shell) {
           upsert({ id: fileId, column: "file", kind: e.tool, title: basename(e.file), detail: shortDir(e.file), file: e.file });
           touch(fileId);
           const edge = link(toolId, fileId);
+          if (e.type === "read") {
+            if (calls[e.id] && !calls[e.id].file) calls[e.id] = { ...calls[e.id], file: edge, kind: "read" };
+            break;
+          }
           if (calls[e.id]) calls[e.id].file = edge;
           pulse(edge, false, "write", PULSE_MS);
           late.set(e.id, PULSE_MS * 2);

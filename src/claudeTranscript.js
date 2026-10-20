@@ -1,6 +1,7 @@
 import path from "path";
 import os from "os";
 import fs from "fs/promises";
+import { existsSync } from "fs";
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
@@ -45,6 +46,57 @@ export function shellWrites(command, cwd) {
   return [...found];
 }
 
+const SEP = new Set(["&&", "||", ";", "|", "&"]);
+
+// Every existing file or folder a shell command names, cd included; later parts resolve against the cd'd folder.
+// ponytail: existence is checked when the record is read, so paths deleted since (or another machine's) don't show.
+export function shellPaths(command, cwd) {
+  const shell = String(command || "").replace(HEREDOC, "\n");
+  const writes = new Set(shellWrites(command, cwd));
+  const found = new Set();
+  let dir = cwd || "/";
+  let first = true;
+  let cd = false;
+  let skip = false;
+  const resolve = (p) => (p === "~" ? os.homedir() : p.startsWith("~/") ? path.join(os.homedir(), p.slice(2)) : path.resolve(dir, p));
+  for (const line of shell.split("\n")) {
+    first = true;
+    for (let tok of line.match(/\d*[<>]&\d+|&>>?|'[^']*'|"[^"]*"|[^\s;|&]+|[;|&]+/g) || []) {
+      if (/^\d*[<>]&\d+$/.test(tok)) continue;
+      if (SEP.has(tok) || /^[;|&]+$/.test(tok)) {
+        first = true;
+        cd = false;
+        continue;
+      }
+      if (skip) {
+        skip = false;
+        continue;
+      }
+      if (/^(?:\d*|&)>>?$/.test(tok)) {
+        skip = true;
+        continue;
+      }
+      if (/^\d*>/.test(tok) || tok === "<") continue;
+      tok = unquote(tok.replace(/^</, ""));
+      if (first && /^\w+=/.test(tok)) continue;
+      if (first) {
+        first = false;
+        cd = tok === "cd" || tok === "pushd";
+        if (!tok.includes("/")) continue;
+      }
+      if (!tok || tok.startsWith("-") || /[$*?{}`]/.test(tok)) continue;
+      const abs = resolve(tok);
+      if (abs === "/" || abs === dir || abs.startsWith("/dev/") || writes.has(abs) || !existsSync(abs)) continue;
+      found.add(abs);
+      if (cd) {
+        dir = abs;
+        cd = false;
+      }
+    }
+  }
+  return [...found];
+}
+
 export function transcriptFile(sessionId, cwd) {
   return path.join(os.homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${sessionId}.jsonl`);
 }
@@ -59,10 +111,11 @@ export function transcriptEvents(rec, from) {
 
 function recordEvents(rec, from) {
   const events = toolEvents(rec, from);
-  // A shell command that writes files gets a write per file, after its own tool event.
+  // A shell command gets a write per file it writes, then a read per other file or folder it names, after its own tool event.
   for (const b of rec?.type === "assistant" ? rec.message?.content || [] : []) {
     if (b?.type !== "tool_use" || b.name !== "Bash") continue;
     for (const file of shellWrites(b.input?.command, rec.cwd)) events.push({ type: "write", from, id: b.id, tool: "Bash", file, shell: true });
+    for (const file of shellPaths(b.input?.command, rec.cwd)) events.push({ type: "read", from, id: b.id, tool: "Bash", file, shell: true });
   }
   return events;
 }
