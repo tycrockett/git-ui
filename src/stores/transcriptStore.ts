@@ -1,23 +1,48 @@
 import { atom } from "jotai";
 import { atomFamily } from "jotai/utils";
-import { place, type GraphEdge, type GraphNode } from "./termGraphStore";
+import type { GraphEdge } from "./termGraphStore";
+
+export type Column = "root" | "file" | "agent" | "mcp";
+
+export type CardNode = {
+  id: string;
+  column: Column;
+  title: string;
+  kind?: string;
+  detail?: string;
+  file?: string;
+  parent?: string;
+};
 
 export type Pulse = { id: number; edgeId: string; reverse: boolean; color: string; at: number };
 
 export type Transcript = {
-  nodes: GraphNode[];
+  // In order of first appearance, which is the order each column stacks in.
+  nodes: CardNode[];
   edges: GraphEdge[];
   done: string[];
   names: Record<string, string>;
   // MCP calls still waiting on their result: toolUseId → edge the reply pulses back along.
   calls: Record<string, string>;
+  // Node id → seq of the last event that touched it; columns sort on it, newest first.
+  touched: Record<string, number>;
+  seq: number;
   pulses: Pulse[];
 };
 
 export const PULSE_MS = 900;
 
-const ROOT: GraphNode = { id: "main", title: "claude", kind: "session", x: 0, y: 0 };
-const EMPTY: Transcript = { nodes: [ROOT], edges: [], done: [], names: {}, calls: {}, pulses: [] };
+const ROOT: CardNode = { id: "main", column: "root", title: "claude" };
+export const EMPTY_TRANSCRIPT: Transcript = {
+  nodes: [ROOT],
+  edges: [],
+  done: [],
+  names: {},
+  calls: {},
+  touched: {},
+  seq: 0,
+  pulses: [],
+};
 
 const COLORS = {
   spawn: "var(--theme-accent)",
@@ -28,6 +53,7 @@ const COLORS = {
 };
 
 const basename = (p: string) => p.split("/").pop() || p;
+const dirname = (p: string) => p.split("/").slice(0, -1).join("/");
 
 let pulseSeq = 0;
 
@@ -39,25 +65,23 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   const done = new Set(t.done);
   const names = { ...t.names };
   const calls = { ...t.calls };
+  const touched = { ...t.touched };
+  let seq = t.seq;
+  const touch = (id: string) => (touched[id] = ++seq);
   const pulses = t.pulses.filter((p) => now - p.at < PULSE_MS * 2);
-  const unplaced = new Set<string>();
 
-  const addNode = (n: Omit<GraphNode, "x" | "y">) => {
-    const prev = nodes.get(n.id);
-    nodes.set(n.id, { ...prev, ...n, x: prev?.x ?? 0, y: prev?.y ?? 0 });
-    if (!prev) unplaced.add(n.id);
-  };
-  // A subagent's own events can arrive before the spawn that names it.
-  const ensureAgent = (id: string) => {
-    if (!nodes.has(id)) {
-      addNode({ id, title: "agent", kind: "agent" });
-      link("main", id);
-    }
-  };
+  const upsert = (n: CardNode) => nodes.set(n.id, { ...nodes.get(n.id), ...n });
+  const set = (id: string, patch: Partial<CardNode>) => nodes.set(id, { ...nodes.get(id)!, ...patch });
   const link = (from: string, to: string) => {
     const id = `${from}->${to}`;
     if (!edges.some((e) => e.id === id)) edges.push({ id, from, to });
     return id;
+  };
+  // A subagent's own events can arrive before the spawn that names it.
+  const ensureAgent = (id: string) => {
+    if (nodes.has(id)) return;
+    upsert({ id, column: "agent", title: "agent", kind: "agent", parent: "main" });
+    link("main", id);
   };
   const pulse = (edgeId: string, reverse: boolean, color: string) =>
     !quiet && pulses.push({ id: ++pulseSeq, edgeId, reverse, color, at: now });
@@ -65,34 +89,38 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   for (const e of events) {
     ensureAgent(e.from);
     if (e.type !== "done") done.delete(e.from);
+    touch(e.from);
     switch (e.type) {
       case "spawn": {
-        addNode({ id: e.id, title: e.title, kind: e.kind });
+        upsert({ id: e.id, column: "agent", title: e.title, kind: e.kind, parent: e.from });
         if (e.name) names[e.name] = e.id;
         if (e.from !== "main") edges = edges.filter((x) => x.id !== `main->${e.id}`);
+        touch(e.id);
         pulse(link(e.from, e.id), false, COLORS.spawn);
         break;
       }
       case "read":
       case "write": {
         const id = `file:${e.file}`;
-        addNode({ id, title: basename(e.file), kind: "file", file: e.file });
+        upsert({ id, column: "file", title: basename(e.file), detail: dirname(e.file), file: e.file });
+        touch(id);
         pulse(link(e.from, id), e.type === "read", COLORS[e.type]);
         break;
       }
       case "message": {
         const to = names[e.to] ?? (nodes.has(e.to) ? e.to : null);
-        if (to) pulse(link(e.from, to), false, COLORS.message);
+        if (!to) break;
+        touch(to);
+        pulse(link(e.from, to), false, COLORS.message);
         break;
       }
-      case "tool": {
-        const n = nodes.get(e.from)!;
-        nodes.set(e.from, { ...n, description: e.name });
+      case "tool":
+        set(e.from, { detail: e.name });
         break;
-      }
       case "mcp": {
         const id = `mcp:${e.server}`;
-        addNode({ id, title: e.server, kind: "mcp", description: e.tool });
+        upsert({ id, column: "mcp", title: e.server, detail: e.tool });
+        touch(id);
         calls[e.id] = link(e.from, id);
         pulse(calls[e.id], false, COLORS.mcp);
         break;
@@ -101,13 +129,13 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         const edgeId = calls[e.id];
         if (!edgeId) break;
         delete calls[e.id];
+        touch(edges.find((x) => x.id === edgeId)!.to);
         pulse(edgeId, true, COLORS.mcp);
         break;
       }
       case "done": {
         done.add(e.from);
-        const n = nodes.get(e.from)!;
-        nodes.set(e.from, { ...n, description: undefined });
+        set(e.from, { detail: undefined });
         const up = edges.find((x) => x.to === e.from);
         if (up) pulse(up.id, true, COLORS.spawn);
         break;
@@ -115,19 +143,27 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
     }
   }
 
-  const all = [...nodes.values()];
-  return { nodes: place(all, edges, unplaced), edges, done: [...done], names, calls, pulses };
+  return { nodes: [...nodes.values()], edges, done: [...done], names, calls, touched, seq, pulses };
+}
+
+export type Columns = Record<Exclude<Column, "root">, CardNode[]> & { root: CardNode };
+
+// Each column newest-touched first.
+export function columns(t: Transcript): Columns {
+  const by = (c: Column) =>
+    t.nodes.filter((n) => n.column === c).sort((a, b) => (t.touched[b.id] ?? 0) - (t.touched[a.id] ?? 0));
+  return { root: t.nodes.find((n) => n.column === "root")!, file: by("file"), agent: by("agent"), mcp: by("mcp") };
 }
 
 export const transcriptsAtom = atom<Record<string, Transcript>>({});
 
-export const transcriptAtom = atomFamily((termId: string) => atom((get) => get(transcriptsAtom)[termId] ?? EMPTY));
+export const transcriptAtom = atomFamily((termId: string) => atom((get) => get(transcriptsAtom)[termId] ?? EMPTY_TRANSCRIPT));
 
 export const applyTailEventsAtom = atom(
   null,
   (get, set, payload: { termId: string; events: TranscriptEvent[]; replay: boolean }) => {
     const all = get(transcriptsAtom);
-    const next = applyEvents(all[payload.termId] ?? EMPTY, payload.events, Date.now(), payload.replay);
+    const next = applyEvents(all[payload.termId] ?? EMPTY_TRANSCRIPT, payload.events, Date.now(), payload.replay);
     set(transcriptsAtom, { ...all, [payload.termId]: next });
   },
 );
