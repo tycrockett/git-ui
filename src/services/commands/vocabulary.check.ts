@@ -66,6 +66,8 @@ assert.equal(index(ctx("pop 3")), "3", "pop <n>");
 assert.equal(index(ctx("show")), "0", "show defaults to stash 0");
 assert.ok(ctx("reset --hard").args.includes("--hard"), "reset --hard");
 assert.ok(!ctx("reset").args.includes("--hard"), "bare reset is not confirmed");
+assert.equal(branchArg(ctx("reset --hard main")), "main", "reset --hard <branch>");
+assert.equal(branchArg(ctx("reset --hard")), undefined, "bare reset --hard has no branch");
 
 // commit / commit pop / amend
 const popTarget = (c: CommandContext) =>
