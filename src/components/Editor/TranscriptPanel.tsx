@@ -211,26 +211,26 @@ function Card({
       </span>
       <span className="flex-1 min-w-0 flex flex-col gap-px">
         <span className="flex items-baseline gap-2 min-w-0">
-          <span className="truncate flex-1 text-[8.5px] font-semibold">
+          <span className="truncate flex-1 text-[9.35px] font-semibold">
             {root ? "Claude" : label}
             {root && <span style={{ color: "var(--theme-accent)" }}> (main session)</span>}
           </span>
           {when && (
-            <span className="shrink-0 text-[10px]" style={{ color: "var(--tx-text-3)" }}>
+            <span className="shrink-0 text-[9.35px]" style={{ color: "var(--tx-text-3)" }}>
               {when}
             </span>
           )}
         </span>
         {card.detail && (
           <span
-            className={`font-mono text-[11px] ${card.column === "tool" ? "whitespace-pre-wrap break-all line-clamp-3" : "truncate"}`}
+            className={`font-mono text-[9.35px] ${card.column === "tool" ? "whitespace-pre-wrap break-all line-clamp-3" : "truncate"}`}
             style={{ color: "var(--tx-text-2)" }}
           >
             {card.detail}
           </span>
         )}
         {card.said && (
-          <span title={card.said} className="line-clamp-2 text-[11px]" style={{ color: "var(--tx-text-2)" }}>
+          <span title={card.said} className="line-clamp-2 text-[9.35px]" style={{ color: "var(--tx-text-2)" }}>
             {lastLines(card.said)}
           </span>
         )}
