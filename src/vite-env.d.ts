@@ -36,6 +36,13 @@ type SessionBrief = {
   messages: Array<{ role: "user" | "assistant"; text: string }>;
 };
 
+type TranscriptEvent =
+  | { type: "spawn"; from: string; id: string; title: string; kind: string; name?: string }
+  | { type: "read" | "write"; from: string; file: string }
+  | { type: "message"; from: string; to: string }
+  | { type: "tool"; from: string; name: string }
+  | { type: "done"; from: string };
+
 type ClaudeSession = {
   pid: number;
   sessionId: string;
@@ -265,6 +272,10 @@ interface Window {
     sessions: (directory: string) => Promise<ClaudeSession[]>;
     // null when there's no transcript for that pid.
     sessionBrief: (claudePid: number) => Promise<SessionBrief | null>;
+    // Resolves to the tailed sessionId, or null when that pid has no transcript.
+    tailStart: (termId: string, claudePid: number) => Promise<string | null>;
+    tailStop: (termId: string) => Promise<boolean>;
+    onTail: (callback: (payload: { termId: string; events: TranscriptEvent[]; replay: boolean }) => void) => () => void;
   };
   agents: {
     run: (

@@ -1,0 +1,95 @@
+import path from "path";
+import os from "os";
+import fs from "fs/promises";
+
+const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
+
+export function transcriptFile(sessionId, cwd) {
+  return path.join(os.homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${sessionId}.jsonl`);
+}
+
+// `from` is "main" for the session itself, else the toolUseId of the Agent call that spawned it.
+export function transcriptEvents(rec, from) {
+  if (rec?.type !== "assistant") return [];
+  const msg = rec.message;
+  const out = [];
+  for (const b of msg?.content || []) {
+    if (b?.type !== "tool_use") continue;
+    const input = b.input || {};
+    if (b.name === "Agent" || b.name === "Task")
+      out.push({ type: "spawn", from, id: b.id, title: input.description || "agent", kind: input.subagent_type || "agent", name: input.name });
+    else if (b.name === "Read" && input.file_path) out.push({ type: "read", from, file: input.file_path });
+    else if (WRITE_TOOLS.has(b.name) && (input.file_path || input.notebook_path))
+      out.push({ type: "write", from, file: input.file_path || input.notebook_path });
+    else if (b.name === "SendMessage" && input.to) out.push({ type: "message", from, to: String(input.to) });
+    else out.push({ type: "tool", from, name: b.name });
+  }
+  if (from !== "main" && msg?.stop_reason === "end_turn" && out.length === 0) out.push({ type: "done", from });
+  return out;
+}
+
+// Replays the session from the start, then streams new lines from it and from every subagent file.
+// ponytail: 400ms poll (a stat per file), switch to fs.watch if latency matters.
+export function tailTranscript(file, emit) {
+  const subDir = path.join(file.slice(0, -".jsonl".length), "subagents");
+  const tails = new Map([[file, { offset: 0, rest: Buffer.alloc(0), from: "main" }]]);
+  let running = false;
+  let stopped = false;
+  let replay = true;
+
+  const read = async (p, t) => {
+    let fh;
+    try { fh = await fs.open(p, "r"); } catch { return []; }
+    try {
+      const { size } = await fh.stat();
+      if (size < t.offset) Object.assign(t, { offset: 0, rest: Buffer.alloc(0) });
+      if (size === t.offset) return [];
+      const buf = Buffer.alloc(size - t.offset);
+      await fh.read(buf, 0, buf.length, t.offset);
+      t.offset = size;
+      const all = Buffer.concat([t.rest, buf]);
+      // Split on the byte, not the string, so a multi-byte char cut by the read survives.
+      const end = all.lastIndexOf(0x0a);
+      t.rest = all.subarray(end + 1);
+      const events = [];
+      for (const line of all.subarray(0, end + 1).toString("utf8").split("\n")) {
+        if (!line) continue;
+        try { events.push(...transcriptEvents(JSON.parse(line), t.from)); } catch {}
+      }
+      return events;
+    } finally {
+      await fh.close();
+    }
+  };
+
+  const tick = async () => {
+    if (running || stopped) return;
+    running = true;
+    try {
+      const events = await read(file, tails.get(file));
+      let names = [];
+      try { names = await fs.readdir(subDir); } catch {}
+      for (const n of names.filter((n) => n.endsWith(".jsonl")).sort()) {
+        const p = path.join(subDir, n);
+        if (!tails.has(p)) {
+          let meta;
+          try { meta = JSON.parse(await fs.readFile(p.replace(/\.jsonl$/, ".meta.json"), "utf8")); } catch { continue; }
+          if (!meta?.toolUseId) continue;
+          tails.set(p, { offset: 0, rest: Buffer.alloc(0), from: meta.toolUseId });
+        }
+        events.push(...(await read(p, tails.get(p))));
+      }
+      if (events.length && !stopped) emit(events, replay);
+      replay = false;
+    } finally {
+      running = false;
+    }
+  };
+
+  void tick();
+  const timer = setInterval(() => void tick(), 400);
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
+}

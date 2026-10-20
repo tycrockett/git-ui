@@ -183,6 +183,13 @@ contextBridge.exposeInMainWorld("claude", {
   sessions: (directory) => ipcRenderer.invoke("claude:sessions", directory),
   sessionBrief: (claudePid) =>
     ipcRenderer.invoke("claude:session-brief", { claudePid }),
+  tailStart: (termId, claudePid) => ipcRenderer.invoke("claude:tail-start", { termId, claudePid }),
+  tailStop: (termId) => ipcRenderer.invoke("claude:tail-stop", { termId }),
+  onTail: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on("claude:tail", handler);
+    return () => ipcRenderer.removeListener("claude:tail", handler);
+  },
 });
 
 contextBridge.exposeInMainWorld("agents", {

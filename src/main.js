@@ -55,6 +55,7 @@ import {
   encryptionStatus,
 } from "./aiProviders.js";
 import { recordUsage } from "./aiUsage.js";
+import { tailTranscript, transcriptFile } from "./claudeTranscript.js";
 
 // ---- PTY daemon client ---------------------------------------------
 
@@ -1003,6 +1004,27 @@ ipcMain.handle("claude:session-brief", async (_event, { claudePid }) => {
   };
   briefCache.set(reg.sessionId, { mtimeMs: st.mtimeMs, brief });
   return brief;
+});
+
+// Live events from a terminal's claude transcript for the terminal panel's transcript page.
+const transcriptTails = new Map(); // termId → stop
+
+ipcMain.handle("claude:tail-start", async (_event, { termId, claudePid }) => {
+  transcriptTails.get(termId)?.();
+  transcriptTails.delete(termId);
+  const reg = await claudeRegistry(claudePid);
+  if (!reg || !reg.sessionId || !reg.cwd) return null;
+  const stop = tailTranscript(transcriptFile(reg.sessionId, reg.cwd), (events, replay) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("claude:tail", { termId, events, replay });
+  });
+  transcriptTails.set(termId, stop);
+  return reg.sessionId;
+});
+
+ipcMain.handle("claude:tail-stop", async (_event, { termId }) => {
+  transcriptTails.get(termId)?.();
+  transcriptTails.delete(termId);
+  return true;
 });
 
 ipcMain.handle("pty:status", async () => {
