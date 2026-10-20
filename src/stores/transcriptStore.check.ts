@@ -33,8 +33,20 @@ is("Edit is a write", transcriptEvents(use("t2", "Edit", { file_path: "/a/b.ts" 
 is("Bash shows its command's first line, not its description", transcriptEvents(use("t3", "Bash", { command: "ls -la\nrm x", description: "List files" }), "main"), [
   { type: "tool", from: "main", id: "t3", name: "Bash", detail: "ls -la" },
 ]);
-is("subagent end_turn is done", transcriptEvents(said("ok"), "t1"), [{ type: "done", from: "t1" }]);
-is("main end_turn is not done", transcriptEvents(said("ok"), "main"), []);
+is("subagent end_turn says its text, then is done", transcriptEvents(said("ok"), "t1"), [
+  { type: "say", from: "t1", text: "ok" },
+  { type: "done", from: "t1" },
+]);
+is("main end_turn only says", transcriptEvents(said("ok"), "main"), [{ type: "say", from: "main", text: "ok" }]);
+is("blank text and thinking say nothing", transcriptEvents({
+  type: "assistant",
+  message: { role: "assistant", stop_reason: null, content: [{ type: "text", text: "  " }, { type: "thinking", thinking: "" }] },
+}, "t1"), []);
+is("a long report keeps only its tail", (transcriptEvents(said("x".repeat(1000) + "END"), "main")[0] as { text: string }).text.length, 300);
+is("text alongside a tool call is not done", transcriptEvents({
+  type: "assistant",
+  message: { role: "assistant", stop_reason: "end_turn", content: [{ type: "text", text: "Now the store." }, { type: "tool_use", id: "x", name: "Bash", input: { command: "ls" } }] },
+}, "t1").map((e) => e.type), ["say", "tool"]);
 is("a typed prompt starts a turn", transcriptEvents({ type: "user", message: { role: "user", content: "hi" } }, "main"), [{ type: "turn", from: "main" }]);
 is("an interrupt starts a turn", transcriptEvents({ type: "user", message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user]" }] } }, "t1"), [
   { type: "turn", from: "t1" },
@@ -159,6 +171,10 @@ is(
   wrote.pulses.map((p) => `${p.edgeId}${p.reverse ? " back" : ""} @${p.delay}`),
   ["main->tool:Edit @0", "tool:Edit->tool:Edit:/a.ts @900", "main->tool:Edit back @1800"],
 );
+
+const talked = applyEvents(board, [{ type: "say", from: "t1", text: "Now the store." }], 0);
+is("say sets the card's text", talked.nodes.find((n) => n.id === "t1")?.said, "Now the store.");
+is("say moves the agent to the top", ids(columns(talked).agent)[0], "t1");
 
 // --- tailing the files ---
 

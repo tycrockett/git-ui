@@ -87,6 +87,9 @@ function hitFrames(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnimatio
   return [[base, lit, base], { duration: 500, easing: "ease-out" }];
 }
 
+// The card has room for two lines, so show the end of what was said, not the start.
+const lastLines = (text: string) => text.split("\n").filter((l) => l.trim()).slice(-2).join(" ").slice(-160);
+
 function Card({
   card,
   done,
@@ -134,6 +137,11 @@ function Card({
       {card.detail && (
         <span className="truncate text-[10px]" style={{ color: "var(--theme-fg-muted)" }}>
           {card.detail}
+        </span>
+      )}
+      {card.said && (
+        <span title={card.said} className="line-clamp-2 font-sans text-[10px] leading-snug mt-0.5" style={{ color: "var(--theme-fg-muted)" }}>
+          {lastLines(card.said)}
         </span>
       )}
     </div>

@@ -26,8 +26,12 @@ export function transcriptEvents(rec, from) {
   }
   if (rec?.type !== "assistant") return [];
   const out = [];
+  let calls = 0;
   for (const b of msg?.content || []) {
+    // Only the tail travels: a final report can run to many KB and the card shows two lines.
+    if (b?.type === "text" && b.text?.trim()) out.push({ type: "say", from, text: b.text.trim().slice(-300) });
     if (b?.type !== "tool_use") continue;
+    calls++;
     const input = b.input || {};
     if (b.name === "Agent" || b.name === "Task")
       out.push({ type: "spawn", from, id: b.id, title: input.description || "agent", kind: input.subagent_type || "agent", name: input.name });
@@ -41,7 +45,7 @@ export function transcriptEvents(rec, from) {
     }
     else out.push({ type: "tool", from, id: b.id, name: b.name, detail: summary(input) });
   }
-  if (from !== "main" && msg?.stop_reason === "end_turn" && out.length === 0) out.push({ type: "done", from });
+  if (from !== "main" && msg?.stop_reason === "end_turn" && calls === 0) out.push({ type: "done", from });
   return out;
 }
 

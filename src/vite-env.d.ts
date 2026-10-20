@@ -44,6 +44,7 @@ type TranscriptEvent =
   | { type: "mcp"; from: string; id: string; server: string; tool: string }
   | { type: "result"; from: string; id: string }
   | { type: "turn"; from: string }
+  | { type: "say"; from: string; text: string }
   | { type: "done"; from: string };
 
 type ClaudeSession = {
