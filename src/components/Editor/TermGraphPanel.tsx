@@ -34,6 +34,7 @@ import {
   saveGraph,
   setGraphNameAtom,
   setEdgeBendAtom,
+  setGraphPageAtom,
   setGraphWidthAtom,
   setLandmarkAtom,
   setNodeDescriptionAtom,
@@ -47,12 +48,13 @@ import {
 } from "../../stores/termGraphStore";
 import { openFileAtLineAtom, openFileAtom } from "../../stores/editorStore";
 import { kindIcon } from "./boltIcons";
+import { TranscriptPanel } from "./TranscriptPanel";
 
-type FlowNode = Node<{ node: GraphNode }, "term">;
+export type FlowNode = Node<{ node: GraphNode }, "term">;
 
 const hidden = { opacity: 0, width: 1, height: 1, minWidth: 0, minHeight: 0, border: 0 };
 
-function TermNode({ data, selected }: NodeProps<FlowNode>) {
+export function TermNode({ data, selected }: NodeProps<FlowNode>) {
   const n = data.node;
   const KindIcon = kindIcon(n.kind);
   return (
@@ -477,6 +479,8 @@ export function TermGraphSplit({
 }) {
   const graph = useAtomValue(termGraphAtom(termId));
   const setWidth = useSetAtom(setGraphWidthAtom);
+  const setPage = useSetAtom(setGraphPageAtom);
+  const page = graph.page ?? "graph";
 
   const startDrag = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -501,8 +505,25 @@ export function TermGraphSplit({
             className="w-1 cursor-col-resize shrink-0"
             style={{ background: "var(--theme-bg-surface)" }}
           />
-          <div className="shrink-0 min-w-0" style={{ width: graph.width }}>
-            <TermGraphPanel termId={termId} cwd={cwd} />
+          <div className="shrink-0 min-w-0 flex flex-col" style={{ width: graph.width, background: "var(--theme-bg)" }}>
+            <div className="flex shrink-0 text-xs" style={{ borderBottom: "1px solid var(--theme-bg-surface)" }}>
+              {(["graph", "transcript"] as const).map((p) => (
+                <button
+                  key={p}
+                  onClick={() => setPage({ termId, page: p })}
+                  className="px-3 py-1 cursor-pointer"
+                  style={{
+                    color: p === page ? "var(--theme-fg)" : "var(--theme-fg-muted)",
+                    borderBottom: `2px solid ${p === page ? "var(--theme-accent)" : "transparent"}`,
+                  }}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+            <div className="flex-1 min-h-0">
+              {page === "graph" ? <TermGraphPanel termId={termId} cwd={cwd} /> : <TranscriptPanel termId={termId} />}
+            </div>
           </div>
         </>
       )}

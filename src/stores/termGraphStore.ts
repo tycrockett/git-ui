@@ -24,7 +24,9 @@ export type GraphEdge = { id: string; from: string; to: string; label?: string; 
 
 export type Landmark = { x: number; y: number };
 
-export type TermGraph = { open: boolean; width: number; nodes: GraphNode[]; edges: GraphEdge[]; landmark?: Landmark; name?: string };
+export type TermPage = "graph" | "transcript";
+
+export type TermGraph = { open: boolean; width: number; nodes: GraphNode[]; edges: GraphEdge[]; landmark?: Landmark; name?: string; page?: TermPage };
 
 export type NodeInput = Omit<Partial<GraphNode>, "status"> & { title?: string; status?: string };
 export type EdgeInput = { from: string; to: string; label?: string };
@@ -199,6 +201,10 @@ export const setEdgeBendAtom = atom(
 
 export const setGraphWidthAtom = atom(null, (_get, set, payload: { termId: string; width: number }) =>
   set(update, { termId: payload.termId, fn: (g) => ({ ...g, width: Math.max(240, Math.round(payload.width)) }) }),
+);
+
+export const setGraphPageAtom = atom(null, (_get, set, payload: { termId: string; page: TermPage }) =>
+  set(update, { termId: payload.termId, fn: (g) => ({ ...g, page: payload.page }) }),
 );
 
 export const toggleGraphAtom = atom(null, (_get, set, termId: string) =>
