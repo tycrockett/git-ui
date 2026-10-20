@@ -61,7 +61,7 @@ function cardIcon(card: CardNode): Icon | undefined {
 }
 
 type Point = { x: number; y: number };
-type Line = { id: string; d: string; full: boolean };
+type Flight = { id: string; d: string };
 
 // A dot running forward lights its card on arrival; one running back lights it as it leaves.
 function hitAnimation(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnimationOptions] {
@@ -71,7 +71,7 @@ function hitAnimation(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnima
 
 function hitFrames(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnimationOptions] {
   const css = getComputedStyle(el);
-  const color = pulse.kind === "write" ? css.getPropertyValue("--theme-accent") : pulse.kind === "read" ? css.getPropertyValue("--theme-fg-muted") : pulse.color;
+  const color = pulse.kind === "write" ? css.getPropertyValue("--theme-warning") : pulse.kind === "read" ? css.getPropertyValue("--theme-info") : pulse.color;
   const base = { transform: "none", boxShadow: "0 0 0 0 transparent" };
   const lit = { boxShadow: `0 0 0 2px ${color}`, background: `color-mix(in srgb, ${color} 22%, var(--theme-bg-surface))` };
   if (pulse.kind === "write")
@@ -184,17 +184,18 @@ function PulseDot({ path, pulse }: { path: string; pulse: Pulse }) {
   );
 }
 
-const across = (a: Point, b: Point) => {
-  const mx = (a.x + b.x) / 2;
-  return `M${a.x},${a.y} C${mx},${a.y} ${mx},${b.y} ${b.x},${b.y}`;
+// A dot's flight between two cards: a shallow arc that lifts off the straight line.
+const arc = (a: Point, b: Point) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lift = Math.min(40, Math.hypot(dx, dy) * 0.2);
+  const len = Math.hypot(dx, dy) || 1;
+  const cx = (a.x + b.x) / 2 + (dy / len) * lift;
+  const cy = (a.y + b.y) / 2 - (Math.abs(dx) / len) * lift;
+  return `M${a.x},${a.y} Q${cx},${cy} ${b.x},${b.y}`;
 };
-// Agent to agent stays in one column, so it bows out into the gap on its right instead of crossing cards.
-const bow = (a: Point, b: Point) => `M${a.x},${a.y} C${a.x + 18},${a.y} ${b.x + 18},${b.y} ${b.x},${b.y}`;
-// Claude's lines leave its bottom, run down the gap beside the target's column, and enter the card's near side.
-const trunk = (a: Point, b: Point, gutterX: number) => {
-  const y = a.y + 6;
-  return `M${a.x},${a.y} L${a.x},${y} L${gutterX},${y} L${gutterX},${b.y} L${b.x},${b.y}`;
-};
+// Between two cards in one column the dot swings out to the right instead of through the cards between.
+const swing = (a: Point, b: Point) => `M${a.x},${a.y} C${a.x + 28},${a.y} ${b.x + 28},${b.y} ${b.x},${b.y}`;
 
 export function TranscriptPanel({ termId }: { termId: string }) {
   const t = useAtomValue(transcriptAtom(termId));
@@ -204,7 +205,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const openFile = useSetAtom(openFileAtom);
   const box = useRef<HTMLDivElement>(null);
   const cardEls = useRef(new Map<string, HTMLElement>());
-  const [lines, setLines] = useState<Line[]>([]);
+  const [flights, setFlights] = useState<Flight[]>([]);
 
   useEffect(() => window.claude.onTail((p) => p.termId === termId && apply(p)), [termId, apply]);
 
@@ -242,34 +243,32 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       if (!el) return null;
       const r = el.getBoundingClientRect();
       const clip = el.closest("[data-scroll]")?.getBoundingClientRect();
-      if (side === "bottom") return { x: r.left + r.width / 2 - origin.left, y: r.bottom - origin.top, seen: true };
+      if (side === "bottom") return { x: r.left + r.width / 2 - origin.left, y: r.bottom - origin.top };
       const mid = r.top + r.height / 2;
       const y = clip ? Math.min(Math.max(mid, clip.top + 2), clip.bottom - 2) : mid;
-      return { x: (side === "left" ? r.left : r.right) - origin.left, y: y - origin.top, seen: y === mid };
+      return { x: (side === "left" ? r.left : r.right) - origin.left, y: y - origin.top };
     };
-    const next: Line[] = [];
+    const next: Flight[] = [];
     for (const e of t.edges) {
+      if (!pulsing.has(e.id)) continue;
       const to: Column = columnOf.get(e.to) ?? "agent";
       const from: Column = columnOf.get(e.from) ?? "agent";
+      // Agents sit leftmost, so dots reach them on their right; tools and files on their left.
       const sameColumn = from === to;
-      // Agents sit leftmost, so lines enter them from the right; tools and files are entered from the left.
-      const toSide = to === "agent" ? "right" : "left";
+      const toSide = sameColumn || to === "agent" ? "right" : "left";
       const fromSide = from === "root" ? "bottom" : "right";
       const a = anchor(e.from, fromSide);
       const b = anchor(e.to, toSide);
       if (!a || !b) continue;
-      const full = a.seen && b.seen;
-      if (!full && !pulsing.has(e.id)) continue;
-      const d = from === "root" ? trunk(a, b, toSide === "right" ? b.x + 12 : b.x - 12) : sameColumn ? bow(a, b) : across(a, b);
-      next.push({ id: e.id, d, full });
+      next.push({ id: e.id, d: sameColumn ? swing(a, b) : arc(a, b) });
     }
-    setLines(next);
+    setFlights(next);
   }, [t.nodes, t.edges, pulsing]);
 
   useLayoutEffect(measure, [measure, cols]);
 
-  // When a column reorders, each card slides from where it was to where it is now; lines are re-measured
-  // every frame while that runs, so they stay attached.
+  // When a column reorders, each card slides from where it was to where it is now; flights are re-measured
+  // every frame while that runs, so dots in the air still land on their card.
   const tops = useRef(new Map<string, number>());
   useLayoutEffect(() => {
     const next = new Map<string, number>();
@@ -360,16 +359,9 @@ export function TranscriptPanel({ termId }: { termId: string }) {
         ))}
       </div>
       <svg className="absolute inset-0 w-full h-full pointer-events-none overflow-visible">
-        {lines.map((l) => (
-          <g key={l.id}>
-            <path d={l.d} fill="none" stroke="var(--theme-fg-muted)" strokeWidth={1} opacity={l.full ? 0.5 : 0.25} />
-            {t.pulses
-              .filter((p) => p.edgeId === l.id)
-              .map((p) => (
-                <PulseDot key={p.id} path={l.d} pulse={p} />
-              ))}
-          </g>
-        ))}
+        {flights.flatMap((f) =>
+          t.pulses.filter((p) => p.edgeId === f.id).map((p) => <PulseDot key={p.id} path={f.d} pulse={p} />),
+        )}
       </svg>
     </div>
   );

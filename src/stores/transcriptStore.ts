@@ -55,8 +55,8 @@ export const EMPTY_TRANSCRIPT: Transcript = {
 
 const COLORS: Record<PulseKind, string> = {
   spawn: "var(--theme-accent)",
-  read: "var(--theme-fg-muted)",
-  write: "var(--theme-accent)",
+  read: "var(--theme-info)",
+  write: "var(--theme-warning)",
   message: "var(--theme-accent)",
   mcp: "var(--theme-accent)",
   tool: "var(--theme-fg-muted)",
@@ -105,7 +105,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
     upsert(card);
     touch(card.id);
     calls[callId] = { edge: link(from, card.id), kind };
-    pulse(calls[callId].edge, false, kind === "mcp" ? "mcp" : kind === "write" ? "write" : "tool");
+    pulse(calls[callId].edge, false, kind);
     late.set(callId, PULSE_MS);
   };
 
@@ -162,7 +162,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
           touch(to(call.file));
           pulse(call.file, true, "read", wait);
           pulse(call.edge, true, "read", wait + PULSE_MS);
-        } else pulse(call.edge, true, call.kind === "mcp" ? "mcp" : "tool", wait);
+        } else pulse(call.edge, true, call.kind, wait);
         break;
       }
       case "turn":
