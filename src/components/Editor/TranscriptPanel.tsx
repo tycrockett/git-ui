@@ -28,11 +28,7 @@ import {
   type Icon,
 } from "@phosphor-icons/react";
 
-const COLUMNS = [
-  ["agent", "agents"],
-  ["tool", "tools + mcp"],
-  ["file", "files"],
-] as const;
+const COLUMNS = ["agent", "tool", "file"] as const;
 
 const TOOL_ICONS: Record<string, Icon> = {
   Read: Eye,
@@ -348,11 +344,8 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       }`}</style>
       <div className="grid grid-cols-3 gap-6 shrink-0">{card(cols.root)}</div>
       <div className="grid grid-cols-3 gap-6 flex-1 min-h-0">
-        {COLUMNS.map(([key, label]) => (
+        {COLUMNS.map((key) => (
           <div key={key} className="flex flex-col min-h-0 min-w-0 gap-1">
-            <div className="text-[10px] uppercase tracking-wider shrink-0" style={{ color: "var(--theme-fg-muted)" }}>
-              {label} {cols[key].length > 0 && cols[key].length}
-            </div>
             <div
               data-scroll
               className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-1.5 p-1"
