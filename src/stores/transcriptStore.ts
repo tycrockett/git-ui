@@ -274,6 +274,16 @@ export function columns(t: Transcript): Columns {
   return { root: t.nodes.find((n) => n.column === "root")!, agent: by("agent"), tool: by("tool"), file: by("file") };
 }
 
+export function diamondRows(n: number, across: number, maxRows: number): number[] {
+  const rows = Math.min(maxRows, Math.max(1, Math.ceil(n / 3), Math.ceil(n / across)));
+  const count = Math.min(n, rows * across);
+  const out = Array<number>(rows).fill(Math.floor(count / rows));
+  const center = (rows - 1) / 2;
+  const byCenter = out.map((_, i) => i).sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
+  for (const i of byCenter.slice(0, count % rows)) out[i] += 1;
+  return out;
+}
+
 // Cards on screen hold their spot when touched; a touched card off screen jumps to the front.
 // shown is the last order rendered, as id → touched seq; list is newest-touched first.
 export function settle(shown: Map<string, number>, list: CardNode[], touched: Transcript["touched"], fit: number) {

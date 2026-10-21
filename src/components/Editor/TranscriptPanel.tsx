@@ -5,6 +5,7 @@ import {
   applyTailEventsAtom,
   busy,
   columns,
+  diamondRows,
   resetTranscriptAtom,
   settle,
   transcriptAtom,
@@ -46,6 +47,8 @@ import {
   Wrench,
   type Icon,
 } from "@phosphor-icons/react";
+
+const ROWS = 3;
 
 const COLUMNS = [
   { key: "agent", label: "Agents", icon: UsersThree, color: "var(--tx-agent)" },
@@ -497,8 +500,8 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const cardEls = useRef(new Map<string, HTMLElement>());
   const [flights, setFlights] = useState<Flight[]>([]);
   const empty = !claudePid && t.nodes.length <= 1;
-  // Cards are sized so exactly two lines fill a row's height, then each row shows as many as fit across.
-  const [grid, setGrid] = useState({ fit: 4, size: 112 });
+  // Cards are sized so exactly ROWS lines fill a band's height, then each line shows as many as fit across.
+  const [grid, setGrid] = useState({ fit: 6, size: 112, across: 2 });
   useEffect(() => {
     const root = box.current;
     if (!root) return;
@@ -510,8 +513,9 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       const gapY = parseFloat(style.rowGap) || 0;
       const room = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const tall = row.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      const size = Math.max(48, Math.floor((tall - gapY) / 2));
-      setGrid({ fit: 2 * Math.max(1, Math.floor((room + gap) / (size + gap))), size });
+      const size = Math.max(48, Math.floor((tall - gapY * (ROWS - 1)) / ROWS));
+      const across = Math.max(1, Math.floor((room + gap) / (size + gap)));
+      setGrid({ fit: ROWS * across, size, across });
     });
     ro.observe(root);
     return () => ro.disconnect();
@@ -709,11 +713,18 @@ export function TranscriptPanel({ termId }: { termId: string }) {
               </div>
               <div
                 data-scroll
-                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-row flex-wrap gap-2 px-5 py-5 [&>*]:w-(--card)"
+                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-2 px-5 py-5 [&>*>*]:w-(--card)"
                 // "safe" falls back to the top once a row overflows, so its first cards stay reachable.
-                style={{ justifyContent: "center", alignContent: "safe center", "--card": `${grid.size}px` } as React.CSSProperties}
+                style={{ justifyContent: "safe center", "--card": `${grid.size}px` } as React.CSSProperties}
               >
-                {list.slice(0, grid.fit).map(card)}
+                {diamondRows(list.length, grid.across, ROWS).map((n, i, rows) => {
+                  const start = rows.slice(0, i).reduce((a, b) => a + b, 0);
+                  return (
+                    <div key={i} className="flex flex-row justify-center gap-2">
+                      {list.slice(start, start + n).map(card)}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );

@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { shellPaths, shellProgram, shellWrites, tailTranscript, transcriptEvents } from "../claudeTranscript.js";
-import { EMPTY_TRANSCRIPT as empty, PULSE_MS, applyEvents, busy, columns, settle, shortDir } from "./transcriptStore";
+import { EMPTY_TRANSCRIPT as empty, PULSE_MS, applyEvents, busy, columns, diamondRows, settle, shortDir } from "./transcriptStore";
 
 let failed = 0;
 const is = (what: string, got: unknown, want: unknown) => {
@@ -397,6 +397,11 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   is("a checkout in the session is a new branch", batches[1]?.events, [{ type: "branch", from: "main", cwd: join(session, "src"), branch: "feature" }]);
   is("a split line arrives once, whole", batches.slice(2).map((b) => b.events), [[{ type: "write", from: "t1", id: "u2", tool: "Write", file: "/w.ts" }]]);
   is("later batches are live", batches[1]?.replay, false);
+
+  is("7 cards -> 2/3/2", diamondRows(7, 10, 3), [2, 3, 2]);
+  is("8 cards -> 3/3/2", diamondRows(8, 10, 3), [3, 3, 2]);
+  is("narrow row caps width", diamondRows(7, 2, 3), [2, 2, 2]);
+  is("1 card", diamondRows(1, 10, 3), [1]);
 
   console.log(failed === 0 ? "PASS" : `${failed} FAILED`);
   process.exit(failed === 0 ? 0 : 1);
