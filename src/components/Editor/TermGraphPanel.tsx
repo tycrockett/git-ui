@@ -492,11 +492,8 @@ export function TermGraphSplit({
     useMemo(() => selectAtom(terminalStatusAtom, (s) => s[termId]?.claudePid ?? null), [termId]),
   );
   const openGraph = useSetAtom(openGraphAtom);
-  const openedFor = useRef<number | null>(null);
   useEffect(() => {
-    if (!claudePid || claudePid === openedFor.current) return;
-    openedFor.current = claudePid;
-    openGraph(termId);
+    if (claudePid) openGraph({ termId, claudePid });
   }, [claudePid, termId, openGraph]);
 
   const startDrag = (e: React.MouseEvent) => {

@@ -36,6 +36,7 @@ export type TermGraph = {
   landmark?: Landmark;
   name?: string;
   page?: TermPage;
+  autoOpenedFor?: number;
 };
 
 export const DEFAULT_SHARE = 1 / 3;
@@ -223,8 +224,11 @@ export const toggleGraphAtom = atom(null, (_get, set, termId: string) =>
   set(update, { termId, fn: (g) => ({ ...g, open: !g.open }) }),
 );
 
-export const openGraphAtom = atom(null, (_get, set, termId: string) =>
-  set(update, { termId, fn: (g) => (g.open ? g : { ...g, open: true }) }),
+export const openGraphAtom = atom(null, (_get, set, payload: { termId: string; claudePid: number }) =>
+  set(update, {
+    termId: payload.termId,
+    fn: (g) => (g.autoOpenedFor === payload.claudePid ? g : { ...g, open: true, autoOpenedFor: payload.claudePid }),
+  }),
 );
 
 export const replaceGraphAtom = atom(

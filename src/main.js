@@ -1057,7 +1057,7 @@ ipcMain.handle("pty:status", async () => {
       const tpgid = procByPid.get(s.pid)?.tpgid;
       const hasForegroundJob = tpgid !== undefined && tpgid > 0 && tpgid !== s.pid;
       const foreground = hasForegroundJob ? procByPid.get(tpgid) : null;
-      const isClaude = !!foreground && /claude/i.test(foreground.args);
+      const isClaude = !!foreground && /(^|[\s/])claude(\s|$)/.test(foreground.args);
       const active = now - (lastOutputAt.get(s.sessionId) ?? 0) <= ACTIVITY_WINDOW_MS;
       const sustained = active && now - (claudeActiveSince.get(s.sessionId) ?? now) >= PULSE_DELAY_MS;
       // claude streaming for ≥1s → "claude" (green pulse); claude idle at its
