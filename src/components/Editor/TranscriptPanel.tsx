@@ -475,8 +475,8 @@ function Sparks({ at, pulse }: { at: Point; pulse: Pulse }) {
 }
 
 // Flies like a plane: banks out wide from a's center and comes in to land on b's center.
-// side picks which way it banks, so two dots on one route don't overlap.
-function flightPath(a: Point, b: Point, side: 1 | -1) {
+// side picks which way it banks, so two dots on one route don't overlap; wide scales how far out it banks.
+function flightPath(a: Point, b: Point, side: 1 | -1, wide: number) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
@@ -484,7 +484,7 @@ function flightPath(a: Point, b: Point, side: 1 | -1) {
   const uy = dy / len;
   const nx = -uy * side;
   const ny = ux * side;
-  const bank = Math.max(40, len * 0.35);
+  const bank = Math.max(40, len * 0.35) * wide;
   const c1 = `${a.x + ux * len * 0.25 + nx * bank},${a.y + uy * len * 0.25 + ny * bank}`;
   const c2 = `${b.x - ux * len * 0.25 + nx * bank * 0.6},${b.y - uy * len * 0.25 + ny * bank * 0.6}`;
   return `M${a.x},${a.y} C${c1} ${c2} ${b.x},${b.y}`;
@@ -735,7 +735,8 @@ export function TranscriptPanel({ termId }: { termId: string }) {
           t.pulses
             .filter((p) => p.edgeId === f.id)
             .map((p) => {
-              const path = flightPath(f.a, f.b, p.id % 2 ? 1 : -1);
+              // Seeded from the pulse id, not Math.random(), so re-measuring mid-flight keeps the same arc.
+              const path = flightPath(f.a, f.b, p.id % 2 ? 1 : -1, 0.5 + ((p.id * 0.618) % 1));
               return (
                 <g key={p.id}>
                   <Trail path={path} pulse={p} />
