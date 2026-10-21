@@ -489,7 +489,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                 border: `1px solid color-mix(in srgb, ${color} 18%, transparent)`,
               }}
             >
-              <div className="flex items-center gap-2 px-3 py-2.5 shrink-0">
+              <div className="flex items-center gap-2 px-5 pt-4 pb-3 shrink-0">
                 <span
                   className="w-[22px] h-[22px] flex items-center justify-center"
                   style={{ borderRadius: 6, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
@@ -508,7 +508,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
               </div>
               <div
                 data-scroll
-                className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex gap-1.5 px-2 pb-2 pt-0.5 ${
+                className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex gap-2 px-5 pb-5 pt-1 ${
                   wide ? "flex-row flex-wrap [&>*]:w-[240px]" : "flex-col"
                 }`}
                 // "safe" falls back to the top once a column overflows, so its first cards stay reachable.
