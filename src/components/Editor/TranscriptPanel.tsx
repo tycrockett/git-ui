@@ -6,6 +6,7 @@ import {
   busy,
   columns,
   resetTranscriptAtom,
+  settle,
   transcriptAtom,
   type CardNode,
   type Pulse,
@@ -307,7 +308,7 @@ function Card({
       }}
       onClick={card.file ? onOpen : undefined}
       title={[card.kind, card.file ?? label].filter(Boolean).join(" ")}
-      className="transcript-card relative shrink-0 aspect-square overflow-hidden p-3 flex flex-col gap-2 items-start leading-[1.35]"
+      className="transcript-card relative shrink-0 overflow-hidden p-3 flex flex-row gap-2 items-start leading-[1.35]"
       style={{
         borderRadius: 10,
         backgroundColor: root
@@ -329,7 +330,7 @@ function Card({
       >
         <CardIcon size={22} style={{ color: tint }} />
       </span>
-      <span className="w-full min-w-0 min-h-0 overflow-hidden flex flex-col gap-px">
+      <span className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col gap-px">
         <span className="flex items-baseline gap-2 min-w-0">
           <span className="truncate flex-1 text-[9.35px] font-semibold">
             {root ? "Claude" : label}
@@ -355,12 +356,12 @@ function Card({
             {lastLines(card.said)}
           </span>
         )}
+        {when && (
+          <span className="text-[9.35px]" style={{ color: "var(--tx-text-3)" }}>
+            {when}
+          </span>
+        )}
       </span>
-      {when && (
-        <span className="mt-auto shrink-0 text-[9.35px]" style={{ color: "var(--tx-text-3)" }}>
-          {when}
-        </span>
-      )}
     </div>
   );
 }
@@ -526,7 +527,17 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     return () => void window.claude.tailStop(termId);
   }, [termId, claudePid, reset]);
 
-  const cols = useMemo(() => columns(t), [t]);
+  const shown = useRef({ agent: new Map<string, number>(), tool: new Map<string, number>(), file: new Map<string, number>() });
+  const cols = useMemo(() => {
+    const sorted = columns(t);
+    const out = { ...sorted };
+    for (const key of ["agent", "tool", "file"] as const) {
+      // The root card always takes the agents row's first slot.
+      out[key] = settle(shown.current[key], sorted[key], t.touched, key === "agent" ? grid.fit - 1 : grid.fit);
+      shown.current[key] = new Map(out[key].map((n) => [n.id, t.touched[n.id]]));
+    }
+    return out;
+  }, [t, grid.fit]);
   // Re-renders every 15s so "2m ago" keeps counting while nothing new arrives.
   const [now, setNow] = useState(Date.now());
   useEffect(() => {

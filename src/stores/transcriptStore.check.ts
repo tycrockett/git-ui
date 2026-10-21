@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { shellPaths, shellProgram, shellWrites, tailTranscript, transcriptEvents } from "../claudeTranscript.js";
-import { EMPTY_TRANSCRIPT as empty, PULSE_MS, applyEvents, busy, columns, shortDir } from "./transcriptStore";
+import { EMPTY_TRANSCRIPT as empty, PULSE_MS, applyEvents, busy, columns, settle, shortDir } from "./transcriptStore";
 
 let failed = 0;
 const is = (what: string, got: unknown, want: unknown) => {
@@ -181,6 +181,10 @@ is("a tool result pulses back", shell.pulses.at(-1)!.edgeId + (shell.pulses.at(-
 is("the agent that touched it moves up too", ids(again.agent), ["t1", "t2"]);
 const back = columns(applyEvents(board, [{ type: "result", from: "t1", id: "m1" }], 0));
 is("an mcp result moves its server up", ids(back.tool)[0], "mcp:bolt");
+const seen = (cs: { id: string }[], t: typeof board) => new Map(cs.map((c) => [c.id, t.touched[c.id]]));
+const onScreen = seen(cols.file, board);
+is("a visible card touched again keeps its spot", ids(settle(onScreen, again.file, applyEvents(board, [{ type: "read", from: "t1", id: "r2", tool: "Read", file: "/a/one.ts" }], 0).touched, 4)), ids(cols.file));
+is("a hidden card touched again jumps to the front", ids(settle(onScreen, again.file, applyEvents(board, [{ type: "read", from: "t1", id: "r2", tool: "Read", file: "/a/one.ts" }], 0).touched, 2)), ["tool:Read:/a/one.ts", "mcp:linear:list_issues", "mcp:bolt:graphUpsert", "tool:Edit:/a/two.ts"]);
 
 // --- in use ---
 

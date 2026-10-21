@@ -274,6 +274,17 @@ export function columns(t: Transcript): Columns {
   return { root: t.nodes.find((n) => n.column === "root")!, agent: by("agent"), tool: by("tool"), file: by("file") };
 }
 
+// Cards on screen hold their spot when touched; a touched card off screen jumps to the front.
+// shown is the last order rendered, as id → touched seq; list is newest-touched first.
+export function settle(shown: Map<string, number>, list: CardNode[], touched: Transcript["touched"], fit: number) {
+  const visible = new Set([...shown.keys()].slice(0, fit));
+  const jump = list.filter((n) => !visible.has(n.id) && shown.get(n.id) !== touched[n.id]);
+  const moved = new Set(jump.map((n) => n.id));
+  const byId = new Map(list.map((n) => [n.id, n]));
+  const stay = [...shown.keys()].filter((id) => byId.has(id) && !moved.has(id)).map((id) => byId.get(id)!);
+  return [...jump, ...stay];
+}
+
 export const transcriptsAtom = atom<Record<string, Transcript>>({});
 
 export const transcriptAtom = atomFamily((termId: string) => atom((get) => get(transcriptsAtom)[termId] ?? EMPTY_TRANSCRIPT));
