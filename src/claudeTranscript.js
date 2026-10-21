@@ -198,6 +198,22 @@ function toolEvents(rec, from) {
   return out;
 }
 
+// The session's own records can carry a subagent's branch, so its branch comes from HEAD itself.
+async function headBranch(cwd) {
+  let dir = cwd;
+  while (!existsSync(path.join(dir, ".git"))) {
+    if (dir === path.dirname(dir)) return;
+    dir = path.dirname(dir);
+  }
+  let git = path.join(dir, ".git");
+  try {
+    // A worktree's .git is a file naming its own git dir.
+    const link = (await fs.readFile(git, "utf8").catch(() => "")).match(/^gitdir: (.+)$/m);
+    if (link) git = path.resolve(dir, link[1].trim());
+    return (await fs.readFile(path.join(git, "HEAD"), "utf8")).match(/^ref: refs\/heads\/(.+)$/m)?.[1];
+  } catch {}
+}
+
 // Replays the session from the start, then streams new lines from it and from every subagent file.
 // ponytail: 400ms poll (a stat per file), switch to fs.watch if latency matters.
 export function tailTranscript(file, emit) {
@@ -228,9 +244,14 @@ export function tailTranscript(file, emit) {
         try {
           const rec = JSON.parse(line);
           events.push(...transcriptEvents(rec, t.from));
-          // gitBranch leaks from a subagent's worktree into the session's own records, so only a different cwd counts as a worktree.
-          if (!rec.cwd || !rec.gitBranch || rec.gitBranch === "HEAD") continue;
-          if (t.from === "main") baseCwd ??= rec.cwd;
+          if (!rec.cwd) continue;
+          if (t.from === "main") {
+            baseCwd ??= rec.cwd;
+            t.cwd = rec.cwd;
+            continue;
+          }
+          // A subagent only counts as on a branch of its own once it works in another folder.
+          if (!rec.gitBranch || rec.gitBranch === "HEAD") continue;
           const where = `${rec.cwd}\0${rec.gitBranch}`;
           if (where === t.where) continue;
           t.where = where;
@@ -248,7 +269,13 @@ export function tailTranscript(file, emit) {
     if (running || stopped) return;
     running = true;
     try {
-      const events = await read(file, tails.get(file));
+      const main = tails.get(file);
+      const events = await read(file, main);
+      const branch = main.cwd && (await headBranch(main.cwd));
+      if (branch && branch !== main.branch) {
+        main.branch = branch;
+        events.push({ type: "branch", from: "main", cwd: main.cwd, branch });
+      }
       let names = [];
       try { names = await fs.readdir(subDir); } catch {}
       for (const n of names.filter((n) => n.endsWith(".jsonl")).sort()) {

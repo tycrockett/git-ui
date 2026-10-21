@@ -358,11 +358,15 @@ const dir = mkdtempSync(join(tmpdir(), "transcript-"));
 const file = join(dir, "s.jsonl");
 const sub = join(dir, "s", "subagents");
 mkdirSync(sub, { recursive: true });
+const session = join(dir, "session");
+mkdirSync(join(session, ".git"), { recursive: true });
+mkdirSync(join(session, "src"));
+writeFileSync(join(session, ".git", "HEAD"), "ref: refs/heads/main\n");
 writeFileSync(
   file,
   [
-    { ...use("t1", "Agent", { description: "Scan", subagent_type: "Explore" }), cwd: "/r", gitBranch: "main" },
-    { ...said("ok"), cwd: "/r", gitBranch: "fix" },
+    { ...use("t1", "Agent", { description: "Scan", subagent_type: "Explore" }), cwd: join(session, "src"), gitBranch: "main" },
+    { ...said("ok"), cwd: join(session, "src"), gitBranch: "fix" },
   ].map((r) => JSON.stringify(r) + "\n").join(""),
 );
 writeFileSync(join(sub, "agent-a1.meta.json"), JSON.stringify({ toolUseId: "t1" }));
@@ -374,6 +378,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   await wait(200);
+  writeFileSync(join(session, ".git", "HEAD"), "ref: refs/heads/feature\n");
   // Half a line first: nothing until the newline lands.
   const line = JSON.stringify(use("u2", "Write", { file_path: "/w.ts" }));
   appendFileSync(join(sub, "agent-a1.jsonl"), line.slice(0, 20));
@@ -383,9 +388,10 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   stop();
 
   is("first batch is the replay", batches[0]?.replay, true);
-  is("replay has the spawn then the subagent read", batches[0]?.events.map((e) => `${e.type}:${e.from}`), ["spawn:main", "say:main", "read:t1", "branch:t1"]);
-  is("a subagent's branch leaking into the session's own cwd is no branch", batches[0]?.events.filter((e) => e.type === "branch"), [{ type: "branch", from: "t1", cwd: "/r/wt", branch: "fix" }]);
-  is("a split line arrives once, whole", batches.slice(1).map((b) => b.events), [[{ type: "write", from: "t1", id: "u2", tool: "Write", file: "/w.ts" }]]);
+  is("replay has the spawn then the subagent read", batches[0]?.events.map((e) => `${e.type}:${e.from}`), ["spawn:main", "say:main", "branch:main", "read:t1", "branch:t1"]);
+  is("the session's branch is its HEAD, not a branch leaked into its records", batches[0]?.events.filter((e) => e.type === "branch").map((e) => e.type === "branch" && e.branch), ["main", "fix"]);
+  is("a checkout in the session is a new branch", batches[1]?.events, [{ type: "branch", from: "main", cwd: join(session, "src"), branch: "feature" }]);
+  is("a split line arrives once, whole", batches.slice(2).map((b) => b.events), [[{ type: "write", from: "t1", id: "u2", tool: "Write", file: "/w.ts" }]]);
   is("later batches are live", batches[1]?.replay, false);
 
   console.log(failed === 0 ? "PASS" : `${failed} FAILED`);
