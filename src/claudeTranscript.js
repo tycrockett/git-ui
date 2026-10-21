@@ -206,7 +206,7 @@ export function tailTranscript(file, emit) {
   let running = false;
   let stopped = false;
   let replay = true;
-  let base;
+  let baseCwd;
 
   const read = async (p, t) => {
     let fh;
@@ -228,14 +228,14 @@ export function tailTranscript(file, emit) {
         try {
           const rec = JSON.parse(line);
           events.push(...transcriptEvents(rec, t.from));
-          // Every record names its cwd and branch, so a worktree or new branch shows up as a change from where the session started.
+          // gitBranch leaks from a subagent's worktree into the session's own records, so only a different cwd counts as a worktree.
           if (!rec.cwd || !rec.gitBranch || rec.gitBranch === "HEAD") continue;
+          if (t.from === "main") baseCwd ??= rec.cwd;
           const where = `${rec.cwd}\0${rec.gitBranch}`;
-          if (t.from === "main") base ??= where;
           if (where === t.where) continue;
           t.where = where;
           const at = Date.parse(rec.timestamp);
-          if (where !== base) events.push({ type: "branch", from: t.from, cwd: rec.cwd, branch: rec.gitBranch, ...(!Number.isNaN(at) && { at }) });
+          if (rec.cwd !== baseCwd) events.push({ type: "branch", from: t.from, cwd: rec.cwd, branch: rec.gitBranch, ...(!Number.isNaN(at) && { at }) });
         } catch {}
       }
       return events;

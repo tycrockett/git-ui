@@ -358,7 +358,13 @@ const dir = mkdtempSync(join(tmpdir(), "transcript-"));
 const file = join(dir, "s.jsonl");
 const sub = join(dir, "s", "subagents");
 mkdirSync(sub, { recursive: true });
-writeFileSync(file, JSON.stringify({ ...use("t1", "Agent", { description: "Scan", subagent_type: "Explore" }), cwd: "/r", gitBranch: "main" }) + "\n");
+writeFileSync(
+  file,
+  [
+    { ...use("t1", "Agent", { description: "Scan", subagent_type: "Explore" }), cwd: "/r", gitBranch: "main" },
+    { ...said("ok"), cwd: "/r", gitBranch: "fix" },
+  ].map((r) => JSON.stringify(r) + "\n").join(""),
+);
 writeFileSync(join(sub, "agent-a1.meta.json"), JSON.stringify({ toolUseId: "t1" }));
 writeFileSync(join(sub, "agent-a1.jsonl"), JSON.stringify({ ...use("u1", "Read", { file_path: "/r.ts" }), cwd: "/r/wt", gitBranch: "fix" }) + "\n");
 
@@ -377,8 +383,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   stop();
 
   is("first batch is the replay", batches[0]?.replay, true);
-  is("replay has the spawn then the subagent read", batches[0]?.events.map((e) => `${e.type}:${e.from}`), ["spawn:main", "read:t1", "branch:t1"]);
-  is("only the subagent's worktree is a branch", batches[0]?.events.filter((e) => e.type === "branch"), [{ type: "branch", from: "t1", cwd: "/r/wt", branch: "fix" }]);
+  is("replay has the spawn then the subagent read", batches[0]?.events.map((e) => `${e.type}:${e.from}`), ["spawn:main", "say:main", "read:t1", "branch:t1"]);
+  is("a subagent's branch leaking into the session's own cwd is no branch", batches[0]?.events.filter((e) => e.type === "branch"), [{ type: "branch", from: "t1", cwd: "/r/wt", branch: "fix" }]);
   is("a split line arrives once, whole", batches.slice(1).map((b) => b.events), [[{ type: "write", from: "t1", id: "u2", tool: "Write", file: "/w.ts" }]]);
   is("later batches are live", batches[1]?.replay, false);
 
