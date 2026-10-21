@@ -336,6 +336,12 @@ function Card({
             {root && <span style={{ color: "var(--theme-accent)" }}> (main session)</span>}
           </span>
         </span>
+        {card.branch && (
+          <span className="flex items-center gap-1 min-w-0 font-mono text-[9.35px]" style={{ color: tint }}>
+            <GitBranch size={10} className="shrink-0" />
+            <span className="truncate">{card.branch}</span>
+          </span>
+        )}
         {card.detail && (
           <span
             className={`font-mono text-[9.35px] ${card.column === "tool" ? "whitespace-pre-wrap break-all line-clamp-3" : "truncate"}`}

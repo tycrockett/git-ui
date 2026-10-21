@@ -345,15 +345,22 @@ is("its result flies back from every path, then to the agent", readDone.pulses.s
 ]);
 is("its result frees the Bash card and its paths", busy(readDone).size, 0);
 
+const wt = applyEvents(empty, [
+  { type: "branch", from: "t1", cwd: "/r/.claude/worktrees/agent-a1", branch: "worktree-agent-a1" },
+  { type: "branch", from: "t1", cwd: "/r/.claude/worktrees/agent-a1", branch: "fix-login" },
+], 0);
+is("a branch rides on its agent's card, renamed in place", wt.nodes.find((n) => n.id === "t1")?.branch, "fix-login");
+is("a branch adds no card", columns(wt).file.length, 0);
+
 // --- tailing the files ---
 
 const dir = mkdtempSync(join(tmpdir(), "transcript-"));
 const file = join(dir, "s.jsonl");
 const sub = join(dir, "s", "subagents");
 mkdirSync(sub, { recursive: true });
-writeFileSync(file, JSON.stringify(use("t1", "Agent", { description: "Scan", subagent_type: "Explore" })) + "\n");
+writeFileSync(file, JSON.stringify({ ...use("t1", "Agent", { description: "Scan", subagent_type: "Explore" }), cwd: "/r", gitBranch: "main" }) + "\n");
 writeFileSync(join(sub, "agent-a1.meta.json"), JSON.stringify({ toolUseId: "t1" }));
-writeFileSync(join(sub, "agent-a1.jsonl"), JSON.stringify(use("u1", "Read", { file_path: "/r.ts" })) + "\n");
+writeFileSync(join(sub, "agent-a1.jsonl"), JSON.stringify({ ...use("u1", "Read", { file_path: "/r.ts" }), cwd: "/r/wt", gitBranch: "fix" }) + "\n");
 
 const batches: { events: TranscriptEvent[]; replay: boolean }[] = [];
 const stop = tailTranscript(file, (events: TranscriptEvent[], replay: boolean) => batches.push({ events, replay }));
@@ -370,7 +377,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   stop();
 
   is("first batch is the replay", batches[0]?.replay, true);
-  is("replay has the spawn then the subagent read", batches[0]?.events.map((e) => `${e.type}:${e.from}`), ["spawn:main", "read:t1"]);
+  is("replay has the spawn then the subagent read", batches[0]?.events.map((e) => `${e.type}:${e.from}`), ["spawn:main", "read:t1", "branch:t1"]);
+  is("only the subagent's worktree is a branch", batches[0]?.events.filter((e) => e.type === "branch"), [{ type: "branch", from: "t1", cwd: "/r/wt", branch: "fix" }]);
   is("a split line arrives once, whole", batches.slice(1).map((b) => b.events), [[{ type: "write", from: "t1", id: "u2", tool: "Write", file: "/w.ts" }]]);
   is("later batches are live", batches[1]?.replay, false);
 

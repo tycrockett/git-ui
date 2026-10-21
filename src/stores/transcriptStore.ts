@@ -15,6 +15,8 @@ export type CardNode = {
   parent?: string;
   // The tail of what this agent last wrote.
   said?: string;
+  // The worktree branch this agent is on, when it isn't the session's own.
+  branch?: string;
 };
 
 export type PulseKind = "spawn" | "read" | "write" | "message" | "mcp" | "tool";
@@ -238,6 +240,10 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         set(e.from, { detail: undefined });
         const up = edges.find((x) => x.to === e.from);
         if (up) pulse(up.id, true, "spawn");
+        break;
+      }
+      case "branch": {
+        set(e.from, { branch: e.branch });
         break;
       }
     }

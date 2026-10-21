@@ -46,6 +46,7 @@ type TranscriptEvent = { at?: number } & (
   | { type: "turn"; from: string }
   | { type: "say"; from: string; text: string }
   | { type: "done"; from: string }
+  | { type: "branch"; from: string; cwd: string; branch: string }
 );
 
 type ClaudeSession = {
