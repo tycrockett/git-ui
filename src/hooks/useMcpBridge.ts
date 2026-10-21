@@ -1249,6 +1249,8 @@ async function handleBrowse(args: any): Promise<McpToolResult> {
   }
 }
 
+const SESSION_POLL_MS = 4000;
+
 export function useMcpBridge(run: Runner) {
   // No dep array: submit is rebuilt every render, and a pinned one would run commands
   // against whatever directory was open when the app mounted.
@@ -1279,6 +1281,27 @@ export function useMcpBridge(run: Runner) {
     };
     report();
     return store.sub(editorStateAtom, report);
+  }, []);
+
+  // Claude's own process listing is the only way to know which session is in this
+  // repo, and it is the source of write attribution. Polled here rather than in the
+  // tool path, where a disk read would eat the caller's timeout.
+  useEffect(() => {
+    let alive = true;
+    const poll = async () => {
+      try {
+        const sessions = await window.claude.sessions("");
+        if (alive) store.set(liveSessionsAtom, sessions);
+      } catch {
+        // A listing that fails just means no attribution this tick.
+      }
+    };
+    void poll();
+    const timer = setInterval(poll, SESSION_POLL_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {

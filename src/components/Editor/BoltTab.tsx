@@ -15,7 +15,6 @@ import {
   journeyModeAtom,
   hiddenFamiliesAtom,
   isEmptyAtom,
-  liveSessionsAtom,
   ontologyDirectoryAtom,
   ontologyErrorAtom,
   persistWorldAtom,
@@ -33,7 +32,6 @@ import {
 import { ontologyAtom } from "../../stores/ontologyStore";
 
 const CARET = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
-const SESSION_POLL_MS = 4000;
 
 // What each family is called in the toolbar. Turning one off hides its structures and
 // nothing else: coordinates, ownership and capacity are untouched.
@@ -79,7 +77,6 @@ function BoltTabInner() {
   const [sessionFilter, setSessionFilter] = useAtom(sessionFilterAtom);
   const [hiddenFamilies, setHiddenFamilies] = useAtom(hiddenFamiliesAtom);
   const [trace, setTrace] = useAtom(traceAtom);
-  const setLiveSessions = useSetAtom(liveSessionsAtom);
   const refreshChanged = useSetAtom(refreshChangedFilesAtom);
   const persistWorld = useSetAtom(persistWorldAtom);
   const selectNode = useSetAtom(selectNodeAtom);
@@ -93,27 +90,6 @@ function BoltTabInner() {
   const [kind, setKind] = useState<OntologyType>("api_endpoint");
   const [naming, setNaming] = useState("");
   const [draft, setDraft] = useAtom(draftAtom);
-
-  // Claude's own process listing is the only way to know which session is in this
-  // repo, and it is the source of write attribution. Polled here rather than in the
-  // tool path, where a disk read would eat the caller's timeout.
-  useEffect(() => {
-    let alive = true;
-    const poll = async () => {
-      try {
-        const sessions = await window.claude.sessions("");
-        if (alive) setLiveSessions(sessions);
-      } catch {
-        // A listing that fails just means no attribution this tick.
-      }
-    };
-    void poll();
-    const timer = setInterval(poll, SESSION_POLL_MS);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [setLiveSessions]);
 
   useEffect(() => {
     if (directory) void refreshChanged();
