@@ -4,6 +4,23 @@ import fs from "fs/promises";
 import { existsSync } from "fs";
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
+const TASK_TOOLS = new Set(["TodoWrite", "TaskCreate", "TaskUpdate"]);
+// ponytail: assumes the background task is a shell; TaskOutput on an agent still flies to Bash.
+const SHELL_TOOLS = new Set(["TaskOutput", "TaskStop", "BashOutput", "KillShell"]);
+
+// What a tool reaches past its own card: a web host, the search, a skill, the user, or the task list.
+function resource(name, input) {
+  if (name === "WebFetch" && URL.canParse(input.url)) {
+    const url = new URL(input.url);
+    return { id: `web:${url.host}`, title: url.host, detail: url.pathname };
+  }
+  if (name === "WebSearch") return { id: "web:search", title: "Web search", detail: input.query };
+  if (name === "Skill" && input.skill) return { id: `skill:${input.skill}`, title: input.skill };
+  if (name === "AskUserQuestion" || name === "EnterPlanMode" || name === "ExitPlanMode") return { id: "user", title: "You" };
+  if (SHELL_TOOLS.has(name)) return { id: "tool:Bash", title: "Bash" };
+  if (TASK_TOOLS.has(name)) return { id: "tasks", title: "Tasks" };
+  return null;
+}
 
 // What this call was for, shown wrapped on its tool card.
 function summary(input) {
@@ -47,6 +64,19 @@ export function shellWrites(command, cwd) {
 }
 
 const SEP = new Set(["&&", "||", ";", "|", "&"]);
+const WRAPPERS = new Set(["sudo", "time", "npx", "env", "exec", "command", "nohup"]);
+
+// The program a shell command runs, past cd, VAR=value and wrappers like npx: "cd x && FOO=1 npx tsc" is tsc.
+export function shellProgram(command) {
+  for (const part of String(command || "").replace(HEREDOC, "\n").split(/&&|\|\||;|\n/)) {
+    const toks = part.trim().replace(/^\(+/, "").match(/'[^']*'|"[^"]*"|\S+/g) || [];
+    let i = 0;
+    while (i < toks.length && (/^\w+=/.test(toks[i]) || WRAPPERS.has(toks[i]) || (i > 0 && toks[i].startsWith("-")))) i++;
+    const program = toks[i] && path.basename(unquote(toks[i]).replace(/\)+$/, ""));
+    if (program && program !== "cd" && program !== "pushd") return program;
+  }
+  return null;
+}
 
 // Every existing file or folder a shell command names, cd included; later parts resolve against the cd'd folder.
 // ponytail: existence is checked when the record is read, so paths deleted since (or another machine's) don't show.
@@ -117,6 +147,14 @@ function recordEvents(rec, from) {
     for (const file of shellWrites(b.input?.command, rec.cwd)) events.push({ type: "write", from, id: b.id, tool: "Bash", file, shell: true });
     for (const file of shellPaths(b.input?.command, rec.cwd)) events.push({ type: "read", from, id: b.id, tool: "Bash", file, shell: true });
   }
+  // A search rides on its tool card like a shell path, flying on to the folder or file it searched.
+  for (const b of rec?.type === "assistant" ? rec.message?.content || [] : []) {
+    if (b?.type !== "tool_use" || (b.name !== "Grep" && b.name !== "Glob")) continue;
+    const where = b.input?.path || rec.cwd;
+    if (!where) continue;
+    const file = path.resolve(rec.cwd || "/", where);
+    if (existsSync(file)) events.push({ type: "read", from, id: b.id, tool: b.name, file, shell: true });
+  }
   return events;
 }
 
@@ -141,6 +179,8 @@ function toolEvents(rec, from) {
     if (b.name === "Agent" || b.name === "Task")
       out.push({ type: "spawn", from, id: b.id, title: input.description || "agent", kind: input.subagent_type || "agent", name: input.name });
     else if (b.name === "Read" && input.file_path) out.push({ type: "read", from, id: b.id, tool: b.name, file: input.file_path });
+    else if (b.name === "LSP" && input.filePath)
+      out.push({ type: "read", from, id: b.id, tool: b.name, file: path.resolve(rec.cwd || "/", input.filePath) });
     else if (WRITE_TOOLS.has(b.name) && (input.file_path || input.notebook_path))
       out.push({ type: "write", from, id: b.id, tool: b.name, file: input.file_path || input.notebook_path });
     else if (b.name === "SendMessage" && input.to) out.push({ type: "message", from, to: String(input.to) });
@@ -148,7 +188,11 @@ function toolEvents(rec, from) {
       const [, server, ...tool] = b.name.split("__");
       out.push({ type: "mcp", from, id: b.id, server, tool: tool.join("__") });
     }
-    else out.push({ type: "tool", from, id: b.id, name: b.name, detail: summary(input) });
+    else {
+      const reach = resource(b.name, input);
+      const program = b.name === "Bash" ? shellProgram(input.command) : null;
+      out.push({ type: "tool", from, id: b.id, name: b.name, detail: summary(input), ...(program && { program }), ...(reach && { resource: reach }) });
+    }
   }
   if (from !== "main" && msg?.stop_reason === "end_turn" && calls === 0) out.push({ type: "done", from });
   return out;

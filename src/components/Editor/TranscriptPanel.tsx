@@ -14,27 +14,42 @@ import { openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
 import {
   Asterisk,
   Eye,
+  FileCode,
+  FileCss,
+  FileHtml,
+  FileImage,
+  FileJs,
+  FileMd,
   FilePlus,
+  FilePy,
   FileText,
+  FileTs,
+  FileTsx,
+  Folder,
+  FolderOpen,
+  GitBranch,
   Globe,
   ListChecks,
   MagnifyingGlass,
+  MapTrifold,
   Notebook,
+  Package,
   PencilSimple,
   Plug,
   Question,
   Robot,
   Sparkle,
   Terminal,
+  User,
   UsersThree,
   Wrench,
   type Icon,
 } from "@phosphor-icons/react";
 
 const COLUMNS = [
-  { key: "agent", label: "Agents", icon: UsersThree, color: "var(--tx-agent)", wide: false },
-  { key: "tool", label: "Tools / Actions", icon: Wrench, color: "var(--tx-tool)", wide: false },
-  { key: "file", label: "Files / Resources", icon: FileText, color: "var(--tx-file)", wide: true },
+  { key: "agent", label: "Agents", icon: UsersThree, color: "var(--tx-agent)" },
+  { key: "tool", label: "Tools / Actions", icon: Wrench, color: "var(--tx-tool)" },
+  { key: "file", label: "Files / Resources", icon: FileText, color: "var(--tx-file)" },
 ] as const;
 
 // The panel's palette, derived from the active theme so it reads as a dark dashboard on dark themes and stays legible on light ones.
@@ -71,7 +86,47 @@ const STYLES = `
     0%, 100% { box-shadow: var(--tx-shadow), 0 0 0 1px color-mix(in srgb, var(--theme-accent) 25%, transparent); }
     50% { box-shadow: var(--tx-shadow), 0 0 0 1px color-mix(in srgb, var(--theme-accent) 45%, transparent), 0 0 14px color-mix(in srgb, var(--theme-accent) 25%, transparent); }
   }
+  @keyframes transcript-trail {
+    0% { opacity: 0; }
+    15% { opacity: 0.45; }
+    100% { opacity: 0; }
+  }
+  @keyframes transcript-spark {
+    from { opacity: 1; transform: none; }
+    to { opacity: 0; transform: translate(var(--dx), var(--dy)); }
+  }
 `;
+
+const CONFETTI = ["var(--theme-accent)", "var(--theme-success)", "var(--theme-warning)", "var(--theme-info)", "var(--theme-error)"];
+
+function confetti(el: HTMLElement) {
+  for (let i = 0; i < 16; i++) {
+    const bit = document.createElement("span");
+    const angle = Math.random() * Math.PI * 2;
+    const reach = 30 + Math.random() * 50;
+    Object.assign(bit.style, {
+      position: "absolute",
+      left: "50%",
+      top: "50%",
+      width: "5px",
+      height: "8px",
+      borderRadius: "1px",
+      background: CONFETTI[i % CONFETTI.length],
+      pointerEvents: "none",
+    });
+    el.appendChild(bit);
+    bit.animate(
+      [
+        { transform: "translate(-50%, -50%) rotate(0)", opacity: 1 },
+        {
+          transform: `translate(${Math.cos(angle) * reach}px, ${Math.sin(angle) * reach + 20}px) rotate(${Math.random() * 720}deg)`,
+          opacity: 0,
+        },
+      ],
+      { duration: 900 + Math.random() * 300, easing: "cubic-bezier(.2,.7,.4,1)" },
+    ).onfinish = () => bit.remove();
+  }
+}
 
 function ago(at: number | undefined, now: number) {
   if (!at) return "";
@@ -100,10 +155,59 @@ const TOOL_ICONS: Record<string, Icon> = {
   Skill: Sparkle,
 };
 
+const PROGRAM_ICONS: Record<string, Icon> = {
+  git: GitBranch,
+  npm: Package,
+  npx: Package,
+  yarn: Package,
+  pnpm: Package,
+  node: FileJs,
+  grep: MagnifyingGlass,
+  rg: MagnifyingGlass,
+  ls: FolderOpen,
+  find: FolderOpen,
+};
+
+const AGENT_ICONS: Record<string, Icon> = {
+  Plan: MapTrifold,
+};
+
+const FILE_ICONS: Record<string, Icon> = {
+  ts: FileTs,
+  tsx: FileTsx,
+  js: FileJs,
+  mjs: FileJs,
+  cjs: FileJs,
+  md: FileMd,
+  json: FileCode,
+  css: FileCss,
+  html: FileHtml,
+  py: FilePy,
+  png: FileImage,
+  jpg: FileImage,
+  jpeg: FileImage,
+  gif: FileImage,
+  svg: FileImage,
+};
+
+function fileIcon(file: string): Icon {
+  const name = file.split("/").pop() ?? "";
+  const dot = name.lastIndexOf(".");
+  // Shell paths include folders, and a name with no extension is almost always one.
+  if (dot <= 0) return Folder;
+  return FILE_ICONS[name.slice(dot + 1).toLowerCase()] ?? FileText;
+}
+
 function cardIcon(card: CardNode): Icon {
   if (card.column === "root") return Asterisk;
   if (card.id.startsWith("mcp:")) return Plug;
-  if (card.column === "agent") return Robot;
+  if (card.column === "agent") return AGENT_ICONS[card.kind ?? ""] ?? Robot;
+  if (card.id === "user") return User;
+  if (card.id === "tasks") return ListChecks;
+  if (card.id.startsWith("web:")) return Globe;
+  if (card.id.startsWith("skill:")) return Sparkle;
+  if (card.file) return fileIcon(card.file);
+  if (card.kind === "Bash") return PROGRAM_ICONS[card.title] ?? Terminal;
   return TOOL_ICONS[card.kind ?? ""] ?? Wrench;
 }
 
@@ -177,6 +281,22 @@ function Card({
   useEffect(() => {
     if (hit && el.current) el.current.animate(...hitAnimation(hit, el.current));
   }, [hit]);
+  useEffect(() => {
+    el.current?.animate(
+      [
+        { transform: "scale(0.6)", opacity: 0 },
+        { transform: "scale(1.08)", opacity: 1, offset: 0.6 },
+        { transform: "none", opacity: 1 },
+      ],
+      { duration: 400, easing: "cubic-bezier(.2,.8,.2,1)" },
+    );
+  }, []);
+  // Only a finish seen live celebrates, not agents already done when the panel opens.
+  const wasDone = useRef(done);
+  useEffect(() => {
+    if (done && !wasDone.current && el.current) confetti(el.current);
+    wasDone.current = done;
+  }, [done]);
   const root = card.column === "root";
   const tint = CARD_COLOR[card.column];
   return (
@@ -187,7 +307,7 @@ function Card({
       }}
       onClick={card.file ? onOpen : undefined}
       title={[card.kind, card.file ?? label].filter(Boolean).join(" ")}
-      className="transcript-card shrink-0 p-2.5 flex gap-2.5 items-start leading-[1.35]"
+      className="transcript-card relative shrink-0 aspect-square overflow-hidden p-3 flex flex-col gap-2 items-start leading-[1.35]"
       style={{
         borderRadius: 10,
         backgroundColor: root
@@ -204,22 +324,17 @@ function Card({
       }}
     >
       <span
-        className="shrink-0 w-7 h-7 flex items-center justify-center"
+        className="shrink-0 w-10 h-10 flex items-center justify-center"
         style={{ borderRadius: 8, background: `color-mix(in srgb, ${tint} 14%, transparent)` }}
       >
-        <CardIcon size={16} style={{ color: tint }} />
+        <CardIcon size={22} style={{ color: tint }} />
       </span>
-      <span className="flex-1 min-w-0 flex flex-col gap-px">
+      <span className="w-full min-w-0 min-h-0 overflow-hidden flex flex-col gap-px">
         <span className="flex items-baseline gap-2 min-w-0">
           <span className="truncate flex-1 text-[9.35px] font-semibold">
             {root ? "Claude" : label}
             {root && <span style={{ color: "var(--theme-accent)" }}> (main session)</span>}
           </span>
-          {when && (
-            <span className="shrink-0 text-[9.35px]" style={{ color: "var(--tx-text-3)" }}>
-              {when}
-            </span>
-          )}
         </span>
         {card.detail && (
           <span
@@ -235,6 +350,11 @@ function Card({
           </span>
         )}
       </span>
+      {when && (
+        <span className="mt-auto shrink-0 text-[9.35px]" style={{ color: "var(--tx-text-3)" }}>
+          {when}
+        </span>
+      )}
     </div>
   );
 }
@@ -301,6 +421,49 @@ function PulseDot({ path, pulse }: { path: string; pulse: Pulse }) {
   );
 }
 
+// The route fades in behind the plane and lingers a moment after it lands.
+function Trail({ path, pulse }: { path: string; pulse: Pulse }) {
+  return (
+    <path
+      d={path}
+      fill="none"
+      stroke={pulse.color}
+      strokeWidth={1.5}
+      strokeDasharray="3 5"
+      strokeLinecap="round"
+      style={{ opacity: 0, animation: `transcript-trail ${PULSE_MS * 3}ms ease-out ${pulse.delay}ms forwards` }}
+    />
+  );
+}
+
+// A burst of sparks where the plane touches down.
+function Sparks({ at, pulse }: { at: Point; pulse: Pulse }) {
+  return (
+    <>
+      {Array.from({ length: 8 }, (_, i) => {
+        const angle = (i / 8) * Math.PI * 2;
+        return (
+          <circle
+            key={i}
+            cx={at.x}
+            cy={at.y}
+            r={2}
+            fill={pulse.color}
+            style={
+              {
+                opacity: 0,
+                "--dx": `${Math.cos(angle) * 18}px`,
+                "--dy": `${Math.sin(angle) * 18}px`,
+                animation: `transcript-spark 450ms ease-out ${pulse.delay + PULSE_MS * 0.95}ms forwards`,
+              } as React.CSSProperties
+            }
+          />
+        );
+      })}
+    </>
+  );
+}
+
 // Flies like a plane: banks out wide from a's center and comes in to land on b's center.
 // side picks which way it banks, so two dots on one route don't overlap.
 function flightPath(a: Point, b: Point, side: 1 | -1) {
@@ -326,6 +489,26 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const box = useRef<HTMLDivElement>(null);
   const cardEls = useRef(new Map<string, HTMLElement>());
   const [flights, setFlights] = useState<Flight[]>([]);
+  const empty = !claudePid && t.nodes.length <= 1;
+  // Cards are sized so exactly two lines fill a row's height, then each row shows as many as fit across.
+  const [grid, setGrid] = useState({ fit: 4, size: 112 });
+  useEffect(() => {
+    const root = box.current;
+    if (!root) return;
+    const ro = new ResizeObserver(() => {
+      const row = root.querySelector<HTMLElement>("[data-scroll]");
+      if (!row) return;
+      const style = getComputedStyle(row);
+      const gap = parseFloat(style.columnGap) || 0;
+      const gapY = parseFloat(style.rowGap) || 0;
+      const room = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const tall = row.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const size = Math.max(48, Math.floor((tall - gapY) / 2));
+      setGrid({ fit: 2 * Math.max(1, Math.floor((room + gap) / (size + gap))), size });
+    });
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [empty]);
 
   useEffect(() => window.claude.onTail((p) => p.termId === termId && apply(p)), [termId, apply]);
 
@@ -363,15 +546,17 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     const root = box.current;
     if (!root) return;
     const origin = root.getBoundingClientRect();
-    // A card's center, held inside its column's visible area so a scrolled-off card is reached at the edge.
+    // A card's center, held inside its row's visible area so a scrolled-off card is reached at the edge.
     const center = (id: string) => {
       const el = cardEls.current.get(id);
       if (!el) return null;
       const r = el.getBoundingClientRect();
       const clip = el.closest("[data-scroll]")?.getBoundingClientRect();
-      const mid = r.top + r.height / 2;
-      const y = clip ? Math.min(Math.max(mid, clip.top + 2), clip.bottom - 2) : mid;
-      return { x: r.left + r.width / 2 - origin.left, y: y - origin.top };
+      const midX = r.left + r.width / 2;
+      const midY = r.top + r.height / 2;
+      const x = clip ? Math.min(Math.max(midX, clip.left + 2), clip.right - 2) : midX;
+      const y = clip ? Math.min(Math.max(midY, clip.top + 2), clip.bottom - 2) : midY;
+      return { x: x - origin.left, y: y - origin.top };
     };
     const next: Flight[] = [];
     for (const e of t.edges) {
@@ -466,7 +651,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     />
   );
 
-  if (!claudePid && t.nodes.length <= 1)
+  if (empty)
     return (
       <div className="h-full flex items-center justify-center text-xs" style={{ color: "var(--theme-fg-muted)" }}>
         No claude running in this terminal
@@ -476,45 +661,42 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   return (
     <div ref={box} className="h-full relative flex flex-col gap-3 p-2" style={{ ...TOKENS, background: "var(--tx-canvas)" }}>
       <style>{STYLES}</style>
-      <div className="grid grid-cols-2 grid-rows-2 gap-3 flex-1 min-h-0">
-        {COLUMNS.map(({ key, label, icon: ColumnIcon, color, wide }) => {
+      <div className="flex flex-col gap-3 flex-1 min-h-0">
+        {COLUMNS.map(({ key, label, icon: ColumnIcon, color }) => {
           const list = key === "agent" ? [cols.root, ...cols.agent] : cols[key];
           return (
             <div
               key={key}
-              className={`flex flex-col min-h-0 min-w-0 ${wide ? "col-span-2" : ""}`}
+              className="relative flex-1 flex flex-row min-h-0 min-w-0"
               style={{
                 borderRadius: 12,
                 background: `linear-gradient(180deg, color-mix(in srgb, ${color} 7%, var(--tx-canvas)), color-mix(in srgb, ${color} 3%, var(--tx-canvas)))`,
                 border: `1px solid color-mix(in srgb, ${color} 18%, transparent)`,
               }}
             >
-              <div className="flex items-center gap-2 px-5 pt-4 pb-3 shrink-0">
+              {list.length > grid.fit && (
                 <span
-                  className="w-[22px] h-[22px] flex items-center justify-center"
-                  style={{ borderRadius: 6, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
+                  className="absolute top-3 right-3 z-10 text-[11px] font-semibold px-2.5 py-1 rounded-full"
+                  style={{ color: "var(--tx-text-2)", border: "1px solid var(--tx-line)", background: "var(--tx-card)" }}
                 >
-                  <ColumnIcon size={14} style={{ color }} />
+                  +{list.length - grid.fit}
                 </span>
-                <span className="text-[14px] font-semibold" style={{ color }}>
-                  {label}
-                </span>
+              )}
+              <div title={label} className="flex flex-col items-center justify-center pl-8 pr-3 shrink-0">
                 <span
-                  className="text-[11px] px-1.5 rounded-full"
-                  style={{ color: "var(--tx-text-2)", border: "1px solid var(--tx-line)" }}
+                  className="p-5 flex items-center justify-center"
+                  style={{ borderRadius: 14, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
                 >
-                  {list.length}
+                  <ColumnIcon size={34} style={{ color }} />
                 </span>
               </div>
               <div
                 data-scroll
-                className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex gap-2 px-5 pb-5 pt-1 ${
-                  wide ? "flex-row flex-wrap [&>*]:w-[240px]" : "flex-col"
-                }`}
-                // "safe" falls back to the top once a column overflows, so its first cards stay reachable.
-                style={wide ? { justifyContent: "center", alignContent: "safe center" } : { justifyContent: "safe center" }}
+                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-row flex-wrap gap-2 px-5 py-5 [&>*]:w-(--card)"
+                // "safe" falls back to the top once a row overflows, so its first cards stay reachable.
+                style={{ justifyContent: "center", alignContent: "safe center", "--card": `${grid.size}px` } as React.CSSProperties}
               >
-                {list.map(card)}
+                {list.slice(0, grid.fit).map(card)}
               </div>
             </div>
           );
@@ -524,7 +706,16 @@ export function TranscriptPanel({ termId }: { termId: string }) {
         {flights.flatMap((f) =>
           t.pulses
             .filter((p) => p.edgeId === f.id)
-            .map((p) => <PulseDot key={p.id} path={flightPath(f.a, f.b, p.id % 2 ? 1 : -1)} pulse={p} />),
+            .map((p) => {
+              const path = flightPath(f.a, f.b, p.id % 2 ? 1 : -1);
+              return (
+                <g key={p.id}>
+                  <Trail path={path} pulse={p} />
+                  <PulseDot path={path} pulse={p} />
+                  <Sparks at={p.reverse ? f.a : f.b} pulse={p} />
+                </g>
+              );
+            }),
         )}
       </svg>
     </div>

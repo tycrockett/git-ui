@@ -1016,9 +1016,13 @@ ipcMain.handle("claude:tail-start", async (_event, { termId, claudePid }) => {
   transcriptTailStarts.set(termId, start);
   transcriptTails.get(termId)?.();
   transcriptTails.delete(termId);
-  const reg = await claudeRegistry(claudePid);
+  // A fresh claude is foreground before it writes its registry, so wait for it until a newer start or a stop.
+  let reg = await claudeRegistry(claudePid);
+  while (transcriptTailStarts.get(termId) === start && !(reg?.sessionId && reg.cwd)) {
+    await new Promise((r) => setTimeout(r, 400));
+    reg = await claudeRegistry(claudePid);
+  }
   if (transcriptTailStarts.get(termId) !== start) return null;
-  if (!reg || !reg.sessionId || !reg.cwd) return null;
   const stop = tailTranscript(transcriptFile(reg.sessionId, reg.cwd), (events, replay) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("claude:tail", { termId, events, replay });
   });

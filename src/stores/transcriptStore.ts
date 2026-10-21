@@ -60,9 +60,9 @@ const COLORS: Record<PulseKind, string> = {
   spawn: "var(--theme-info)",
   read: "var(--theme-warning)",
   write: "var(--theme-success)",
-  message: "var(--theme-info)",
-  mcp: "var(--theme-info)",
-  tool: "var(--theme-info)",
+  message: "var(--theme-accent)",
+  mcp: "var(--theme-error)",
+  tool: "var(--theme-fg)",
 };
 
 const basename = (p: string) => p.split("/").pop() || p;
@@ -126,6 +126,15 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
     pulse(calls[callId].edge, false, kind);
     late.set(callId, PULSE_MS);
   };
+  // A call that carries on past its tool card to a resource, whose result comes back the same way.
+  const reach = (callId: string, toolId: string, card: Omit<CardNode, "column">) => {
+    // Reaching another tool's card (TaskOutput → Bash) leaves that card as it is.
+    if (nodes.get(card.id)?.column !== "tool") upsert({ ...card, column: "file" });
+    touch(card.id);
+    calls[callId].files = [link(toolId, card.id)];
+    pulse(calls[callId].files![0], false, calls[callId].kind, PULSE_MS);
+    late.set(callId, PULSE_MS * 2);
+  };
 
   for (const e of events) {
     when = e.at ?? now;
@@ -143,10 +152,11 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
       }
       case "read":
       case "write": {
-        const toolId = `tool:${e.tool}`;
         const fileId = `tool:${e.tool}:${e.file}`;
-        // A shell path rides on its Bash call: the Bash card already got its plane, so only Bash → path flies.
+        // A shell path rides on its Bash call: the program's card already got its plane, so only program → path flies.
         if (e.shell) {
+          const callEdge = calls[e.id] && edges.find((x) => x.id === calls[e.id].edge);
+          const toolId = callEdge ? callEdge.to : `tool:${e.tool}`;
           upsert({ id: fileId, column: "file", kind: e.tool, title: basename(e.file), detail: shortDir(e.file), file: e.file });
           touch(fileId);
           const edge = link(toolId, fileId);
@@ -156,6 +166,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
           late.set(e.id, PULSE_MS * 2);
           break;
         }
+        const toolId = `tool:${e.tool}`;
         callTool(e.from, e.id, { id: toolId, column: "tool", kind: e.tool, title: e.tool, detail: basename(e.file) }, e.type);
         upsert({ id: fileId, column: "file", kind: e.tool, title: basename(e.file), detail: shortDir(e.file), file: e.file });
         touch(fileId);
@@ -174,13 +185,26 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         pulse(link(e.from, to), false, "message");
         break;
       }
-      case "tool":
+      case "tool": {
         set(e.from, { detail: e.name });
-        callTool(e.from, e.id, { id: `tool:${e.name}`, column: "tool", kind: e.name, title: e.name, detail: e.detail || undefined }, "tool");
+        // Each shell program gets its own card, so git, tsc and sed don't all pile onto one Bash.
+        const toolId = e.program ? `tool:${e.name}:${e.program}` : `tool:${e.name}`;
+        callTool(e.from, e.id, { id: toolId, column: "tool", kind: e.name, title: e.program ?? e.name, detail: e.detail || undefined }, "tool");
+        // TaskOutput and friends reach the shell card used last, since the program that's running isn't named.
+        const shell =
+          e.resource?.id === "tool:Bash"
+            ? [...nodes.values()].filter((n) => n.column === "tool" && n.kind === "Bash").sort((a, b) => (touched[b.id] ?? 0) - (touched[a.id] ?? 0))[0]
+            : undefined;
+        const resource = shell ? { id: shell.id, title: shell.title } : e.resource;
+        if (resource) reach(e.id, toolId, { ...resource, kind: e.name });
         break;
-      case "mcp":
-        callTool(e.from, e.id, { id: `mcp:${e.server}`, column: "tool", kind: "mcp", title: e.server, detail: e.tool }, "mcp");
+      }
+      case "mcp": {
+        const serverId = `mcp:${e.server}`;
+        callTool(e.from, e.id, { id: serverId, column: "tool", kind: "mcp", title: e.server, detail: e.tool }, "mcp");
+        reach(e.id, serverId, { id: `mcp:${e.server}:${e.tool}`, kind: "mcp", title: e.tool, detail: e.server });
         break;
+      }
       case "result": {
         const call = calls[e.id];
         if (!call) break;
@@ -199,10 +223,15 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
       }
       case "turn":
         dropCalls(e.from);
+        for (const n of nodes.values())
+          if (n.column === "agent" && n.parent === e.from && !done.has(n.id)) pulse(link(e.from, n.id), false, "message");
         break;
-      case "say":
+      case "say": {
         set(e.from, { said: e.text });
+        const parent = nodes.get(e.from)?.parent;
+        if (parent) pulse(link(parent, e.from), true, "message");
         break;
+      }
       case "done": {
         dropCalls(e.from);
         done.add(e.from);

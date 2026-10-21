@@ -2,7 +2,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { shellPaths, shellWrites, tailTranscript, transcriptEvents } from "../claudeTranscript.js";
+import { shellPaths, shellProgram, shellWrites, tailTranscript, transcriptEvents } from "../claudeTranscript.js";
 import { EMPTY_TRANSCRIPT as empty, PULSE_MS, applyEvents, busy, columns, shortDir } from "./transcriptStore";
 
 let failed = 0;
@@ -31,7 +31,7 @@ is("Agent is a spawn", transcriptEvents(use("t1", "Agent", { description: "Scan"
 ]);
 is("Edit is a write", transcriptEvents(use("t2", "Edit", { file_path: "/a/b.ts" }), "t1"), [{ type: "write", from: "t1", id: "t2", tool: "Edit", file: "/a/b.ts" }]);
 is("Bash shows its whole command, not its description", transcriptEvents(use("t3", "Bash", { command: "ls -la\nrm x", description: "List files" }), "main"), [
-  { type: "tool", from: "main", id: "t3", name: "Bash", detail: "ls -la\nrm x" },
+  { type: "tool", from: "main", id: "t3", name: "Bash", detail: "ls -la\nrm x", program: "ls" },
 ]);
 is("a huge command is capped", (transcriptEvents(use("t4", "Bash", { command: "x".repeat(1000) }), "main")[0] as { detail: string }).detail.length, 400);
 is("subagent end_turn says its text, then is done", transcriptEvents(said("ok"), "t1"), [
@@ -103,8 +103,43 @@ const mcp = applyEvents(
   0,
 );
 is("an mcp call adds one server card", mcp.nodes.find((n) => n.id === "mcp:bolt")?.detail, "graphUpsert");
-is("the call pulses out and its result pulses back", mcp.pulses.map((p) => `${p.edgeId}${p.reverse ? " back" : ""}`), ["main->mcp:bolt", "main->mcp:bolt back"]);
+is("an mcp call flies agent → server → resource and back", mcp.pulses.map((p) => `${p.edgeId}${p.reverse ? " back" : ""} @${p.delay}`), [
+  "main->mcp:bolt @0",
+  "mcp:bolt->mcp:bolt:graphUpsert @500",
+  "mcp:bolt->mcp:bolt:graphUpsert back @1000",
+  "main->mcp:bolt back @1500",
+]);
 is("a returned call is forgotten", mcp.calls, {});
+
+const reached = (name: string, input: object) => (transcriptEvents(use("x1", name, input), "main")[0] as { resource?: { id: string } }).resource?.id;
+is("WebFetch reaches its host", reached("WebFetch", { url: "https://docs.anthropic.com/en/api", prompt: "x" }), "web:docs.anthropic.com");
+is("WebSearch reaches the search", reached("WebSearch", { query: "jotai" }), "web:search");
+is("Skill reaches its skill", reached("Skill", { skill: "ponytail" }), "skill:ponytail");
+is("AskUserQuestion and ExitPlanMode reach the user", [reached("AskUserQuestion", {}), reached("ExitPlanMode", {})], ["user", "user"]);
+is("TodoWrite and TaskCreate reach the task list", [reached("TodoWrite", {}), reached("TaskCreate", {})], ["tasks", "tasks"]);
+is("Bash reaches nothing", reached("Bash", { command: "ls" }), undefined);
+is("EnterPlanMode reaches the user", reached("EnterPlanMode", {}), "user");
+is("TaskOutput and TaskStop reach Bash", [reached("TaskOutput", { task_id: "b1" }), reached("TaskStop", { task_id: "b1" })], ["tool:Bash", "tool:Bash"]);
+is("LSP reads the file it queries", transcriptEvents({ ...use("l1", "LSP", { operation: "hover", filePath: "src/a.ts", line: 1, character: 1 }), cwd: "/repo" }, "main"), [
+  { type: "read", from: "main", id: "l1", tool: "LSP", file: "/repo/src/a.ts" },
+]);
+const polled = applyEvents(empty, [
+  { type: "tool", from: "main", id: "b1", name: "Bash", detail: "npm start" },
+  { type: "tool", from: "main", id: "o1", name: "TaskOutput", detail: "", resource: { id: "tool:Bash", title: "Bash" } },
+], 0);
+is("TaskOutput flies on to the Bash card", polled.pulses.map((p) => p.edgeId), ["main->tool:Bash", "main->tool:TaskOutput", "tool:TaskOutput->tool:Bash"]);
+is("the Bash card stays a tool and keeps its command", [columns(polled).tool.some((n) => n.id === "tool:Bash"), polled.nodes.find((n) => n.id === "tool:Bash")?.detail], [true, "npm start"]);
+const asked = applyEvents(empty, [
+  { type: "tool", from: "main", id: "q1", name: "AskUserQuestion", detail: "", resource: { id: "user", title: "You" } },
+  { type: "result", from: "main", id: "q1" },
+], 0);
+is("a tool with a resource flies on to it and back", asked.pulses.map((p) => `${p.edgeId}${p.reverse ? " back" : ""} @${p.delay}`), [
+  "main->tool:AskUserQuestion @0",
+  "tool:AskUserQuestion->user @500",
+  "tool:AskUserQuestion->user back @1000",
+  "main->tool:AskUserQuestion back @1500",
+]);
+is("the resource is a files / resources card", columns(asked).file.map((n) => n.id), ["user"]);
 
 // --- columns ---
 
@@ -124,13 +159,13 @@ const board = applyEvents(
 const ids = (cs: { id: string }[]) => cs.map((c) => c.id);
 const cols = columns(board);
 is("claude is the root", cols.root.id, "main");
-is("files newest first, keyed by tool + file", ids(cols.file), ["tool:Edit:/a/two.ts", "tool:Read:/a/one.ts"]);
+is("files newest first, keyed by tool + file", ids(cols.file), ["mcp:linear:list_issues", "mcp:bolt:graphUpsert", "tool:Edit:/a/two.ts", "tool:Read:/a/one.ts"]);
 is("agents newest first", ids(cols.agent), ["t2", "t1"]);
 is("tools and mcp servers share a column, newest first", ids(cols.tool), ["mcp:linear", "mcp:bolt", "tool:Edit", "tool:Read"]);
 const again = columns(applyEvents(board, [{ type: "read", from: "t1", id: "r2", tool: "Read", file: "/a/one.ts" }], 0));
-is("touching an old file moves it to the top", ids(again.file), ["tool:Read:/a/one.ts", "tool:Edit:/a/two.ts"]);
+is("touching an old file moves it to the top", ids(again.file), ["tool:Read:/a/one.ts", "mcp:linear:list_issues", "mcp:bolt:graphUpsert", "tool:Edit:/a/two.ts"]);
 const both = columns(applyEvents(board, [{ type: "write", from: "t1", id: "w2", tool: "Edit", file: "/a/one.ts" }], 0));
-is("each tool + file pair is its own card", ids(both.file), ["tool:Edit:/a/one.ts", "tool:Edit:/a/two.ts", "tool:Read:/a/one.ts"]);
+is("each tool + file pair is its own card", ids(both.file), ["tool:Edit:/a/one.ts", "mcp:linear:list_issues", "mcp:bolt:graphUpsert", "tool:Edit:/a/two.ts", "tool:Read:/a/one.ts"]);
 const shell = applyEvents(
   board,
   [
@@ -197,6 +232,11 @@ is("parallel planes from one card trail by a random gap", gap[0] === 0 && gap[1]
 const talked = applyEvents(board, [{ type: "say", from: "t1", text: "Now the store." }], 0);
 is("say sets the card's text", talked.nodes.find((n) => n.id === "t1")?.said, "Now the store.");
 is("say moves the agent to the top", ids(columns(talked).agent)[0], "t1");
+is("say flies from the agent back to its parent", talked.pulses.slice(board.pulses.length).map((p) => `${p.edgeId} ${p.reverse}`), ["main->t1 true"]);
+is("main saying something flies nothing", applyEvents(board, [{ type: "say", from: "main", text: "ok" }], 0).pulses.length, board.pulses.length);
+const prompted = applyEvents(running, [{ type: "turn", from: "main" }], 0);
+is("a new turn flies to each running agent", prompted.pulses.slice(running.pulses.length).map((p) => p.edgeId), ["main->t1"]);
+is("a finished agent gets no turn plane", applyEvents(finished, [{ type: "turn", from: "main" }], 0).pulses.length, finished.pulses.length);
 
 is("a file card shows its last two folders", shortDir("/Users/me/repo/src/stores/a.ts"), "src/stores");
 is("a shallow file shows what it has", shortDir("/a.ts"), "");
@@ -204,7 +244,7 @@ is("a shallow file shows what it has", shortDir("/a.ts"), "");
 const stamped = transcriptEvents({ ...use("s1", "Bash", { command: "ls" }), timestamp: "2026-10-20T17:00:00.000Z" }, "main");
 is("an event carries its record's time", stamped[0].at, Date.parse("2026-10-20T17:00:00.000Z"));
 const aged = applyEvents(empty, stamped, Date.parse("2026-10-20T17:05:00.000Z"));
-is("a card's time is when it happened, not when it was replayed", aged.seenAt["tool:Bash"], Date.parse("2026-10-20T17:00:00.000Z"));
+is("a card's time is when it happened, not when it was replayed", aged.seenAt["tool:Bash:ls"], Date.parse("2026-10-20T17:00:00.000Z"));
 is("an event without a time falls back to now", applyEvents(empty, [{ type: "tool", from: "main", id: "x", name: "Bash", detail: "" }], 42).seenAt["tool:Bash"], 42);
 
 // --- files a shell command writes ---
@@ -226,24 +266,40 @@ is("~ is home", shellWrites("echo x > ~/n.txt", cwd)[0].endsWith("/n.txt") && !s
 
 const bashRec = { ...use("b9", "Bash", { command: "sed -i '' 's/a/b/' src/x.ts" }), cwd };
 is("a Bash call that writes is a tool, then a shell write", transcriptEvents(bashRec, "main"), [
-  { type: "tool", from: "main", id: "b9", name: "Bash", detail: "sed -i '' 's/a/b/' src/x.ts" },
+  { type: "tool", from: "main", id: "b9", name: "Bash", detail: "sed -i '' 's/a/b/' src/x.ts", program: "sed" },
   { type: "write", from: "main", id: "b9", tool: "Bash", file: "/repo/src/x.ts", shell: true },
 ]);
 const shelled = applyEvents(empty, transcriptEvents(bashRec, "main") as TranscriptEvent[], 0);
-is("the shell write's file hangs off the Bash card", shelled.edges.map((e) => e.id), ["main->tool:Bash", "tool:Bash->tool:Bash:/repo/src/x.ts"]);
-is("the Bash card keeps its command", shelled.nodes.find((n) => n.id === "tool:Bash")?.detail, "sed -i '' 's/a/b/' src/x.ts");
-is("planes: agent → Bash, then Bash → file", shelled.pulses.map((p) => `${p.edgeId} @${p.delay}`), ["main->tool:Bash @0", "tool:Bash->tool:Bash:/repo/src/x.ts @500"]);
+is("the shell write's file hangs off the Bash card", shelled.edges.map((e) => e.id), ["main->tool:Bash:sed", "tool:Bash:sed->tool:Bash:/repo/src/x.ts"]);
+is("the Bash card keeps its command", shelled.nodes.find((n) => n.id === "tool:Bash:sed")?.detail, "sed -i '' 's/a/b/' src/x.ts");
+is("planes: agent → Bash, then Bash → file", shelled.pulses.map((p) => `${p.edgeId} @${p.delay}`), ["main->tool:Bash:sed @0", "tool:Bash:sed->tool:Bash:/repo/src/x.ts @500"]);
 const shellDone = applyEvents(shelled, [{ type: "result", from: "main", id: "b9" }], 0);
 is("its result frees the Bash card and the file", busy(shellDone).size, 0);
 const twoRec = { ...use("b8", "Bash", { command: "echo a > x.ts && echo b > y.ts" }), cwd };
 const two = applyEvents(empty, transcriptEvents(twoRec, "main") as TranscriptEvent[], 0);
-is("two shell writes keep both files busy", [...busy(two)].sort(), ["tool:Bash", "tool:Bash:/repo/x.ts", "tool:Bash:/repo/y.ts"]);
+is("two shell writes keep both files busy", [...busy(two)].sort(), ["tool:Bash:/repo/x.ts", "tool:Bash:/repo/y.ts", "tool:Bash:echo"]);
 const twoDone = applyEvents(two, [{ type: "result", from: "main", id: "b8" }], 0);
 is("both files fly back, then Bash to the agent", twoDone.pulses.slice(two.pulses.length).map((p) => `${p.edgeId} @${p.delay}`), [
-  "tool:Bash->tool:Bash:/repo/x.ts @0",
-  "tool:Bash->tool:Bash:/repo/y.ts @0",
-  "main->tool:Bash @500",
+  "tool:Bash:echo->tool:Bash:/repo/x.ts @0",
+  "tool:Bash:echo->tool:Bash:/repo/y.ts @0",
+  "main->tool:Bash:echo @500",
 ]);
+
+is("a shell command's program skips cd, VAR= and npx", [
+  shellProgram("git status"),
+  shellProgram("cd pkg && cat b.ts"),
+  shellProgram("FOO=1 npx -y tsc -p ."),
+  shellProgram("/usr/bin/git log"),
+  shellProgram("(cd x && make)"),
+  shellProgram("cd x"),
+], ["git", "cat", "tsc", "git", "make", null]);
+const twoPrograms = applyEvents(empty, [
+  { type: "tool", from: "main", id: "p1", name: "Bash", detail: "git status", program: "git" },
+  { type: "tool", from: "main", id: "p2", name: "Bash", detail: "npx tsc", program: "tsc" },
+], 0);
+is("each program gets its own card", columns(twoPrograms).tool.map((n) => n.title), ["tsc", "git"]);
+const latest = applyEvents(twoPrograms, [{ type: "tool", from: "main", id: "o2", name: "TaskOutput", detail: "", resource: { id: "tool:Bash", title: "Bash" } }], 0);
+is("TaskOutput reaches the shell card used last", latest.calls.o2.files, ["tool:TaskOutput->tool:Bash:tsc"]);
 
 // --- files and folders a shell command names ---
 
@@ -267,19 +323,25 @@ is("a Bash call that reads is a tool, then a shell read per path", readEvents.sl
   `read:${join(repo, "pkg")}`,
   `read:${join(repo, "pkg/b.ts")}`,
 ]);
+const grepEvents = transcriptEvents({ ...use("g1", "Grep", { pattern: "x", path: "pkg" }), cwd: repo }, "main") as TranscriptEvent[];
+is("a Grep is a tool, then a read of the folder it searched", grepEvents.map((e) => e.type), ["tool", "read"]);
+is("Grep flies on to its folder", applyEvents(empty, grepEvents, 0).pulses.map((p) => p.edgeId), ["main->tool:Grep", `tool:Grep->tool:Grep:${join(repo, "pkg")}`]);
+const globEvents = transcriptEvents({ ...use("g2", "Glob", { pattern: "*.ts" }), cwd: repo }, "main") as TranscriptEvent[];
+is("a Glob with no path searches the cwd", (globEvents[1] as { file: string }).file, repo);
+is("a missing search path flies nowhere", transcriptEvents({ ...use("g3", "Grep", { pattern: "x", path: "nope" }), cwd: repo }, "main").length, 1);
 const reading = applyEvents(empty, readEvents, 0);
 is("read paths hang off the Bash card", reading.edges.length, 3);
 is("a plane leaves Bash for each read path", reading.pulses.map((p) => p.edgeId), [
-  "main->tool:Bash",
-  `tool:Bash->tool:Bash:${join(repo, "pkg")}`,
-  `tool:Bash->tool:Bash:${join(repo, "pkg/b.ts")}`,
+  "main->tool:Bash:cat",
+  `tool:Bash:cat->tool:Bash:${join(repo, "pkg")}`,
+  `tool:Bash:cat->tool:Bash:${join(repo, "pkg/b.ts")}`,
 ]);
 is("the second leaves Bash after the first", reading.pulses[2].delay > reading.pulses[1].delay, true);
 const readDone = applyEvents(reading, [{ type: "result", from: "main", id: "r1" }], 0);
 is("its result flies back from every path, then to the agent", readDone.pulses.slice(reading.pulses.length).map((p) => `${p.edgeId} ${p.reverse}`), [
-  `tool:Bash->tool:Bash:${join(repo, "pkg")} true`,
-  `tool:Bash->tool:Bash:${join(repo, "pkg/b.ts")} true`,
-  "main->tool:Bash true",
+  `tool:Bash:cat->tool:Bash:${join(repo, "pkg")} true`,
+  `tool:Bash:cat->tool:Bash:${join(repo, "pkg/b.ts")} true`,
+  "main->tool:Bash:cat true",
 ]);
 is("its result frees the Bash card and its paths", busy(readDone).size, 0);
 
