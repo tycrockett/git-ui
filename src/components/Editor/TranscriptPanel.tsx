@@ -237,12 +237,12 @@ function hitAnimation(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnima
   ];
 }
 
-// The card has room for two lines, so show the end of what was said, not the start.
+// The card has room for one line, so show the end of what was said, not the start.
 const lastLines = (text: string) =>
   text
     .split("\n")
     .filter((l) => l.trim())
-    .slice(-2)
+    .slice(-1)
     .join(" ")
     .slice(-160);
 
@@ -344,14 +344,14 @@ function Card({
         )}
         {card.detail && (
           <span
-            className={`font-mono text-[9.35px] ${card.column === "tool" ? "whitespace-pre-wrap break-all line-clamp-3" : "truncate"}`}
+            className="font-mono text-[9.35px] truncate"
             style={{ color: "var(--tx-text-2)" }}
           >
             {card.detail}
           </span>
         )}
         {card.said && (
-          <span title={card.said} className="line-clamp-2 text-[9.35px]" style={{ color: "var(--tx-text-2)" }}>
+          <span title={card.said} className="truncate text-[9.35px]" style={{ color: "var(--tx-text-2)" }}>
             {lastLines(card.said)}
           </span>
         )}
