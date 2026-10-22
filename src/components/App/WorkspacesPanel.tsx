@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
@@ -110,7 +110,10 @@ const CountBadge = ({ count, of, color }: { count: number; of?: number; color?: 
 // terminal chip reads its status out of terminalStatusAtom.
 type PrChip = { id: string; isPr: true };
 
-type Chip = WorkspaceTerminal | WorkspaceWeb | WorkspacePanel | PrChip;
+// One per send waiting on a terminal to reach its prompt, listed under that terminal.
+type QueuedChip = { id: string; queued: string };
+
+type Chip = WorkspaceTerminal | WorkspaceWeb | WorkspacePanel | PrChip | QueuedChip;
 
 // GitHub's own greens, not the theme's, so the badge reads as "this is GitHub"
 // the way the web chip's blue reads as "this is a browser" — and either way it
@@ -689,18 +692,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               />
             )}
             <span className="truncate min-w-0 text-sm">{tab.name}</span>
-            {(terminalsByWs[tab.path] ?? [])
-              .flatMap((t) => pendingSends[t.sessionId] ?? [])
-              .map((text, i) => (
-                <span
-                  key={i}
-                  className="flex-shrink-0 rounded px-1 text-[10px] leading-none"
-                  title={text}
-                  style={{ background: "var(--theme-accent)", color: "var(--theme-bg)", fontWeight: 400 }}
-                >
-                  queued
-                </span>
-              ))}
           </div>
         </div>
         {showBranch && (
@@ -748,6 +739,20 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       </div>
     );
   };
+
+  const renderQueued = (c: QueuedChip) => (
+    <div data-chip-id={c.id} title={c.queued} className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px]">
+      <span
+        className="flex items-center justify-center flex-shrink-0 rounded-[3px]"
+        style={{ width: 12, height: 12, background: "var(--theme-accent)", color: "var(--theme-bg)" }}
+      >
+        <ClockIcon size={9} weight="bold" />
+      </span>
+      <span className="truncate text-xs" style={{ color: "var(--chip-fg, var(--theme-fg-muted))" }}>
+        queued · {c.queued}
+      </span>
+    </div>
+  );
 
   // Same chip shape as a terminal, but a static blue badge — deliberately outside
   // termBg's amber/accent/green range so it never reads as a terminal status.
@@ -818,7 +823,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     // Only ever true for a workspace with nothing running -- one with terminals resolves
     // to its chips instead, and they carry their own ring.
     const wsSelected = selectedWorkspaces.includes(tab.path);
-    const chips: Chip[] = [...(pr ? [{ id: `pr:${pr.number}`, isPr: true as const }] : []), ...terms, ...webs, ...panels];
+    const queued = terms.flatMap((t) => [t, ...(pendingSends[t.sessionId] ?? []).map((text, i) => ({ id: `queued:${t.sessionId}:${i}`, queued: text }))]);
+    const chips: Chip[] = [...(pr ? [{ id: `pr:${pr.number}`, isPr: true as const }] : []), ...queued, ...webs, ...panels];
     return (
       <div
         key={tab.path}
@@ -875,6 +881,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           renderChip={(c) =>
             "isPr" in c
               ? renderPr(tab.path)
+              : "queued" in c
+                ? renderQueued(c)
               : "sessionId" in c
                 ? renderTerminal(tab.path, c, terms.indexOf(c))
                 : "mode" in c
