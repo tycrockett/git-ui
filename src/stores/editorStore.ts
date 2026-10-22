@@ -19,7 +19,7 @@ import {
   type PaneAction,
 } from "../services/panes/paneActions";
 
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "bolt" | "web" | "fleet" | "boltManager" | "repoConfig" | "none";
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image" | "changes" | "bolt" | "web" | "fleet" | "boltManager" | "transcripts" | "repoConfig" | "none";
 
 type EditorState = {
   mode: EditorMode;

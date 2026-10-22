@@ -34,6 +34,7 @@ import { BoltTab } from "./BoltTab";
 import { BoltManagerPage } from "./BoltManagerPage";
 import { WebTab } from "./WebTab";
 import { FleetPage } from "./FleetPage";
+import { TranscriptsPage } from "./TranscriptsPage";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { ErrorBoundary } from "../ErrorBoundary";
 import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Globe, Link as LinkIcon } from "@phosphor-icons/react";
@@ -310,6 +311,8 @@ export function EditorGroup({ group, isActive, isLast }: EditorGroupProps) {
                     ? "Board"
                     : tab.mode === "boltManager"
                       ? "Scripts"
+                    : tab.mode === "transcripts"
+                      ? "Transcripts"
                     : tab.mode === "web"
                       ? webTabLabel(tab.url || "")
                       : isPanelMode(tab.mode)
@@ -549,6 +552,11 @@ export function EditorGroup({ group, isActive, isLast }: EditorGroupProps) {
             .filter((tab) => tab.mode === "boltManager")
             .map((tab) => (
               <BoltManagerPage key={tab.id} visible={activeTab?.id === tab.id} />
+            ))}
+          {group.tabs
+            .filter((tab) => tab.mode === "transcripts")
+            .map((tab) => (
+              <TranscriptsPage key={tab.id} visible={activeTab?.id === tab.id} />
             ))}
           {/* Always mounted: a remount would re-parent the borrowed xterms and drop the chat. */}
           {group.tabs
