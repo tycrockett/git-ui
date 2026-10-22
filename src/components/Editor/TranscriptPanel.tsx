@@ -489,7 +489,8 @@ function Sparks({ at, pulse, ms }: { at: Point; pulse: Pulse; ms: number }) {
 
 // One of main's tool calls still waiting on its result; out and back are the planes that fly from and to it.
 // agent is set on a spawn: the dot morphs into that agent's card instead of waiting on a result.
-type Dot = { id: string; edge: string; color: string; out?: number; gone?: boolean; back?: Pulse; agent?: string };
+// message is set on a plane with no call behind it: the dot waits for the next plane back on its edge.
+type Dot = { id: string; edge: string; color: string; out?: number; gone?: boolean; back?: Pulse; agent?: string; message?: boolean };
 
 function CallDot({
   dot,
@@ -712,22 +713,41 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   // Each card animates with the newest plane that lands on it: the target going out, the source coming back.
   const dotList = useRef<Dot[]>([]);
   const spawned = useRef(new Set<number>());
+  const flown = useRef(new Set<number>());
   const [dropped, setDropped] = useState(0);
   const dots = useMemo(() => {
     const pending = new Map(Object.entries(t.calls).filter(([, c]) => c.edge.startsWith("main->")));
-    const latest = (edge: string, reverse: boolean, after = -1) =>
-      [...t.pulses].reverse().find((p) => p.edgeId === edge && p.reverse === reverse && p.id > after);
-    const next = dotList.current.map((d) =>
-      d.gone || d.agent || pending.has(d.id) ? d : { ...d, gone: true, back: latest(d.edge, true, d.out) },
-    );
+    const claimed = new Set(dotList.current.flatMap((d) => (d.back ? [d.back.id] : [])));
+    // Two dots on one edge each take their own plane back, oldest first.
+    const take = (edge: string, after = -1) => {
+      const p = t.pulses.find((x) => x.edgeId === edge && x.reverse && x.id > after && !claimed.has(x.id));
+      if (p) claimed.add(p.id);
+      return p;
+    };
+    const next = dotList.current.map((d) => {
+      if (d.gone || d.agent) return d;
+      if (d.message) {
+        const back = take(d.edge, d.out);
+        return back ? { ...d, gone: true, back } : d;
+      }
+      return pending.has(d.id) ? d : { ...d, gone: true, back: take(d.edge, d.out) };
+    });
     for (const [id, c] of pending) {
       if (next.some((d) => d.id === id)) continue;
-      next.push({ id, edge: c.edge, color: COLORS[c.kind], out: latest(c.edge, false)?.id });
+      const out = [...t.pulses].reverse().find((p) => p.edgeId === c.edge && !p.reverse && !flown.current.has(p.id));
+      if (out) flown.current.add(out.id);
+      next.push({ id, edge: c.edge, color: COLORS[c.kind], out: out?.id });
     }
     for (const p of t.pulses) {
       if (p.kind !== "spawn" || p.reverse || !p.edgeId.startsWith("main->") || spawned.current.has(p.id)) continue;
       spawned.current.add(p.id);
       next.push({ id: `spawn:${p.id}`, edge: p.edgeId, color: p.color, out: p.id, agent: p.edgeId.slice("main->".length) });
+    }
+    // ponytail: a message to an agent that never answers keeps its dot until the panel remounts.
+    for (const p of t.pulses) {
+      if (p.kind === "spawn" || p.reverse || !p.edgeId.startsWith("main->") || flown.current.has(p.id)) continue;
+      flown.current.add(p.id);
+      next.push({ id: `message:${p.id}`, edge: p.edgeId, color: p.color, out: p.id, message: true });
     }
     dotList.current = next;
     return next;

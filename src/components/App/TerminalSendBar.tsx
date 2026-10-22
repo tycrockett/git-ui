@@ -66,9 +66,8 @@ export const TerminalSendBar: React.FC = () => {
     el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
   }, [text]);
 
-  const queued = Object.values(pending).reduce((n, q) => n + q.length, 0);
   const count = ids.length + spawn.length;
-  if (count === 0 && queued === 0) return null;
+  if (count === 0) return null;
 
   const chips: { key: string; kind: keyof typeof CHIP; label: string }[] = [
     ...ids.map((id) => {
@@ -100,7 +99,7 @@ export const TerminalSendBar: React.FC = () => {
       >
         <div className="flex items-center gap-2 pb-2">
           <span className="flex-shrink-0 text-[11px] font-semibold" style={{ color: "#ffffff" }}>
-            {count > 0 ? `${count} selected` : `${queued} queued`}
+            {count} selected
           </span>
           <div className="flex flex-wrap items-center gap-1 min-w-0">
             {chips.map((c) => (

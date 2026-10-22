@@ -11,6 +11,7 @@ import { TerminalChip } from "./TerminalChip";
 import { FleetRow } from "./FleetRow";
 import { composeRequestAtom, hubTargetsAtom } from "../../stores/fleetStore";
 import {
+  pendingSendsAtom,
   selectedWorkspacesAtom,
   toggleWorkspaceAtom,
 } from "../../stores/terminalSendStore";
@@ -332,6 +333,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const webTabsByWs = useAtomValue(webTabsByWorkspaceAtom);
   const panelTabsByWs = useAtomValue(panelTabsByWorkspaceAtom);
   const termStatus = useAtomValue(terminalStatusAtom);
+  const pendingSends = useAtomValue(pendingSendsAtom);
   // settings.directory does not move for the fleet, so the workspace it came from stays lit.
   const onFleet = useAtomValue(liveColumnsDirAtom) === FLEET_DIR;
   const selectedWorkspaces = useAtomValue(selectedWorkspacesAtom);
@@ -687,6 +689,18 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               />
             )}
             <span className="truncate min-w-0 text-sm">{tab.name}</span>
+            {(terminalsByWs[tab.path] ?? [])
+              .flatMap((t) => pendingSends[t.sessionId] ?? [])
+              .map((text, i) => (
+                <span
+                  key={i}
+                  className="flex-shrink-0 rounded px-1 text-[10px] leading-none"
+                  title={text}
+                  style={{ background: "var(--theme-accent)", color: "var(--theme-bg)", fontWeight: 400 }}
+                >
+                  queued
+                </span>
+              ))}
           </div>
         </div>
         {showBranch && (
