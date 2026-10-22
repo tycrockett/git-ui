@@ -149,7 +149,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
     touch(e.from);
     switch (e.type) {
       case "spawn": {
-        upsert({ id: e.id, column: "agent", title: e.title, kind: e.kind, parent: e.from });
+        upsert({ id: e.id, column: "agent", title: e.title, kind: e.kind, parent: e.from, detail: e.detail });
         if (e.name) names[e.name] = e.id;
         if (e.from !== "main") edges = edges.filter((x) => x.id !== `main->${e.id}`);
         touch(e.id);
@@ -218,6 +218,8 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         break;
       }
       case "result": {
+        // A background shell's later TaskOutput and KillShell name it by its task id.
+        if (e.task) names[e.task] = e.id;
         const call = calls[e.id];
         if (!call) break;
         delete calls[e.id];
@@ -244,6 +246,8 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         break;
       }
       case "done": {
+        // A background agent finishes in its own transcript and again in the notification to main.
+        if (done.has(e.from)) break;
         dropCalls(e.from);
         done.add(e.from);
         set(e.from, { detail: undefined });

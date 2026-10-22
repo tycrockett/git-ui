@@ -38,6 +38,20 @@ is("subagent end_turn says its text, then is done", transcriptEvents(said("ok"),
   { type: "say", from: "t1", text: "ok" },
   { type: "done", from: "t1" },
 ]);
+
+{
+  const bg = transcriptEvents(use("s1", "Bash", { command: "npm run dev", description: "Dev server", run_in_background: true }), "main");
+  is("a background Bash is a shell agent", bg, [{ type: "spawn", from: "main", id: "s1", title: "Dev server", kind: "shell", detail: "npm run dev" }]);
+  const started = { type: "user", toolUseResult: { backgroundTaskId: "b9" }, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "s1", content: "running" }] } };
+  const poll = transcriptEvents(use("s2", "BashOutput", { bash_id: "b9" }), "main");
+  is("polling a background shell messages it", poll, [{ type: "message", from: "main", id: "s2", to: "b9" }]);
+  const note = { type: "user", message: { role: "user", content: "<task-notification>\n<task-id>b9</task-id>\n<tool-use-id>s1</tool-use-id>\n<status>completed</status>" } };
+  is("its notification finishes it, not a new turn", transcriptEvents(note, "main"), [{ type: "done", from: "s1" }]);
+  const t = applyEvents(empty, [...bg, ...transcriptEvents(started, "main"), ...poll], 0);
+  is("the shell card sits with the agents", t.nodes.find((n) => n.id === "s1")?.column, "agent");
+  is("the poll flies to the shell card", t.calls.s2?.edge, "main->s1");
+  is("the shell is done once notified", applyEvents(t, transcriptEvents(note, "main"), 0).done, ["s1"]);
+}
 is("main end_turn only says", transcriptEvents(said("ok"), "main"), [{ type: "say", from: "main", text: "ok" }]);
 is("blank text and thinking say nothing", transcriptEvents({
   type: "assistant",
@@ -119,7 +133,7 @@ is("AskUserQuestion and ExitPlanMode reach the user", [reached("AskUserQuestion"
 is("TodoWrite and TaskCreate reach the task list", [reached("TodoWrite", {}), reached("TaskCreate", {})], ["tasks", "tasks"]);
 is("Bash reaches nothing", reached("Bash", { command: "ls" }), undefined);
 is("EnterPlanMode reaches the user", reached("EnterPlanMode", {}), "user");
-is("TaskOutput and TaskStop reach Bash", [reached("TaskOutput", { task_id: "b1" }), reached("TaskStop", { task_id: "b1" })], ["tool:Bash", "tool:Bash"]);
+is("TaskOutput and TaskStop with no task id reach Bash", [reached("TaskOutput", {}), reached("TaskStop", {})], ["tool:Bash", "tool:Bash"]);
 is("LSP reads the file it queries", transcriptEvents({ ...use("l1", "LSP", { operation: "hover", filePath: "src/a.ts", line: 1, character: 1 }), cwd: "/repo" }, "main"), [
   { type: "read", from: "main", id: "l1", tool: "LSP", file: "/repo/src/a.ts" },
 ]);

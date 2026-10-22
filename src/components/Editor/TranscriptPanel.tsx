@@ -184,6 +184,7 @@ const PROGRAM_ICONS: Record<string, Icon> = {
 
 const AGENT_ICONS: Record<string, Icon> = {
   Plan: MapTrifold,
+  shell: Terminal,
 };
 
 const FILE_ICONS: Record<string, Icon> = {
