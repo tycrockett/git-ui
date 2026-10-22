@@ -25,7 +25,7 @@ export type PulseKind = "spawn" | "read" | "write" | "message" | "mcp" | "tool";
 export type Pulse = { id: number; edgeId: string; reverse: boolean; kind: PulseKind; color: string; at: number; delay: number };
 
 // A call waiting on its result: the agent → tool edge, plus the tool → file edges for a read or write.
-export type Call = { edge: string; files?: string[]; kind: "read" | "write" | "tool" | "mcp" };
+export type Call = { edge: string; files?: string[]; kind: "read" | "write" | "tool" | "mcp" | "message" };
 
 export type Transcript = {
   // In order of first appearance, which is the order each column stacks in.
@@ -184,7 +184,13 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         const to = names[e.to] ?? (nodes.has(e.to) ? e.to : null);
         if (!to) break;
         touch(to);
-        pulse(link(e.from, to), false, "message");
+        const edge = link(e.from, to);
+        pulse(edge, false, "message");
+        // SendMessage's own result is the plane back, so the sender's dot doesn't wait on the agent to talk.
+        if (e.id) {
+          calls[e.id] = { edge, kind: "message" };
+          late.set(e.id, PULSE_MS);
+        }
         break;
       }
       case "tool": {
@@ -225,8 +231,6 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
       }
       case "turn":
         dropCalls(e.from);
-        for (const n of nodes.values())
-          if (n.column === "agent" && n.parent === e.from && !done.has(n.id)) pulse(link(e.from, n.id), false, "message");
         break;
       case "say": {
         set(e.from, { said: e.text });

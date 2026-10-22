@@ -500,6 +500,7 @@ function CallDot({
   onRef,
   onPlace,
   onGone,
+  onPop,
   target,
   stage,
 }: {
@@ -512,6 +513,7 @@ function CallDot({
   onRef: (el: HTMLElement | null) => void;
   onPlace: (id: string, place: ((p: Point) => void) | null) => void;
   onGone: (id: string) => void;
+  onPop: (id: string) => void;
 }) {
   const wrap = useRef<HTMLSpanElement>(null);
   const ball = useRef<HTMLSpanElement>(null);
@@ -586,6 +588,7 @@ function CallDot({
     let done: ReturnType<typeof setTimeout>;
     const pop = setTimeout(() => {
       if (wrap.current) confetti(wrap.current);
+      onPop(dot.id);
       const out = { duration: 250, easing: "ease-out", fill: "forwards" } as const;
       ball.current?.animate([{ transform: "none", opacity: 1 }, { transform: "scale(2.4)", opacity: 0 }], out);
       line.current?.animate([{ opacity: 1 }, { opacity: 0 }], out);
@@ -595,7 +598,7 @@ function CallDot({
       clearTimeout(pop);
       clearTimeout(done);
     };
-  }, [gone, back, ms, dot.id, onGone]);
+  }, [gone, back, ms, dot.id, onGone, onPop]);
   return (
     <>
       <svg ref={line} className="absolute left-0 top-0 w-px h-px overflow-visible pointer-events-none">
@@ -779,6 +782,22 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     return b;
   };
   const cardEl = useCallback((id: string) => cardEls.current.get(id), []);
+  // A popping dot shoves its neighbours out; the spring brings them back.
+  const wake = useRef(() => {});
+  const blast = useCallback((id: string) => {
+    const at = sim.current.get(id);
+    if (!at) return;
+    for (const [other, b] of sim.current) {
+      if (other === id) continue;
+      const dx = b.x - at.x;
+      const dy = b.y - at.y;
+      const d = Math.hypot(dx, dy) || 0.01;
+      const push = 7 * Math.max(0, 1 - d / 70);
+      b.vx += (dx / d) * push;
+      b.vy += (dy / d) * push;
+    }
+    wake.current();
+  }, []);
   const dotFor = (p: Pulse) => dots.find((d) => (p.reverse ? d.back?.id === p.id : d.out === p.id));
 
   const hits = useMemo(() => {
@@ -878,6 +897,10 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       if (moving) frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
+    wake.current = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(step);
+    };
     return () => cancelAnimationFrame(frame);
   }, [dots, grid.big, measure]);
 
@@ -1013,6 +1036,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                           onRef={(el) => (el ? dotEls.current.set(d.id, el) : dotEls.current.delete(d.id))}
                           onPlace={place}
                           onGone={dropDot}
+                          onPop={blast}
                           target={cardEl}
                           stage={box.current}
                         />

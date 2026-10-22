@@ -183,7 +183,7 @@ function toolEvents(rec, from) {
       out.push({ type: "read", from, id: b.id, tool: b.name, file: path.resolve(rec.cwd || "/", input.filePath) });
     else if (WRITE_TOOLS.has(b.name) && (input.file_path || input.notebook_path))
       out.push({ type: "write", from, id: b.id, tool: b.name, file: input.file_path || input.notebook_path });
-    else if (b.name === "SendMessage" && input.to) out.push({ type: "message", from, to: String(input.to) });
+    else if (b.name === "SendMessage" && input.to) out.push({ type: "message", from, id: b.id, to: String(input.to) });
     else if (b.name?.startsWith("mcp__")) {
       const [, server, ...tool] = b.name.split("__");
       out.push({ type: "mcp", from, id: b.id, server, tool: tool.join("__") });

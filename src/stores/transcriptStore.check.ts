@@ -239,8 +239,9 @@ is("say moves the agent to the top", ids(columns(talked).agent)[0], "t1");
 is("say flies from the agent back to its parent", talked.pulses.slice(board.pulses.length).map((p) => `${p.edgeId} ${p.reverse}`), ["main->t1 true"]);
 is("main saying something flies nothing", applyEvents(board, [{ type: "say", from: "main", text: "ok" }], 0).pulses.length, board.pulses.length);
 const prompted = applyEvents(running, [{ type: "turn", from: "main" }], 0);
-is("a new turn flies to each running agent", prompted.pulses.slice(running.pulses.length).map((p) => p.edgeId), ["main->t1"]);
-is("a finished agent gets no turn plane", applyEvents(finished, [{ type: "turn", from: "main" }], 0).pulses.length, finished.pulses.length);
+is("a new turn flies nothing", prompted.pulses.length, running.pulses.length);
+const messaged = applyEvents(board, [{ type: "message", from: "main", id: "s1", to: "t1" }, { type: "result", from: "main", id: "s1" }], 0);
+is("a SendMessage result flies back to main", messaged.pulses.slice(board.pulses.length).map((p) => `${p.edgeId} ${p.reverse}`), ["main->t1 false", "main->t1 true"]);
 
 is("a file card shows its last two folders", shortDir("/Users/me/repo/src/stores/a.ts"), "src/stores");
 is("a shallow file shows what it has", shortDir("/a.ts"), "");
