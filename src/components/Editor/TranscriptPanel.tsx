@@ -717,11 +717,10 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const [dropped, setDropped] = useState(0);
   const dots = useMemo(() => {
     const pending = new Map(Object.entries(t.calls).filter(([, c]) => c.edge.startsWith("main->")));
-    const claimed = new Set(dotList.current.flatMap((d) => (d.back ? [d.back.id] : [])));
     // Two dots on one edge each take their own plane back, oldest first.
     const take = (edge: string, after = -1) => {
-      const p = t.pulses.find((x) => x.edgeId === edge && x.reverse && x.id > after && !claimed.has(x.id));
-      if (p) claimed.add(p.id);
+      const p = t.pulses.find((x) => x.edgeId === edge && x.reverse && x.id > after && !flown.current.has(x.id));
+      if (p) flown.current.add(p.id);
       return p;
     };
     const next = dotList.current.map((d) => {
@@ -747,7 +746,14 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     for (const p of t.pulses) {
       if (p.kind === "spawn" || p.reverse || !p.edgeId.startsWith("main->") || flown.current.has(p.id)) continue;
       flown.current.add(p.id);
-      next.push({ id: `message:${p.id}`, edge: p.edgeId, color: p.color, out: p.id, message: true });
+      const back = take(p.edgeId, p.id);
+      next.push({ id: `message:${p.id}`, edge: p.edgeId, color: p.color, out: p.id, message: true, gone: !!back, back });
+    }
+    // A plane back that no dot sent out (an agent's reply or finish) gets a dot of its own to land on.
+    for (const p of t.pulses) {
+      if (!p.reverse || !p.edgeId.startsWith("main->") || flown.current.has(p.id)) continue;
+      flown.current.add(p.id);
+      next.push({ id: `back:${p.id}`, edge: p.edgeId, color: p.color, gone: true, back: p });
     }
     dotList.current = next;
     return next;
