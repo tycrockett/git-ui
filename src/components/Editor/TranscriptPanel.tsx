@@ -511,10 +511,12 @@ function CallDot({
   onGone,
   onPop,
   onExpire,
+  icon: DotIcon,
   target,
   stage,
 }: {
   dot: Dot;
+  icon: Icon;
   start: Point;
   from: Point;
   ms?: number;
@@ -620,7 +622,7 @@ function CallDot({
       if (wrap.current) confetti(wrap.current);
       onPop(dot.id);
       const out = { duration: 250, easing: "ease-out", fill: "forwards" } as const;
-      ball.current?.animate([{ opacity: 1 }, { transform: "scale(2.4)", opacity: 0 }], out);
+      ball.current?.animate([{ opacity: 1 }, { transform: "scale(1.8)", opacity: 0 }], out);
       line.current?.animate([{ opacity: 1 }, { opacity: 0 }], out);
       done = setTimeout(() => onGone(dot.id), 1300);
     }, Math.max(0, wait));
@@ -649,10 +651,11 @@ function CallDot({
             ball.current = el;
             onRef(el);
           }}
-          className={`absolute flex items-center justify-center rounded-full ${dot.prompt ? "w-4 h-4 -left-2 -top-2" : "w-2 h-2 -left-1 -top-1"}`}
+          className="absolute flex items-center justify-center rounded-full w-5 h-5 -left-2.5 -top-2.5"
           style={{ background: dot.color, "--dot": dot.color, animation: "transcript-wait 1.2s ease-in-out infinite" } as React.CSSProperties}
         >
-          {dot.prompt && <User size={10} weight="bold" style={{ color: "var(--theme-bg)" }} />}
+          {/* Tool dots are the theme's foreground colour, so white would vanish on them. */}
+          <DotIcon size={10} weight="bold" color={dot.color === COLORS.tool ? "var(--theme-bg)" : "white"} />
         </span>
       </span>
     </>
@@ -946,14 +949,14 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   useEffect(() => {
     const live = new Set(dots.map((d) => d.id));
     for (const id of sim.current.keys()) if (!live.has(id)) sim.current.delete(id);
-    const GAP = 14;
+    const GAP = 22;
     let frame = 0;
     const step = () => {
       const bodies = [...sim.current.values()];
       for (const b of bodies) {
         const { w, h } = size(b.owner);
         b.vx += (w / 2 - b.x) * 0.02;
-        b.vy += (h + (b.owner === "main" ? 30 : 14) - b.y) * 0.02;
+        b.vy += (h + (b.owner === "main" ? 34 : 16) - b.y) * 0.02;
       }
       for (let i = 0; i < bodies.length; i++)
         for (let j = i + 1; j < bodies.length; j++) {
@@ -1086,6 +1089,13 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     />
   );
 
+  const nodeById = new Map(t.nodes.map((n) => [n.id, n]));
+  // A dot wears the icon of the card it's waiting on: Bash's terminal, a file's type, the agent it's spawning.
+  const dotIcon = (d: Dot) => {
+    if (d.prompt) return User;
+    const to = nodeById.get(d.edge.slice(d.owner.length + 2));
+    return to ? cardIcon(to) : Wrench;
+  };
   const dotsOf = (owner: string) => {
     const { w, h } = size(owner);
     return dots
@@ -1102,6 +1112,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
           onGone={dropDot}
           onPop={blast}
           onExpire={expire}
+          icon={dotIcon(d)}
           target={cardEl}
           stage={box.current}
         />
