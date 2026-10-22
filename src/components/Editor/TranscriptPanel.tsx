@@ -649,9 +649,11 @@ function CallDot({
             ball.current = el;
             onRef(el);
           }}
-          className="absolute block w-2 h-2 -left-1 -top-1 rounded-full"
+          className={`absolute flex items-center justify-center rounded-full ${dot.prompt ? "w-4 h-4 -left-2 -top-2" : "w-2 h-2 -left-1 -top-1"}`}
           style={{ background: dot.color, "--dot": dot.color, animation: "transcript-wait 1.2s ease-in-out infinite" } as React.CSSProperties}
-        />
+        >
+          {dot.prompt && <User size={10} weight="bold" style={{ color: "var(--theme-bg)" }} />}
+        </span>
       </span>
     </>
   );
