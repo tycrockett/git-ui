@@ -325,3 +325,49 @@ export const resetTranscriptAtom = atom(null, (get, set, termId: string) => {
   const { [termId]: _, ...rest } = get(transcriptsAtom);
   set(transcriptsAtom, rest);
 });
+
+// Every session on one canvas: each terminal's main becomes an agent card under one root, its agents
+// are prefixed by terminal, and tools and files stay shared so a file two sessions touch is one card.
+export function mergeTranscripts(byTerm: Record<string, Transcript>, labels: Record<string, string>): Transcript {
+  const nodes = new Map<string, CardNode>([["main", { id: "main", column: "root", title: "All sessions" }]]);
+  const edges = new Map<string, GraphEdge>();
+  const done: string[] = [];
+  const calls: Record<string, Call> = {};
+  const touched: Record<string, number> = {};
+  const seenAt: Record<string, number> = {};
+  const pulses: Pulse[] = [];
+  for (const [termId, t] of Object.entries(byTerm)) {
+    const agents = new Set(t.nodes.filter((n) => n.column !== "tool" && n.column !== "file").map((n) => n.id));
+    const id = (x: string) => (agents.has(x) ? `${termId}/${x}` : x);
+    const edge = (e: string) => {
+      const i = e.indexOf("->");
+      return `${id(e.slice(0, i))}->${id(e.slice(i + 2))}`;
+    };
+    for (const n of t.nodes) {
+      const to = id(n.id);
+      const at = t.seenAt[n.id] ?? 0;
+      // Seqs aren't comparable across sessions, so cards order by when they were touched, seq breaking ties.
+      const key = at * 1000 + ((t.touched[n.id] ?? 0) % 1000);
+      if ((seenAt[to] ?? -1) > at) continue;
+      seenAt[to] = at;
+      if (t.touched[n.id] !== undefined) touched[to] = key;
+      nodes.set(
+        to,
+        n.column === "root"
+          ? { ...n, id: to, column: "agent", kind: "claude", title: labels[termId] || "claude", parent: "main" }
+          : { ...n, id: to, parent: n.parent && id(n.parent) },
+      );
+    }
+    const root = `${termId}/main`;
+    edges.set(`main->${root}`, { id: `main->${root}`, from: "main", to: root });
+    for (const e of t.edges) {
+      const to = edge(e.id);
+      edges.set(to, { id: to, from: id(e.from), to: id(e.to) });
+    }
+    done.push(...t.done.map(id));
+    for (const [k, c] of Object.entries(t.calls)) calls[k] = { ...c, edge: edge(c.edge), files: c.files?.map(edge) };
+    pulses.push(...t.pulses.map((p) => ({ ...p, edgeId: edge(p.edgeId) })));
+  }
+  // ponytail: turns stays 0, so the shared root never plays a prompt bump; per-session prompts would need their own.
+  return { ...EMPTY_TRANSCRIPT, nodes: [...nodes.values()], edges: [...edges.values()], done, calls, touched, seenAt, pulses };
+}

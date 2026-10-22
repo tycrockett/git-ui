@@ -588,9 +588,9 @@ export const askFleetAtom = atom(
 
 const liveDir = (get: Getter) => get(liveColumnsDirAtom) || get(settingsAtom).directory;
 
-export type BoltPage = "fleet" | "boltManager";
+export type BoltPage = "fleet" | "boltManager" | "transcripts";
 
-const PAGE_IDS: Record<BoltPage, string> = { fleet: "fleet:hub", boltManager: "fleet:manager" };
+const PAGE_IDS: Record<BoltPage, string> = { fleet: "fleet:hub", boltManager: "fleet:manager", transcripts: "fleet:transcripts" };
 
 export const enterFleetAtom = atom(null, (get, set, page?: BoltPage) => {
   const from = liveDir(get);

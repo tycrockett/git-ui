@@ -13,11 +13,13 @@ import {
   LinkIcon,
   ChatsCircleIcon,
   CodeIcon,
+  GraphIcon,
 } from "@phosphor-icons/react";
 
 export const BOLT_PAGES: { label: string; page: BoltPage; icon: Icon }[] = [
   { label: "Board", page: "fleet", icon: ChatsCircleIcon },
   { label: "Scripts", page: "boltManager", icon: CodeIcon },
+  { label: "Transcripts", page: "transcripts", icon: GraphIcon },
 ];
 
 const ACTIONS: { label: string; cmd: string; icon: Icon }[] = [

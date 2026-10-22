@@ -3,15 +3,14 @@ import { useAtomValue, useSetAtom } from "jotai";
 import {
   COLORS,
   PULSE_MS,
-  applyTailEventsAtom,
   busy,
   columns,
   diamondRows,
-  resetTranscriptAtom,
   settle,
   transcriptAtom,
   type CardNode,
   type Pulse,
+  type Transcript,
 } from "../../stores/transcriptStore";
 import { openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
 import {
@@ -185,6 +184,7 @@ const PROGRAM_ICONS: Record<string, Icon> = {
 const AGENT_ICONS: Record<string, Icon> = {
   Plan: MapTrifold,
   shell: Terminal,
+  claude: Asterisk,
 };
 
 const FILE_ICONS: Record<string, Icon> = {
@@ -353,8 +353,9 @@ function Card({
       <span className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col gap-px">
         <span className="flex items-baseline gap-2 min-w-0">
           <span className="truncate flex-1 text-[9.35px] font-semibold">
-            {root ? "Claude" : label}
-            {root && <span style={{ color: "var(--theme-accent)" }}> (main session)</span>}
+            {/* A terminal's own transcript calls its root "claude"; the merged one names itself. */}
+            {root ? (card.title === "claude" ? "Claude" : card.title) : label}
+            {root && card.title === "claude" && <span style={{ color: "var(--theme-accent)" }}> (main session)</span>}
           </span>
         </span>
         {card.branch && (
@@ -685,8 +686,10 @@ const ownerOf = (edge: string) => edge.slice(0, edge.indexOf("->"));
 export function TranscriptPanel({ termId }: { termId: string }) {
   const t = useAtomValue(transcriptAtom(termId));
   const claudePid = useAtomValue(terminalStatusAtom)[termId]?.claudePid ?? null;
-  const apply = useSetAtom(applyTailEventsAtom);
-  const reset = useSetAtom(resetTranscriptAtom);
+  return <TranscriptView t={t} empty={!claudePid && t.nodes.length <= 1} emptyText="No claude running in this terminal" />;
+}
+
+export function TranscriptView({ t, empty, emptyText }: { t: Transcript; empty: boolean; emptyText: string }) {
   const openFile = useSetAtom(openFileAtom);
   const box = useRef<HTMLDivElement>(null);
   const cardEls = useRef(new Map<string, HTMLElement>());
@@ -695,7 +698,6 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const flightMs = useRef(new Map<number, number>());
   const dotEls = useRef(new Map<string, HTMLElement>());
   const [dotAt, setDotAt] = useState(new Map<string, Point>());
-  const empty = !claudePid && t.nodes.length <= 1;
   // Cards are sized so exactly ROWS lines fill a band's height, then each line shows as many as fit across.
   const [grid, setGrid] = useState({ w: 180, wide: 216, h: 90, big: 224, across: { agent: 2, tool: 2, file: 2 } });
   const fit = (key: Band) => ROWS * grid.across[key];
@@ -723,16 +725,6 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     for (const row of rows) ro.observe(row);
     return () => ro.disconnect();
   }, [empty]);
-
-  useEffect(() => window.claude.onTail((p) => p.termId === termId && apply(p)), [termId, apply]);
-
-  // ponytail: keyed on claudePid, so a /clear inside the same claude keeps tailing the old session.
-  useEffect(() => {
-    if (!claudePid) return;
-    reset(termId);
-    void window.claude.tailStart(termId, claudePid);
-    return () => void window.claude.tailStop(termId);
-  }, [termId, claudePid, reset]);
 
   const done = useMemo(() => new Set(t.done), [t.done]);
   // A finished agent stays in the grid until its finish plane lands on main, then slides into the deck behind main.
@@ -1140,7 +1132,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   if (empty)
     return (
       <div className="h-full flex items-center justify-center text-xs" style={{ color: "var(--theme-fg-muted)" }}>
-        No claude running in this terminal
+        {emptyText}
       </div>
     );
 

@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { shellPaths, shellProgram, shellWrites, tailTranscript, transcriptEvents } from "../claudeTranscript.js";
-import { EMPTY_TRANSCRIPT as empty, PULSE_MS, applyEvents, busy, columns, diamondRows, settle, shortDir } from "./transcriptStore";
+import { EMPTY_TRANSCRIPT as empty, PULSE_MS, applyEvents, busy, columns, diamondRows, mergeTranscripts, settle, shortDir } from "./transcriptStore";
 
 let failed = 0;
 const is = (what: string, got: unknown, want: unknown) => {
@@ -417,6 +417,22 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   is("8 cards -> 3/3/2", diamondRows(8, 10, 3), [3, 3, 2]);
   is("narrow row caps width", diamondRows(7, 2, 3), [2, 2, 2]);
   is("1 card", diamondRows(1, 10, 3), [1]);
+
+  {
+    const one = (call: string) =>
+      applyEvents(empty, [
+        { type: "spawn", from: "main", id: "t1", title: "Scan", kind: "Explore" },
+        { type: "read", from: "t1", id: call, tool: "Read", file: "/shared.ts" },
+      ], 0);
+    const m = mergeTranscripts({ a: one("ra"), b: one("rb") }, { a: "backend", b: "web" });
+    const ids = m.nodes.map((n) => n.id);
+    is("merged ids are unique", new Set(ids).size, ids.length);
+    is("each terminal is an agent card", m.nodes.filter((n) => n.kind === "claude").map((n) => `${n.id}:${n.title}`), ["a/main:backend", "b/main:web"]);
+    is("agents are prefixed by terminal", ids.filter((id) => id.endsWith("/t1")), ["a/t1", "b/t1"]);
+    is("a file both sessions read is one card", ids.filter((id) => id.endsWith("/shared.ts")).length, 1);
+    is("calls follow the prefix", m.calls.ra?.edge, "a/t1->tool:Read");
+    is("every edge end is a card", m.edges.every((e) => ids.includes(e.from) && ids.includes(e.to)), true);
+  }
 
   console.log(failed === 0 ? "PASS" : `${failed} FAILED`);
   process.exit(failed === 0 ? 0 : 1);
