@@ -60,7 +60,7 @@ const COLUMNS = [
 type Band = (typeof COLUMNS)[number]["key"];
 
 // The panel's palette, derived from the active theme so it reads as a dark dashboard on dark themes and stays legible on light ones.
-const TOKENS = {
+export const TOKENS = {
   "--tx-canvas": "color-mix(in srgb, var(--theme-bg) 88%, black)",
   "--tx-card": "color-mix(in srgb, var(--theme-bg-surface) 96%, var(--theme-fg))",
   "--tx-card-hover": "color-mix(in srgb, var(--theme-bg-surface) 92%, var(--theme-fg))",
@@ -83,7 +83,7 @@ const CARD_COLOR: Record<CardNode["column"], string> = {
   file: "var(--tx-file)",
 };
 
-const STYLES = `
+export const STYLES = `
   .transcript-card {
     background-image: linear-gradient(180deg, color-mix(in srgb, white 2.5%, transparent), transparent);
     transition: background-color 0.15s, border-color 0.15s;

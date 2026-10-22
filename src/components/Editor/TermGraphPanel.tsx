@@ -51,7 +51,7 @@ import {
 } from "../../stores/termGraphStore";
 import { openFileAtLineAtom, openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
 import { kindIcon } from "./boltIcons";
-import { TranscriptPanel } from "./TranscriptPanel";
+import { STYLES, TOKENS, TranscriptPanel } from "./TranscriptPanel";
 
 type FlowNode = Node<{ node: GraphNode }, "term">;
 
@@ -60,31 +60,43 @@ const hidden = { opacity: 0, width: 1, height: 1, minWidth: 0, minHeight: 0, bor
 function TermNode({ data, selected }: NodeProps<FlowNode>) {
   const n = data.node;
   const KindIcon = kindIcon(n.kind);
+  const tint = n.color ?? "var(--theme-accent)";
   return (
     <div
-      className="rounded px-3 font-mono text-xs flex flex-col justify-center"
+      className="transcript-card p-2 flex flex-row gap-2 items-start leading-[1.35] text-xs"
       style={{
         width: nodeWidth(n),
         minHeight: NODE_HEIGHT,
-        background: n.color ? `color-mix(in srgb, ${n.color} 18%, var(--theme-bg-surface))` : "var(--theme-bg-surface)",
-        color: "var(--theme-fg)",
-        border: `1px ${n.status === "explore" ? "dashed" : "solid"} ${selected || n.status === "explore" ? "var(--theme-accent)" : (n.color ?? "var(--theme-border, var(--theme-fg-muted))")}`,
+        borderRadius: 10,
+        backgroundColor: n.color ? `color-mix(in srgb, ${n.color} 10%, var(--tx-card))` : "var(--tx-card)",
+        color: "var(--tx-text)",
+        border: `1px ${n.status === "explore" ? "dashed" : "solid"} ${n.status === "explore" ? "var(--theme-accent)" : "var(--tx-line)"}`,
+        boxShadow: selected ? "var(--tx-shadow), 0 0 0 1px var(--theme-accent)" : "var(--tx-shadow)",
         opacity: n.status === "ignore" ? 0.4 : 1,
       }}
     >
       <Handle type="target" position={Position.Left} style={hidden} />
-      {n.kind && (
-        <span className="text-[10px] leading-tight flex items-center gap-1" style={{ color: "var(--theme-fg-muted)" }}>
-          {KindIcon && <KindIcon size={14} />}
-          {n.kind}
+      {KindIcon && (
+        <span
+          className="shrink-0 w-6 h-6 flex items-center justify-center"
+          style={{ borderRadius: 6, background: `color-mix(in srgb, ${tint} 14%, transparent)` }}
+        >
+          <KindIcon size={14} style={{ color: tint }} />
         </span>
       )}
-      <span className={`truncate ${n.status === "ignore" ? "line-through" : ""}`}>{n.title}</span>
-      {n.description && (
-        <span className="text-[10px] font-sans leading-snug py-1 whitespace-pre-wrap" style={{ color: "var(--theme-fg-muted)" }}>
-          {n.description}
-        </span>
-      )}
+      <span className="flex-1 min-w-0 flex flex-col gap-px">
+        {n.kind && (
+          <span className="text-[10px] truncate" style={{ color: "var(--tx-text-3)" }}>
+            {n.kind}
+          </span>
+        )}
+        <span className={`truncate font-semibold ${n.status === "ignore" ? "line-through" : ""}`}>{n.title}</span>
+        {n.description && (
+          <span className="text-[10px] leading-snug whitespace-pre-wrap" style={{ color: "var(--tx-text-2)" }}>
+            {n.description}
+          </span>
+        )}
+      </span>
       <Handle type="source" position={Position.Right} style={hidden} />
     </div>
   );
@@ -403,7 +415,8 @@ function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
   useEffect(() => () => void window.mcp.selection({ selection: CARET, cwd }), [cwd]);
 
   return (
-    <div className="h-full flex flex-col" style={{ background: "var(--theme-bg)" }}>
+    <div className="h-full flex flex-col" style={{ ...TOKENS, background: "var(--theme-bg)" }}>
+      <style>{STYLES}</style>
       <div className="flex-1 min-h-0 relative">
         <GraphMenu termId={termId} graph={graph} />
         <ReactFlow

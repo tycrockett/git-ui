@@ -48,7 +48,7 @@ const EMPTY: TermGraph = { open: false, width: 420, nodes: [], edges: [] };
 
 export const snap = (n: number) => Math.round(n / GRID) * GRID;
 
-export const nodeWidth = (n: Pick<GraphNode, "title">) => Math.max(6, Math.ceil((n.title.length * 7.5 + 28) / GRID)) * GRID;
+export const nodeWidth = (n: Pick<GraphNode, "title">) => Math.max(6, Math.ceil((n.title.length * 7.5 + 60) / GRID)) * GRID;
 export const NODE_HEIGHT = 2 * GRID;
 
 // Keyed by pty session id; editorStore re-keys it when a restored terminal gets a new id.
