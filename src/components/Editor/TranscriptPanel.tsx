@@ -501,7 +501,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const [flights, setFlights] = useState<Flight[]>([]);
   const empty = !claudePid && t.nodes.length <= 1;
   // Cards are sized so exactly ROWS lines fill a band's height, then each line shows as many as fit across.
-  const [grid, setGrid] = useState({ fit: 6, size: 112, across: 2 });
+  const [grid, setGrid] = useState({ fit: 6, w: 180, h: 90, across: 2 });
   useEffect(() => {
     const root = box.current;
     if (!root) return;
@@ -514,8 +514,9 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       const room = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const tall = row.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
       const size = Math.max(48, Math.floor((tall - gapY * (ROWS - 1)) / ROWS));
-      const across = Math.max(1, Math.floor((room + gap) / (size + gap)));
-      setGrid({ fit: ROWS * across, size, across });
+      const w = Math.round(size * 1.6);
+      const across = Math.max(1, Math.floor((room + gap) / (w + gap)));
+      setGrid({ fit: ROWS * across, w, h: Math.round(size * 0.8), across });
     });
     ro.observe(root);
     return () => ro.disconnect();
@@ -713,9 +714,9 @@ export function TranscriptPanel({ termId }: { termId: string }) {
               </div>
               <div
                 data-scroll
-                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-2 px-5 py-5 [&>*>*]:w-(--card)"
+                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-2 px-5 py-5 [&>*>*]:w-(--card-w) [&>*>*]:h-(--card-h)"
                 // "safe" falls back to the top once a row overflows, so its first cards stay reachable.
-                style={{ justifyContent: "safe center", "--card": `${grid.size}px` } as React.CSSProperties}
+                style={{ justifyContent: "safe center", "--card-w": `${grid.w}px`, "--card-h": `${grid.h}px` } as React.CSSProperties}
               >
                 {diamondRows(list.length, grid.across, ROWS).map((n, i, rows) => {
                   const start = rows.slice(0, i).reduce((a, b) => a + b, 0);
