@@ -695,7 +695,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const [dotAt, setDotAt] = useState(new Map<string, Point>());
   const empty = !claudePid && t.nodes.length <= 1;
   // Cards are sized so exactly ROWS lines fill a band's height, then each line shows as many as fit across.
-  const [grid, setGrid] = useState({ w: 180, h: 90, big: 224, across: { agent: 2, tool: 2, file: 2 } });
+  const [grid, setGrid] = useState({ w: 180, wide: 216, h: 90, big: 224, across: { agent: 2, tool: 2, file: 2 } });
   const fit = (key: Band) => ROWS * grid.across[key];
   useEffect(() => {
     const root = box.current;
@@ -710,10 +710,11 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       const tall = rows[0].clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
       const size = Math.max(48, Math.floor((tall - gapY * (ROWS - 1)) / ROWS));
       const w = Math.round(size * 1.6);
+      const wide = Math.round(w * 1.2);
       const across = Object.fromEntries(
-        rows.map((row) => [row.dataset.scroll, Math.max(1, Math.floor((row.clientWidth - pad + gap) / (w + gap)))]),
+        rows.map((row) => [row.dataset.scroll, Math.max(1, Math.floor((row.clientWidth - pad + gap) / ((row.dataset.scroll === "agent" ? w : wide) + gap)))]),
       ) as Record<Band, number>;
-      setGrid({ w, h: Math.round(size * 0.8), big: size * 2, across });
+      setGrid({ w, wide, h: Math.round(size * 0.8), big: size * 2, across });
     });
     ro.observe(root);
     // The agents band loses width to the root card, so each band counts its own cards across.
@@ -1166,7 +1167,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                   <div className="relative" onMouseEnter={() => setFanned(true)} onMouseLeave={() => setFanned(false)}>
                     {/* Sized to the whole fan while open, so the gaps between fanned cards don't close it. */}
                     <div
-                      className={`absolute left-0 top-0 ${fanned ? "z-20" : "z-0"}`}
+                      className={`absolute left-0 top-0 [&_.transcript-card>*]:transition-opacity ${fanned ? "z-20" : "z-0 [&_.transcript-card>*]:opacity-0"}`}
                       style={fanned ? { width: (grid.big + 8) * (fanAcross + 1), height: (grid.big / 2 + 8) * fanRows } : undefined}
                     >
                       {cols.finished.map((c, i) => (
@@ -1177,10 +1178,12 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                             width: grid.big,
                             height: grid.big / 2,
                             zIndex: cols.finished.length - i,
-                            transition: "transform 300ms cubic-bezier(.2,.8,.2,1)",
+                            transition: "transform 300ms cubic-bezier(.2,.8,.2,1), opacity 300ms",
+                            transformOrigin: "bottom center",
+                            opacity: fanned || i < 2 ? 1 : 0,
                             transform: fanned
                               ? `translate(${(grid.big + 8) * (1 + (i % fanAcross))}px, ${(grid.big / 2 + 8) * Math.floor(i / fanAcross)}px)`
-                              : `translate(${Math.min(i + 1, 5) * 4}px, ${Math.min(i + 1, 5) * 4}px)`,
+                              : `translateY(${Math.min(i + 1, 2) * 6}px) scale(${1 - Math.min(i + 1, 2) * 0.06})`,
                           }}
                         >
                           {card(c)}
@@ -1206,7 +1209,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                 // Agent rows leave room underneath for each card's dots.
                 className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col px-5 pt-5 [&>*>*]:w-(--card-w) [&>*>*]:h-(--card-h) ${key === "agent" ? "gap-7 pb-8" : "gap-2 pb-5"}`}
                 // "safe" falls back to the top once a row overflows, so its first cards stay reachable.
-                style={{ justifyContent: key === "agent" ? "flex-start" : "safe center", "--card-w": `${grid.w}px`, "--card-h": `${grid.h}px` } as React.CSSProperties}
+                style={{ justifyContent: key === "agent" ? "flex-start" : "safe center", "--card-w": `${key === "agent" ? grid.w : grid.wide}px`, "--card-h": `${grid.h}px` } as React.CSSProperties}
               >
                 {diamondRows(list.length, grid.across[key], ROWS).map((n, i, rows) => {
                   const start = rows.slice(0, i).reduce((a, b) => a + b, 0);
