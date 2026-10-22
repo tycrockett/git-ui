@@ -1179,11 +1179,10 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                             height: grid.big / 2,
                             zIndex: cols.finished.length - i,
                             transition: "transform 300ms cubic-bezier(.2,.8,.2,1), opacity 300ms",
-                            transformOrigin: "bottom center",
                             opacity: fanned || i < 2 ? 1 : 0,
                             transform: fanned
                               ? `translate(${(grid.big + 8) * (1 + (i % fanAcross))}px, ${(grid.big / 2 + 8) * Math.floor(i / fanAcross)}px)`
-                              : `translateY(${Math.min(i + 1, 2) * 6}px) scale(${1 - Math.min(i + 1, 2) * 0.06})`,
+                              : `translate(${Math.min(i + 1, 2) * 4}px, ${Math.min(i + 1, 2) * 4}px)`,
                           }}
                         >
                           {card(c)}
