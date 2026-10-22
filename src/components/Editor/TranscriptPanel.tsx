@@ -44,7 +44,6 @@ import {
   Sparkle,
   Terminal,
   User,
-  UsersThree,
   Wrench,
   type Icon,
 } from "@phosphor-icons/react";
@@ -52,9 +51,9 @@ import {
 const ROWS = 3;
 
 const COLUMNS = [
-  { key: "agent", label: "Agents", icon: UsersThree, color: "var(--tx-agent)" },
-  { key: "tool", label: "Tools / Actions", icon: Wrench, color: "var(--tx-tool)" },
-  { key: "file", label: "Files / Resources", icon: FileText, color: "var(--tx-file)" },
+  { key: "agent", label: "Agents", color: "var(--tx-agent)" },
+  { key: "tool", label: "Tools / Actions", color: "var(--tx-tool)" },
+  { key: "file", label: "Files / Resources", color: "var(--tx-file)" },
 ] as const;
 type Band = (typeof COLUMNS)[number]["key"];
 
@@ -1139,7 +1138,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     <div ref={box} className="h-full relative flex flex-col gap-3 p-2" style={{ ...TOKENS, background: "var(--tx-canvas)" }}>
       <style>{STYLES}</style>
       <div className="flex flex-col gap-3 flex-1 min-h-0">
-        {COLUMNS.map(({ key, label, icon: ColumnIcon, color }) => {
+        {COLUMNS.map(({ key, label, color }) => {
           const list = cols[key];
           return (
             <div
@@ -1161,7 +1160,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
               )}
               <div
                 title={label}
-                className={`flex flex-col pl-8 pr-3 shrink-0 ${key === "agent" ? "items-start justify-start py-5" : "items-center justify-center"}`}
+                className={key === "agent" ? "flex flex-col pl-8 pr-3 shrink-0 items-start justify-start py-5" : "hidden"}
               >
                 {key === "agent" ? (
                   <div className="relative" onMouseEnter={() => setFanned(true)} onMouseLeave={() => setFanned(false)}>
@@ -1194,14 +1193,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                     </div>
                     {dotsOf("main")}
                   </div>
-                ) : (
-                  <span
-                    className="p-5 flex items-center justify-center"
-                    style={{ borderRadius: 14, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
-                  >
-                    <ColumnIcon size={34} style={{ color }} />
-                  </span>
-                )}
+                ) : null}
               </div>
               <div
                 data-scroll={key}
