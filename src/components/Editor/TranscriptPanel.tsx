@@ -498,7 +498,8 @@ function Sparks({ at, pulse, ms }: { at: Point; pulse: Pulse; ms: number }) {
 const STALE_MS = 30_000;
 const QUIVER_MS = 2_500;
 
-type Dot = { id: string; owner: string; edge: string; color: string; out?: number; gone?: boolean; back?: Pulse; agent?: string; message?: boolean };
+// prompt marks the dot a sent prompt drops out of main; it pops when main next says something, or on the next prompt.
+type Dot = { id: string; owner: string; prompt?: boolean; said?: string; edge: string; color: string; out?: number; gone?: boolean; back?: Pulse; agent?: string; message?: boolean };
 
 function CallDot({
   dot,
@@ -593,7 +594,7 @@ function CallDot({
   }, [dot.agent, dot.id, dot.color, target, stage, onGone]);
   const { gone, back } = dot;
   useEffect(() => {
-    if (gone || dot.agent) return;
+    if (gone || dot.agent || dot.prompt) return;
     let quiver: Animation | undefined;
     const timer = setTimeout(() => {
       const shake = Array.from({ length: 24 }, (_, i) => {
@@ -764,6 +765,8 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const flown = useRef(new Set<number>());
   const [dropped, setDropped] = useState(0);
   const [fanned, setFanned] = useState(false);
+  const [prompted, setPrompted] = useState(0);
+  const promptSeen = useRef(0);
   const dots = useMemo(() => {
     const agents = new Set(t.nodes.filter((n) => n.column === "agent").map((n) => n.id));
     // Main and every running agent keep dots; a finished agent's leftover dots pop.
@@ -772,6 +775,9 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       return o === "main" || (agents.has(o) && !done.has(o));
     };
     const pending = new Map(Object.entries(t.calls).filter(([, c]) => owns(c.edge)));
+    const said = t.nodes.find((n) => n.id === "main")?.said;
+    const fresh = prompted !== promptSeen.current;
+    promptSeen.current = prompted;
     // Two dots on one edge each take their own plane back, oldest first.
     const take = (edge: string, after = -1) => {
       const p = t.pulses.find((x) => x.edgeId === edge && x.reverse && x.id > after && !flown.current.has(x.id));
@@ -780,6 +786,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     };
     const next = dotList.current.map((d) => {
       if (d.gone || d.agent) return d;
+      if (d.prompt) return fresh || d.said !== said ? { ...d, gone: true } : d;
       if (!owns(d.edge)) return { ...d, gone: true };
       if (d.message) {
         const back = take(d.edge, d.out);
@@ -806,6 +813,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       const back = take(p.edgeId, p.id);
       next.push({ id: `message:${p.id}`, owner: ownerOf(p.edgeId), edge: p.edgeId, color: p.color, out: p.id, message: true, gone: !!back, back });
     }
+    if (fresh) next.push({ id: `prompt:${prompted}:${Date.now()}`, owner: "main", edge: "", color: "var(--theme-accent)", prompt: true, said });
     // A plane back that no dot sent out (an agent's reply or finish) gets a dot of its own to land on.
     for (const p of t.pulses) {
       if (!p.reverse || !owns(p.edgeId) || flown.current.has(p.id)) continue;
@@ -814,7 +822,33 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     }
     dotList.current = next;
     return next;
-  }, [t.calls, t.pulses, t.nodes, done, dropped]);
+  }, [t.calls, t.pulses, t.nodes, done, dropped, prompted]);
+  // A sent prompt bumps main's card down; on the way back a flash runs top to bottom and drops out as a dot.
+  const turnsSeen = useRef(t.turns);
+  useEffect(() => {
+    const fresh = t.turns > turnsSeen.current;
+    turnsSeen.current = t.turns;
+    const el = cardEls.current.get("main");
+    if (!fresh || !el) return;
+    el.animate(
+      [{ transform: "none" }, { transform: "translateY(5px) scale(0.98)", offset: 0.35 }, { transform: "none" }],
+      { duration: 450, easing: "cubic-bezier(.3,.7,.3,1)", composite: "add" },
+    );
+    const flash = document.createElement("div");
+    Object.assign(flash.style, {
+      position: "absolute",
+      left: "0",
+      right: "0",
+      height: "45%",
+      top: "-45%",
+      pointerEvents: "none",
+      background: "linear-gradient(180deg, transparent, color-mix(in srgb, var(--theme-accent) 35%, transparent), transparent)",
+    });
+    el.appendChild(flash);
+    flash.animate([{ top: "-45%" }, { top: "100%" }], { duration: 380, delay: 160, easing: "ease-in", fill: "forwards" }).onfinish = () => flash.remove();
+    const timer = setTimeout(() => setPrompted(t.turns), 540);
+    return () => clearTimeout(timer);
+  }, [t.turns]);
   const dropDot = useCallback((id: string) => {
     dotList.current = dotList.current.filter((d) => d.id !== id);
     setDropped((n) => n + 1);

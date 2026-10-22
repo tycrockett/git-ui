@@ -41,6 +41,8 @@ export type Transcript = {
   seenAt: Record<string, number>;
   seq: number;
   pulses: Pulse[];
+  // Prompts sent to main while live; replays don't count, so the panel only animates new ones.
+  turns: number;
 };
 
 export const PULSE_MS = 500;
@@ -56,6 +58,7 @@ export const EMPTY_TRANSCRIPT: Transcript = {
   seenAt: {},
   seq: 0,
   pulses: [],
+  turns: 0,
 };
 
 export const COLORS: Record<PulseKind, string> = {
@@ -83,6 +86,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   const calls = { ...t.calls };
   const touched = { ...t.touched };
   let seq = t.seq;
+  let turns = t.turns;
   const seenAt = { ...t.seenAt };
   let when = now;
   const touch = (id: string) => {
@@ -231,6 +235,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
       }
       case "turn":
         dropCalls(e.from);
+        if (e.from === "main" && !quiet) turns++;
         break;
       case "say": {
         set(e.from, { said: e.text });
@@ -253,7 +258,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
     }
   }
 
-  return { nodes: [...nodes.values()], edges, done: [...done], names, calls, touched, seenAt, seq, pulses };
+  return { nodes: [...nodes.values()], edges, done: [...done], names, calls, touched, seenAt, seq, pulses, turns };
 }
 
 // Tools and files with a call still waiting on its result, plus agents that haven't finished.
