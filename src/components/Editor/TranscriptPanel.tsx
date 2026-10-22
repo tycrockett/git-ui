@@ -488,7 +488,8 @@ function Sparks({ at, pulse, ms }: { at: Point; pulse: Pulse; ms: number }) {
 }
 
 // One of main's tool calls still waiting on its result; out and back are the planes that fly from and to it.
-type Dot = { id: string; edge: string; color: string; out?: number; gone?: boolean; back?: Pulse };
+// agent is set on a spawn: the dot morphs into that agent's card instead of waiting on a result.
+type Dot = { id: string; edge: string; color: string; out?: number; gone?: boolean; back?: Pulse; agent?: string };
 
 function CallDot({
   dot,
@@ -498,11 +499,15 @@ function CallDot({
   onRef,
   onPlace,
   onGone,
+  target,
+  stage,
 }: {
   dot: Dot;
   start: Point;
   from: Point;
   ms?: number;
+  target: (id: string) => HTMLElement | undefined;
+  stage: HTMLElement | null;
   onRef: (el: HTMLElement | null) => void;
   onPlace: (id: string, place: ((p: Point) => void) | null) => void;
   onGone: (id: string) => void;
@@ -525,6 +530,54 @@ function CallDot({
       { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" },
     );
   }, []);
+  // The new agent's card stays hidden until the dot grows into it; a layout effect so it never paints first.
+  useLayoutEffect(() => {
+    const card = dot.agent && target(dot.agent);
+    if (!card) return;
+    card.style.visibility = "hidden";
+    return () => void (card.style.visibility = "");
+  }, [dot.agent, target]);
+  useEffect(() => {
+    if (!dot.agent) return;
+    const timer = setTimeout(() => {
+      const card = target(dot.agent!);
+      const dotEl = ball.current;
+      if (!card || !dotEl || !stage) return onGone(dot.id);
+      const origin = stage.getBoundingClientRect();
+      const a = dotEl.getBoundingClientRect();
+      const b = card.getBoundingClientRect();
+      const ghost = document.createElement("div");
+      Object.assign(ghost.style, {
+        position: "absolute",
+        left: `${b.left - origin.left}px`,
+        top: `${b.top - origin.top}px`,
+        width: `${b.width}px`,
+        height: `${b.height}px`,
+        transformOrigin: "0 0",
+        pointerEvents: "none",
+        zIndex: "20",
+      });
+      stage.appendChild(ghost);
+      dotEl.style.opacity = "0";
+      line.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" });
+      ghost.animate(
+        [
+          {
+            transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`,
+            borderRadius: "50%",
+            background: dot.color,
+          },
+          { transform: "none", borderRadius: "10px", background: "var(--tx-card)" },
+        ],
+        { duration: 550, easing: "cubic-bezier(.5,0,.2,1)" },
+      ).onfinish = () => {
+        card.style.visibility = "";
+        ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150 }).onfinish = () => ghost.remove();
+        onGone(dot.id);
+      };
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [dot.agent, dot.id, dot.color, target, stage, onGone]);
   const { gone, back } = dot;
   useEffect(() => {
     if (!gone || (back && ms === undefined)) return;
@@ -658,17 +711,23 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const pulsing = useMemo(() => new Set(t.pulses.map((p) => p.edgeId)), [t.pulses]);
   // Each card animates with the newest plane that lands on it: the target going out, the source coming back.
   const dotList = useRef<Dot[]>([]);
+  const spawned = useRef(new Set<number>());
   const [dropped, setDropped] = useState(0);
   const dots = useMemo(() => {
     const pending = new Map(Object.entries(t.calls).filter(([, c]) => c.edge.startsWith("main->")));
     const latest = (edge: string, reverse: boolean, after = -1) =>
       [...t.pulses].reverse().find((p) => p.edgeId === edge && p.reverse === reverse && p.id > after);
     const next = dotList.current.map((d) =>
-      d.gone || pending.has(d.id) ? d : { ...d, gone: true, back: latest(d.edge, true, d.out) },
+      d.gone || d.agent || pending.has(d.id) ? d : { ...d, gone: true, back: latest(d.edge, true, d.out) },
     );
     for (const [id, c] of pending) {
       if (next.some((d) => d.id === id)) continue;
       next.push({ id, edge: c.edge, color: COLORS[c.kind], out: latest(c.edge, false)?.id });
+    }
+    for (const p of t.pulses) {
+      if (p.kind !== "spawn" || p.reverse || !p.edgeId.startsWith("main->") || spawned.current.has(p.id)) continue;
+      spawned.current.add(p.id);
+      next.push({ id: `spawn:${p.id}`, edge: p.edgeId, color: p.color, out: p.id, agent: p.edgeId.slice("main->".length) });
     }
     dotList.current = next;
     return next;
@@ -693,6 +752,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     }
     return b;
   };
+  const cardEl = useCallback((id: string) => cardEls.current.get(id), []);
   const dotFor = (p: Pulse) => dots.find((d) => (p.reverse ? d.back?.id === p.id : d.out === p.id));
 
   const hits = useMemo(() => {
@@ -700,8 +760,8 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     const out = new Map<string, Pulse>();
     for (const p of t.pulses) {
       const e = ends.get(p.edgeId);
-      // A plane returning to one of main's dots lands there, not on the card.
-      if (p.reverse && dotFor(p)) continue;
+      // A plane returning to one of main's dots lands there, not on the card; a spawn's dot becomes the card instead.
+      if (p.reverse ? dotFor(p) : spawned.current.has(p.id)) continue;
       if (e) out.set(p.reverse ? e.from : e.to, p);
     }
     return out;
@@ -927,6 +987,8 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                           onRef={(el) => (el ? dotEls.current.set(d.id, el) : dotEls.current.delete(d.id))}
                           onPlace={place}
                           onGone={dropDot}
+                          target={cardEl}
+                          stage={box.current}
                         />
                     ))}
                   </div>
@@ -943,7 +1005,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                 data-scroll={key}
                 className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-2 px-5 py-5 [&>*>*]:w-(--card-w) [&>*>*]:h-(--card-h)"
                 // "safe" falls back to the top once a row overflows, so its first cards stay reachable.
-                style={{ justifyContent: "safe center", "--card-w": `${grid.w}px`, "--card-h": `${grid.h}px` } as React.CSSProperties}
+                style={{ justifyContent: key === "agent" ? "flex-start" : "safe center", "--card-w": `${grid.w}px`, "--card-h": `${grid.h}px` } as React.CSSProperties}
               >
                 {diamondRows(list.length, grid.across[key], ROWS).map((n, i, rows) => {
                   const start = rows.slice(0, i).reduce((a, b) => a + b, 0);
@@ -961,7 +1023,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       <svg className="absolute inset-0 w-full h-full pointer-events-none overflow-visible">
         {flights.flatMap((f) =>
           t.pulses
-            .filter((p) => p.edgeId === f.id)
+            .filter((p) => p.edgeId === f.id && !spawned.current.has(p.id))
             .map((p) => {
               // Seeded from the pulse id, not Math.random(), so re-measuring mid-flight keeps the same arc.
               const dot = dotFor(p);
