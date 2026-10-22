@@ -758,6 +758,8 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const pulsing = useMemo(() => new Set(t.pulses.map((p) => p.edgeId)), [t.pulses]);
   // Each card animates with the newest plane that lands on it: the target going out, the source coming back.
   const dotList = useRef<Dot[]>([]);
+  // An expired call can still be pending, so it's remembered or the next pass would give it a fresh dot.
+  const expired = useRef(new Set<string>());
   const spawned = useRef(new Set<number>());
   const flown = useRef(new Set<number>());
   const [dropped, setDropped] = useState(0);
@@ -817,8 +819,6 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     dotList.current = dotList.current.filter((d) => d.id !== id);
     setDropped((n) => n + 1);
   }, []);
-  // An expired call can still be pending, so it's remembered or the next pass would give it a fresh dot.
-  const expired = useRef(new Set<string>());
   const expire = useCallback((id: string) => {
     expired.current.add(id);
     dotList.current = dotList.current.map((d) => (d.id === id ? { ...d, gone: true } : d));
