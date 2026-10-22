@@ -266,6 +266,7 @@ function Card({
   hit,
   ms = PULSE_MS,
   when,
+  enter,
   onRef,
   onOpen,
 }: {
@@ -275,6 +276,8 @@ function Card({
   hit?: Pulse;
   ms?: number;
   when: string;
+  // False when the card only moved (grid ↔ deck), so it slides in instead of popping in.
+  enter: boolean;
   onRef: (el: HTMLElement | null) => void;
   onOpen: () => void;
 }) {
@@ -297,6 +300,7 @@ function Card({
     if (hit && el.current) el.current.animate(...hitAnimation(hit, el.current, ms));
   }, [hit]);
   useEffect(() => {
+    if (!enter) return;
     el.current?.animate(
       [
         { transform: "scale(0.6)", opacity: 0 },
@@ -487,10 +491,14 @@ function Sparks({ at, pulse, ms }: { at: Point; pulse: Pulse; ms: number }) {
   );
 }
 
-// One of main's tool calls still waiting on its result; out and back are the planes that fly from and to it.
+// One of a card's tool calls still waiting on its result; out and back are the planes that fly from and to it.
 // agent is set on a spawn: the dot morphs into that agent's card instead of waiting on a result.
 // message is set on a plane with no call behind it: the dot waits for the next plane back on its edge.
-type Dot = { id: string; edge: string; color: string; out?: number; gone?: boolean; back?: Pulse; agent?: string; message?: boolean };
+// A dot left waiting this long quivers, swells and pops itself.
+const STALE_MS = 30_000;
+const QUIVER_MS = 2_500;
+
+type Dot = { id: string; owner: string; edge: string; color: string; out?: number; gone?: boolean; back?: Pulse; agent?: string; message?: boolean };
 
 function CallDot({
   dot,
@@ -501,6 +509,7 @@ function CallDot({
   onPlace,
   onGone,
   onPop,
+  onExpire,
   target,
   stage,
 }: {
@@ -514,6 +523,7 @@ function CallDot({
   onPlace: (id: string, place: ((p: Point) => void) | null) => void;
   onGone: (id: string) => void;
   onPop: (id: string) => void;
+  onExpire: (id: string) => void;
 }) {
   const wrap = useRef<HTMLSpanElement>(null);
   const ball = useRef<HTMLSpanElement>(null);
@@ -583,6 +593,24 @@ function CallDot({
   }, [dot.agent, dot.id, dot.color, target, stage, onGone]);
   const { gone, back } = dot;
   useEffect(() => {
+    if (gone || dot.agent) return;
+    let quiver: Animation | undefined;
+    const timer = setTimeout(() => {
+      const shake = Array.from({ length: 24 }, (_, i) => {
+        const k = i / 23;
+        const r = 0.5 + k * 1.5;
+        return { transform: `translate(${(Math.random() - 0.5) * 2 * r}px, ${(Math.random() - 0.5) * 2 * r}px) scale(${1 + k * 0.6})` };
+      });
+      quiver = ball.current?.animate(shake, { duration: QUIVER_MS, easing: "ease-in", fill: "forwards" });
+      if (quiver) quiver.onfinish = () => onExpire(dot.id);
+      else onExpire(dot.id);
+    }, STALE_MS);
+    return () => {
+      clearTimeout(timer);
+      if (quiver?.playState !== "finished") quiver?.cancel();
+    };
+  }, [gone, dot.agent, dot.id, onExpire]);
+  useEffect(() => {
     if (!gone || (back && ms === undefined)) return;
     const wait = back ? back.at + back.delay + ms! * 0.95 - Date.now() : 0;
     let done: ReturnType<typeof setTimeout>;
@@ -590,7 +618,7 @@ function CallDot({
       if (wrap.current) confetti(wrap.current);
       onPop(dot.id);
       const out = { duration: 250, easing: "ease-out", fill: "forwards" } as const;
-      ball.current?.animate([{ transform: "none", opacity: 1 }, { transform: "scale(2.4)", opacity: 0 }], out);
+      ball.current?.animate([{ opacity: 1 }, { transform: "scale(2.4)", opacity: 0 }], out);
       line.current?.animate([{ opacity: 1 }, { opacity: 0 }], out);
       done = setTimeout(() => onGone(dot.id), 1300);
     }, Math.max(0, wait));
@@ -643,6 +671,8 @@ function flightPath(a: Point, b: Point, side: 1 | -1, wide: number) {
   return `M${a.x},${a.y} C${c1} ${c2} ${b.x},${b.y}`;
 }
 
+const ownerOf = (edge: string) => edge.slice(0, edge.indexOf("->"));
+
 export function TranscriptPanel({ termId }: { termId: string }) {
   const t = useAtomValue(transcriptAtom(termId));
   const claudePid = useAtomValue(terminalStatusAtom)[termId]?.claudePid ?? null;
@@ -694,23 +724,36 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     return () => void window.claude.tailStop(termId);
   }, [termId, claudePid, reset]);
 
+  const done = useMemo(() => new Set(t.done), [t.done]);
+  // A finished agent stays in the grid until its finish plane lands on main, then slides into the deck behind main.
+  const [parked, setParked] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if ([...parked].some((id) => !done.has(id))) setParked((s) => new Set([...s].filter((id) => done.has(id))));
+    const timers = [...done]
+      .filter((id) => !parked.has(id))
+      .map((id) => {
+        const p = t.pulses.find((x) => x.reverse && x.kind === "spawn" && x.edgeId.endsWith(`->${id}`));
+        const wait = p ? p.at + p.delay + (flightMs.current.get(p.id) ?? PULSE_MS) - Date.now() : 0;
+        return setTimeout(() => setParked((s) => new Set(s).add(id)), Math.max(0, wait));
+      });
+    return () => timers.forEach(clearTimeout);
+  }, [done, parked]);
   const shown = useRef({ agent: new Map<string, number>(), tool: new Map<string, number>(), file: new Map<string, number>() });
   const cols = useMemo(() => {
     const sorted = columns(t);
-    const out = { ...sorted };
+    const out = { ...sorted, agent: sorted.agent.filter((n) => !parked.has(n.id)), finished: sorted.agent.filter((n) => parked.has(n.id)) };
     for (const key of ["agent", "tool", "file"] as const) {
-      out[key] = settle(shown.current[key], sorted[key], t.touched, fit(key));
+      out[key] = settle(shown.current[key], out[key], t.touched, fit(key));
       shown.current[key] = new Map(out[key].map((n) => [n.id, t.touched[n.id]]));
     }
     return out;
-  }, [t, grid.across]);
+  }, [t, grid.across, parked]);
   // Re-renders every 15s so "2m ago" keeps counting while nothing new arrives.
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(timer);
   }, []);
-  const done = useMemo(() => new Set(t.done), [t.done]);
   const active = useMemo(() => busy(t), [t]);
   const pulsing = useMemo(() => new Set(t.pulses.map((p) => p.edgeId)), [t.pulses]);
   // Each card animates with the newest plane that lands on it: the target going out, the source coming back.
@@ -718,8 +761,15 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const spawned = useRef(new Set<number>());
   const flown = useRef(new Set<number>());
   const [dropped, setDropped] = useState(0);
+  const [fanned, setFanned] = useState(false);
   const dots = useMemo(() => {
-    const pending = new Map(Object.entries(t.calls).filter(([, c]) => c.edge.startsWith("main->")));
+    const agents = new Set(t.nodes.filter((n) => n.column === "agent").map((n) => n.id));
+    // Main and every running agent keep dots; a finished agent's leftover dots pop.
+    const owns = (edge: string) => {
+      const o = ownerOf(edge);
+      return o === "main" || (agents.has(o) && !done.has(o));
+    };
+    const pending = new Map(Object.entries(t.calls).filter(([, c]) => owns(c.edge)));
     // Two dots on one edge each take their own plane back, oldest first.
     const take = (edge: string, after = -1) => {
       const p = t.pulses.find((x) => x.edgeId === edge && x.reverse && x.id > after && !flown.current.has(x.id));
@@ -728,6 +778,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     };
     const next = dotList.current.map((d) => {
       if (d.gone || d.agent) return d;
+      if (!owns(d.edge)) return { ...d, gone: true };
       if (d.message) {
         const back = take(d.edge, d.out);
         return back ? { ...d, gone: true, back } : d;
@@ -735,48 +786,58 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       return pending.has(d.id) ? d : { ...d, gone: true, back: take(d.edge, d.out) };
     });
     for (const [id, c] of pending) {
-      if (next.some((d) => d.id === id)) continue;
+      if (expired.current.has(id) || next.some((d) => d.id === id)) continue;
       const out = [...t.pulses].reverse().find((p) => p.edgeId === c.edge && !p.reverse && !flown.current.has(p.id));
       if (out) flown.current.add(out.id);
-      next.push({ id, edge: c.edge, color: COLORS[c.kind], out: out?.id });
+      next.push({ id, owner: ownerOf(c.edge), edge: c.edge, color: COLORS[c.kind], out: out?.id });
     }
     for (const p of t.pulses) {
-      if (p.kind !== "spawn" || p.reverse || !p.edgeId.startsWith("main->") || spawned.current.has(p.id)) continue;
+      if (p.kind !== "spawn" || p.reverse || !owns(p.edgeId) || spawned.current.has(p.id)) continue;
       spawned.current.add(p.id);
-      next.push({ id: `spawn:${p.id}`, edge: p.edgeId, color: p.color, out: p.id, agent: p.edgeId.slice("main->".length) });
+      const owner = ownerOf(p.edgeId);
+      next.push({ id: `spawn:${p.id}`, owner, edge: p.edgeId, color: p.color, out: p.id, agent: p.edgeId.slice(owner.length + 2) });
     }
     // ponytail: a message to an agent that never answers keeps its dot until the panel remounts.
     for (const p of t.pulses) {
-      if (p.kind === "spawn" || p.reverse || !p.edgeId.startsWith("main->") || flown.current.has(p.id)) continue;
+      if (p.kind === "spawn" || p.reverse || !owns(p.edgeId) || flown.current.has(p.id)) continue;
       flown.current.add(p.id);
       const back = take(p.edgeId, p.id);
-      next.push({ id: `message:${p.id}`, edge: p.edgeId, color: p.color, out: p.id, message: true, gone: !!back, back });
+      next.push({ id: `message:${p.id}`, owner: ownerOf(p.edgeId), edge: p.edgeId, color: p.color, out: p.id, message: true, gone: !!back, back });
     }
     // A plane back that no dot sent out (an agent's reply or finish) gets a dot of its own to land on.
     for (const p of t.pulses) {
-      if (!p.reverse || !p.edgeId.startsWith("main->") || flown.current.has(p.id)) continue;
+      if (!p.reverse || !owns(p.edgeId) || flown.current.has(p.id)) continue;
       flown.current.add(p.id);
-      next.push({ id: `back:${p.id}`, edge: p.edgeId, color: p.color, gone: true, back: p });
+      next.push({ id: `back:${p.id}`, owner: ownerOf(p.edgeId), edge: p.edgeId, color: p.color, gone: true, back: p });
     }
     dotList.current = next;
     return next;
-  }, [t.calls, t.pulses, dropped]);
+  }, [t.calls, t.pulses, t.nodes, done, dropped]);
   const dropDot = useCallback((id: string) => {
     dotList.current = dotList.current.filter((d) => d.id !== id);
     setDropped((n) => n + 1);
   }, []);
-  // The dots cluster by a tiny force sim: a spring to a point under the card, pushing each other apart.
-  const sim = useRef(new Map<string, { x: number; y: number; vx: number; vy: number }>());
+  // An expired call can still be pending, so it's remembered or the next pass would give it a fresh dot.
+  const expired = useRef(new Set<string>());
+  const expire = useCallback((id: string) => {
+    expired.current.add(id);
+    dotList.current = dotList.current.map((d) => (d.id === id ? { ...d, gone: true } : d));
+    setDropped((n) => n + 1);
+  }, []);
+  // The dots cluster by a tiny force sim: a spring to a point under their card, pushing each other apart.
+  const sim = useRef(new Map<string, { owner: string; x: number; y: number; vx: number; vy: number }>());
+  const size = (owner: string) => (owner === "main" ? { w: grid.big, h: grid.big / 2 } : { w: grid.w, h: grid.h });
   const placers = useRef(new Map<string, (p: Point) => void>());
   const place = useCallback((id: string, fn: ((p: Point) => void) | null) => {
     if (fn) placers.current.set(id, fn);
     else placers.current.delete(id);
   }, []);
   // A new dot drops out of the card's bottom edge and the cluster makes room for it.
-  const body = (id: string) => {
+  const body = (id: string, owner: string) => {
     let b = sim.current.get(id);
     if (!b) {
-      b = { x: grid.big / 2 + (Math.random() - 0.5) * 8, y: grid.big / 2 + 2, vx: (Math.random() - 0.5) * 4, vy: 4 + Math.random() * 2 };
+      const { w, h } = size(owner);
+      b = { owner, x: w / 2 + (Math.random() - 0.5) * 8, y: h + 2, vx: (Math.random() - 0.5) * 4, vy: 4 + Math.random() * 2 };
       sim.current.set(id, b);
     }
     return b;
@@ -788,7 +849,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     const at = sim.current.get(id);
     if (!at) return;
     for (const [other, b] of sim.current) {
-      if (other === id) continue;
+      if (other === id || b.owner !== at.owner) continue;
       const dx = b.x - at.x;
       const dy = b.y - at.y;
       const d = Math.hypot(dx, dy) || 0.01;
@@ -860,19 +921,20 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   useEffect(() => {
     const live = new Set(dots.map((d) => d.id));
     for (const id of sim.current.keys()) if (!live.has(id)) sim.current.delete(id);
-    const home = { x: grid.big / 2, y: grid.big / 2 + 30 };
     const GAP = 14;
     let frame = 0;
     const step = () => {
       const bodies = [...sim.current.values()];
       for (const b of bodies) {
-        b.vx += (home.x - b.x) * 0.02;
-        b.vy += (home.y - b.y) * 0.02;
+        const { w, h } = size(b.owner);
+        b.vx += (w / 2 - b.x) * 0.02;
+        b.vy += (h + (b.owner === "main" ? 30 : 14) - b.y) * 0.02;
       }
       for (let i = 0; i < bodies.length; i++)
         for (let j = i + 1; j < bodies.length; j++) {
           const a = bodies[i];
           const b = bodies[j];
+          if (a.owner !== b.owner) continue;
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const d = Math.hypot(dx, dy) || 0.01;
@@ -902,23 +964,35 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       frame = requestAnimationFrame(step);
     };
     return () => cancelAnimationFrame(frame);
-  }, [dots, grid.big, measure]);
+  }, [dots, grid, measure]);
 
   // When a column reorders, each card slides from where it was to where it is now; flights are re-measured
   // every frame while that runs, so dots in the air still land on their card.
-  const spots = useRef(new Map<string, { top: number; left: number }>());
+  // Offsets ignore transforms, so a card mid-slide is measured where it's headed, not where it is.
+  const spots = useRef(new Map<string, { x: number; y: number; band?: string }>());
   useLayoutEffect(() => {
-    const next = new Map<string, { top: number; left: number }>();
+    const root = box.current;
+    if (!root) return;
+    const scrolled = (band?: string) => (band && root.querySelector<HTMLElement>(`[data-scroll="${band}"]`)?.scrollTop) || 0;
+    const next = new Map<string, { x: number; y: number; band?: string }>();
     let moved = false;
     for (const [id, el] of cardEls.current) {
-      const top = el.offsetTop;
-      const left = el.offsetLeft;
-      next.set(id, { top, left });
+      let x = 0;
+      let y = 0;
+      for (let n: HTMLElement | null = el; n && n !== root; n = n.offsetParent as HTMLElement | null) {
+        x += n.offsetLeft;
+        y += n.offsetTop;
+      }
+      const band = el.closest<HTMLElement>("[data-scroll]")?.dataset.scroll;
+      next.set(id, { x, y, band });
       const before = spots.current.get(id);
-      if (!before || (before.top === top && before.left === left)) continue;
+      if (!before) continue;
+      const dx = before.x - x;
+      const dy = before.y - scrolled(before.band) - (y - scrolled(band));
+      if (!dx && !dy) continue;
       moved = true;
-      const from = `translate(${before.left - left}px, ${before.top - top}px)`;
-      const up = before.top > top || (before.top === top && before.left > left);
+      const from = `translate(${dx}px, ${dy}px)`;
+      const up = dy > 0 || (dy === 0 && dx > 0);
       el.style.position = "relative";
       el.style.zIndex = up ? "2" : "1";
       el.animate(
@@ -981,10 +1055,41 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       hit={flightMs.current.has(hits.get(c.id)?.id ?? -1) ? hits.get(c.id) : undefined}
       ms={flightMs.current.get(hits.get(c.id)?.id ?? -1)}
       when={ago(t.seenAt[c.id], now)}
+      enter={!spots.current.has(c.id)}
       onRef={ref(c.id)}
       onOpen={() => c.file && void openFile(c.file)}
     />
   );
+
+  const dotsOf = (owner: string) => {
+    const { w, h } = size(owner);
+    return dots
+      .filter((d) => d.owner === owner)
+      .map((d) => (
+        <CallDot
+          key={d.id}
+          dot={d}
+          start={body(d.id, owner)}
+          from={{ x: w / 2, y: h / 2 }}
+          ms={d.back ? flightMs.current.get(d.back.id) : undefined}
+          onRef={(el) => (el ? dotEls.current.set(d.id, el) : dotEls.current.delete(d.id))}
+          onPlace={place}
+          onGone={dropDot}
+          onPop={blast}
+          onExpire={expire}
+          target={cardEl}
+          stage={box.current}
+        />
+      ));
+  };
+  const agentCard = (c: CardNode) => (
+    <div key={c.id} className="relative [&>:first-child]:w-full [&>:first-child]:h-full">
+      {card(c)}
+      {dotsOf(c.id)}
+    </div>
+  );
+  const fanAcross = Math.max(1, Math.floor((grid.across.agent * (grid.w + 8)) / (grid.big + 8)));
+  const fanRows = Math.ceil(cols.finished.length / fanAcross);
 
   if (empty)
     return (
@@ -1022,25 +1127,34 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                 className={`flex flex-col pl-8 pr-3 shrink-0 ${key === "agent" ? "items-start justify-start py-5" : "items-center justify-center"}`}
               >
                 {key === "agent" ? (
-                  <div className="relative">
-                    <div className="[&>*]:w-(--big) [&>*]:h-[calc(var(--big)/2)]" style={{ "--big": `${grid.big}px` } as React.CSSProperties}>
+                  <div className="relative" onMouseEnter={() => setFanned(true)} onMouseLeave={() => setFanned(false)}>
+                    {/* Sized to the whole fan while open, so the gaps between fanned cards don't close it. */}
+                    <div
+                      className={`absolute left-0 top-0 ${fanned ? "z-20" : "z-0"}`}
+                      style={fanned ? { width: (grid.big + 8) * (fanAcross + 1), height: (grid.big / 2 + 8) * fanRows } : undefined}
+                    >
+                      {cols.finished.map((c, i) => (
+                        <div
+                          key={c.id}
+                          className="absolute left-0 top-0 [&>*]:w-full [&>*]:h-full"
+                          style={{
+                            width: grid.big,
+                            height: grid.big / 2,
+                            zIndex: cols.finished.length - i,
+                            transition: "transform 300ms cubic-bezier(.2,.8,.2,1)",
+                            transform: fanned
+                              ? `translate(${(grid.big + 8) * (1 + (i % fanAcross))}px, ${(grid.big / 2 + 8) * Math.floor(i / fanAcross)}px)`
+                              : `translate(${Math.min(i + 1, 5) * 4}px, ${Math.min(i + 1, 5) * 4}px)`,
+                          }}
+                        >
+                          {card(c)}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="relative z-[1] [&>*]:w-(--big) [&>*]:h-[calc(var(--big)/2)]" style={{ "--big": `${grid.big}px` } as React.CSSProperties}>
                       {card(cols.root)}
                     </div>
-                    {dots.map((d) => (
-                        <CallDot
-                          key={d.id}
-                          dot={d}
-                          start={body(d.id)}
-                          from={{ x: grid.big / 2, y: grid.big / 2 }}
-                          ms={d.back ? flightMs.current.get(d.back.id) : undefined}
-                          onRef={(el) => (el ? dotEls.current.set(d.id, el) : dotEls.current.delete(d.id))}
-                          onPlace={place}
-                          onGone={dropDot}
-                          onPop={blast}
-                          target={cardEl}
-                          stage={box.current}
-                        />
-                    ))}
+                    {dotsOf("main")}
                   </div>
                 ) : (
                   <span
@@ -1053,7 +1167,8 @@ export function TranscriptPanel({ termId }: { termId: string }) {
               </div>
               <div
                 data-scroll={key}
-                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-2 px-5 py-5 [&>*>*]:w-(--card-w) [&>*>*]:h-(--card-h)"
+                // Agent rows leave room underneath for each card's dots.
+                className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col px-5 pt-5 [&>*>*]:w-(--card-w) [&>*>*]:h-(--card-h) ${key === "agent" ? "gap-7 pb-8" : "gap-2 pb-5"}`}
                 // "safe" falls back to the top once a row overflows, so its first cards stay reachable.
                 style={{ justifyContent: key === "agent" ? "flex-start" : "safe center", "--card-w": `${grid.w}px`, "--card-h": `${grid.h}px` } as React.CSSProperties}
               >
@@ -1061,7 +1176,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                   const start = rows.slice(0, i).reduce((a, b) => a + b, 0);
                   return (
                     <div key={i} className="flex flex-row justify-center gap-2">
-                      {list.slice(start, start + n).map(card)}
+                      {list.slice(start, start + n).map(key === "agent" ? agentCard : card)}
                     </div>
                   );
                 })}
