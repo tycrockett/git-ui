@@ -928,7 +928,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       const f = next.find((x) => x.id === p.edgeId);
       const known = flightMs.current.get(p.id);
       if (known) ms.set(p.id, known);
-      else if (f)
+      else if (f && root.clientWidth)
         ms.set(p.id, PULSE_MS * Math.min(1, Math.max(0.25, Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y) / root.clientWidth)));
     }
     flightMs.current = ms;
