@@ -1129,7 +1129,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       ));
   };
   const agentCard = (c: CardNode) => (
-    <div key={c.id} className="relative [&>:first-child]:w-full [&>:first-child]:h-full [&>:first-child]:z-[1]">
+    <div key={c.id} className="relative [&>:first-child]:w-full [&>:first-child]:h-full isolate [&>svg]:-z-10">
       {card(c)}
       {dotsOf(c.id)}
     </div>
