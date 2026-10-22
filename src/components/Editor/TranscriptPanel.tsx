@@ -55,6 +55,7 @@ const COLUMNS = [
   { key: "tool", label: "Tools / Actions", icon: Wrench, color: "var(--tx-tool)" },
   { key: "file", label: "Files / Resources", icon: FileText, color: "var(--tx-file)" },
 ] as const;
+type Band = (typeof COLUMNS)[number]["key"];
 
 // The panel's palette, derived from the active theme so it reads as a dark dashboard on dark themes and stays legible on light ones.
 const TOKENS = {
@@ -219,7 +220,7 @@ type Point = { x: number; y: number };
 type Flight = { id: string; a: Point; b: Point };
 
 // The card a plane lands on wobbles like jelly and glows in the plane's color.
-function hitAnimation(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnimationOptions] {
+function hitAnimation(pulse: Pulse, el: HTMLElement, ms: number): [Keyframe[], KeyframeAnimationOptions] {
   const name = pulse.color.match(/var\((--[^)]+)\)/)?.[1];
   const color = name ? getComputedStyle(el).getPropertyValue(name) : pulse.color;
   const glow = {
@@ -237,7 +238,7 @@ function hitAnimation(pulse: Pulse, el: HTMLElement): [Keyframe[], KeyframeAnima
       { transform: "scale(1.01, 0.99)", offset: 0.85 },
       rest,
     ],
-    { duration: 550, delay: pulse.delay + PULSE_MS * 0.95, easing: "ease-out" },
+    { duration: 550, delay: pulse.delay + ms * 0.95, easing: "ease-out" },
   ];
 }
 
@@ -255,6 +256,7 @@ function Card({
   done,
   active,
   hit,
+  ms = PULSE_MS,
   when,
   onRef,
   onOpen,
@@ -263,6 +265,7 @@ function Card({
   done: boolean;
   active: boolean;
   hit?: Pulse;
+  ms?: number;
   when: string;
   onRef: (el: HTMLElement | null) => void;
   onOpen: () => void;
@@ -271,19 +274,19 @@ function Card({
   // What the card shows catches up to the transcript when the plane carrying the change lands.
   const [card, setCard] = useState(latest);
   useEffect(() => {
-    const wait = hit ? hit.at + hit.delay + PULSE_MS * 0.95 - Date.now() : 0;
+    const wait = hit ? hit.at + hit.delay + ms * 0.95 - Date.now() : 0;
     if (wait <= 0) {
       setCard(latest);
       return;
     }
     const timer = setTimeout(() => setCard(latest), wait);
     return () => clearTimeout(timer);
-  }, [latest, hit]);
+  }, [latest, hit, ms]);
   // Tool and file cards say what they are with the icon; agents keep their type in words.
   const label = card.column === "agent" && card.kind ? `${card.kind}: ${card.title}` : card.title;
   const CardIcon = cardIcon(card);
   useEffect(() => {
-    if (hit && el.current) el.current.animate(...hitAnimation(hit, el.current));
+    if (hit && el.current) el.current.animate(...hitAnimation(hit, el.current, ms));
   }, [hit]);
   useEffect(() => {
     el.current?.animate(
@@ -373,12 +376,14 @@ function Card({
 function Plane({
   path,
   pulse,
+  ms,
   lag,
   scale,
   alpha,
 }: {
   path: string;
   pulse: Pulse;
+  ms: number;
   lag: number;
   scale: number;
   alpha: number;
@@ -397,7 +402,7 @@ function Plane({
       <path d="M-8,-6 L8,0 L-8,6 L-4,0 Z" transform={`scale(${scale})`} fill={pulse.color} opacity={0}>
         <animateMotion
           ref={motion}
-          dur={`${PULSE_MS}ms`}
+          dur={`${ms}ms`}
           begin="indefinite"
           fill="freeze"
           path={path}
@@ -411,7 +416,7 @@ function Plane({
           attributeName="opacity"
           values="1;1;0"
           keyTimes="0;0.9;1"
-          dur={`${PULSE_MS}ms`}
+          dur={`${ms}ms`}
           begin="indefinite"
           fill="freeze"
         />
@@ -421,12 +426,12 @@ function Plane({
 }
 
 // A small plane with two fading copies trailing it along the same flight.
-function PulseDot({ path, pulse }: { path: string; pulse: Pulse }) {
+function PulseDot({ path, pulse, ms }: { path: string; pulse: Pulse; ms: number }) {
   return (
     <>
-      <Plane path={path} pulse={pulse} lag={80} scale={0.55} alpha={0.25} />
-      <Plane path={path} pulse={pulse} lag={40} scale={0.75} alpha={0.5} />
-      <Plane path={path} pulse={pulse} lag={0} scale={1} alpha={1} />
+      <Plane path={path} pulse={pulse} ms={ms} lag={80} scale={0.55} alpha={0.25} />
+      <Plane path={path} pulse={pulse} ms={ms} lag={40} scale={0.75} alpha={0.5} />
+      <Plane path={path} pulse={pulse} ms={ms} lag={0} scale={1} alpha={1} />
     </>
   );
 }
@@ -447,7 +452,7 @@ function Trail({ path, pulse }: { path: string; pulse: Pulse }) {
 }
 
 // A burst of sparks where the plane touches down.
-function Sparks({ at, pulse }: { at: Point; pulse: Pulse }) {
+function Sparks({ at, pulse, ms }: { at: Point; pulse: Pulse; ms: number }) {
   return (
     <>
       {Array.from({ length: 8 }, (_, i) => {
@@ -464,7 +469,7 @@ function Sparks({ at, pulse }: { at: Point; pulse: Pulse }) {
                 opacity: 0,
                 "--dx": `${Math.cos(angle) * 18}px`,
                 "--dy": `${Math.sin(angle) * 18}px`,
-                animation: `transcript-spark 450ms ease-out ${pulse.delay + PULSE_MS * 0.95}ms forwards`,
+                animation: `transcript-spark 450ms ease-out ${pulse.delay + ms * 0.95}ms forwards`,
               } as React.CSSProperties
             }
           />
@@ -499,26 +504,33 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const box = useRef<HTMLDivElement>(null);
   const cardEls = useRef(new Map<string, HTMLElement>());
   const [flights, setFlights] = useState<Flight[]>([]);
+  // Fixed at first sight so a re-measure mid-flight never changes a plane's speed.
+  const flightMs = useRef(new Map<number, number>());
   const empty = !claudePid && t.nodes.length <= 1;
   // Cards are sized so exactly ROWS lines fill a band's height, then each line shows as many as fit across.
-  const [grid, setGrid] = useState({ fit: 6, w: 180, h: 90, across: 2 });
+  const [grid, setGrid] = useState({ w: 180, h: 90, big: 224, across: { agent: 2, tool: 2, file: 2 } });
+  const fit = (key: Band) => ROWS * grid.across[key];
   useEffect(() => {
     const root = box.current;
     if (!root) return;
+    const rows = [...root.querySelectorAll<HTMLElement>("[data-scroll]")];
     const ro = new ResizeObserver(() => {
-      const row = root.querySelector<HTMLElement>("[data-scroll]");
-      if (!row) return;
-      const style = getComputedStyle(row);
+      if (!rows.length) return;
+      const style = getComputedStyle(rows[0]);
       const gap = parseFloat(style.columnGap) || 0;
       const gapY = parseFloat(style.rowGap) || 0;
-      const room = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      const tall = row.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const tall = rows[0].clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
       const size = Math.max(48, Math.floor((tall - gapY * (ROWS - 1)) / ROWS));
       const w = Math.round(size * 1.6);
-      const across = Math.max(1, Math.floor((room + gap) / (w + gap)));
-      setGrid({ fit: ROWS * across, w, h: Math.round(size * 0.8), across });
+      const across = Object.fromEntries(
+        rows.map((row) => [row.dataset.scroll, Math.max(1, Math.floor((row.clientWidth - pad + gap) / (w + gap)))]),
+      ) as Record<Band, number>;
+      setGrid({ w, h: Math.round(size * 0.8), big: size * 2, across });
     });
     ro.observe(root);
+    // The agents band loses width to the root card, so each band counts its own cards across.
+    for (const row of rows) ro.observe(row);
     return () => ro.disconnect();
   }, [empty]);
 
@@ -537,12 +549,11 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     const sorted = columns(t);
     const out = { ...sorted };
     for (const key of ["agent", "tool", "file"] as const) {
-      // The root card always takes the agents row's first slot.
-      out[key] = settle(shown.current[key], sorted[key], t.touched, key === "agent" ? grid.fit - 1 : grid.fit);
+      out[key] = settle(shown.current[key], sorted[key], t.touched, fit(key));
       shown.current[key] = new Map(out[key].map((n) => [n.id, t.touched[n.id]]));
     }
     return out;
-  }, [t, grid.fit]);
+  }, [t, grid.across]);
   // Re-renders every 15s so "2m ago" keeps counting while nothing new arrives.
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -587,8 +598,18 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       const b = center(e.to);
       if (a && b) next.push({ id: e.id, a, b });
     }
+    // Every plane flies at one speed: crossing the whole panel takes PULSE_MS, so no leg outlasts what the store schedules.
+    const ms = new Map<number, number>();
+    for (const p of t.pulses) {
+      const f = next.find((x) => x.id === p.edgeId);
+      const known = flightMs.current.get(p.id);
+      if (known) ms.set(p.id, known);
+      else if (f)
+        ms.set(p.id, PULSE_MS * Math.min(1, Math.max(0.25, Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y) / root.clientWidth)));
+    }
+    flightMs.current = ms;
     setFlights(next);
-  }, [t.nodes, t.edges, pulsing]);
+  }, [t.nodes, t.edges, t.pulses, pulsing]);
 
   useLayoutEffect(measure, [measure, cols]);
 
@@ -666,7 +687,8 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       card={c}
       done={done.has(c.id)}
       active={active.has(c.id)}
-      hit={hits.get(c.id)}
+      hit={flightMs.current.has(hits.get(c.id)?.id ?? -1) ? hits.get(c.id) : undefined}
+      ms={flightMs.current.get(hits.get(c.id)?.id ?? -1)}
       when={ago(t.seenAt[c.id], now)}
       onRef={ref(c.id)}
       onOpen={() => c.file && void openFile(c.file)}
@@ -685,7 +707,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       <style>{STYLES}</style>
       <div className="flex flex-col gap-3 flex-1 min-h-0">
         {COLUMNS.map(({ key, label, icon: ColumnIcon, color }) => {
-          const list = key === "agent" ? [cols.root, ...cols.agent] : cols[key];
+          const list = cols[key];
           return (
             <div
               key={key}
@@ -696,29 +718,35 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                 border: `1px solid color-mix(in srgb, ${color} 18%, transparent)`,
               }}
             >
-              {list.length > grid.fit && (
+              {list.length > fit(key) && (
                 <span
                   className="absolute top-3 right-3 z-10 text-[11px] font-semibold px-2.5 py-1 rounded-full"
                   style={{ color: "var(--tx-text-2)", border: "1px solid var(--tx-line)", background: "var(--tx-card)" }}
                 >
-                  +{list.length - grid.fit}
+                  +{list.length - fit(key)}
                 </span>
               )}
               <div title={label} className="flex flex-col items-center justify-center pl-8 pr-3 shrink-0">
-                <span
-                  className="p-5 flex items-center justify-center"
-                  style={{ borderRadius: 14, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
-                >
-                  <ColumnIcon size={34} style={{ color }} />
-                </span>
+                {key === "agent" ? (
+                  <div className="[&>*]:size-(--big)" style={{ "--big": `${grid.big}px` } as React.CSSProperties}>
+                    {card(cols.root)}
+                  </div>
+                ) : (
+                  <span
+                    className="p-5 flex items-center justify-center"
+                    style={{ borderRadius: 14, background: `color-mix(in srgb, ${color} 16%, transparent)` }}
+                  >
+                    <ColumnIcon size={34} style={{ color }} />
+                  </span>
+                )}
               </div>
               <div
-                data-scroll
+                data-scroll={key}
                 className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col gap-2 px-5 py-5 [&>*>*]:w-(--card-w) [&>*>*]:h-(--card-h)"
                 // "safe" falls back to the top once a row overflows, so its first cards stay reachable.
                 style={{ justifyContent: "safe center", "--card-w": `${grid.w}px`, "--card-h": `${grid.h}px` } as React.CSSProperties}
               >
-                {diamondRows(list.length, grid.across, ROWS).map((n, i, rows) => {
+                {diamondRows(list.length, grid.across[key], ROWS).map((n, i, rows) => {
                   const start = rows.slice(0, i).reduce((a, b) => a + b, 0);
                   return (
                     <div key={i} className="flex flex-row justify-center gap-2">
@@ -741,8 +769,8 @@ export function TranscriptPanel({ termId }: { termId: string }) {
               return (
                 <g key={p.id}>
                   <Trail path={path} pulse={p} />
-                  <PulseDot path={path} pulse={p} />
-                  <Sparks at={p.reverse ? f.a : f.b} pulse={p} />
+                  <PulseDot path={path} pulse={p} ms={flightMs.current.get(p.id) ?? PULSE_MS} />
+                  <Sparks at={p.reverse ? f.a : f.b} pulse={p} ms={flightMs.current.get(p.id) ?? PULSE_MS} />
                 </g>
               );
             }),
