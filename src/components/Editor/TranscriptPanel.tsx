@@ -281,7 +281,7 @@ function Card({
   // False when the card only moved (grid ↔ deck), so it slides in instead of popping in.
   enter: boolean;
   onRef: (el: HTMLElement | null) => void;
-  onOpen: () => void;
+  onOpen?: () => void;
 }) {
   const el = useRef<HTMLDivElement | null>(null);
   // What the card shows catches up to the transcript when the plane carrying the change lands.
@@ -326,7 +326,7 @@ function Card({
         el.current = node;
         onRef(node);
       }}
-      onClick={card.file ? onOpen : undefined}
+      onClick={onOpen}
       title={[card.kind, card.file ?? label].filter(Boolean).join(" ")}
       className="transcript-card relative shrink-0 overflow-hidden p-3 flex flex-row gap-2 items-start leading-[1.35]"
       style={{
@@ -340,7 +340,7 @@ function Card({
         boxShadow: "var(--tx-shadow)",
         color: "var(--tx-text)",
         opacity: done ? 0.7 : 1,
-        cursor: card.file ? "pointer" : "default",
+        cursor: onOpen ? "pointer" : "default",
         animation: active ? "transcript-busy 1.4s ease-in-out infinite" : undefined,
       }}
     >
@@ -689,7 +689,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   return <TranscriptView t={t} empty={!claudePid && t.nodes.length <= 1} emptyText="No claude running in this terminal" />;
 }
 
-export function TranscriptView({ t, empty, emptyText }: { t: Transcript; empty: boolean; emptyText: string }) {
+export function TranscriptView({ t, empty, emptyText, onSession }: { t: Transcript; empty: boolean; emptyText: string; onSession?: (termId: string) => void }) {
   const openFile = useSetAtom(openFileAtom);
   const box = useRef<HTMLDivElement>(null);
   const cardEls = useRef(new Map<string, HTMLElement>());
@@ -1087,7 +1087,13 @@ export function TranscriptView({ t, empty, emptyText }: { t: Transcript; empty: 
       when={ago(t.seenAt[c.id], now)}
       enter={!spots.current.has(c.id)}
       onRef={ref(c.id)}
-      onOpen={() => c.file && void openFile(c.file)}
+      onOpen={
+        c.file
+          ? () => void openFile(c.file!)
+          : c.kind === "claude" && onSession
+            ? () => onSession(c.id.slice(0, -"/main".length))
+            : undefined
+      }
     />
   );
 

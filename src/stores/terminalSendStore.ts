@@ -134,6 +134,10 @@ export function dispatchToTerminals(get: Getter, set: Setter, ids: string[], tex
   set(pendingSendsAtom, pend);
 }
 
+export const sendToTerminalAtom = atom(null, (get, set, p: { sessionId: string; text: string }) =>
+  dispatchToTerminals(get, set, [p.sessionId], p.text),
+);
+
 // Returns every session reached, spawned ones included -- a fleet page freezes that list.
 export const sendToSelectedAtom = atom(null, async (get, set, text: string): Promise<string[]> => {
   const { ids: targets, spawn: toSpawn } = get(sendTargetsAtom);
