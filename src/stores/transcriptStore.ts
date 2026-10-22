@@ -58,7 +58,7 @@ export const EMPTY_TRANSCRIPT: Transcript = {
   pulses: [],
 };
 
-const COLORS: Record<PulseKind, string> = {
+export const COLORS: Record<PulseKind, string> = {
   spawn: "var(--theme-info)",
   read: "var(--theme-warning)",
   write: "var(--theme-success)",

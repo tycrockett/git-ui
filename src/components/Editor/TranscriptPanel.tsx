@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
+  COLORS,
   PULSE_MS,
   applyTailEventsAtom,
   busy,
@@ -99,6 +100,13 @@ const STYLES = `
   @keyframes transcript-spark {
     from { opacity: 1; transform: none; }
     to { opacity: 0; transform: translate(var(--dx), var(--dy)); }
+  }
+  @keyframes transcript-wait {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--dot) 70%, transparent); }
+    50% { box-shadow: 0 0 10px 4px color-mix(in srgb, var(--dot) 35%, transparent); }
+  }
+  @keyframes transcript-flow {
+    to { stroke-dashoffset: 12; }
   }
 `;
 
@@ -479,6 +487,77 @@ function Sparks({ at, pulse, ms }: { at: Point; pulse: Pulse; ms: number }) {
   );
 }
 
+// One of main's tool calls still waiting on its result; out and back are the planes that fly from and to it.
+type Dot = { id: string; edge: string; slot: number; color: string; out?: number; gone?: boolean; back?: Pulse };
+
+function CallDot({
+  dot,
+  at,
+  from,
+  ms,
+  onRef,
+  onGone,
+}: {
+  dot: Dot;
+  at: Point;
+  from: Point;
+  ms?: number;
+  onRef: (el: HTMLElement | null) => void;
+  onGone: (id: string) => void;
+}) {
+  const wrap = useRef<HTMLSpanElement>(null);
+  const ball = useRef<HTMLSpanElement>(null);
+  const line = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    ball.current?.animate(
+      [{ transform: "scale(0)" }, { transform: "scale(1.6)", offset: 0.6 }, { transform: "none" }],
+      { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" },
+    );
+  }, []);
+  const { gone, back } = dot;
+  useEffect(() => {
+    if (!gone || (back && ms === undefined)) return;
+    const wait = back ? back.at + back.delay + ms! * 0.95 - Date.now() : 0;
+    let done: ReturnType<typeof setTimeout>;
+    const pop = setTimeout(() => {
+      if (wrap.current) confetti(wrap.current);
+      const out = { duration: 250, easing: "ease-out", fill: "forwards" } as const;
+      ball.current?.animate([{ transform: "none", opacity: 1 }, { transform: "scale(2.4)", opacity: 0 }], out);
+      line.current?.animate([{ opacity: 1 }, { opacity: 0 }], out);
+      done = setTimeout(() => onGone(dot.id), 1300);
+    }, Math.max(0, wait));
+    return () => {
+      clearTimeout(pop);
+      clearTimeout(done);
+    };
+  }, [gone, back, ms, dot.id, onGone]);
+  return (
+    <>
+      <svg ref={line} className="absolute left-0 top-0 w-px h-px overflow-visible pointer-events-none">
+        <path
+          d={`M${from.x},${from.y} L${at.x},${at.y}`}
+          stroke={dot.color}
+          strokeWidth={1.5}
+          strokeDasharray="2 4"
+          strokeLinecap="round"
+          opacity={0.6}
+          style={{ animation: "transcript-flow 0.6s linear infinite" }}
+        />
+      </svg>
+      <span ref={wrap} className="absolute pointer-events-none" style={{ left: at.x, top: at.y }}>
+        <span
+          ref={(el) => {
+            ball.current = el;
+            onRef(el);
+          }}
+          className="absolute block w-2 h-2 -left-1 -top-1 rounded-full"
+          style={{ background: dot.color, "--dot": dot.color, animation: "transcript-wait 1.2s ease-in-out infinite" } as React.CSSProperties}
+        />
+      </span>
+    </>
+  );
+}
+
 // Flies like a plane: banks out wide from a's center and comes in to land on b's center.
 // side picks which way it banks, so two dots on one route don't overlap; wide scales how far out it banks.
 function flightPath(a: Point, b: Point, side: 1 | -1, wide: number) {
@@ -506,6 +585,8 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const [flights, setFlights] = useState<Flight[]>([]);
   // Fixed at first sight so a re-measure mid-flight never changes a plane's speed.
   const flightMs = useRef(new Map<number, number>());
+  const dotEls = useRef(new Map<string, HTMLElement>());
+  const [dotAt, setDotAt] = useState(new Map<string, Point>());
   const empty = !claudePid && t.nodes.length <= 1;
   // Cards are sized so exactly ROWS lines fill a band's height, then each line shows as many as fit across.
   const [grid, setGrid] = useState({ w: 180, h: 90, big: 224, across: { agent: 2, tool: 2, file: 2 } });
@@ -564,15 +645,41 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   const active = useMemo(() => busy(t), [t]);
   const pulsing = useMemo(() => new Set(t.pulses.map((p) => p.edgeId)), [t.pulses]);
   // Each card animates with the newest plane that lands on it: the target going out, the source coming back.
+  const dotList = useRef<Dot[]>([]);
+  const [dropped, setDropped] = useState(0);
+  const dots = useMemo(() => {
+    const pending = new Map(Object.entries(t.calls).filter(([, c]) => c.edge.startsWith("main->")));
+    const latest = (edge: string, reverse: boolean, after = -1) =>
+      [...t.pulses].reverse().find((p) => p.edgeId === edge && p.reverse === reverse && p.id > after);
+    const next = dotList.current.map((d) =>
+      d.gone || pending.has(d.id) ? d : { ...d, gone: true, back: latest(d.edge, true, d.out) },
+    );
+    for (const [id, c] of pending) {
+      if (next.some((d) => d.id === id)) continue;
+      let slot = 0;
+      while (next.some((d) => d.slot === slot)) slot++;
+      next.push({ id, edge: c.edge, slot, color: COLORS[c.kind], out: latest(c.edge, false)?.id });
+    }
+    dotList.current = next;
+    return next;
+  }, [t.calls, t.pulses, dropped]);
+  const dropDot = useCallback((id: string) => {
+    dotList.current = dotList.current.filter((d) => d.id !== id);
+    setDropped((n) => n + 1);
+  }, []);
+  const dotFor = (p: Pulse) => dots.find((d) => (p.reverse ? d.back?.id === p.id : d.out === p.id));
+
   const hits = useMemo(() => {
     const ends = new Map(t.edges.map((e) => [e.id, e]));
     const out = new Map<string, Pulse>();
     for (const p of t.pulses) {
       const e = ends.get(p.edgeId);
+      // A plane returning to one of main's dots lands there, not on the card.
+      if (p.reverse && dotFor(p)) continue;
       if (e) out.set(p.reverse ? e.from : e.to, p);
     }
     return out;
-  }, [t.edges, t.pulses]);
+  }, [t.edges, t.pulses, dots]);
 
   // Lines are drawn over the columns from the cards' live positions, so they follow scrolling.
   const measure = useCallback(() => {
@@ -609,7 +716,13 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     }
     flightMs.current = ms;
     setFlights(next);
-  }, [t.nodes, t.edges, t.pulses, pulsing]);
+    const at = new Map<string, Point>();
+    for (const [id, el] of dotEls.current) {
+      const r = el.getBoundingClientRect();
+      at.set(id, { x: r.left + r.width / 2 - origin.left, y: r.top + r.height / 2 - origin.top });
+    }
+    setDotAt(at);
+  }, [t.nodes, t.edges, t.pulses, pulsing, dots]);
 
   useLayoutEffect(measure, [measure, cols]);
 
@@ -726,10 +839,32 @@ export function TranscriptPanel({ termId }: { termId: string }) {
                   +{list.length - fit(key)}
                 </span>
               )}
-              <div title={label} className="flex flex-col items-center justify-center pl-8 pr-3 shrink-0">
+              <div
+                title={label}
+                className={`flex flex-col items-center justify-center pl-8 shrink-0 ${key === "agent" ? "pr-16" : "pr-3"}`}
+              >
                 {key === "agent" ? (
-                  <div className="[&>*]:w-(--big) [&>*]:h-[calc(var(--big)/2)]" style={{ "--big": `${grid.big}px` } as React.CSSProperties}>
-                    {card(cols.root)}
+                  <div className="relative">
+                    <div className="[&>*]:w-(--big) [&>*]:h-[calc(var(--big)/2)]" style={{ "--big": `${grid.big}px` } as React.CSSProperties}>
+                      {card(cols.root)}
+                    </div>
+                    {dots.map((d) => {
+                      // Dots cluster in a sunflower spiral just off the card's right edge.
+                      const angle = d.slot * 2.4;
+                      const r = 10 * Math.sqrt(d.slot);
+                      const mid = grid.big / 4;
+                      return (
+                        <CallDot
+                          key={d.id}
+                          dot={d}
+                          at={{ x: grid.big + 22 + r * Math.cos(angle), y: mid + r * Math.sin(angle) }}
+                          from={{ x: grid.big, y: mid }}
+                          ms={d.back ? flightMs.current.get(d.back.id) : undefined}
+                          onRef={(el) => (el ? dotEls.current.set(d.id, el) : dotEls.current.delete(d.id))}
+                          onGone={dropDot}
+                        />
+                      );
+                    })}
                   </div>
                 ) : (
                   <span
@@ -765,12 +900,14 @@ export function TranscriptPanel({ termId }: { termId: string }) {
             .filter((p) => p.edgeId === f.id)
             .map((p) => {
               // Seeded from the pulse id, not Math.random(), so re-measuring mid-flight keeps the same arc.
-              const path = flightPath(f.a, f.b, p.id % 2 ? 1 : -1, 0.5 + ((p.id * 0.618) % 1));
+              const dot = dotFor(p);
+              const a = (dot && dotAt.get(dot.id)) ?? f.a;
+              const path = flightPath(a, f.b, p.id % 2 ? 1 : -1, 0.5 + ((p.id * 0.618) % 1));
               return (
                 <g key={p.id}>
                   <Trail path={path} pulse={p} />
                   <PulseDot path={path} pulse={p} ms={flightMs.current.get(p.id) ?? PULSE_MS} />
-                  <Sparks at={p.reverse ? f.a : f.b} pulse={p} ms={flightMs.current.get(p.id) ?? PULSE_MS} />
+                  <Sparks at={p.reverse ? a : f.b} pulse={p} ms={flightMs.current.get(p.id) ?? PULSE_MS} />
                 </g>
               );
             }),
