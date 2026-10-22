@@ -488,26 +488,37 @@ function Sparks({ at, pulse, ms }: { at: Point; pulse: Pulse; ms: number }) {
 }
 
 // One of main's tool calls still waiting on its result; out and back are the planes that fly from and to it.
-type Dot = { id: string; edge: string; slot: number; color: string; out?: number; gone?: boolean; back?: Pulse };
+type Dot = { id: string; edge: string; color: string; out?: number; gone?: boolean; back?: Pulse };
 
 function CallDot({
   dot,
-  at,
+  start,
   from,
   ms,
   onRef,
+  onPlace,
   onGone,
 }: {
   dot: Dot;
-  at: Point;
+  start: Point;
   from: Point;
   ms?: number;
   onRef: (el: HTMLElement | null) => void;
+  onPlace: (id: string, place: ((p: Point) => void) | null) => void;
   onGone: (id: string) => void;
 }) {
   const wrap = useRef<HTMLSpanElement>(null);
   const ball = useRef<HTMLSpanElement>(null);
   const line = useRef<SVGSVGElement>(null);
+  const path = useRef<SVGPathElement>(null);
+  // The cluster moves every frame, so the dot is placed straight on the DOM instead of through a render.
+  useLayoutEffect(() => {
+    onPlace(dot.id, (p) => {
+      if (wrap.current) Object.assign(wrap.current.style, { left: `${p.x}px`, top: `${p.y}px` });
+      path.current?.setAttribute("d", `M${from.x},${from.y} L${p.x},${p.y}`);
+    });
+    return () => onPlace(dot.id, null);
+  }, [dot.id, from.x, from.y, onPlace]);
   useEffect(() => {
     ball.current?.animate(
       [{ transform: "scale(0)" }, { transform: "scale(1.6)", offset: 0.6 }, { transform: "none" }],
@@ -535,7 +546,8 @@ function CallDot({
     <>
       <svg ref={line} className="absolute left-0 top-0 w-px h-px overflow-visible pointer-events-none">
         <path
-          d={`M${from.x},${from.y} L${at.x},${at.y}`}
+          ref={path}
+          d={`M${from.x},${from.y} L${start.x},${start.y}`}
           stroke={dot.color}
           strokeWidth={1.5}
           strokeDasharray="2 4"
@@ -544,7 +556,7 @@ function CallDot({
           style={{ animation: "transcript-flow 0.6s linear infinite" }}
         />
       </svg>
-      <span ref={wrap} className="absolute pointer-events-none" style={{ left: at.x, top: at.y }}>
+      <span ref={wrap} className="absolute pointer-events-none" style={{ left: start.x, top: start.y }}>
         <span
           ref={(el) => {
             ball.current = el;
@@ -656,9 +668,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     );
     for (const [id, c] of pending) {
       if (next.some((d) => d.id === id)) continue;
-      let slot = 0;
-      while (next.some((d) => d.slot === slot)) slot++;
-      next.push({ id, edge: c.edge, slot, color: COLORS[c.kind], out: latest(c.edge, false)?.id });
+      next.push({ id, edge: c.edge, color: COLORS[c.kind], out: latest(c.edge, false)?.id });
     }
     dotList.current = next;
     return next;
@@ -667,6 +677,22 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     dotList.current = dotList.current.filter((d) => d.id !== id);
     setDropped((n) => n + 1);
   }, []);
+  // The dots cluster by a tiny force sim: a spring to a point under the card, pushing each other apart.
+  const sim = useRef(new Map<string, { x: number; y: number; vx: number; vy: number }>());
+  const placers = useRef(new Map<string, (p: Point) => void>());
+  const place = useCallback((id: string, fn: ((p: Point) => void) | null) => {
+    if (fn) placers.current.set(id, fn);
+    else placers.current.delete(id);
+  }, []);
+  // A new dot drops out of the card's bottom edge and the cluster makes room for it.
+  const body = (id: string) => {
+    let b = sim.current.get(id);
+    if (!b) {
+      b = { x: grid.big / 2 + (Math.random() - 0.5) * 8, y: grid.big / 2 + 2, vx: (Math.random() - 0.5) * 4, vy: 4 + Math.random() * 2 };
+      sim.current.set(id, b);
+    }
+    return b;
+  };
   const dotFor = (p: Pulse) => dots.find((d) => (p.reverse ? d.back?.id === p.id : d.out === p.id));
 
   const hits = useMemo(() => {
@@ -725,6 +751,49 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   }, [t.nodes, t.edges, t.pulses, pulsing, dots]);
 
   useLayoutEffect(measure, [measure, cols]);
+
+  useEffect(() => {
+    const live = new Set(dots.map((d) => d.id));
+    for (const id of sim.current.keys()) if (!live.has(id)) sim.current.delete(id);
+    const home = { x: grid.big / 2, y: grid.big / 2 + 30 };
+    const GAP = 14;
+    let frame = 0;
+    const step = () => {
+      const bodies = [...sim.current.values()];
+      for (const b of bodies) {
+        b.vx += (home.x - b.x) * 0.02;
+        b.vy += (home.y - b.y) * 0.02;
+      }
+      for (let i = 0; i < bodies.length; i++)
+        for (let j = i + 1; j < bodies.length; j++) {
+          const a = bodies[i];
+          const b = bodies[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const d = Math.hypot(dx, dy) || 0.01;
+          if (d >= GAP) continue;
+          const push = ((GAP - d) * 0.15) / d;
+          a.vx -= dx * push;
+          a.vy -= dy * push;
+          b.vx += dx * push;
+          b.vy += dy * push;
+        }
+      let moving = false;
+      for (const [id, b] of sim.current) {
+        b.vx *= 0.82;
+        b.vy *= 0.82;
+        b.x += b.vx;
+        b.y += b.vy;
+        placers.current.get(id)?.(b);
+        if (Math.abs(b.vx) + Math.abs(b.vy) > 0.03) moving = true;
+      }
+      // Planes leave from and land on the dots, so they follow the cluster while it settles.
+      measure();
+      if (moving) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [dots, grid.big, measure]);
 
   // When a column reorders, each card slides from where it was to where it is now; flights are re-measured
   // every frame while that runs, so dots in the air still land on their card.
@@ -841,30 +910,25 @@ export function TranscriptPanel({ termId }: { termId: string }) {
               )}
               <div
                 title={label}
-                className={`flex flex-col items-center justify-center pl-8 shrink-0 ${key === "agent" ? "pr-16" : "pr-3"}`}
+                className={`flex flex-col pl-8 pr-3 shrink-0 ${key === "agent" ? "items-start justify-start py-5" : "items-center justify-center"}`}
               >
                 {key === "agent" ? (
                   <div className="relative">
                     <div className="[&>*]:w-(--big) [&>*]:h-[calc(var(--big)/2)]" style={{ "--big": `${grid.big}px` } as React.CSSProperties}>
                       {card(cols.root)}
                     </div>
-                    {dots.map((d) => {
-                      // Dots cluster in a sunflower spiral just off the card's right edge.
-                      const angle = d.slot * 2.4;
-                      const r = 10 * Math.sqrt(d.slot);
-                      const mid = grid.big / 4;
-                      return (
+                    {dots.map((d) => (
                         <CallDot
                           key={d.id}
                           dot={d}
-                          at={{ x: grid.big + 22 + r * Math.cos(angle), y: mid + r * Math.sin(angle) }}
-                          from={{ x: grid.big, y: mid }}
+                          start={body(d.id)}
+                          from={{ x: grid.big / 2, y: grid.big / 2 }}
                           ms={d.back ? flightMs.current.get(d.back.id) : undefined}
                           onRef={(el) => (el ? dotEls.current.set(d.id, el) : dotEls.current.delete(d.id))}
+                          onPlace={place}
                           onGone={dropDot}
                         />
-                      );
-                    })}
+                    ))}
                   </div>
                 ) : (
                   <span
