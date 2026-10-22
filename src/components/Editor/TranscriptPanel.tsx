@@ -728,7 +728,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
               )}
               <div title={label} className="flex flex-col items-center justify-center pl-8 pr-3 shrink-0">
                 {key === "agent" ? (
-                  <div className="[&>*]:size-(--big)" style={{ "--big": `${grid.big}px` } as React.CSSProperties}>
+                  <div className="[&>*]:w-(--big) [&>*]:h-[calc(var(--big)/2)]" style={{ "--big": `${grid.big}px` } as React.CSSProperties}>
                     {card(cols.root)}
                   </div>
                 ) : (
