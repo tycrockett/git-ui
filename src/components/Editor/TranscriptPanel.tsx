@@ -49,6 +49,8 @@ import {
 } from "@phosphor-icons/react";
 
 const ROWS = 3;
+// Room right of each agent card for its dot cluster.
+const DOTS = 56;
 
 const COLUMNS = [
   { key: "agent", label: "Agents", color: "var(--tx-agent)" },
@@ -711,7 +713,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       const w = Math.round(size * 1.6);
       const wide = Math.round(w * 1.2);
       const across = Object.fromEntries(
-        rows.map((row) => [row.dataset.scroll, Math.max(1, Math.floor((row.clientWidth - pad + gap) / ((row.dataset.scroll === "agent" ? w : wide) + gap)))]),
+        rows.map((row) => [row.dataset.scroll, Math.max(1, Math.floor((row.clientWidth - pad + gap) / ((row.dataset.scroll === "agent" ? w + DOTS : wide) + gap)))]),
       ) as Record<Band, number>;
       setGrid({ w, wide, h: Math.round(size * 0.8), big: size * 2, across });
     });
@@ -852,7 +854,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     dotList.current = dotList.current.map((d) => (d.id === id ? { ...d, gone: true } : d));
     setDropped((n) => n + 1);
   }, []);
-  // The dots cluster by a tiny force sim: a spring to a point under their card, pushing each other apart.
+  // The dots cluster by a tiny force sim: a spring to a point under main or right of an agent, pushing each other apart.
   const sim = useRef(new Map<string, { owner: string; x: number; y: number; vx: number; vy: number }>());
   const size = (owner: string) => (owner === "main" ? { w: grid.big, h: grid.big / 2 } : { w: grid.w, h: grid.h });
   const placers = useRef(new Map<string, (p: Point) => void>());
@@ -860,12 +862,18 @@ export function TranscriptPanel({ termId }: { termId: string }) {
     if (fn) placers.current.set(id, fn);
     else placers.current.delete(id);
   }, []);
-  // A new dot drops out of the card's bottom edge and the cluster makes room for it.
+  // A new dot drops out of main's bottom edge or an agent's right edge, and the cluster makes room for it.
   const body = (id: string, owner: string) => {
     let b = sim.current.get(id);
     if (!b) {
       const { w, h } = size(owner);
-      b = { owner, x: w / 2 + (Math.random() - 0.5) * 8, y: h + 2, vx: (Math.random() - 0.5) * 4, vy: 4 + Math.random() * 2 };
+      const jitter = (Math.random() - 0.5) * 8;
+      const out = 4 + Math.random() * 2;
+      const drift = (Math.random() - 0.5) * 4;
+      b =
+        owner === "main"
+          ? { owner, x: w / 2 + jitter, y: h + 2, vx: drift, vy: out }
+          : { owner, x: w + 2, y: h / 2 + jitter, vx: out, vy: drift };
       sim.current.set(id, b);
     }
     return b;
@@ -955,8 +963,9 @@ export function TranscriptPanel({ termId }: { termId: string }) {
       const bodies = [...sim.current.values()];
       for (const b of bodies) {
         const { w, h } = size(b.owner);
-        b.vx += (w / 2 - b.x) * 0.02;
-        b.vy += (h + (b.owner === "main" ? 34 : 16) - b.y) * 0.02;
+        const main = b.owner === "main";
+        b.vx += ((main ? w / 2 : w + 22) - b.x) * 0.02;
+        b.vy += ((main ? h + 34 : h / 2) - b.y) * 0.02;
       }
       for (let i = 0; i < bodies.length; i++)
         for (let j = i + 1; j < bodies.length; j++) {
@@ -1197,19 +1206,25 @@ export function TranscriptPanel({ termId }: { termId: string }) {
               </div>
               <div
                 data-scroll={key}
-                // Agent rows leave room underneath for each card's dots.
-                className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col px-5 pt-5 [&>*>*]:w-(--card-w) [&>*>*]:h-(--card-h) ${key === "agent" ? "gap-7 pb-8" : "gap-2 pb-5"}`}
+                // Agents stack down and wrap into a new column, each with room on its right for its dots.
+                className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col px-5 pt-5 pb-5 [&>*>*]:w-(--card-w) [&>*>*]:h-(--card-h) ${key === "agent" ? "flex-wrap content-start gap-2" : "gap-2"}`}
                 // "safe" falls back to the top once a row overflows, so its first cards stay reachable.
                 style={{ justifyContent: key === "agent" ? "flex-start" : "safe center", "--card-w": `${key === "agent" ? grid.w : grid.wide}px`, "--card-h": `${grid.h}px` } as React.CSSProperties}
               >
-                {diamondRows(list.length, grid.across[key], ROWS).map((n, i, rows) => {
-                  const start = rows.slice(0, i).reduce((a, b) => a + b, 0);
-                  return (
-                    <div key={i} className="flex flex-row justify-center gap-2">
-                      {list.slice(start, start + n).map(key === "agent" ? agentCard : card)}
-                    </div>
-                  );
-                })}
+                {key === "agent"
+                  ? list.map((c) => (
+                      <div key={c.id} style={{ paddingRight: DOTS }}>
+                        {agentCard(c)}
+                      </div>
+                    ))
+                  : diamondRows(list.length, grid.across[key], ROWS).map((n, i, rows) => {
+                      const start = rows.slice(0, i).reduce((a, b) => a + b, 0);
+                      return (
+                        <div key={i} className="flex flex-row justify-center gap-2">
+                          {list.slice(start, start + n).map(card)}
+                        </div>
+                      );
+                    })}
               </div>
             </div>
           );
