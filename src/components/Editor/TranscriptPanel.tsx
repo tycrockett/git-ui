@@ -334,7 +334,7 @@ function Card({
           : active
             ? "var(--tx-card-hover)"
             : "var(--tx-card)",
-        border: `1px solid ${root ? "color-mix(in srgb, var(--theme-accent) 60%, transparent)" : "var(--tx-line)"}`,
+        border: `1px solid ${root ? "transparent" : "var(--tx-line)"}`,
         boxShadow: "var(--tx-shadow)",
         color: "var(--tx-text)",
         opacity: done ? 0.7 : 1,
@@ -361,7 +361,7 @@ function Card({
             <span className="truncate">{card.branch}</span>
           </span>
         )}
-        {card.detail && (
+        {card.detail && !root && (
           <span
             className="font-mono text-[9.35px] truncate"
             style={{ color: "var(--tx-text-2)" }}
