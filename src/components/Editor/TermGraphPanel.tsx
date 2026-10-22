@@ -29,7 +29,6 @@ import {
   NODE_STATUSES,
   moveNodeAtom,
   openGraphAtom,
-  nodeWidth,
   readSavedGraphs,
   removeFromGraphAtom,
   replaceGraphAtom,
@@ -63,9 +62,10 @@ function TermNode({ data, selected }: NodeProps<FlowNode>) {
   const tint = n.color ?? "var(--theme-accent)";
   return (
     <div
-      className="transcript-card p-2 flex flex-row gap-2 items-start leading-[1.35] text-xs"
+      className="transcript-card px-2 py-3 flex flex-row gap-2 items-start leading-[1.35] text-xs"
       style={{
-        width: nodeWidth(n),
+        width: "max-content",
+        maxWidth: 360,
         minHeight: NODE_HEIGHT,
         borderRadius: 10,
         backgroundColor: n.color ? `color-mix(in srgb, ${n.color} 10%, var(--tx-card))` : "var(--tx-card)",
