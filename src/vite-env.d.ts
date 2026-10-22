@@ -37,12 +37,12 @@ type SessionBrief = {
 };
 
 type TranscriptEvent = { at?: number } & (
-  | { type: "spawn"; from: string; id: string; title: string; kind: string; name?: string }
+  | { type: "spawn"; from: string; id: string; title: string; kind: string; name?: string; detail?: string }
   | { type: "read" | "write"; from: string; id: string; tool: string; file: string; shell?: boolean }
   | { type: "message"; from: string; id?: string; to: string }
   | { type: "tool"; from: string; id: string; name: string; detail: string; program?: string; resource?: { id: string; title: string; detail?: string } }
   | { type: "mcp"; from: string; id: string; server: string; tool: string }
-  | { type: "result"; from: string; id: string }
+  | { type: "result"; from: string; id: string; task?: string }
   | { type: "turn"; from: string }
   | { type: "say"; from: string; text: string }
   | { type: "done"; from: string }

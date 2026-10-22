@@ -7,6 +7,7 @@ const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const TASK_TOOLS = new Set(["TodoWrite", "TaskCreate", "TaskUpdate"]);
 // ponytail: assumes the background task is a shell; TaskOutput on an agent still flies to Bash.
 const SHELL_TOOLS = new Set(["TaskOutput", "TaskStop", "BashOutput", "KillShell"]);
+const taskOf = (input) => input.task_id || input.bash_id || input.shell_id;
 
 // What a tool reaches past its own card: a web host, the search, a skill, the user, or the task list.
 function resource(name, input) {
@@ -143,7 +144,7 @@ function recordEvents(rec, from) {
   const events = toolEvents(rec, from);
   // A shell command gets a write per file it writes, then a read per other file or folder it names, after its own tool event.
   for (const b of rec?.type === "assistant" ? rec.message?.content || [] : []) {
-    if (b?.type !== "tool_use" || b.name !== "Bash") continue;
+    if (b?.type !== "tool_use" || b.name !== "Bash" || b.input?.run_in_background) continue;
     for (const file of shellWrites(b.input?.command, rec.cwd)) events.push({ type: "write", from, id: b.id, tool: "Bash", file, shell: true });
     for (const file of shellPaths(b.input?.command, rec.cwd)) events.push({ type: "read", from, id: b.id, tool: "Bash", file, shell: true });
   }
@@ -163,7 +164,11 @@ function toolEvents(rec, from) {
   if (rec?.type === "user") {
     const content = Array.isArray(msg?.content) ? msg.content : [];
     const results = content.filter((b) => b?.type === "tool_result" && b.tool_use_id);
-    if (results.length) return results.map((b) => ({ type: "result", from, id: b.tool_use_id }));
+    const task = rec.toolUseResult?.backgroundTaskId;
+    if (results.length) return results.map((b) => ({ type: "result", from, id: b.tool_use_id, ...(task && { task }) }));
+    // A background task's finish arrives as a user message naming the call that started it.
+    const finished = typeof msg?.content === "string" && msg.content.match(/^<task-notification>[\s\S]*?<tool-use-id>([^<]+)<\/tool-use-id>/);
+    if (finished) return [{ type: "done", from: finished[1] }];
     // A typed prompt or an "[Request interrupted by user]" starts a new turn, so nothing from the last one is still running.
     return typeof msg?.content === "string" || content.some((b) => b?.type === "text") ? [{ type: "turn", from }] : [];
   }
@@ -178,6 +183,9 @@ function toolEvents(rec, from) {
     const input = b.input || {};
     if (b.name === "Agent" || b.name === "Task")
       out.push({ type: "spawn", from, id: b.id, title: input.description || "agent", kind: input.subagent_type || "agent", name: input.name });
+    else if (b.name === "Bash" && input.run_in_background)
+      out.push({ type: "spawn", from, id: b.id, title: input.description || shellProgram(input.command) || "shell", kind: "shell", detail: summary(input) });
+    else if (SHELL_TOOLS.has(b.name) && taskOf(input)) out.push({ type: "message", from, id: b.id, to: String(taskOf(input)) });
     else if (b.name === "Read" && input.file_path) out.push({ type: "read", from, id: b.id, tool: b.name, file: input.file_path });
     else if (b.name === "LSP" && input.filePath)
       out.push({ type: "read", from, id: b.id, tool: b.name, file: path.resolve(rec.cwd || "/", input.filePath) });
