@@ -344,7 +344,7 @@ function Card({
         opacity: (done ? 0.7 : 1) * dim,
         transform: dim < 1 ? `translateY(${(1 - dim) * 7}px) scale(${1 - (1 - dim) * 0.05})` : undefined,
         transition:
-          "background-color 0.15s, border-color 0.15s, opacity 300ms cubic-bezier(.4,0,.2,1), transform 420ms cubic-bezier(.34,1.45,.5,1)",
+          "background-color 0.15s, border-color 0.15s, opacity 200ms cubic-bezier(.4,0,.2,1), transform 300ms cubic-bezier(.34,1.45,.5,1)",
         cursor: onOpen ? "pointer" : "default",
         animation: active ? "transcript-busy 1.4s ease-in-out infinite" : undefined,
       }}
@@ -866,10 +866,10 @@ export function TranscriptView({
         return { id, at: r.left - origin.left + r.top - origin.top };
       })
       .sort((a, b) => a.at - b.at);
-    const step = Math.min(25, 500 / Math.max(1, order.length));
-    const back = 150 + order.length * step + 250;
+    const step = Math.min(15, 300 / Math.max(1, order.length));
+    const back = 100 + order.length * step;
     const timers = order.flatMap(({ id }, i) => [
-      setTimeout(() => setDim((d) => ({ ...d, [id]: 0.3 + Math.random() * 0.35 })), 150 + i * step),
+      setTimeout(() => setDim((d) => ({ ...d, [id]: 0.3 + Math.random() * 0.35 })), 100 + i * step),
       setTimeout(() => setDim(({ [id]: _, ...d }) => d), back + i * step),
     ]);
     return () => {
