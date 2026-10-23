@@ -342,9 +342,8 @@ function Card({
         boxShadow: "var(--tx-shadow)",
         color: "var(--tx-text)",
         opacity: (done ? 0.7 : 1) * dim,
-        transform: dim < 1 ? `translateY(${(1 - dim) * 7}px) scale(${1 - (1 - dim) * 0.05})` : undefined,
         transition:
-          "background-color 0.15s, border-color 0.15s, opacity 200ms cubic-bezier(.2,.7,.3,1), transform 300ms cubic-bezier(.34,1.45,.5,1)",
+          "background-color 0.15s, border-color 0.15s, opacity 200ms cubic-bezier(.2,.7,.3,1)",
         cursor: onOpen ? "pointer" : "default",
         animation: active ? "transcript-busy 1.4s ease-in-out infinite" : undefined,
       }}
