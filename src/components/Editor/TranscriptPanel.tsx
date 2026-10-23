@@ -344,7 +344,7 @@ function Card({
         opacity: (done ? 0.7 : 1) * dim,
         transform: dim < 1 ? `translateY(${(1 - dim) * 7}px) scale(${1 - (1 - dim) * 0.05})` : undefined,
         transition:
-          "background-color 0.15s, border-color 0.15s, opacity 200ms cubic-bezier(.4,0,.2,1), transform 300ms cubic-bezier(.34,1.45,.5,1)",
+          "background-color 0.15s, border-color 0.15s, opacity 200ms cubic-bezier(.2,.7,.3,1), transform 300ms cubic-bezier(.34,1.45,.5,1)",
         cursor: onOpen ? "pointer" : "default",
         animation: active ? "transcript-busy 1.4s ease-in-out infinite" : undefined,
       }}
@@ -859,11 +859,14 @@ export function TranscriptView({
     if (!fresh || !root) return;
     const origin = root.getBoundingClientRect();
     const roots = new Set(latest.current.nodes.filter((n) => n.column === "root").map((n) => n.id));
+    // Only cards on screen take a slot, or the deck behind main and scrolled-off cards stall the wave's start.
     const order = [...cardEls.current]
       .filter(([id]) => !roots.has(id))
-      .map(([id, el]) => {
+      .flatMap(([id, el]) => {
         const r = el.getBoundingClientRect();
-        return { id, at: r.left - origin.left + r.top - origin.top };
+        const clip = el.closest("[data-scroll]")?.getBoundingClientRect();
+        if (!clip || r.bottom <= clip.top || r.top >= clip.bottom) return [];
+        return [{ id, at: r.left - origin.left + r.top - origin.top }];
       })
       .sort((a, b) => a.at - b.at);
     const step = Math.min(15, 300 / Math.max(1, order.length));
