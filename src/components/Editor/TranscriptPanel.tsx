@@ -269,7 +269,7 @@ function Card({
   ms = PULSE_MS,
   when,
   enter,
-  dim = 1,
+  sink = 0,
   onRef,
   onOpen,
 }: {
@@ -281,7 +281,7 @@ function Card({
   when: string;
   // False when the card only moved (grid ↔ deck), so it slides in instead of popping in.
   enter: boolean;
-  dim?: number;
+  sink?: number;
   onRef: (el: HTMLElement | null) => void;
   onOpen?: () => void;
 }) {
@@ -341,9 +341,9 @@ function Card({
         border: `1px solid ${root ? "transparent" : "var(--tx-line)"}`,
         boxShadow: "var(--tx-shadow)",
         color: "var(--tx-text)",
-        opacity: (done ? 0.7 : 1) * dim,
-        transition:
-          "background-color 0.15s, border-color 0.15s, opacity 200ms cubic-bezier(.2,.7,.3,1)",
+        opacity: done ? 0.7 : 1,
+        transform: sink ? `translateY(${sink * 7}px) scale(${1 - sink * 0.05})` : undefined,
+        transition: "background-color 0.15s, border-color 0.15s, transform 200ms cubic-bezier(.34,1.45,.5,1)",
         cursor: onOpen ? "pointer" : "default",
         animation: active ? "transcript-busy 1.4s ease-in-out infinite" : undefined,
       }}
@@ -705,8 +705,8 @@ export function TranscriptView({
   empty: boolean;
   emptyText: string;
   onSession?: (termId: string) => void;
-  wave?: number;
   idle?: ReadonlySet<string>;
+  wave?: number;
 }) {
   const openFile = useSetAtom(openFileAtom);
   const box = useRef<HTMLDivElement>(null);
@@ -846,10 +846,9 @@ export function TranscriptView({
     dotList.current = next;
     return next;
   }, [t.calls, t.pulses, t.nodes, t.touched, done, dropped, prompted]);
-  // A sent prompt bumps main's card down, and a dot pops out as it springs back.
-  const [dim, setDim] = useState<Record<string, number>>({});
-  const latest = useRef(t);
-  latest.current = t;
+  const [sunk, setSunk] = useState<Record<string, number>>({});
+  const roots = useRef(new Set<string>());
+  roots.current = new Set(t.nodes.filter((n) => n.column === "root").map((n) => n.id));
   const waveSeen = useRef(wave);
   useEffect(() => {
     const fresh = wave > waveSeen.current;
@@ -857,10 +856,9 @@ export function TranscriptView({
     const root = box.current;
     if (!fresh || !root) return;
     const origin = root.getBoundingClientRect();
-    const roots = new Set(latest.current.nodes.filter((n) => n.column === "root").map((n) => n.id));
     // Only cards on screen take a slot, or the deck behind main and scrolled-off cards stall the wave's start.
     const order = [...cardEls.current]
-      .filter(([id]) => !roots.has(id))
+      .filter(([id]) => !roots.current.has(id))
       .flatMap(([id, el]) => {
         const r = el.getBoundingClientRect();
         const clip = el.closest("[data-scroll]")?.getBoundingClientRect();
@@ -868,20 +866,20 @@ export function TranscriptView({
         return [{ id, at: r.left - origin.left + r.top - origin.top }];
       })
       .sort((a, b) => a.at - b.at);
-    const step = Math.min(15, 300 / Math.max(1, order.length));
+    const step = Math.min(10, 200 / Math.max(1, order.length));
     // Wave 2 chases wave 1 halfway through, but every card stays under long enough to read as dipped.
-    const back = 100 + Math.max(150, (order.length * step) / 2);
+    const back = 50 + Math.max(100, (order.length * step) / 2);
     const timers = order.flatMap(({ id }, i) => [
-      setTimeout(() => setDim((d) => ({ ...d, [id]: 0.3 + Math.random() * 0.35 })), 100 + i * step),
-      setTimeout(() => setDim(({ [id]: _, ...d }) => d), back + i * step),
+      setTimeout(() => setSunk((d) => ({ ...d, [id]: 0.35 + Math.random() * 0.35 })), 50 + i * step),
+      setTimeout(() => setSunk(({ [id]: _, ...d }) => d), back + i * step),
     ]);
     return () => {
       timers.forEach(clearTimeout);
       // A wave cut short by the next one would otherwise leave its cards under.
-      setDim({});
+      setSunk({});
     };
   }, [wave]);
-  const dimOf = (id: string) => dim[id] ?? 1;
+  // A sent prompt bumps main's card down, and a dot pops out as it springs back.
   const turnsSeen = useRef(t.turns);
   useEffect(() => {
     const fresh = t.turns > turnsSeen.current;
@@ -1143,7 +1141,7 @@ export function TranscriptView({
       ms={flightMs.current.get(hits.get(c.id)?.id ?? -1)}
       when={ago(t.seenAt[c.id], now)}
       enter={!spots.current.has(c.id)}
-      dim={dimOf(c.id)}
+      sink={sunk[c.id]}
       onRef={ref(c.id)}
       onOpen={
         c.file
