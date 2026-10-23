@@ -870,7 +870,8 @@ export function TranscriptView({
       })
       .sort((a, b) => a.at - b.at);
     const step = Math.min(15, 300 / Math.max(1, order.length));
-    const back = 100 + order.length * step;
+    // Wave 2 chases wave 1 halfway through, but every card stays under long enough to read as dipped.
+    const back = 100 + Math.max(150, (order.length * step) / 2);
     const timers = order.flatMap(({ id }, i) => [
       setTimeout(() => setDim((d) => ({ ...d, [id]: 0.3 + Math.random() * 0.35 })), 100 + i * step),
       setTimeout(() => setDim(({ [id]: _, ...d }) => d), back + i * step),
