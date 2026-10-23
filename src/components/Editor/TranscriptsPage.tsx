@@ -13,7 +13,7 @@ export function TranscriptsPage({ visible }: { visible: boolean }) {
   const send = useSetAtom(sendToTerminalAtom);
   const [asking, setAsking] = useState<string | null>(null);
   const [text, setText] = useState("");
-  const { t, labels } = useMemo(() => {
+  const { t, labels, idle, wave } = useMemo(() => {
     const live = Object.fromEntries(Object.entries(all).filter(([id]) => status[id]?.claudePid));
     const labels: Record<string, string> = {};
     for (const id of Object.keys(live)) labels[id] = status[id]?.label?.trim() || "claude";
@@ -21,7 +21,10 @@ export function TranscriptsPage({ visible }: { visible: boolean }) {
       const id = target.kind === "terminal" ? target.members[0]?.sessionId : null;
       if (id && live[id]) labels[id] = target.label;
     }
-    return { t: mergeTranscripts(live, labels), labels };
+    // A session never finishes like an agent does, so its card is busy only while its terminal says so.
+    const idle = new Set(Object.keys(live).filter((id) => status[id]?.status !== "claude").map((id) => `${id}/main`));
+    const wave = Object.values(live).reduce((n, x) => n + x.turns, 0);
+    return { t: mergeTranscripts(live, labels), labels, idle, wave };
   }, [all, status, targets]);
   const close = () => {
     setAsking(null);
@@ -29,7 +32,7 @@ export function TranscriptsPage({ visible }: { visible: boolean }) {
   };
   return (
     <div className="absolute inset-0" style={{ display: visible ? "block" : "none" }}>
-      <TranscriptView t={t} empty={t.nodes.length <= 1} emptyText="No claude running in any terminal" onSession={setAsking} />
+      <TranscriptView t={t} empty={t.nodes.length <= 1} emptyText="No claude running in any terminal" onSession={setAsking} idle={idle} wave={wave} />
       {asking && (
         <form
           className="absolute left-1/2 bottom-6 -translate-x-1/2 w-[min(560px,calc(100%-32px))] z-30 flex items-center gap-2 px-3 py-2 rounded-xl shadow-2xl"
