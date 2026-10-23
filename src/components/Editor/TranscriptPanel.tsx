@@ -269,6 +269,7 @@ function Card({
   ms = PULSE_MS,
   when,
   enter,
+  dim = 1,
   onRef,
   onOpen,
 }: {
@@ -280,6 +281,7 @@ function Card({
   when: string;
   // False when the card only moved (grid ↔ deck), so it slides in instead of popping in.
   enter: boolean;
+  dim?: number;
   onRef: (el: HTMLElement | null) => void;
   onOpen?: () => void;
 }) {
@@ -339,7 +341,10 @@ function Card({
         border: `1px solid ${root ? "transparent" : "var(--tx-line)"}`,
         boxShadow: "var(--tx-shadow)",
         color: "var(--tx-text)",
-        opacity: done ? 0.7 : 1,
+        opacity: (done ? 0.7 : 1) * dim,
+        transform: dim < 1 ? `translateY(${(1 - dim) * 7}px) scale(${1 - (1 - dim) * 0.05})` : undefined,
+        transition:
+          "background-color 0.15s, border-color 0.15s, opacity 700ms cubic-bezier(.4,0,.2,1), transform 900ms cubic-bezier(.34,1.45,.5,1)",
         cursor: onOpen ? "pointer" : "default",
         animation: active ? "transcript-busy 1.4s ease-in-out infinite" : undefined,
       }}
@@ -689,7 +694,21 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   return <TranscriptView t={t} empty={!claudePid && t.nodes.length <= 1} emptyText="No claude running in this terminal" />;
 }
 
-export function TranscriptView({ t, empty, emptyText, onSession }: { t: Transcript; empty: boolean; emptyText: string; onSession?: (termId: string) => void }) {
+export function TranscriptView({
+  t,
+  empty,
+  emptyText,
+  onSession,
+  idle,
+  wave = t.turns,
+}: {
+  t: Transcript;
+  empty: boolean;
+  emptyText: string;
+  onSession?: (termId: string) => void;
+  wave?: number;
+  idle?: ReadonlySet<string>;
+}) {
   const openFile = useSetAtom(openFileAtom);
   const box = useRef<HTMLDivElement>(null);
   const cardEls = useRef(new Map<string, HTMLElement>());
@@ -756,7 +775,11 @@ export function TranscriptView({ t, empty, emptyText, onSession }: { t: Transcri
     const timer = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(timer);
   }, []);
-  const active = useMemo(() => busy(t), [t]);
+  const active = useMemo(() => {
+    const out = busy(t);
+    for (const id of idle ?? []) out.delete(id);
+    return out;
+  }, [t, idle]);
   const pulsing = useMemo(() => new Set(t.pulses.map((p) => p.edgeId)), [t.pulses]);
   // Each card animates with the newest plane that lands on it: the target going out, the source coming back.
   const dotList = useRef<Dot[]>([]);
@@ -825,6 +848,38 @@ export function TranscriptView({ t, empty, emptyText, onSession }: { t: Transcri
     return next;
   }, [t.calls, t.pulses, t.nodes, t.touched, done, dropped, prompted]);
   // A sent prompt bumps main's card down, and a dot pops out as it springs back.
+  // A new prompt dims every card in a sweep across the canvas, each by its own amount; a card lights back up once touched again.
+  const [dim, setDim] = useState<Record<string, { level: number; touched: number | undefined }>>({});
+  const latest = useRef(t);
+  latest.current = t;
+  const waveSeen = useRef(wave);
+  useEffect(() => {
+    const fresh = wave > waveSeen.current;
+    waveSeen.current = wave;
+    const root = box.current;
+    if (!fresh || !root) return;
+    const origin = root.getBoundingClientRect();
+    const roots = new Set(latest.current.nodes.filter((n) => n.column === "root").map((n) => n.id));
+    const order = [...cardEls.current]
+      .filter(([id]) => !roots.has(id))
+      .map(([id, el]) => {
+        const r = el.getBoundingClientRect();
+        return { id, at: r.left - origin.left + r.top - origin.top };
+      })
+      .sort((a, b) => a.at - b.at);
+    const step = Math.min(45, 1200 / Math.max(1, order.length));
+    const timers = order.map(({ id }, i) =>
+      setTimeout(() => {
+        const level = 0.3 + Math.random() * 0.35;
+        setDim((d) => ({ ...d, [id]: { level, touched: latest.current.touched[id] } }));
+      }, 250 + i * step),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [wave]);
+  const dimOf = (id: string) => {
+    const d = dim[id];
+    return d && d.touched === t.touched[id] ? d.level : 1;
+  };
   const turnsSeen = useRef(t.turns);
   useEffect(() => {
     const fresh = t.turns > turnsSeen.current;
@@ -1086,6 +1141,7 @@ export function TranscriptView({ t, empty, emptyText, onSession }: { t: Transcri
       ms={flightMs.current.get(hits.get(c.id)?.id ?? -1)}
       when={ago(t.seenAt[c.id], now)}
       enter={!spots.current.has(c.id)}
+      dim={dimOf(c.id)}
       onRef={ref(c.id)}
       onOpen={
         c.file
