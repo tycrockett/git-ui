@@ -5,6 +5,7 @@ import {
   liveColumnsDirAtom,
   focusChipAtom,
   openWorkspaceTerminalAtom,
+  sidebarVisibleAtom,
   switchWorkspaceAtom,
   terminalStatusAtom,
   terminalsByWorkspaceAtom,
@@ -509,7 +510,8 @@ export async function initHubThread(): Promise<() => void> {
   });
   // Keyed to the atom, not the Palette's unmount: StrictMode's dev remount would cancel a card the moment it opens.
   const unsubPalette = store.sub(boltPaletteAtom, () => {
-    if (!store.get(boltPaletteAtom)) store.set(cancelChoicesAtom);
+    if (store.get(boltPaletteAtom)) store.set(sidebarVisibleAtom, true);
+    else store.set(cancelChoicesAtom);
   });
   const directoryAtom = atom((get) => get(settingsAtom).directory);
   const unsubDir = store.sub(directoryAtom, () => store.set(boltPaletteAtom, null));
