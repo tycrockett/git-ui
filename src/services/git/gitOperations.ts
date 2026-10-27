@@ -146,5 +146,18 @@ export const gitStatus = async (
       if (code.includes("C")) result.copied.push({ file: rest });
     });
 
+  try {
+    const log = await exec(context, "git", ["log", "HEAD", "--not", "--remotes", "--format=%h%x09%s"]);
+    result.unpushed = log.stdout
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const [hash, ...subject] = line.split("\t");
+        return { hash, subject: subject.join("\t") };
+      });
+  } catch {
+    result.unpushed = [];
+  }
+
   return result;
 };

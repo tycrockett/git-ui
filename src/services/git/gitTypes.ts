@@ -17,6 +17,7 @@ export type GitStatusResult = {
   untracked: GitFile[];
   /** When status --all: "x files changed, x insertions(+), x deletions(-)" for branch vs merge-base */
   branchStats?: string;
+  unpushed?: { hash: string; subject: string }[];
 };
 
 export type BranchInfo = {
