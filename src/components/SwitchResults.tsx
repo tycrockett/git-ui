@@ -184,6 +184,21 @@ const GitStatus = ({ data, locStats, directory }: { data: any; locStats?: any; d
       {data?.branchStats ? (
         <p className="text-sm mb-2" style={{ color: "var(--theme-fg-muted)" }}>{data.branchStats}</p>
       ) : null}
+      {data?.unpushed?.length ? (
+        <div className="mb-2">
+          <div className="flex items-center gap-1.5 text-base font-bold mb-0.5" style={{ color: "var(--theme-fg)" }}>
+            <CloudArrowUpIcon size={18} />
+            unpushed
+          </div>
+          <div className="grid ml-6">
+            {data.unpushed.map((c: { hash: string; subject: string }) => (
+              <p key={c.hash} data-selectable className="text-base break-all px-2 py-1" style={{ color: "var(--theme-fg)" }}>
+                <span className="font-mono" style={{ color: "var(--theme-fg-faint)" }}>{c.hash}</span> {c.subject}
+              </p>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {check ? (
         list.map((key: any) => {
           const status = statusMap[key as keyof typeof statusMap];
