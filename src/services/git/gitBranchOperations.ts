@@ -3,7 +3,7 @@ import { exec, gitCommand, getFlag } from "./gitUtils";
 import { getBranches, getCurrentBranch } from "./gitOperations";
 import { getDefaultBranch } from "./gitRepositoryOperations";
 import { hasRemoteBranch } from "./gitRemoteOperations";
-import { getWorktreeContext, getWorktreeForBranch, findBranchLocation } from "./gitWorktreeOperations";
+import { getWorktreeContext, getWorktreeForBranch, getWorktreeList, findBranchLocation } from "./gitWorktreeOperations";
 
 export type CheckoutResult = {
   action: "checkout" | "cd-to-worktree" | "cd-to-main";
@@ -17,6 +17,16 @@ export const checkoutBranch = async (
   context: CommandContext,
   branch: string
 ): Promise<CheckoutResult> => {
+  if (getFlag(context, "--here").present) {
+    const worktrees = await getWorktreeList(context.directory);
+    const holder = worktrees.find((wt) => wt.branch === branch && wt.path !== context.directory);
+    if (holder) {
+      await exec(context, `git -C "${holder.path}" switch --detach`, []);
+    }
+    await exec(context, `git checkout ${branch}`, []);
+    return { action: "checkout" };
+  }
+
   // 1. Get worktree context
   const wtContext = await getWorktreeContext(context.directory);
   const defaultBranch = await getDefaultBranch(context.directory);

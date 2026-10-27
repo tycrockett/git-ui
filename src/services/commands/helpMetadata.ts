@@ -65,7 +65,7 @@ export const helpGroups: HelpGroup[] = [
         name: "go",
         description: "Switch to a branch",
         icon: GitBranchIcon,
-        flags: [{ flag: "--default" }],
+        flags: [{ flag: "--default" }, { flag: "--here" }],
       },
       {
         name: "list",

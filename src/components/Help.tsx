@@ -96,6 +96,12 @@ Help.go = helpPage("Go", [
     note: "If the branch has a worktree, switches to that directory instead of checking out. From a worktree, switching to the default branch returns to the main repo.",
   },
   {
+    title: "Take branch here",
+    usage: "go <branch-name> --here",
+    runs: ["git -C <holder> switch --detach", "git checkout <branch-name>"],
+    note: "Checks the branch out in this directory even when another worktree has it — that worktree is left on a detached HEAD.",
+  },
+  {
     title: "Show default branch",
     usage: "go --default",
     builtIn: true,
