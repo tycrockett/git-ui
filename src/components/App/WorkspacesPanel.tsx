@@ -25,6 +25,7 @@ import { StackCaret } from "../StackCaret";
 import { BarbCaret } from "../BarbCaret";
 import { formatAge } from "../../utils/timeUtils";
 import { useAnimatedList } from "../../hooks/useAnimatedList";
+import { STYLES, TOKENS } from "../Editor/TranscriptPanel";
 
 const TAB_COLORS = [
   { name: "Blue", value: "#60a5fa" },
@@ -818,8 +819,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     // The swatch at full strength swamped the card, so the fill is the same hue at half value.
     const fill = tabColor && darken(tabColor, 0.5);
     const filled = isActive && !!fill;
-    const activeBg = fill || "var(--theme-bg-surface)";
-    const inactiveBg = "rgba(255, 255, 255, 0.035)";
+    const activeBg = fill || "var(--tx-card-hover)";
     // Only ever true for a workspace with nothing running -- one with terminals resolves
     // to its chips instead, and they carry their own ring.
     const wsSelected = selectedWorkspaces.includes(tab.path);
@@ -839,17 +839,18 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           e.stopPropagation();
           setColorMenu({ x: e.clientX, y: e.clientY, paths: [tab.path], color: tab.color, tab, isPinned });
         }}
-        className={`group relative rounded-md transition-colors cursor-pointer mb-2 mx-1 px-2 pt-2 ${chips.length ? "pb-2" : "pb-3"}`}
+        // The card's :hover is !important, so a colored fill skips the class to keep its color on hover.
+        className={`${filled ? "" : "transcript-card "}group relative transition-colors cursor-pointer mb-2 mx-1 px-2 pt-2 ${chips.length ? "pb-2" : "pb-3"}`}
         style={{
-          background: isActive ? activeBg : inactiveBg,
+          borderRadius: 10,
+          backgroundColor: isActive ? activeBg : "var(--tx-card)",
+          border: `1px solid ${filled ? "transparent" : "var(--tx-line)"}`,
+          boxShadow: "var(--tx-shadow)",
           opacity: isDragging ? 0.4 : 1,
           // Transparent, never unset: transition-colors needs an outline-color to interpolate.
           outline: "1px solid transparent",
-          boxShadow: filled ? "0 1px 3px rgba(0, 0, 0, 0.35)" : undefined,
           ...(filled ? onFill(fill!) : {}),
         }}
-        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = tabColor ? withAlpha(tabColor, 0.1) : "var(--theme-bg-hover)"; }}
-        onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = inactiveBg; }}
         onClick={(e) => {
           // Chips stopPropagation, so a modifier-click that reaches the row is aimed at
           // the workspace itself.
@@ -864,7 +865,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         {isActive && (
           <span
             aria-hidden
-            className="animate-tab-land pointer-events-none absolute inset-0 rounded-md"
+            className="animate-tab-land pointer-events-none absolute inset-0 rounded-[10px]"
             style={tabColor ? ({ "--land-color": tabColor } as React.CSSProperties) : undefined}
           />
         )}
@@ -895,7 +896,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full" data-hint-group="workspaces">
+    <div className="flex flex-col h-full" data-hint-group="workspaces" style={TOKENS}>
+      <style>{STYLES}</style>
       {/* Outside the scroll container, like TerminalSendBar below it, or it scrolls away. */}
       <FleetRow>
         <AnimatedChipList
