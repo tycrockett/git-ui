@@ -63,6 +63,9 @@ is("subagent end_turn says its text, then is done", transcriptEvents(said("ok"),
   const stop = transcriptEvents(use("m2", "TaskStop", { task_id: "k7" }), "main");
   is("TaskStop ends the monitor", applyEvents(m, stop, 0).tasks.m1?.done, true);
   is("TaskStop on an unknown task makes no agent", applyEvents(empty, stop, 0).nodes.length, 1);
+  const orphan = { type: "user", message: { role: "user", content: "<task-notification>\n<task-id>k7</task-id>\n<task-id>b2</task-id>\n<task-id>__orphan_summary__:shell</task-id>\n<status>stopped</status>\n</task-notification>" } };
+  is("a status notice stops each task it names", transcriptEvents(orphan, "main"), [{ type: "stop", from: "main", task: "k7" }, { type: "stop", from: "main", task: "b2" }]);
+  is("the orphan sweep ends the monitor", applyEvents(m, transcriptEvents(orphan, "main"), 0).tasks.m1?.done, true);
 
   const slow = transcriptEvents(use("w1", "Bash", { command: "npm test" }), "main");
   const moved = { type: "user", toolUseResult: { backgroundTaskId: "b2" }, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "w1", content: "moved" }] } };
