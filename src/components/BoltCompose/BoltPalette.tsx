@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ArrowUpIcon, TerminalIcon, XIcon } from "@phosphor-icons/react";
 import { ME, boltPaletteAtom, pickChoiceAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, postAtom, revealMemberAtom, settleResultAtom } from "../../stores/fleetStore";
@@ -38,6 +38,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
   const [text, setText] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
   const inputWrapRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const refocus = () => requestAnimationFrame(() => inputWrapRef.current?.querySelector("textarea")?.focus());
   const now = useNow(thread.some((e) => e.kind === "job" && e.status === "running"));
 
@@ -236,8 +237,22 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
 
   const empty = thread.length === 0;
 
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root || !settings?.directory || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const card = document.querySelector<HTMLElement>(`[data-tab-path="${CSS.escape(settings.directory)}"]`);
+    if (!card?.offsetHeight) return;
+    const c = card.getBoundingClientRect();
+    const r = root.getBoundingClientRect();
+    if (c.bottom <= r.top || c.top >= r.bottom) return;
+    const from = `inset(${c.top - r.top}px ${r.right - c.right}px ${r.bottom - c.bottom}px ${c.left - r.left}px round 10px)`;
+    const easing = getComputedStyle(root).getPropertyValue("--ease-spring-soft").trim() || "ease-out";
+    root.animate([{ clipPath: from }, { clipPath: "inset(0 round 24px)" }], { duration: 420, easing });
+  }, []);
+
   return (
     <div
+      ref={rootRef}
       className="absolute inset-2 z-40 flex flex-col p-3 rounded-3xl shadow-2xl"
       style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${frame} 45%, black), color-mix(in srgb, ${frame} 80%, black))`, color: "#fff" }}
       onKeyDown={(e) => {
