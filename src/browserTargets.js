@@ -79,7 +79,7 @@ export async function listTargets() {
       });
     }
   }
-  const reserved = new Set([...present.map((b) => b.newKey), "Y"]);
+  const reserved = new Set([...present.map((b) => b.newKey), "I", "Y"]);
   const pool = WINDOW_KEYS.filter((k) => !reserved.has(k));
 
   return [

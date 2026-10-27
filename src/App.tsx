@@ -45,6 +45,7 @@ import {
   sameTerminalStatus,
   pruneDeadTerminalsAtom,
   prPathsAtom,
+  openWebAtom,
 } from "./stores/editorStore";
 import { EditorPanel, EmptyState } from "./components/Editor";
 import { BookmarkView } from "./components/BookmarkView";
@@ -171,9 +172,11 @@ function App() {
           detail: url,
           options: [
             ...list.map((t) => ({ key: t.key, label: t.app, hint: t.title })),
+            { key: "I", label: "Bolt", hint: "web tab" },
             { key: "Y", label: "Copy link", hint: url },
           ],
           onPick: (key) => {
+            if (key === "I") return void getDefaultStore().set(openWebAtom, url);
             if (key === "Y") return void navigator.clipboard.writeText(url);
             const target = list.find((t) => t.key === key);
             if (target) void window.browsers.open(target, url);
