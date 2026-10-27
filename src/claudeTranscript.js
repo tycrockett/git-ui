@@ -164,11 +164,17 @@ function toolEvents(rec, from) {
   if (rec?.type === "user") {
     const content = Array.isArray(msg?.content) ? msg.content : [];
     const results = content.filter((b) => b?.type === "tool_result" && b.tool_use_id);
-    const task = rec.toolUseResult?.backgroundTaskId;
+    // Monitor's result names its task as taskId.
+    const task = rec.toolUseResult?.backgroundTaskId ?? rec.toolUseResult?.taskId;
     if (results.length) return results.map((b) => ({ type: "result", from, id: b.tool_use_id, ...(task && { task }) }));
     // A background task's finish arrives as a user message naming the call that started it.
-    const finished = typeof msg?.content === "string" && msg.content.match(/^<task-notification>[\s\S]*?<tool-use-id>([^<]+)<\/tool-use-id>/);
+    const note = typeof msg?.content === "string" && msg.content.startsWith("<task-notification>") ? msg.content : "";
+    const finished = note.match(/<tool-use-id>([^<]+)<\/tool-use-id>/);
     if (finished) return [{ type: "done", from: finished[1] }];
+    // A Monitor's events name only its task id.
+    const event = note.match(/<task-id>([^<]+)<\/task-id>[\s\S]*?<event>([\s\S]*?)<\/event>/);
+    if (event) return [{ type: "note", from, task: event[1], text: event[2].trim().slice(-300) }];
+    if (note) return [];
     // A typed prompt or an "[Request interrupted by user]" starts a new turn, so nothing from the last one is still running.
     return typeof msg?.content === "string" || content.some((b) => b?.type === "text") ? [{ type: "turn", from }] : [];
   }
@@ -183,9 +189,14 @@ function toolEvents(rec, from) {
     const input = b.input || {};
     if (b.name === "Agent" || b.name === "Task")
       out.push({ type: "spawn", from, id: b.id, title: input.description || "agent", kind: input.subagent_type || "agent", name: input.name });
-    else if (b.name === "Bash" && input.run_in_background)
-      out.push({ type: "spawn", from, id: b.id, title: input.description || shellProgram(input.command) || "shell", kind: "shell", detail: summary(input) });
-    else if (SHELL_TOOLS.has(b.name) && taskOf(input)) out.push({ type: "message", from, id: b.id, to: String(taskOf(input)) });
+    else if ((b.name === "Bash" && input.run_in_background) || b.name === "Monitor") {
+      const kind = b.name === "Monitor" ? "monitor" : "shell";
+      out.push({ type: "task", from, id: b.id, title: input.description || shellProgram(input.command) || kind, kind, detail: summary(input) });
+    } else if (SHELL_TOOLS.has(b.name) && taskOf(input)) {
+      out.push({ type: "message", from, id: b.id, to: String(taskOf(input)) });
+      // A Monitor never sends a finish of its own, so stopping it is its end.
+      if (b.name === "TaskStop" || b.name === "KillShell") out.push({ type: "stop", from, task: String(taskOf(input)) });
+    }
     else if (b.name === "Read" && input.file_path) out.push({ type: "read", from, id: b.id, tool: b.name, file: input.file_path });
     else if (b.name === "LSP" && input.filePath)
       out.push({ type: "read", from, id: b.id, tool: b.name, file: path.resolve(rec.cwd || "/", input.filePath) });

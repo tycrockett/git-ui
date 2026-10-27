@@ -19,6 +19,9 @@ export type CardNode = {
   branch?: string;
 };
 
+// A background shell or Monitor, drawn as a square in its owner's dot cluster until it ends.
+export type Task = { owner: string; kind: string; title: string; detail?: string; said?: string; done?: boolean };
+
 export type PulseKind = "spawn" | "read" | "write" | "message" | "mcp" | "tool";
 
 // delay staggers the hops of one call, so agent → Read → file plays as a chain.
@@ -35,6 +38,8 @@ export type Transcript = {
   names: Record<string, string>;
   // toolUseId → the call still waiting on its result.
   calls: Record<string, Call>;
+  // toolUseId → the background task it started.
+  tasks: Record<string, Task>;
   // Node id → seq of the last event that touched it; columns sort on it, newest first.
   touched: Record<string, number>;
   // Node id → when (ms) the last event that touched it happened, for the card's "2m ago".
@@ -54,6 +59,7 @@ export const EMPTY_TRANSCRIPT: Transcript = {
   done: [],
   names: {},
   calls: {},
+  tasks: {},
   touched: {},
   seenAt: {},
   seq: 0,
@@ -84,6 +90,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   const done = new Set(t.done);
   const names = { ...t.names };
   const calls = { ...t.calls };
+  const tasks = { ...t.tasks };
   const touched = { ...t.touched };
   let seq = t.seq;
   let turns = t.turns;
@@ -144,6 +151,11 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
 
   for (const e of events) {
     when = e.at ?? now;
+    // A background shell's finish names its own call, which is a task, not an agent.
+    if (e.type === "done" && tasks[e.from]) {
+      tasks[e.from] = { ...tasks[e.from], done: true };
+      continue;
+    }
     ensureAgent(e.from);
     if (e.type !== "done") done.delete(e.from);
     touch(e.from);
@@ -154,6 +166,18 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         if (e.from !== "main") edges = edges.filter((x) => x.id !== `main->${e.id}`);
         touch(e.id);
         pulse(link(e.from, e.id), false, "spawn");
+        break;
+      }
+      case "task": {
+        // ponytail: a Monitor that times out or exits on its own sends no record, so its square stays until TaskStop; expire on timeoutMs if that bites.
+        tasks[e.id] = { owner: e.from, kind: e.kind, title: e.title, detail: e.detail };
+        break;
+      }
+      case "note":
+      case "stop": {
+        const id = names[e.task];
+        if (!tasks[id]) break;
+        tasks[id] = e.type === "note" ? { ...tasks[id], said: e.text } : { ...tasks[id], done: true };
         break;
       }
       case "read":
@@ -222,6 +246,11 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         if (e.task) names[e.task] = e.id;
         const call = calls[e.id];
         if (!call) break;
+        // A Bash call that outlived its timeout (or was sent to the background) becomes a task.
+        if (e.task && !tasks[e.id]) {
+          const card = nodes.get(edges.find((x) => x.id === call.edge)!.to);
+          tasks[e.id] = { owner: e.from, kind: "shell", title: card?.title ?? "shell", detail: card?.detail };
+        }
         delete calls[e.id];
         const wait = late.get(e.id) ?? 0;
         const to = (edgeId: string) => edges.find((x) => x.id === edgeId)!.to;
@@ -262,7 +291,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
     }
   }
 
-  return { nodes: [...nodes.values()], edges, done: [...done], names, calls, touched, seenAt, seq, pulses, turns };
+  return { nodes: [...nodes.values()], edges, done: [...done], names, calls, tasks, touched, seenAt, seq, pulses, turns };
 }
 
 // Tools and files with a call still waiting on its result, plus agents that haven't finished.
@@ -333,6 +362,7 @@ export function mergeTranscripts(byTerm: Record<string, Transcript>, labels: Rec
   const edges = new Map<string, GraphEdge>();
   const done: string[] = [];
   const calls: Record<string, Call> = {};
+  const tasks: Record<string, Task> = {};
   const touched: Record<string, number> = {};
   const seenAt: Record<string, number> = {};
   const pulses: Pulse[] = [];
@@ -366,8 +396,9 @@ export function mergeTranscripts(byTerm: Record<string, Transcript>, labels: Rec
     }
     done.push(...t.done.map(id));
     for (const [k, c] of Object.entries(t.calls)) calls[k] = { ...c, edge: edge(c.edge), files: c.files?.map(edge) };
+    for (const [k, task] of Object.entries(t.tasks)) tasks[k] = { ...task, owner: id(task.owner) };
     pulses.push(...t.pulses.map((p) => ({ ...p, edgeId: edge(p.edgeId) })));
   }
   // ponytail: turns stays 0, so the shared root never plays a prompt bump; per-session prompts would need their own.
-  return { ...EMPTY_TRANSCRIPT, nodes: [...nodes.values()], edges: [...edges.values()], done, calls, touched, seenAt, pulses };
+  return { ...EMPTY_TRANSCRIPT, nodes: [...nodes.values()], edges: [...edges.values()], done, calls, tasks, touched, seenAt, pulses };
 }
