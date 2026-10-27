@@ -41,16 +41,33 @@ is("subagent end_turn says its text, then is done", transcriptEvents(said("ok"),
 
 {
   const bg = transcriptEvents(use("s1", "Bash", { command: "npm run dev", description: "Dev server", run_in_background: true }), "main");
-  is("a background Bash is a shell agent", bg, [{ type: "spawn", from: "main", id: "s1", title: "Dev server", kind: "shell", detail: "npm run dev" }]);
+  is("a background Bash is a shell task", bg, [{ type: "task", from: "main", id: "s1", title: "Dev server", kind: "shell", detail: "npm run dev" }]);
   const started = { type: "user", toolUseResult: { backgroundTaskId: "b9" }, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "s1", content: "running" }] } };
   const poll = transcriptEvents(use("s2", "BashOutput", { bash_id: "b9" }), "main");
   is("polling a background shell messages it", poll, [{ type: "message", from: "main", id: "s2", to: "b9" }]);
   const note = { type: "user", message: { role: "user", content: "<task-notification>\n<task-id>b9</task-id>\n<tool-use-id>s1</tool-use-id>\n<status>completed</status>" } };
   is("its notification finishes it, not a new turn", transcriptEvents(note, "main"), [{ type: "done", from: "s1" }]);
   const t = applyEvents(empty, [...bg, ...transcriptEvents(started, "main"), ...poll], 0);
-  is("the shell card sits with the agents", t.nodes.find((n) => n.id === "s1")?.column, "agent");
-  is("the poll flies to the shell card", t.calls.s2?.edge, "main->s1");
-  is("the shell is done once notified", applyEvents(t, transcriptEvents(note, "main"), 0).done, ["s1"]);
+  is("the shell is a task, not an agent card", [t.nodes.some((n) => n.id === "s1"), t.tasks.s1?.owner], [false, "main"]);
+  const fin = applyEvents(t, transcriptEvents(note, "main"), 0);
+  is("the shell task is done once notified", [fin.tasks.s1?.done, fin.nodes.some((n) => n.id === "s1")], [true, false]);
+  is("a second finish makes no agent", applyEvents(fin, transcriptEvents(note, "main"), 0).nodes.length, fin.nodes.length);
+
+  const mon = transcriptEvents(use("m1", "Monitor", { command: "tail -f log", description: "Watch log" }), "main");
+  is("a Monitor is a monitor task", mon, [{ type: "task", from: "main", id: "m1", title: "Watch log", kind: "monitor", detail: "tail -f log" }]);
+  const armed = { type: "user", toolUseResult: { taskId: "k7" }, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "m1", content: "ok" }] } };
+  const event = { type: "user", message: { role: "user", content: "<task-notification>\n<task-id>k7</task-id>\n<summary>Monitor event</summary>\n<event>build failed</event>\n</task-notification>" } };
+  is("a Monitor event is a note, not a turn", transcriptEvents(event, "main"), [{ type: "note", from: "main", task: "k7", text: "build failed" }]);
+  const m = applyEvents(empty, [...mon, ...transcriptEvents(armed, "main"), ...transcriptEvents(event, "main")], 0);
+  is("the note lands on the monitor, turns untouched", [m.tasks.m1?.said, m.turns], ["build failed", 0]);
+  const stop = transcriptEvents(use("m2", "TaskStop", { task_id: "k7" }), "main");
+  is("TaskStop ends the monitor", applyEvents(m, stop, 0).tasks.m1?.done, true);
+  is("TaskStop on an unknown task makes no agent", applyEvents(empty, stop, 0).nodes.length, 1);
+
+  const slow = transcriptEvents(use("w1", "Bash", { command: "npm test" }), "main");
+  const moved = { type: "user", toolUseResult: { backgroundTaskId: "b2" }, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "w1", content: "moved" }] } };
+  const w = applyEvents(empty, [...slow, ...transcriptEvents(moved, "main")], 0);
+  is("a Bash moved to the background becomes a task", [w.tasks.w1?.kind, w.tasks.w1?.title], ["shell", "npm"]);
 }
 is("main end_turn only says", transcriptEvents(said("ok"), "main"), [{ type: "say", from: "main", text: "ok" }]);
 is("blank text and thinking say nothing", transcriptEvents({

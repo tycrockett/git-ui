@@ -10,6 +10,7 @@ import {
   transcriptAtom,
   type CardNode,
   type Pulse,
+  type Task,
   type Transcript,
 } from "../../stores/transcriptStore";
 import { openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
@@ -183,7 +184,6 @@ const PROGRAM_ICONS: Record<string, Icon> = {
 
 const AGENT_ICONS: Record<string, Icon> = {
   Plan: MapTrifold,
-  shell: Terminal,
   claude: Asterisk,
 };
 
@@ -506,7 +506,8 @@ const STALE_MS = 30_000;
 const QUIVER_MS = 2_500;
 
 // prompt marks the dot a sent prompt drops out of main; it pops on main's next event, once the prompt is picked up.
-type Dot = { id: string; owner: string; prompt?: boolean; seen?: number; edge: string; color: string; out?: number; gone?: boolean; back?: Pulse; agent?: string; message?: boolean };
+// task is a background shell or Monitor: a square that stays until the task ends.
+type Dot = { id: string; owner: string; prompt?: boolean; seen?: number; edge: string; color: string; out?: number; gone?: boolean; back?: Pulse; agent?: string; message?: boolean; task?: Task };
 
 function CallDot({
   dot,
@@ -602,8 +603,9 @@ function CallDot({
     return () => clearTimeout(timer);
   }, [dot.agent, dot.id, dot.color, target, stage, onGone]);
   const { gone, back } = dot;
+  const task = !!dot.task;
   useEffect(() => {
-    if (gone || dot.agent || dot.prompt) return;
+    if (gone || dot.agent || dot.prompt || task) return;
     let quiver: Animation | undefined;
     const timer = setTimeout(() => {
       const shake = Array.from({ length: 24 }, (_, i) => {
@@ -619,7 +621,7 @@ function CallDot({
       clearTimeout(timer);
       if (quiver?.playState !== "finished") quiver?.cancel();
     };
-  }, [gone, dot.agent, dot.id, onExpire]);
+  }, [gone, dot.agent, dot.id, task, onExpire]);
   useEffect(() => {
     if (!gone) return;
     // A plane whose card isn't on screen is never measured, so it falls back to the default flight time.
@@ -658,11 +660,19 @@ function CallDot({
             ball.current = el;
             onRef(el);
           }}
-          className="absolute flex items-center justify-center rounded-full w-5 h-5 -left-2.5 -top-2.5"
-          style={{ background: dot.color, "--dot": dot.color, animation: "transcript-wait 1.2s ease-in-out infinite" } as React.CSSProperties}
+          className={`absolute flex items-center justify-center w-5 h-5 -left-2.5 -top-2.5 ${dot.task ? "rounded-[4px] pointer-events-auto" : "rounded-full"}`}
+          title={dot.task && [dot.task.title, dot.task.detail, dot.task.said].filter(Boolean).join("\n")}
+          style={
+            {
+              background: dot.task ? "var(--tx-card)" : dot.color,
+              border: dot.task ? `1.5px solid ${dot.color}` : undefined,
+              "--dot": dot.color,
+              animation: "transcript-wait 1.2s ease-in-out infinite",
+            } as React.CSSProperties
+          }
         >
           {/* Tool dots are the theme's foreground colour, so white would vanish on them. */}
-          <DotIcon size={10} weight="bold" color={dot.color === COLORS.tool ? "var(--theme-bg)" : "white"} />
+          <DotIcon size={10} weight="bold" color={dot.task ? dot.color : dot.color === COLORS.tool ? "var(--theme-bg)" : "white"} />
         </span>
       </span>
     </>
@@ -809,6 +819,10 @@ export function TranscriptView({
     };
     const next = dotList.current.map((d) => {
       if (d.gone || d.agent) return d;
+      if (d.task) {
+        const task = t.tasks[d.id.slice("task:".length)];
+        return !task || task.done || !owns(d.edge) ? { ...d, gone: true } : { ...d, task };
+      }
       if (d.prompt) return fresh || d.seen !== seen ? { ...d, gone: true } : d;
       if (!owns(d.edge)) return { ...d, gone: true };
       if (d.message) {
@@ -822,6 +836,11 @@ export function TranscriptView({
       const out = [...t.pulses].reverse().find((p) => p.edgeId === c.edge && !p.reverse && !flown.current.has(p.id));
       if (out) flown.current.add(out.id);
       next.push({ id, owner: ownerOf(c.edge), edge: c.edge, color: COLORS[c.kind], out: out?.id });
+    }
+    for (const [id, task] of Object.entries(t.tasks)) {
+      const edge = `${task.owner}->task`;
+      if (task.done || !owns(edge) || next.some((d) => d.id === `task:${id}`)) continue;
+      next.push({ id: `task:${id}`, owner: task.owner, edge, color: COLORS.spawn, task });
     }
     for (const p of t.pulses) {
       if (p.kind !== "spawn" || p.reverse || !owns(p.edgeId) || spawned.current.has(p.id)) continue;
@@ -845,7 +864,7 @@ export function TranscriptView({
     }
     dotList.current = next;
     return next;
-  }, [t.calls, t.pulses, t.nodes, t.touched, done, dropped, prompted]);
+  }, [t.calls, t.tasks, t.pulses, t.nodes, t.touched, done, dropped, prompted]);
   const [sunk, setSunk] = useState<Record<string, number>>({});
   const roots = useRef(new Set<string>());
   roots.current = new Set(t.nodes.filter((n) => n.column === "root").map((n) => n.id));
@@ -1157,6 +1176,7 @@ export function TranscriptView({
   // A dot wears the icon of the card it's waiting on: Bash's terminal, a file's type, the agent it's spawning.
   const dotIcon = (d: Dot) => {
     if (d.prompt) return User;
+    if (d.task) return d.task.kind === "monitor" ? Eye : Terminal;
     const to = nodeById.get(d.edge.slice(d.owner.length + 2));
     return to ? cardIcon(to) : Wrench;
   };
