@@ -747,22 +747,22 @@ function App() {
         {/* Left pane: tabs (top) · mode content (scrolls) · footer (bottom) */}
         {sidebarVisible && (
           <div
-            className="relative flex flex-col overflow-hidden flex-shrink-0"
+            className="flex flex-col overflow-hidden flex-shrink-0"
             style={{ width: leftPaneWidth }}
           >
-            <BoltPalette
-              results={resultsList}
-              status={gitStatus}
-              settings={settings}
-              metadata={{ ports: ports.data }}
-              loading={loading}
-              run={(c: string) => submit(c, () => {})}
-            />
             <SidebarTabs
               currentBranch={gitStatus.branches?.current}
               isWorktree={currentBranchInfo?.isWorktree}
             />
-            <div className="flex-1 min-h-0">
+            <div className="relative flex-1 min-h-0">
+              <BoltPalette
+                results={resultsList}
+                status={gitStatus}
+                settings={settings}
+                metadata={{ ports: ports.data }}
+                loading={loading}
+                run={(c: string) => submit(c, () => {})}
+              />
               {sidebarMode === "workspaces" ? (
                 <WorkspacesPanel
                   tabs={normalizedTabs}
