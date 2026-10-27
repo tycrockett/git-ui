@@ -174,6 +174,11 @@ function toolEvents(rec, from) {
     // A Monitor's events name only its task id.
     const event = note.match(/<task-id>([^<]+)<\/task-id>[\s\S]*?<event>([\s\S]*?)<\/event>/);
     if (event) return [{ type: "note", from, task: event[1], text: event[2].trim().slice(-300) }];
+    // A notice with a status (a resumed session's orphan sweep, say) ends every task it names.
+    if (note.includes("<status>"))
+      return [...note.matchAll(/<task-id>([^<]+)<\/task-id>/g)]
+        .filter((m) => !m[1].startsWith("__orphan_summary__"))
+        .map((m) => ({ type: "stop", from, task: m[1] }));
     if (note) return [];
     // A typed prompt or an "[Request interrupted by user]" starts a new turn, so nothing from the last one is still running.
     return typeof msg?.content === "string" || content.some((b) => b?.type === "text") ? [{ type: "turn", from }] : [];
