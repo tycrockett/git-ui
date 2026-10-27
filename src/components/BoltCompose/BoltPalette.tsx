@@ -246,8 +246,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     const r = root.getBoundingClientRect();
     if (c.bottom <= r.top || c.top >= r.bottom) return;
     const from = `inset(${c.top - r.top}px ${r.right - c.right}px ${r.bottom - c.bottom}px ${c.left - r.left}px round 10px)`;
-    const easing = getComputedStyle(root).getPropertyValue("--ease-spring-soft").trim() || "ease-out";
-    root.animate([{ clipPath: from }, { clipPath: "inset(0 round 24px)" }], { duration: 420, easing });
+    const easing = getComputedStyle(root).getPropertyValue("--ease-snap").trim() || "ease-out";
+    root.animate([{ clipPath: from }, { clipPath: "inset(0 round 24px)" }], { duration: 180, easing });
   }, []);
 
   return (
