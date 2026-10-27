@@ -238,7 +238,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
 
   return (
     <div
-      className="absolute inset-6 z-40 flex flex-col p-3 rounded-3xl shadow-2xl"
+      className="absolute inset-0 z-40 flex flex-col p-3 rounded-3xl shadow-2xl"
       style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${frame} 45%, black), color-mix(in srgb, ${frame} 80%, black))`, color: "#fff" }}
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented) {
