@@ -159,6 +159,20 @@ function recordEvents(rec, from) {
   return events;
 }
 
+function noteEvents(note, from) {
+  const finished = note.match(/<tool-use-id>([^<]+)<\/tool-use-id>/);
+  if (finished) return [{ type: "done", from: finished[1] }];
+  // A Monitor's events name only its task id.
+  const event = note.match(/<task-id>([^<]+)<\/task-id>[\s\S]*?<event>([\s\S]*?)<\/event>/);
+  if (event) return [{ type: "note", from, task: event[1], text: event[2].trim().slice(-300) }];
+  // A notice with a status (a resumed session's orphan sweep, say) ends every task it names.
+  if (note.includes("<status>"))
+    return [...note.matchAll(/<task-id>([^<]+)<\/task-id>/g)]
+      .filter((m) => !m[1].startsWith("__orphan_summary__"))
+      .map((m) => ({ type: "stop", from, task: m[1] }));
+  return [];
+}
+
 function toolEvents(rec, from) {
   const msg = rec?.message;
   if (rec?.type === "user") {
@@ -169,19 +183,14 @@ function toolEvents(rec, from) {
     if (results.length) return results.map((b) => ({ type: "result", from, id: b.tool_use_id, ...(task && { task }) }));
     // A background task's finish arrives as a user message naming the call that started it.
     const note = typeof msg?.content === "string" && msg.content.startsWith("<task-notification>") ? msg.content : "";
-    const finished = note.match(/<tool-use-id>([^<]+)<\/tool-use-id>/);
-    if (finished) return [{ type: "done", from: finished[1] }];
-    // A Monitor's events name only its task id.
-    const event = note.match(/<task-id>([^<]+)<\/task-id>[\s\S]*?<event>([\s\S]*?)<\/event>/);
-    if (event) return [{ type: "note", from, task: event[1], text: event[2].trim().slice(-300) }];
-    // A notice with a status (a resumed session's orphan sweep, say) ends every task it names.
-    if (note.includes("<status>"))
-      return [...note.matchAll(/<task-id>([^<]+)<\/task-id>/g)]
-        .filter((m) => !m[1].startsWith("__orphan_summary__"))
-        .map((m) => ({ type: "stop", from, task: m[1] }));
-    if (note) return [];
+    if (note) return noteEvents(note, from);
     // A typed prompt or an "[Request interrupted by user]" starts a new turn, so nothing from the last one is still running.
     return typeof msg?.content === "string" || content.some((b) => b?.type === "text") ? [{ type: "turn", from }] : [];
+  }
+  // A notification that lands mid-turn is logged only as a queued_command attachment.
+  if (rec?.type === "attachment") {
+    const prompt = rec.attachment?.type === "queued_command" ? rec.attachment.prompt : "";
+    return typeof prompt === "string" && prompt.startsWith("<task-notification>") ? noteEvents(prompt, from) : [];
   }
   if (rec?.type !== "assistant") return [];
   const out = [];
