@@ -52,6 +52,8 @@ is("subagent end_turn says its text, then is done", transcriptEvents(said("ok"),
   const fin = applyEvents(t, transcriptEvents(note, "main"), 0);
   is("the shell task is done once notified", [fin.tasks.s1?.done, fin.nodes.some((n) => n.id === "s1")], [true, false]);
   is("a second finish makes no agent", applyEvents(fin, transcriptEvents(note, "main"), 0).nodes.length, fin.nodes.length);
+  const queued = { type: "attachment", attachment: { type: "queued_command", prompt: note.message.content } };
+  is("a mid-turn queued notification finishes it", applyEvents(t, transcriptEvents(queued, "main"), 0).tasks.s1?.done, true);
 
   const mon = transcriptEvents(use("m1", "Monitor", { command: "tail -f log", description: "Watch log" }), "main");
   is("a Monitor is a monitor task", mon, [{ type: "task", from: "main", id: "m1", title: "Watch log", kind: "monitor", detail: "tail -f log" }]);
