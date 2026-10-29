@@ -467,8 +467,8 @@ const CHIP_LOOK: Record<Chip["kind"], { icon: Icon; color: string }> = {
   memory: { icon: Brain, color: "var(--theme-info)" },
   ide: { icon: CursorText, color: "var(--theme-accent)" },
   pr: { icon: GithubLogo, color: "var(--theme-success)" },
-  model: { icon: Cpu, color: "var(--tx-text-2)" },
-  cost: { icon: Coins, color: "var(--theme-warning)" },
+  model: { icon: Cpu, color: "color-mix(in srgb, var(--theme-info) 50%, var(--theme-error))" },
+  cost: { icon: Coins, color: "color-mix(in srgb, var(--theme-warning) 50%, var(--theme-error))" },
 };
 
 // Twice a task dot. Bursts in the first time it shows up live and pops each time it's seen again.
@@ -506,7 +506,7 @@ function ChipSquare({ chip }: { chip: Chip }) {
         </span>
       )}
       <span
-        className="absolute bottom-full left-0 mb-2 px-2 py-1 rounded-md whitespace-nowrap text-[10px] leading-tight pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity flex flex-col"
+        className="absolute top-full left-0 mt-2 z-30 px-2 py-1 rounded-md whitespace-nowrap text-[10px] leading-tight pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity flex flex-col"
         style={{ background: "var(--tx-card)", border: "1px solid var(--tx-line-hover)", boxShadow: "var(--tx-shadow)", color: "var(--tx-text)" }}
       >
         {chip.title}
@@ -1330,6 +1330,13 @@ export function TranscriptView({
   return (
     <div ref={box} className="h-full relative flex flex-col gap-3 p-2" style={{ ...TOKENS, background: "var(--tx-canvas)" }}>
       <style>{STYLES}</style>
+      {t.chips.length > 0 && (
+        <div className="flex gap-2 pt-2 pl-2 shrink-0">
+          {t.chips.map((c) => (
+            <ChipSquare key={c.kind} chip={c} />
+          ))}
+        </div>
+      )}
       <div className="flex flex-col gap-3 flex-1 min-h-0">
         {COLUMNS.map(({ key, label, color }) => {
           const list = cols[key];
@@ -1350,13 +1357,6 @@ export function TranscriptView({
                 >
                   +{list.length - fit(key)}
                 </span>
-              )}
-              {key === "agent" && t.chips.length > 0 && (
-                <div className="absolute bottom-3 left-8 flex gap-2">
-                  {t.chips.map((c) => (
-                    <ChipSquare key={c.kind} chip={c} />
-                  ))}
-                </div>
               )}
               <div
                 title={label}
