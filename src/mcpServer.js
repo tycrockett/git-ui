@@ -477,21 +477,22 @@ class McpServer {
         {
           name: "browse",
           description:
-            "Drive the web tab the user currently has showing in Bolt.\n\n`read` (page or one selector's text) and `screenshot` always work. `navigate`, `click` and `type` only work while the user has armed that tab with the robot button in its toolbar, and are refused otherwise — so ask them to arm it rather than retrying.\n\nOnly do this when the user has asked you to; it acts on a real browser in front of them, and a click here can submit a form or spend money exactly as theirs would.\n\nFor `screenshot`, `path` writes the PNG to disk as well as returning it inline. Pass it whenever the user wants the image kept rather than just looked at — saved, attached to something, compared against a later run, or handed to another tool. If they want it kept and named no path, ask where to put it.",
+            "Drive the web tab the user currently has showing in Bolt.\n\n`read` (page or one selector's text), `screenshot` and `highlight` always work. `highlight` draws a box (with an optional `label`) around `selector` so the user can see which element you mean — e.g. the one you just changed; it replaces any earlier box, and `highlight` with no selector clears it. `navigate`, `click` and `type` only work while the user has armed that tab with the robot button in its toolbar, and are refused otherwise — so ask them to arm it rather than retrying.\n\nOnly do this when the user has asked you to; it acts on a real browser in front of them, and a click here can submit a form or spend money exactly as theirs would.\n\nFor `screenshot`, `path` writes the PNG to disk as well as returning it inline. Pass it whenever the user wants the image kept rather than just looked at — saved, attached to something, compared against a later run, or handed to another tool. If they want it kept and named no path, ask where to put it.",
           inputSchema: {
             type: "object",
             properties: {
               action: {
                 type: "string",
-                enum: ["navigate", "click", "type", "read", "screenshot"],
+                enum: ["navigate", "click", "type", "read", "screenshot", "highlight"],
                 description: "What to do with the tab.",
               },
               url: { type: "string", description: "For navigate: where to go." },
               selector: {
                 type: "string",
-                description: "For click and type: the css selector of the target. For read: limits it to that element.",
+                description: "For click and type: the css selector of the target. For read: limits it to that element. For highlight: the element to box.",
               },
               text: { type: "string", description: "For type: what to put in the field." },
+              label: { type: "string", description: "For highlight: optional text shown on the box." },
               path: {
                 type: "string",
                 description:
