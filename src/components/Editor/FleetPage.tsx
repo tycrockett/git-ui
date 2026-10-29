@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   ChatCircleTextIcon,
+  FolderIcon,
+  FolderOpenIcon,
   CheckCircleIcon,
   CircleIcon,
   CodeIcon,
@@ -294,6 +296,61 @@ export const ChoiceCard: React.FC<{ entry: Extract<HubEntry, { kind: "choice" }>
   );
 };
 
+export const FinderCard: React.FC<{ entry: Extract<HubEntry, { kind: "finder" }>; onRunCommand?: (cmd: string) => void }> = ({ entry, onRunCommand }) => {
+  const dir: string = useAtomValue(settingsAtom)?.directory ?? "";
+  const [folders, setFolders] = useState<string[]>([]);
+  useEffect(() => {
+    if (!dir) return;
+    let live = true;
+    window.file
+      .readdir(dir)
+      .then((xs: { name: string; isDirectory: boolean }[]) => {
+        if (live) setFolders(xs.filter((x) => x.isDirectory && !x.name.startsWith(".")).map((x) => x.name).sort((a, b) => a.localeCompare(b)));
+      })
+      .catch(() => live && setFolders([]));
+    return () => {
+      live = false;
+    };
+  }, [dir, entry.n]);
+  return (
+    <Card>
+      <div className="flex items-center gap-2 px-3 pt-2.5 pb-2 min-w-0">
+        <Chip Icon={FolderOpenIcon} tone={entry.done ? FG : "var(--theme-accent)"}>
+          {entry.done ? "finder closed" : "finder"}
+        </Chip>
+        <span className="min-w-0 truncate text-[11px]" style={{ color: MUTED }} title={dir}>
+          {dir}
+        </span>
+      </div>
+      {!entry.done && (
+        <>
+          <div className="px-3 pb-2 text-[11px] leading-5" style={{ color: FAINT }}>
+            folder name or cd &lt;path&gt; · .. · ~ · mkdir &lt;name&gt; · tab [--name &lt;name&gt;] · done
+          </div>
+          <div className="max-h-[280px] overflow-y-auto" style={{ borderTop: `1px solid ${LINE}` }}>
+            {folders.length === 0 && (
+              <div className="px-3 py-1.5 text-[11px]" style={{ color: FAINT }}>
+                no folders
+              </div>
+            )}
+            {folders.map((name) => (
+              <button
+                key={name}
+                onClick={() => onRunCommand?.(`cd ${JSON.stringify(name)}`)}
+                className="w-full px-3 py-1 flex items-center gap-2 min-w-0 text-left text-xs cursor-pointer hover:bg-white/10"
+                style={{ color: FG }}
+              >
+                <FolderIcon size={12} className="flex-shrink-0" style={{ color: MUTED }} />
+                <span className="truncate">{name}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+};
+
 const bubbleOf = (entry: Extract<HubEntry, { kind: "say" | "ask" }>) => {
   const text = entry.text.trimStart();
   if (entry.kind === "say" && entry.error) return "color-mix(in srgb, var(--theme-error, #e06c75) 84%, white)";
@@ -431,6 +488,8 @@ export const FleetPage: React.FC<{ visible: boolean }> = ({ visible }) => {
                 <ResultCard key={e.id} entry={e} />
               ) : e.kind === "choice" ? (
                 <ChoiceCard key={e.id} entry={e} />
+              ) : e.kind === "finder" ? (
+                <FinderCard key={e.id} entry={e} />
               ) : e.kind === "spawn" ? (
                 <button
                   key={e.id}

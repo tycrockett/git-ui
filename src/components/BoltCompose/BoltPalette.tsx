@@ -8,11 +8,13 @@ import { createCommandRegistry, isNonResultCommand } from "../../services/comman
 import { normalizeTab } from "../../stores/directoryStore";
 import { helpGroups } from "../../services/commands/helpMetadata";
 import { ScriptEditor, PREFIX_COLORS } from "../Editor/ScriptEditor";
-import { ChoiceCard, JobCard, PostCard, ResultCard, useNow } from "../Editor/FleetPage";
+import { ChoiceCard, FinderCard, JobCard, PostCard, ResultCard, useNow } from "../Editor/FleetPage";
 
 const SHOWN = 60;
 const WELL = { background: "rgba(0,0,0,0.35)" };
 const HELP = new Map(helpGroups.flatMap((g) => g.entries).map((e) => [e.name, e.description]));
+const NAV = new Set(["cd", "..", "mkdir"]);
+const FINDER_HELP = "finder · folder name or cd <path> · .. · ~ · mkdir <name> · tab · done";
 
 type Props = {
   results: any[];
@@ -75,6 +77,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       out.push({ keyword, hint });
     };
     for (const name of registry) add(name, HELP.get(name) ?? "");
+    add("finder", "Browse folders, change directory, add tabs");
     for (const [k, v] of Object.entries(custom)) add(k.replace(/^\//, ""), v);
     return out;
   }, [registry, custom]);
@@ -89,7 +92,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     if (!isNonResultCommand(cmd)) return;
     const id = pending.current?.id;
     pending.current = null;
-    close();
+    if (!NAV.has(cmd.trim().split(/\s+/)[0].toLowerCase())) close();
     if (id) void done.finally(() => settleResult({ id, items: [] }));
   };
 
@@ -101,6 +104,26 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       const option = choice.options.find((o) => o.key.toLowerCase() === t.toLowerCase());
       if (option) return { say: `picks ${option.label}`, send: () => pickChoice({ id: choice.id, key: option.key }) };
       if (!t) return { say: `${choice.title} · type ${choice.options.map((o) => o.key).join(" / ")}` };
+    }
+    const finder = thread.filter((e): e is Extract<typeof e, { kind: "finder" }> => e.kind === "finder" && !e.done).pop();
+    if (finder && !/^[/@#:]/.test(t)) {
+      const bump = () => setThread((xs) => xs.map((e) => (e.id === finder.id && e.kind === "finder" ? { ...e, n: e.n + 1 } : e)));
+      const nav = (cmd: string) => () => void Promise.resolve(run(cmd)).finally(bump);
+      const home: string | undefined = settings?.home;
+      const q = JSON.stringify;
+      if (!t) return { say: FINDER_HELP };
+      if (t === "done" || t === "q")
+        return { say: "closes the finder", send: () => setThread((xs) => xs.map((e) => (e.id === finder.id && e.kind === "finder" ? { ...e, done: true } : e))) };
+      if (t === "..") return { say: "goes up a folder", send: nav("..") };
+      if (t === "~") return { say: "goes home", send: nav("cd") };
+      const mk = t.match(/^mkdir\s+(.+)$/);
+      if (mk) return { say: `makes ${mk[1]}`, send: nav(`mkdir ${q(mk[1])}`) };
+      if (/^tab(\s|$)/.test(t)) return { say: "adds this folder as a tab", send: nav(t) };
+      const to = t.replace(/^cd\s+/, "");
+      if (to === "cd") return { say: "goes home", send: nav("cd") };
+      if (to.startsWith("~/") && home) return { say: `goes to ${to}`, send: nav(`cd ${q(home + to.slice(1))} --absolute`) };
+      if (to.startsWith("/")) return { say: `goes to ${to}`, send: nav(`cd ${q(to)} --absolute`) };
+      return { say: `goes to ${to}`, send: nav(`cd ${q(to)}`) };
     }
     if (!t) return { say: "/command · @handle message · #script · :keyword · shell" };
     if (t.startsWith(":")) {
@@ -148,6 +171,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
             run("clear");
           },
         };
+      if (rest === "finder") return { say: "opens the finder", send: () => post({ id: nextId(), kind: "finder", n: 0, done: false }) };
       if (registry.has(word)) return { say: `runs ${word}`, send: () => runOrClose(rest), echo: true };
       if (`/${word}` in custom) return { say: `runs /${word}`, send: () => runOrClose(t), echo: true };
       return { say: `no command /${word}` };
@@ -214,6 +238,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
               <ResultCard entry={e} onRunCommand={(c: string) => runRef.current(c)} metadata={metadata} />
             ) : e.kind === "choice" ? (
               <ChoiceCard entry={e} />
+            ) : e.kind === "finder" ? (
+              <FinderCard entry={e} onRunCommand={(c: string) => runRef.current(c)} />
             ) : e.kind === "spawn" ? (
               <button
                 onClick={() => reveal({ cwd: e.cwd, sessionId: e.sessionId })}
