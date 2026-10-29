@@ -51,6 +51,7 @@ import { flowGaps, type Flow } from "../services/world/flow";
 import { clearSelection, pathOfEditor, reportSelection } from "../services/mcpSelection";
 import { getInspected } from "../services/webviewInspect";
 import { getActiveWebview } from "../services/webviewRegistry";
+import { drawShapes, clearShapes, type Shape } from "../services/webviewOverlay";
 import type { Sites } from "../services/world/site";
 import type { Layer } from "../services/ontology/types";
 import {
@@ -1188,6 +1189,8 @@ type WebviewEl = HTMLElement & {
 
 const MAX_READ = 20000;
 
+type Point = [number, number];
+
 async function handleBrowse(args: any): Promise<McpToolResult> {
   const active = getActiveWebview();
   if (!active) return errorResult("No web tab is showing in Bolt. Ask the user to open one with `web <url>`.");
@@ -1244,20 +1247,53 @@ async function handleBrowse(args: any): Promise<McpToolResult> {
       const head = path ? `${el.getURL()}\n\n${await saveShot(image, path)}` : el.getURL();
       return { content: [{ type: "text", text: head }, imageBlock(image)] };
     }
-    case "highlight": {
-      const hit = await el.executeJavaScript(
-        `(()=>{document.getElementById("__bolt_hl")?.remove();if(!${sel})return "cleared";` +
-          `const n=document.querySelector(${sel});if(!n)return null;` +
-          `n.scrollIntoView({block:"center",inline:"center"});const b=document.createElement("div");b.id="__bolt_hl";` +
-          `b.style.cssText="position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #f5a524;border-radius:4px;box-shadow:0 0 0 4px rgba(245,165,36,.25)";` +
-          `const l=${JSON.stringify(args?.label || "")};if(l){const t=document.createElement("div");t.textContent=l;` +
-          `t.style.cssText="position:absolute;left:-2px;bottom:100%;margin-bottom:4px;background:#f5a524;color:#000;font:600 11px/1.4 system-ui,sans-serif;padding:1px 6px;border-radius:3px;white-space:nowrap";b.append(t)}` +
-          `document.documentElement.append(b);` +
-          `const f=()=>{if(!b.isConnected)return;const r=n.getBoundingClientRect();` +
-          `Object.assign(b.style,{left:r.left-4+"px",top:r.top-4+"px",width:r.width+8+"px",height:r.height+8+"px"});requestAnimationFrame(f)};f();return "ok"})()`
+    case "draw": {
+      const shapes: any[] = Array.isArray(args?.shapes) ? args.shapes : [];
+      if (!shapes.length) return errorResult("draw needs shapes.");
+      const num = (...v: unknown[]) => v.every((n) => typeof n === "number");
+      const pt = (p: unknown) => Array.isArray(p) && p.length === 2 && num(...p);
+      const bad = shapes.find((s) =>
+        s?.type === "box"
+          ? !s.selector && !num(s.x, s.y, s.width, s.height)
+          : s?.type === "arrow"
+            ? !pt(s.from) || !pt(s.to)
+            : s?.type === "text"
+              ? !num(s.x, s.y) || !s.text
+              : s?.type === "path"
+                ? !Array.isArray(s.points) || !s.points.every(pt)
+                : true
       );
-      if (hit === null) return errorResult(`No element matches ${selector}`);
-      return textResult(hit === "cleared" ? "Cleared highlight" : `Highlighted ${selector}`);
+      if (bad) return errorResult(`Bad shape: ${JSON.stringify(bad)}`);
+      const sels = shapes.filter((s) => s.type === "box" && s.selector).map((s) => s.selector as string);
+      // Scroll is read before scrollIntoView too: x/y shapes were placed against the view as it was.
+      const at = (await el.executeJavaScript(
+        `(()=>{const sels=${JSON.stringify(sels)};const before=[scrollX,scrollY];const ns=sels.map(s=>document.querySelector(s));` +
+          `const miss=sels.find((s,i)=>!ns[i]);if(miss)return {miss};` +
+          `ns[0]?.scrollIntoView({block:"center",inline:"center"});` +
+          `return {before,after:[scrollX,scrollY],rects:ns.map(n=>{const r=n.getBoundingClientRect();return [r.left,r.top,r.width,r.height]})}})()`
+      )) as { miss?: string; before: Point; after: Point; rects: number[][] };
+      if (at.miss) return errorResult(`No element matches ${at.miss}`);
+      const [bx, by] = at.before;
+      const [ax, ay] = at.after;
+      const shift = (p: Point): Point => [p[0] + bx, p[1] + by];
+      let r = 0;
+      const placed: Shape[] = shapes.map((s) => {
+        const style = { color: s.color, label: s.label };
+        if (s.type === "box" && s.selector) {
+          const [x, y, w, h] = at.rects[r++];
+          return { ...style, type: "box", x: x + ax - 4, y: y + ay - 4, width: w + 8, height: h + 8 };
+        }
+        if (s.type === "box") return { ...style, type: "box", x: s.x + bx, y: s.y + by, width: s.width, height: s.height };
+        if (s.type === "arrow") return { ...style, type: "arrow", from: shift(s.from), to: shift(s.to) };
+        if (s.type === "text") return { ...style, type: "text", x: s.x + bx, y: s.y + by, text: String(s.text) };
+        return { ...style, type: "path", points: s.points.map(shift) };
+      });
+      drawShapes(active.tabId, placed);
+      return textResult(`Drew ${placed.length} shape${placed.length === 1 ? "" : "s"}`);
+    }
+    case "clear": {
+      clearShapes(active.tabId);
+      return textResult("Cleared drawings");
     }
     default:
       return errorResult(`Unknown browse action: ${action}`);

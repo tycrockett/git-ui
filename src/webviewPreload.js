@@ -74,3 +74,18 @@ const swallow = (e) => {
 };
 addEventListener("mousedown", swallow, true);
 addEventListener("click", swallow, true);
+
+// WebTab moves Claude's drawings with the page by this offset.
+let scrollQueued = false;
+addEventListener(
+  "scroll",
+  () => {
+    if (scrollQueued) return;
+    scrollQueued = true;
+    requestAnimationFrame(() => {
+      scrollQueued = false;
+      ipcRenderer.sendToHost("bolt:scroll", { x: scrollX, y: scrollY });
+    });
+  },
+  { passive: true }
+);

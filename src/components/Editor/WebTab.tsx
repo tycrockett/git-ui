@@ -1,11 +1,12 @@
 import { createElement, useEffect, useRef, useState } from "react";
-import { getDefaultStore, useSetAtom } from "jotai";
+import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { ArrowLeft, ArrowRight, ArrowClockwise, CircleNotch, Camera, Copy, Check, Robot, Crosshair } from "@phosphor-icons/react";
 import { updateTabUrlAtom } from "../../stores/editorStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { getWebviewScroll, setWebviewScroll } from "../../services/webviewScroll";
 import { setInspected, type InspectedElement } from "../../services/webviewInspect";
 import { setActiveWebview, setArmed } from "../../services/webviewRegistry";
+import { overlayAtom, clearShapes, type Shape } from "../../services/webviewOverlay";
 import { trimSlash } from "../../services/ontology/normalize";
 import { toUrl } from "../../utils";
 import type { Tab } from "../../stores/editorStore";
@@ -34,6 +35,8 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
   const [shot, setShot] = useState(false);
   const [sent, setSent] = useState(false);
   const [armed, setArmedState] = useState(false);
+  const [scroll, setScroll] = useState({ x: 0, y: 0 });
+  const shapes = useAtomValue(overlayAtom)[tab.id];
   const setTabUrl = useSetAtom(updateTabUrlAtom);
   // Read once — rebinding src on every url change would fight the guest's own
   // navigation and loop.
@@ -97,6 +100,7 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
     // element so Claude gets a picture of the thing, not the whole page.
     const onInspect = async (e: Event) => {
       const msg = e as Event & { channel: string; args: unknown[] };
+      if (msg.channel === "bolt:scroll") return setScroll(msg.args[0] as { x: number; y: number });
       if (msg.channel !== "bolt:inspect") return;
       const payload = msg.args[0] as InspectedElement;
       const r = payload.rect;
@@ -122,7 +126,13 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
     };
 
     el.addEventListener("ipc-message", onInspect);
+    const onNavigate = () => {
+      clearShapes(tab.id);
+      setScroll({ x: 0, y: 0 });
+    };
+
     el.addEventListener("did-navigate", sync);
+    el.addEventListener("did-navigate", onNavigate);
     el.addEventListener("did-navigate-in-page", sync);
     el.addEventListener("did-start-navigation", onStart);
     el.addEventListener("did-stop-loading", onStop);
@@ -131,6 +141,7 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
       clearInterval(sampler);
       el.removeEventListener("ipc-message", onInspect);
       el.removeEventListener("did-navigate", sync);
+      el.removeEventListener("did-navigate", onNavigate);
       el.removeEventListener("did-navigate-in-page", sync);
       el.removeEventListener("did-start-navigation", onStart);
       el.removeEventListener("did-stop-loading", onStop);
@@ -244,6 +255,15 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
           preload: window.webview.preloadPath || undefined,
           style: { position: "absolute", inset: 0, width: "100%", height: "100%" },
         })}
+        {shapes && (
+          <svg className="absolute inset-0 w-full h-full pointer-events-none">
+            <g transform={`translate(${-scroll.x} ${-scroll.y})`}>
+              {shapes.map((s, i) => (
+                <OverlayShape key={i} shape={s} />
+              ))}
+            </g>
+          </svg>
+        )}
         {loading && (
           <div
             className="absolute inset-0 flex items-center justify-center pointer-events-none"
@@ -255,4 +275,58 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
       </div>
     </div>
   );
+}
+
+const INK = "#f5a524";
+
+function Note({ x, y, text, color }: { x: number; y: number; text: string; color: string }) {
+  return (
+    <text
+      x={x}
+      y={y}
+      fill={color}
+      stroke="#000"
+      strokeWidth={3}
+      paintOrder="stroke"
+      style={{ font: "600 13px system-ui, sans-serif" }}
+    >
+      {text}
+    </text>
+  );
+}
+
+function OverlayShape({ shape: s }: { shape: Shape }) {
+  const color = s.color || INK;
+  const line = { stroke: color, strokeWidth: 3, fill: "none", strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  switch (s.type) {
+    case "box":
+      return (
+        <>
+          <rect x={s.x} y={s.y} width={s.width} height={s.height} rx={4} {...line} />
+          {s.label && <Note x={s.x} y={s.y - 6} text={s.label} color={color} />}
+        </>
+      );
+    case "arrow": {
+      const [x1, y1] = s.from;
+      const [x2, y2] = s.to;
+      const a = Math.atan2(y2 - y1, x2 - x1);
+      const head = [a - 0.45, a + 0.45].map((t) => `${x2 - 14 * Math.cos(t)},${y2 - 14 * Math.sin(t)}`);
+      return (
+        <>
+          <line x1={x1} y1={y1} x2={x2} y2={y2} {...line} />
+          <polygon points={`${x2},${y2} ${head.join(" ")}`} fill={color} />
+          {s.label && <Note x={x1} y={y1 - 6} text={s.label} color={color} />}
+        </>
+      );
+    }
+    case "text":
+      return <Note x={s.x} y={s.y} text={s.text} color={color} />;
+    case "path":
+      return (
+        <>
+          <polyline points={s.points.map((p) => p.join(",")).join(" ")} {...line} />
+          {s.label && s.points[0] && <Note x={s.points[0][0]} y={s.points[0][1] - 6} text={s.label} color={color} />}
+        </>
+      );
+  }
 }
