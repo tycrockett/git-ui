@@ -9,6 +9,7 @@ import {
   settle,
   transcriptAtom,
   type CardNode,
+  type Chip,
   type Pulse,
   type Task,
   type Transcript,
@@ -16,6 +17,10 @@ import {
 import { openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
 import {
   Asterisk,
+  Brain,
+  Coins,
+  Cpu,
+  CursorText,
   Eye,
   FileCode,
   FileCss,
@@ -31,7 +36,9 @@ import {
   Folder,
   FolderOpen,
   GitBranch,
+  GithubLogo,
   Globe,
+  Lightning,
   ListChecks,
   MagnifyingGlass,
   MapTrifold,
@@ -452,6 +459,57 @@ function PulseDot({ path, pulse, ms }: { path: string; pulse: Pulse; ms: number 
       <Plane path={path} pulse={pulse} ms={ms} lag={40} scale={0.75} alpha={0.5} />
       <Plane path={path} pulse={pulse} ms={ms} lag={0} scale={1} alpha={1} />
     </>
+  );
+}
+
+const CHIP_LOOK: Record<Chip["kind"], { icon: Icon; color: string }> = {
+  hook: { icon: Lightning, color: "var(--theme-warning)" },
+  memory: { icon: Brain, color: "var(--theme-info)" },
+  ide: { icon: CursorText, color: "var(--theme-accent)" },
+  pr: { icon: GithubLogo, color: "var(--theme-success)" },
+  model: { icon: Cpu, color: "var(--tx-text-2)" },
+  cost: { icon: Coins, color: "var(--theme-warning)" },
+};
+
+// Twice a task dot. Bursts in the first time it shows up live and pops each time it's seen again.
+function ChipSquare({ chip }: { chip: Chip }) {
+  const el = useRef<HTMLDivElement>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    const first = !mounted.current;
+    mounted.current = true;
+    // A replayed session's chips appear quietly.
+    if (!el.current || Date.now() - chip.at > 5000) return;
+    if (first) confetti(el.current);
+    else
+      el.current.animate([{ transform: "none" }, { transform: "scale(1.2)", offset: 0.3 }, { transform: "none" }], {
+        duration: 300,
+        easing: "cubic-bezier(.3,.7,.3,1)",
+      });
+  }, [chip.count, chip.at]);
+  const { icon: Glyph, color } = CHIP_LOOK[chip.kind];
+  const counted = chip.kind !== "model" && chip.kind !== "cost" && chip.count > 1;
+  return (
+    <div
+      ref={el}
+      title={[chip.title, chip.detail].filter(Boolean).join("\n")}
+      onClick={chip.url ? () => window.open(chip.url) : undefined}
+      className={`relative w-10 h-10 rounded-[8px] flex flex-col items-center justify-center gap-0.5 ${chip.url ? "cursor-pointer" : ""}`}
+      style={{ background: "var(--tx-card)", border: `1.5px solid ${color}`, boxShadow: "var(--tx-shadow)" }}
+    >
+      <Glyph size={16} weight="bold" color={color} />
+      <span className="max-w-[34px] truncate text-[8px] leading-none" style={{ color: "var(--tx-text-2)" }}>
+        {chip.title}
+      </span>
+      {counted && (
+        <span
+          className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full flex items-center justify-center text-[9px] font-bold"
+          style={{ background: color, color: "var(--tx-canvas)" }}
+        >
+          {chip.count}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -1368,6 +1426,13 @@ export function TranscriptView({
                 >
                   +{list.length - fit(key)}
                 </span>
+              )}
+              {key === "agent" && t.chips.length > 0 && (
+                <div className="absolute bottom-3 left-8 z-10 flex gap-2">
+                  {t.chips.map((c) => (
+                    <ChipSquare key={c.kind} chip={c} />
+                  ))}
+                </div>
               )}
               <div
                 title={label}

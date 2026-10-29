@@ -173,6 +173,17 @@ function noteEvents(note, from) {
   return [];
 }
 
+// What the session talks to besides its tools: hooks, memory files, the IDE and the model.
+function chipEvents(a, from) {
+  const chip = (kind, title, detail) => ({ type: "chip", from, kind, title, ...(detail && { detail }) });
+  if (a?.type?.startsWith("hook_") && a.hookName) return [chip("hook", a.hookName, a.type.slice(5))];
+  if (a?.type === "instructions") return (a.files || []).filter((f) => f?.path).map((f) => chip("memory", path.basename(f.path), f.path));
+  if (a?.type === "nested_memory" && a.path) return [chip("memory", path.basename(a.path), a.path)];
+  if (a?.type === "selected_lines_in_ide" && a.filename) return [chip("ide", path.basename(a.filename), `${a.filename}:${a.lineStart}-${a.lineEnd}`)];
+  if (a?.type === "model" && a.identity?.marketingName) return [chip("model", a.identity.marketingName, a.identity.modelId)];
+  return [];
+}
+
 function toolEvents(rec, from) {
   const msg = rec?.message;
   if (rec?.type === "user") {
@@ -190,8 +201,10 @@ function toolEvents(rec, from) {
   // A notification that lands mid-turn is logged only as a queued_command attachment.
   if (rec?.type === "attachment") {
     const prompt = rec.attachment?.type === "queued_command" ? rec.attachment.prompt : "";
-    return typeof prompt === "string" && prompt.startsWith("<task-notification>") ? noteEvents(prompt, from) : [];
+    return typeof prompt === "string" && prompt.startsWith("<task-notification>") ? noteEvents(prompt, from) : chipEvents(rec.attachment, from);
   }
+  if (rec?.type === "pr-link" && rec.prUrl) return [{ type: "chip", from, kind: "pr", title: `#${rec.prNumber}`, detail: rec.prRepository, url: rec.prUrl }];
+  if (rec?.type === "cost-state" && typeof rec.totalCostUSD === "number") return [{ type: "chip", from, kind: "cost", title: `$${rec.totalCostUSD.toFixed(2)}` }];
   if (rec?.type !== "assistant") return [];
   const out = [];
   let calls = 0;
