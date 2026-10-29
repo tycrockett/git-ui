@@ -356,7 +356,7 @@ export const FinderCard: React.FC<{ entry: Extract<HubEntry, { kind: "finder" }>
           <div className="px-3 pb-2 text-[11px] leading-5" style={{ color: FAINT }}>
             folder name or cd &lt;path&gt; · .. · ~ · mkdir &lt;name&gt; · tab [&lt;folder&gt;] · bm &lt;name&gt; · bm add|rm &lt;name&gt; · done
           </div>
-          <div className="max-h-[280px] overflow-y-auto" style={{ borderTop: `1px solid ${LINE}` }}>
+          <div className="max-h-[280px] overflow-y-auto grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))]" style={{ borderTop: `1px solid ${LINE}` }}>
             {folders.length === 0 && (
               <div className="px-3 py-1.5 text-[11px]" style={{ color: FAINT }}>
                 no folders
