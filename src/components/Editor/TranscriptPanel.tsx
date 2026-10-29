@@ -462,6 +462,8 @@ function Ember({ path, pulse, ms, k, seed }: { path: string; pulse: Pulse; ms: n
     return () => clearTimeout(timer);
   }, [pulse.delay]);
   const angle = seed * Math.PI * 2;
+  const reach = 10 + ((seed * 7.3) % 1) * 18;
+  const hot = seed < 0.35;
   return (
     <g>
       <animateMotion
@@ -475,14 +477,15 @@ function Ember({ path, pulse, ms, k, seed }: { path: string; pulse: Pulse; ms: n
         calcMode="linear"
       />
       <circle
-        r={0.8 + seed}
-        fill={pulse.color}
+        r={1 + seed * 1.6}
+        fill={hot ? "#fff" : pulse.color}
         style={
           {
             opacity: 0,
-            "--dx": `${Math.cos(angle) * 8}px`,
-            "--dy": `${Math.sin(angle) * 8 + 6}px`,
-            animation: `transcript-spark ${300 + seed * 250}ms ease-out ${pulse.delay + ms * k}ms forwards`,
+            filter: `drop-shadow(0 0 3px ${pulse.color})`,
+            "--dx": `${Math.cos(angle) * reach}px`,
+            "--dy": `${Math.sin(angle) * reach + 10}px`,
+            animation: `transcript-spark ${450 + seed * 400}ms ease-out ${pulse.delay + ms * k}ms forwards`,
           } as React.CSSProperties
         }
       />
@@ -493,8 +496,8 @@ function Ember({ path, pulse, ms, k, seed }: { path: string; pulse: Pulse; ms: n
 function FlightSparks({ path, pulse, ms }: { path: string; pulse: Pulse; ms: number }) {
   return (
     <>
-      {Array.from({ length: 14 }, (_, i) => (
-        <Ember key={i} path={path} pulse={pulse} ms={ms} k={(i + 1) / 16} seed={((pulse.id + i) * 0.618) % 1} />
+      {Array.from({ length: 36 }, (_, i) => (
+        <Ember key={i} path={path} pulse={pulse} ms={ms} k={(i + 1) / 38} seed={((pulse.id + i) * 0.618) % 1} />
       ))}
     </>
   );

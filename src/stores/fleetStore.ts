@@ -48,7 +48,8 @@ export type HubEntry =
       error?: string;
     }
   | { id: string; kind: "result"; cmd: string; items: any[]; done: boolean; note?: string }
-  | { id: string; kind: "choice"; title: string; detail?: string; options: ChoiceOption[]; picked?: string; done: boolean };
+  | { id: string; kind: "choice"; title: string; detail?: string; options: ChoiceOption[]; picked?: string; done: boolean }
+  | { id: string; kind: "finder"; n: number; done: boolean };
 
 export type ChoiceOption = { key: string; label: string; hint?: string; tone?: string; image?: string };
 
