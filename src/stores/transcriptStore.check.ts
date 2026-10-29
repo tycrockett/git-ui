@@ -465,6 +465,15 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     is("an error resets the combo", applyEvents(ok, result("c4", true), 0).combo, 0);
   }
 
+  {
+    const hook = { type: "attachment", attachment: { type: "hook_success", hookName: "PostToolUse:Edit" } };
+    const pr = { type: "pr-link", prNumber: 803, prUrl: "https://github.com/o/r/pull/803", prRepository: "o/r" };
+    const memory = { type: "attachment", attachment: { type: "instructions", files: [{ path: "/a/CLAUDE.md" }, { path: "/b/CLAUDE.md" }] } };
+    const t = applyEvents(empty, [hook, hook, pr, memory].flatMap((r) => transcriptEvents(r, "main")), 0);
+    is("chips are one per kind with a count", t.chips.map((c) => `${c.kind}:${c.title}:${c.count}`), ["hook:PostToolUse:Edit:2", "pr:#803:1", "memory:CLAUDE.md:2"]);
+    is("a pr chip links to the pr", t.chips[1].url, "https://github.com/o/r/pull/803");
+  }
+
   console.log(failed === 0 ? "PASS" : `${failed} FAILED`);
   process.exit(failed === 0 ? 0 : 1);
 })();

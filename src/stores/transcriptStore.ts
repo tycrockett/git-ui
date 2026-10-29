@@ -30,6 +30,9 @@ export type Pulse = { id: number; edgeId: string; reverse: boolean; kind: PulseK
 // A call waiting on its result: the agent → tool edge, plus the tool → file edges for a read or write.
 export type Call = { edge: string; files?: string[]; kind: "read" | "write" | "tool" | "mcp" | "message" };
 
+// One per kind, shown in a row under the agents: the latest one seen, and how many.
+export type Chip = { kind: Extract<TranscriptEvent, { type: "chip" }>["kind"]; title: string; detail?: string; url?: string; count: number; at: number };
+
 export type Transcript = {
   // In order of first appearance, which is the order each column stacks in.
   nodes: CardNode[];
@@ -50,6 +53,7 @@ export type Transcript = {
   turns: number;
   // Tool calls in a row that came back without an error.
   combo: number;
+  chips: Chip[];
 };
 
 export const PULSE_MS = 500;
@@ -68,6 +72,7 @@ export const EMPTY_TRANSCRIPT: Transcript = {
   pulses: [],
   turns: 0,
   combo: 0,
+  chips: [],
 };
 
 export const COLORS: Record<PulseKind, string> = {
@@ -98,6 +103,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   let seq = t.seq;
   let turns = t.turns;
   let combo = t.combo;
+  const chips = [...t.chips];
   const seenAt = { ...t.seenAt };
   let when = now;
   const touch = (id: string) => {
@@ -293,10 +299,17 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         set(e.from, { branch: e.branch });
         break;
       }
+      case "chip": {
+        const i = chips.findIndex((c) => c.kind === e.kind);
+        const chip = { kind: e.kind, title: e.title, detail: e.detail, url: e.url, count: (chips[i]?.count ?? 0) + 1, at: when };
+        if (i < 0) chips.push(chip);
+        else chips[i] = chip;
+        break;
+      }
     }
   }
 
-  return { nodes: [...nodes.values()], edges, done: [...done], names, calls, tasks, touched, seenAt, seq, pulses, turns, combo };
+  return { nodes: [...nodes.values()], edges, done: [...done], names, calls, tasks, touched, seenAt, seq, pulses, turns, combo, chips };
 }
 
 // Tools and files with a call still waiting on its result, plus agents that haven't finished.

@@ -50,6 +50,7 @@ type TranscriptEvent = { at?: number } & (
   | { type: "say"; from: string; text: string }
   | { type: "done"; from: string }
   | { type: "branch"; from: string; cwd: string; branch: string }
+  | { type: "chip"; from: string; kind: "hook" | "memory" | "ide" | "pr" | "model" | "cost"; title: string; detail?: string; url?: string }
 );
 
 type ClaudeSession = {
