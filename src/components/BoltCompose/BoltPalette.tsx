@@ -14,7 +14,7 @@ const SHOWN = 60;
 const WELL = { background: "rgba(0,0,0,0.35)" };
 const HELP = new Map(helpGroups.flatMap((g) => g.entries).map((e) => [e.name, e.description]));
 const NAV = new Set(["cd", "..", "mkdir"]);
-const FINDER_HELP = "finder · folder name or cd <path> · .. · ~ · mkdir <name> · tab [<folder>] · bm <name> · bm add|rm <name> · done";
+const FINDER_HELP = "finder · folder name or cd <path> · .. · ~ · mkdir <name> · tab [<folder>] · bm <name> · bm add|rm <name> · exit";
 
 type Props = {
   results: any[];
@@ -118,7 +118,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       const home: string | undefined = settings?.home;
       const q = JSON.stringify;
       if (!t) return { say: FINDER_HELP };
-      if (t === "done" || t === "q")
+      if (t === "exit" || t === "q")
         return { say: "closes the finder", send: () => setThread((xs) => xs.map((e) => (e.id === finder.id && e.kind === "finder" ? { ...e, done: true } : e))) };
       if (t === "..") return { say: "goes up a folder", send: nav("..") };
       if (t === "~") return { say: "goes home", send: nav("cd") };
