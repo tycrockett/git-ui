@@ -455,6 +455,51 @@ function PulseDot({ path, pulse, ms }: { path: string; pulse: Pulse; ms: number 
   );
 }
 
+function Ember({ path, pulse, ms, k, seed }: { path: string; pulse: Pulse; ms: number; k: number; seed: number }) {
+  const motion = useRef<SVGAnimateMotionElement>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => motion.current?.beginElement(), pulse.delay);
+    return () => clearTimeout(timer);
+  }, [pulse.delay]);
+  const angle = seed * Math.PI * 2;
+  return (
+    <g>
+      <animateMotion
+        ref={motion}
+        dur={`${Math.max(1, ms * k)}ms`}
+        begin="indefinite"
+        fill="freeze"
+        path={path}
+        keyPoints={pulse.reverse ? `1;${1 - k}` : `0;${k}`}
+        keyTimes="0;1"
+        calcMode="linear"
+      />
+      <circle
+        r={0.8 + seed}
+        fill={pulse.color}
+        style={
+          {
+            opacity: 0,
+            "--dx": `${Math.cos(angle) * 8}px`,
+            "--dy": `${Math.sin(angle) * 8 + 6}px`,
+            animation: `transcript-spark ${300 + seed * 250}ms ease-out ${pulse.delay + ms * k}ms forwards`,
+          } as React.CSSProperties
+        }
+      />
+    </g>
+  );
+}
+
+function FlightSparks({ path, pulse, ms }: { path: string; pulse: Pulse; ms: number }) {
+  return (
+    <>
+      {Array.from({ length: 14 }, (_, i) => (
+        <Ember key={i} path={path} pulse={pulse} ms={ms} k={(i + 1) / 16} seed={((pulse.id + i) * 0.618) % 1} />
+      ))}
+    </>
+  );
+}
+
 // The route fades in behind the plane and lingers a moment after it lands.
 function Trail({ path, pulse }: { path: string; pulse: Pulse }) {
   return (
@@ -1317,6 +1362,7 @@ export function TranscriptView({
               return (
                 <g key={p.id}>
                   <Trail path={path} pulse={p} />
+                  <FlightSparks path={path} pulse={p} ms={flightMs.current.get(p.id) ?? PULSE_MS} />
                   <PulseDot path={path} pulse={p} ms={flightMs.current.get(p.id) ?? PULSE_MS} />
                   <Sparks at={p.reverse ? a : f.b} pulse={p} ms={flightMs.current.get(p.id) ?? PULSE_MS} />
                 </g>
