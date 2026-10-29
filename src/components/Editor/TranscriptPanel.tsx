@@ -455,6 +455,84 @@ function PulseDot({ path, pulse, ms }: { path: string; pulse: Pulse; ms: number 
   );
 }
 
+const comboColor = (n: number) => (n >= 25 ? "var(--theme-accent)" : n >= 10 ? "var(--theme-warning)" : "var(--tx-text-2)");
+
+// Error-free tool calls in a row: pops on each one past 3, shatters when an error resets it.
+function ComboMeter({ combo }: { combo: number }) {
+  const num = useRef<HTMLSpanElement>(null);
+  const last = useRef(combo);
+  const [lost, setLost] = useState<{ n: number; at: number } | null>(null);
+  useEffect(() => {
+    const prev = last.current;
+    last.current = combo;
+    if (combo > prev && combo >= 3)
+      num.current?.animate([{ transform: "none" }, { transform: "scale(1.35)", offset: 0.3 }, { transform: "none" }], {
+        duration: 300,
+        easing: "cubic-bezier(.3,.7,.3,1)",
+      });
+    if (combo < prev && prev >= 3) setLost({ n: prev, at: Date.now() });
+  }, [combo]);
+  useEffect(() => {
+    if (!lost) return;
+    const timer = setTimeout(() => setLost(null), 900);
+    return () => clearTimeout(timer);
+  }, [lost]);
+  const text = { fontSize: 22, fontWeight: 800, fontStyle: "italic", fontVariantNumeric: "tabular-nums", lineHeight: 1 } as const;
+  return (
+    <div className="absolute top-12 right-5 z-30 pointer-events-none flex flex-col items-end">
+      {combo >= 3 && !lost && (
+        <>
+          <span
+            ref={num}
+            style={{ ...text, color: comboColor(combo), textShadow: `0 0 12px color-mix(in srgb, ${comboColor(combo)} 50%, transparent)` }}
+          >
+            x{combo}
+          </span>
+          <span className="text-[9px] uppercase tracking-widest" style={{ color: "var(--tx-text-3)" }}>
+            combo
+          </span>
+        </>
+      )}
+      {lost && (
+        <span key={lost.at} className="relative" style={{ ...text, color: "var(--theme-error)" }}>
+          {[...`x${lost.n}`].map((ch, i) => (
+            <span
+              key={i}
+              className="inline-block"
+              style={
+                {
+                  "--dx": `${(i - 1) * 14}px`,
+                  "--dy": `${18 + ((i * 7) % 3) * 10}px`,
+                  animation: `transcript-spark 700ms ease-in ${i * 40}ms forwards`,
+                } as React.CSSProperties
+              }
+            >
+              {ch}
+            </span>
+          ))}
+          {Array.from({ length: 10 }, (_, i) => (
+            <span
+              key={`s${i}`}
+              className="absolute left-1/2 top-1/2 rounded-full"
+              style={
+                {
+                  width: 3,
+                  height: 3,
+                  background: "var(--theme-error)",
+                  boxShadow: "0 0 6px var(--theme-error)",
+                  "--dx": `${Math.cos((i / 10) * Math.PI * 2) * 34}px`,
+                  "--dy": `${Math.sin((i / 10) * Math.PI * 2) * 34}px`,
+                  animation: "transcript-spark 500ms ease-out forwards",
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function Ember({ path, pulse, ms, k, seed }: { path: string; pulse: Pulse; ms: number; k: number; seed: number }) {
   const motion = useRef<SVGAnimateMotionElement>(null);
   useEffect(() => {
@@ -1269,6 +1347,7 @@ export function TranscriptView({
   return (
     <div ref={box} className="h-full relative flex flex-col gap-3 p-2" style={{ ...TOKENS, background: "var(--tx-canvas)" }}>
       <style>{STYLES}</style>
+      <ComboMeter combo={t.combo} />
       <div className="flex flex-col gap-3 flex-1 min-h-0">
         {COLUMNS.map(({ key, label, color }) => {
           const list = cols[key];

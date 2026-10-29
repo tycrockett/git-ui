@@ -42,7 +42,7 @@ type TranscriptEvent = { at?: number } & (
   | { type: "message"; from: string; id?: string; to: string }
   | { type: "tool"; from: string; id: string; name: string; detail: string; program?: string; resource?: { id: string; title: string; detail?: string } }
   | { type: "mcp"; from: string; id: string; server: string; tool: string }
-  | { type: "result"; from: string; id: string; task?: string }
+  | { type: "result"; from: string; id: string; task?: string; error?: boolean }
   | { type: "task"; from: string; id: string; title: string; kind: string; detail?: string }
   | { type: "note"; from: string; task: string; text: string }
   | { type: "stop"; from: string; task: string }
