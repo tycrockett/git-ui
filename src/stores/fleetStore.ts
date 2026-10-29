@@ -526,6 +526,16 @@ export async function initHubThread(): Promise<() => void> {
   };
 }
 
+export const finderFoldersAtom = atom<string[]>([]);
+export const finderQueryAtom = atom("");
+
+export const finderMatches = (folders: string[], query: string) => {
+  const q = query.toLowerCase();
+  if (!q) return folders;
+  const starts = folders.filter((f) => f.toLowerCase().startsWith(q));
+  return [...starts, ...folders.filter((f) => !starts.includes(f) && f.toLowerCase().includes(q))];
+};
+
 let navigating = false;
 export const navigateInPalette = async (go: () => unknown) => {
   navigating = true;

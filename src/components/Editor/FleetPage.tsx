@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   BookmarkSimpleIcon,
   ChatCircleTextIcon,
@@ -18,6 +18,9 @@ import {
   type Icon,
 } from "@phosphor-icons/react";
 import {
+  finderFoldersAtom,
+  finderMatches,
+  finderQueryAtom,
   hubTargetsAtom,
   hubThreadAtom,
   ME,
@@ -301,9 +304,11 @@ export const FinderCard: React.FC<{ entry: Extract<HubEntry, { kind: "finder" }>
   const settings = useAtomValue(settingsAtom);
   const dir: string = settings?.directory ?? "";
   const bookmarks: Record<string, string> = settings?.bookmarks ?? {};
-  const [folders, setFolders] = useState<string[]>([]);
+  const [folders, setFolders] = useAtom(finderFoldersAtom);
+  const query = useAtomValue(finderQueryAtom);
+  const shown = entry.done ? [] : finderMatches(folders, query);
   useEffect(() => {
-    if (!dir) return;
+    if (!dir || entry.done) return;
     let live = true;
     window.file
       .readdir(dir)
@@ -314,7 +319,7 @@ export const FinderCard: React.FC<{ entry: Extract<HubEntry, { kind: "finder" }>
     return () => {
       live = false;
     };
-  }, [dir, entry.n]);
+  }, [dir, entry.n, entry.done]);
   const row = (key: string, Icon: Icon, label: string, cd: string, hint?: string) => (
     <div key={key} className="group flex items-center min-w-0 hover:bg-white/10">
       <button
@@ -357,12 +362,12 @@ export const FinderCard: React.FC<{ entry: Extract<HubEntry, { kind: "finder" }>
             folder name or cd &lt;path&gt; · .. · ~ · mkdir &lt;name&gt; · tab [&lt;folder&gt;] · bm &lt;name&gt; · bm add|rm &lt;name&gt; · exit
           </div>
           <div className="max-h-[280px] overflow-y-auto grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))]" style={{ borderTop: `1px solid ${LINE}` }}>
-            {folders.length === 0 && (
+            {shown.length === 0 && (
               <div className="px-3 py-1.5 text-[11px]" style={{ color: FAINT }}>
-                no folders
+                {query ? `no folders match ${query}` : "no folders"}
               </div>
             )}
-            {folders.map((name) => row(name, FolderIcon, name, `cd ${JSON.stringify(name)}`))}
+            {shown.map((name) => row(name, FolderIcon, name, `cd ${JSON.stringify(name)}`))}
           </div>
           {marks.length > 0 && (
             <div className="max-h-[200px] overflow-y-auto" style={{ borderTop: `1px solid ${LINE}` }}>

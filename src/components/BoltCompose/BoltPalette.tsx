@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ArrowUpIcon, TerminalIcon, XIcon } from "@phosphor-icons/react";
-import { ME, boltPaletteAtom, navigateInPalette, pickChoiceAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, postAtom, revealMemberAtom, settleResultAtom } from "../../stores/fleetStore";
+import { ME, boltPaletteAtom, finderFoldersAtom, finderMatches, finderQueryAtom, navigateInPalette, pickChoiceAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, postAtom, revealMemberAtom, settleResultAtom } from "../../stores/fleetStore";
 import { boltCommandsAtom, chatBoltAtom, composeSendAtom, isScript, submitBoltAtom, type ComposeSelf } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
 import { createCommandRegistry, isNonResultCommand } from "../../services/commands";
@@ -99,6 +99,35 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
 
   const closeFinders = () => setThread((xs) => xs.map((e) => (e.kind === "finder" && !e.done ? { ...e, done: true } : e)));
 
+  const openFinder = thread.filter((e): e is Extract<typeof e, { kind: "finder" }> => e.kind === "finder" && !e.done).pop();
+  const folders = useAtomValue(finderFoldersAtom);
+  const setFinderQuery = useSetAtom(finderQueryAtom);
+  const finderQuery =
+    openFinder && !/^[/@#:]/.test(text) && !/^\s*(mkdir|bm)(\s|$)/.test(text) ? (/^\s*(?:(?:cd|tab)\s+)?([^/~]*)$/.exec(text)?.[1] ?? "") : "";
+  useEffect(() => {
+    setFinderQuery(finderQuery === ".." ? "" : finderQuery);
+  }, [finderQuery]);
+  useEffect(() => () => setFinderQuery(""), []);
+
+  const completeFolder = () => {
+    if (!openFinder) return false;
+    if (!finderQuery) return true;
+    const q = finderQuery.toLowerCase();
+    const starts = folders.filter((f) => f.toLowerCase().startsWith(q));
+    const pool = starts.length ? starts : finderMatches(folders, finderQuery);
+    if (!pool.length) return true;
+    let done = pool[0];
+    if (pool.length > 1) {
+      if (!starts.length) return true;
+      let n = 0;
+      while (n < done.length && pool.every((f) => f[n]?.toLowerCase() === done[n].toLowerCase())) n++;
+      done = done.slice(0, n);
+    }
+    if (done === finderQuery || done.length < finderQuery.length) return true;
+    setText(text.slice(0, text.length - finderQuery.length) + done);
+    return true;
+  };
+
   const plan = ((): { say: string; send?: () => void; echo?: boolean; keyword?: string; note?: string } => {
     const t = text.trim();
     const open = thread.filter((e): e is Extract<typeof e, { kind: "choice" }> => e.kind === "choice" && !e.done);
@@ -108,7 +137,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       if (option) return { say: `picks ${option.label}`, send: () => pickChoice({ id: choice.id, key: option.key }) };
       if (!t) return { say: `${choice.title} · type ${choice.options.map((o) => o.key).join(" / ")}` };
     }
-    const finder = thread.filter((e): e is Extract<typeof e, { kind: "finder" }> => e.kind === "finder" && !e.done).pop();
+    const finder = openFinder;
     if (finder && !/^[/@#:]/.test(t)) {
       const bump = () => setThread((xs) => xs.map((e) => (e.id === finder.id && e.kind === "finder" ? { ...e, n: e.n + 1 } : e)));
       const nav =
@@ -350,6 +379,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
           scripts={scriptMenu}
           lead={lead}
           onEnter={send}
+          onTab={completeFolder}
           showErrors={false}
           autoFocus
           minHeight={44}
