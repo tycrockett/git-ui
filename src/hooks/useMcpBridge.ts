@@ -1244,6 +1244,21 @@ async function handleBrowse(args: any): Promise<McpToolResult> {
       const head = path ? `${el.getURL()}\n\n${await saveShot(image, path)}` : el.getURL();
       return { content: [{ type: "text", text: head }, imageBlock(image)] };
     }
+    case "highlight": {
+      const hit = await el.executeJavaScript(
+        `(()=>{document.getElementById("__bolt_hl")?.remove();if(!${sel})return "cleared";` +
+          `const n=document.querySelector(${sel});if(!n)return null;` +
+          `n.scrollIntoView({block:"center",inline:"center"});const b=document.createElement("div");b.id="__bolt_hl";` +
+          `b.style.cssText="position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #f5a524;border-radius:4px;box-shadow:0 0 0 4px rgba(245,165,36,.25)";` +
+          `const l=${JSON.stringify(args?.label || "")};if(l){const t=document.createElement("div");t.textContent=l;` +
+          `t.style.cssText="position:absolute;left:-2px;bottom:100%;margin-bottom:4px;background:#f5a524;color:#000;font:600 11px/1.4 system-ui,sans-serif;padding:1px 6px;border-radius:3px;white-space:nowrap";b.append(t)}` +
+          `document.documentElement.append(b);` +
+          `const f=()=>{if(!b.isConnected)return;const r=n.getBoundingClientRect();` +
+          `Object.assign(b.style,{left:r.left-4+"px",top:r.top-4+"px",width:r.width+8+"px",height:r.height+8+"px"});requestAnimationFrame(f)};f();return "ok"})()`
+      );
+      if (hit === null) return errorResult(`No element matches ${selector}`);
+      return textResult(hit === "cleared" ? "Cleared highlight" : `Highlighted ${selector}`);
+    }
     default:
       return errorResult(`Unknown browse action: ${action}`);
   }
