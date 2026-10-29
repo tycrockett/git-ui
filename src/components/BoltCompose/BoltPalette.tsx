@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ArrowUpIcon, TerminalIcon, XIcon } from "@phosphor-icons/react";
-import { ME, boltPaletteAtom, pickChoiceAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, postAtom, revealMemberAtom, settleResultAtom } from "../../stores/fleetStore";
+import { ME, boltPaletteAtom, navigateInPalette, pickChoiceAtom, hubTargetsAtom, hubThreadAtom, nextId, parsePost, postAtom, revealMemberAtom, settleResultAtom } from "../../stores/fleetStore";
 import { boltCommandsAtom, chatBoltAtom, composeSendAtom, isScript, submitBoltAtom, type ComposeSelf } from "../../stores/boltCommandStore";
 import { matchCommand, parseScript } from "../../services/boltCommands/types";
 import { createCommandRegistry, isNonResultCommand } from "../../services/commands";
@@ -88,11 +88,12 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
 
   // Closing unmounts the effect that settles the card, so a closing command settles its own.
   const runOrClose = (cmd: string) => {
-    const done = Promise.resolve(run(cmd));
+    const nav = NAV.has(cmd.trim().split(/\s+/)[0].toLowerCase());
+    const done = nav ? navigateInPalette(() => run(cmd)) : Promise.resolve(run(cmd));
     if (!isNonResultCommand(cmd)) return;
     const id = pending.current?.id;
     pending.current = null;
-    if (!NAV.has(cmd.trim().split(/\s+/)[0].toLowerCase())) close();
+    if (!nav) close();
     if (id) void done.finally(() => settleResult({ id, items: [] }));
   };
 
@@ -108,7 +109,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     const finder = thread.filter((e): e is Extract<typeof e, { kind: "finder" }> => e.kind === "finder" && !e.done).pop();
     if (finder && !/^[/@#:]/.test(t)) {
       const bump = () => setThread((xs) => xs.map((e) => (e.id === finder.id && e.kind === "finder" ? { ...e, n: e.n + 1 } : e)));
-      const nav = (cmd: string) => () => void Promise.resolve(run(cmd)).finally(bump);
+      const nav = (cmd: string) => () => void navigateInPalette(() => run(cmd)).finally(bump);
       const home: string | undefined = settings?.home;
       const q = JSON.stringify;
       if (!t) return { say: FINDER_HELP };
@@ -239,7 +240,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
             ) : e.kind === "choice" ? (
               <ChoiceCard entry={e} />
             ) : e.kind === "finder" ? (
-              <FinderCard entry={e} onRunCommand={(c: string) => runRef.current(c)} />
+              <FinderCard entry={e} onRunCommand={(c: string) => void navigateInPalette(() => runRef.current(c))} />
             ) : e.kind === "spawn" ? (
               <button
                 onClick={() => reveal({ cwd: e.cwd, sessionId: e.sessionId })}
