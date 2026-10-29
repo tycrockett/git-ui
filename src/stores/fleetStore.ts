@@ -515,7 +515,9 @@ export async function initHubThread(): Promise<() => void> {
     else store.set(cancelChoicesAtom);
   });
   const directoryAtom = atom((get) => get(settingsAtom).directory);
-  const unsubDir = store.sub(directoryAtom, () => store.set(boltPaletteAtom, null));
+  const unsubDir = store.sub(directoryAtom, () => {
+    if (!navigating) store.set(boltPaletteAtom, null);
+  });
   return () => {
     unsub();
     unsubPalette();
@@ -523,6 +525,16 @@ export async function initHubThread(): Promise<() => void> {
     window.removeEventListener("beforeunload", flushHubThread);
   };
 }
+
+let navigating = false;
+export const navigateInPalette = async (go: () => unknown) => {
+  navigating = true;
+  try {
+    await go();
+  } finally {
+    navigating = false;
+  }
+};
 
 export const boltPaletteAtom = atom<{ n: number; self: { handle: string; sessionId: string | null } | null } | null>(null);
 
