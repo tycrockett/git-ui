@@ -180,7 +180,7 @@ function toolEvents(rec, from) {
     const results = content.filter((b) => b?.type === "tool_result" && b.tool_use_id);
     // Monitor's result names its task as taskId.
     const task = rec.toolUseResult?.backgroundTaskId ?? rec.toolUseResult?.taskId;
-    if (results.length) return results.map((b) => ({ type: "result", from, id: b.tool_use_id, ...(task && { task }) }));
+    if (results.length) return results.map((b) => ({ type: "result", from, id: b.tool_use_id, ...(task && { task }), ...(b.is_error && { error: true }) }));
     // A background task's finish arrives as a user message naming the call that started it.
     const note = typeof msg?.content === "string" && msg.content.startsWith("<task-notification>") ? msg.content : "";
     if (note) return noteEvents(note, from);

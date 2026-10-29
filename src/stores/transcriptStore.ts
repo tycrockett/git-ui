@@ -48,6 +48,8 @@ export type Transcript = {
   pulses: Pulse[];
   // Prompts sent to main while live; replays don't count, so the panel only animates new ones.
   turns: number;
+  // Tool calls in a row that came back without an error.
+  combo: number;
 };
 
 export const PULSE_MS = 500;
@@ -65,6 +67,7 @@ export const EMPTY_TRANSCRIPT: Transcript = {
   seq: 0,
   pulses: [],
   turns: 0,
+  combo: 0,
 };
 
 export const COLORS: Record<PulseKind, string> = {
@@ -94,6 +97,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
   const touched = { ...t.touched };
   let seq = t.seq;
   let turns = t.turns;
+  let combo = t.combo;
   const seenAt = { ...t.seenAt };
   let when = now;
   const touch = (id: string) => {
@@ -246,6 +250,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
         if (e.task) names[e.task] = e.id;
         const call = calls[e.id];
         if (!call) break;
+        combo = e.error ? 0 : combo + 1;
         // A Bash call that outlived its timeout (or was sent to the background) becomes a task.
         if (e.task && !tasks[e.id]) {
           const card = nodes.get(edges.find((x) => x.id === call.edge)!.to);
@@ -291,7 +296,7 @@ export function applyEvents(t: Transcript, events: TranscriptEvent[], now: numbe
     }
   }
 
-  return { nodes: [...nodes.values()], edges, done: [...done], names, calls, tasks, touched, seenAt, seq, pulses, turns };
+  return { nodes: [...nodes.values()], edges, done: [...done], names, calls, tasks, touched, seenAt, seq, pulses, turns, combo };
 }
 
 // Tools and files with a call still waiting on its result, plus agents that haven't finished.
