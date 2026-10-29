@@ -457,15 +457,6 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   }
 
   {
-    const result = (id: string, is_error?: boolean) =>
-      transcriptEvents({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error }] } }, "main");
-    const calls = ["c1", "c2", "c3", "c4"].flatMap((id) => transcriptEvents(use(id, "Read", { file_path: `/${id}.ts` }), "main"));
-    const ok = applyEvents(empty, [...calls, ...result("c1"), ...result("c2"), ...result("c3"), ...result("nope")], 0);
-    is("good results build the combo, unknown ids don't", ok.combo, 3);
-    is("an error resets the combo", applyEvents(ok, result("c4", true), 0).combo, 0);
-  }
-
-  {
     const hook = { type: "attachment", attachment: { type: "hook_success", hookName: "PostToolUse:Edit" } };
     const pr = { type: "pr-link", prNumber: 803, prUrl: "https://github.com/o/r/pull/803", prRepository: "o/r" };
     const memory = { type: "attachment", attachment: { type: "instructions", files: [{ path: "/a/CLAUDE.md" }, { path: "/b/CLAUDE.md" }] } };

@@ -490,103 +490,27 @@ function ChipSquare({ chip }: { chip: Chip }) {
   const { icon: Glyph, color } = CHIP_LOOK[chip.kind];
   const counted = chip.kind !== "model" && chip.kind !== "cost" && chip.count > 1;
   return (
-    <div
-      ref={el}
-      title={[chip.title, chip.detail].filter(Boolean).join("\n")}
-      onClick={chip.url ? () => window.open(chip.url) : undefined}
-      className={`relative w-10 h-10 rounded-[8px] flex flex-col items-center justify-center gap-0.5 ${chip.url ? "cursor-pointer" : ""}`}
-      style={{ background: "var(--tx-card)", border: `1.5px solid ${color}`, boxShadow: "var(--tx-shadow)" }}
-    >
-      <Glyph size={16} weight="bold" color={color} />
-      <span className="max-w-[34px] truncate text-[8px] leading-none" style={{ color: "var(--tx-text-2)" }}>
+    <div className="flex flex-col items-center gap-1">
+      <div
+        ref={el}
+        title={[chip.title, chip.detail].filter(Boolean).join("\n")}
+        onClick={chip.url ? () => window.open(chip.url) : undefined}
+        className={`relative w-10 h-10 rounded-[8px] flex items-center justify-center ${chip.url ? "cursor-pointer" : ""}`}
+        style={{ background: "var(--tx-card)", border: `1.5px solid ${color}`, boxShadow: "var(--tx-shadow)" }}
+      >
+        <Glyph size={18} weight="bold" color={color} />
+        {counted && (
+          <span
+            className="absolute -top-2.5 -right-2.5 min-w-4 h-4 px-1 rounded-full flex items-center justify-center text-[9px] font-bold"
+            style={{ background: color, color: "var(--tx-canvas)" }}
+          >
+            {chip.count}
+          </span>
+        )}
+      </div>
+      <span className="max-w-[56px] truncate text-[9px] leading-none" style={{ color: "var(--tx-text-2)" }}>
         {chip.title}
       </span>
-      {counted && (
-        <span
-          className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full flex items-center justify-center text-[9px] font-bold"
-          style={{ background: color, color: "var(--tx-canvas)" }}
-        >
-          {chip.count}
-        </span>
-      )}
-    </div>
-  );
-}
-
-const comboColor = (n: number) => (n >= 25 ? "var(--theme-accent)" : n >= 10 ? "var(--theme-warning)" : "var(--tx-text-2)");
-
-// Error-free tool calls in a row: pops on each one past 3, shatters when an error resets it.
-function ComboMeter({ combo }: { combo: number }) {
-  const num = useRef<HTMLSpanElement>(null);
-  const last = useRef(combo);
-  const [lost, setLost] = useState<{ n: number; at: number } | null>(null);
-  useEffect(() => {
-    const prev = last.current;
-    last.current = combo;
-    if (combo > prev && combo >= 3)
-      num.current?.animate([{ transform: "none" }, { transform: "scale(1.35)", offset: 0.3 }, { transform: "none" }], {
-        duration: 300,
-        easing: "cubic-bezier(.3,.7,.3,1)",
-      });
-    if (combo < prev && prev >= 3) setLost({ n: prev, at: Date.now() });
-  }, [combo]);
-  useEffect(() => {
-    if (!lost) return;
-    const timer = setTimeout(() => setLost(null), 900);
-    return () => clearTimeout(timer);
-  }, [lost]);
-  const text = { fontSize: 22, fontWeight: 800, fontStyle: "italic", fontVariantNumeric: "tabular-nums", lineHeight: 1 } as const;
-  return (
-    <div className="absolute top-12 right-5 z-30 pointer-events-none flex flex-col items-end">
-      {combo >= 3 && !lost && (
-        <>
-          <span
-            ref={num}
-            style={{ ...text, color: comboColor(combo), textShadow: `0 0 12px color-mix(in srgb, ${comboColor(combo)} 50%, transparent)` }}
-          >
-            x{combo}
-          </span>
-          <span className="text-[9px] uppercase tracking-widest" style={{ color: "var(--tx-text-3)" }}>
-            combo
-          </span>
-        </>
-      )}
-      {lost && (
-        <span key={lost.at} className="relative" style={{ ...text, color: "var(--theme-error)" }}>
-          {[...`x${lost.n}`].map((ch, i) => (
-            <span
-              key={i}
-              className="inline-block"
-              style={
-                {
-                  "--dx": `${(i - 1) * 14}px`,
-                  "--dy": `${18 + ((i * 7) % 3) * 10}px`,
-                  animation: `transcript-spark 700ms ease-in ${i * 40}ms forwards`,
-                } as React.CSSProperties
-              }
-            >
-              {ch}
-            </span>
-          ))}
-          {Array.from({ length: 10 }, (_, i) => (
-            <span
-              key={`s${i}`}
-              className="absolute left-1/2 top-1/2 rounded-full"
-              style={
-                {
-                  width: 3,
-                  height: 3,
-                  background: "var(--theme-error)",
-                  boxShadow: "0 0 6px var(--theme-error)",
-                  "--dx": `${Math.cos((i / 10) * Math.PI * 2) * 34}px`,
-                  "--dy": `${Math.sin((i / 10) * Math.PI * 2) * 34}px`,
-                  animation: "transcript-spark 500ms ease-out forwards",
-                } as React.CSSProperties
-              }
-            />
-          ))}
-        </span>
-      )}
     </div>
   );
 }
@@ -1405,7 +1329,6 @@ export function TranscriptView({
   return (
     <div ref={box} className="h-full relative flex flex-col gap-3 p-2" style={{ ...TOKENS, background: "var(--tx-canvas)" }}>
       <style>{STYLES}</style>
-      <ComboMeter combo={t.combo} />
       <div className="flex flex-col gap-3 flex-1 min-h-0">
         {COLUMNS.map(({ key, label, color }) => {
           const list = cols[key];
@@ -1428,7 +1351,7 @@ export function TranscriptView({
                 </span>
               )}
               {key === "agent" && t.chips.length > 0 && (
-                <div className="absolute bottom-3 left-8 z-10 flex gap-2">
+                <div className="absolute bottom-3 left-8 flex gap-3">
                   {t.chips.map((c) => (
                     <ChipSquare key={c.kind} chip={c} />
                   ))}
