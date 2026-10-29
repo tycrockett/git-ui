@@ -489,7 +489,7 @@ export function flushHubThread() {
 
 // Hops, approvals and palette runs live in memory, so anything mid-flight at shutdown comes back finished.
 const settle = (e: HubEntry): HubEntry => {
-  if (e.kind === "result" || e.kind === "choice") return e.done ? e : { ...e, done: true };
+  if (e.kind === "result" || e.kind === "choice" || e.kind === "finder") return e.done ? e : { ...e, done: true };
   if (e.kind !== "job") return e;
   const steps = e.steps.map((s) => (s.status === "done" || s.status === "failed" ? s : { ...s, status: "failed" as const }));
   return e.status === "running" ? { ...e, steps, delivered: true, status: "failed", error: e.error ?? "Bolt closed while this was running" } : { ...e, delivered: true };

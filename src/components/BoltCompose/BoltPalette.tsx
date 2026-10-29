@@ -97,6 +97,8 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     if (id) void done.finally(() => settleResult({ id, items: [] }));
   };
 
+  const closeFinders = () => setThread((xs) => xs.map((e) => (e.kind === "finder" && !e.done ? { ...e, done: true } : e)));
+
   const plan = ((): { say: string; send?: () => void; echo?: boolean; keyword?: string; note?: string } => {
     const t = text.trim();
     const open = thread.filter((e): e is Extract<typeof e, { kind: "choice" }> => e.kind === "choice" && !e.done);
@@ -119,7 +121,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       const q = JSON.stringify;
       if (!t) return { say: FINDER_HELP };
       if (t === "exit" || t === "q")
-        return { say: "closes the finder", send: () => setThread((xs) => xs.map((e) => (e.id === finder.id && e.kind === "finder" ? { ...e, done: true } : e))) };
+        return { say: "closes the finder", send: closeFinders };
       if (t === "..") return { say: "goes up a folder", send: nav("..") };
       if (t === "~") return { say: "goes home", send: nav("cd") };
       const mk = t.match(/^mkdir\s+(.+)$/);
@@ -188,7 +190,14 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
             run("clear");
           },
         };
-      if (rest === "finder") return { say: "opens the finder", send: () => post({ id: nextId(), kind: "finder", n: 0, done: false }) };
+      if (rest === "finder")
+        return {
+          say: "opens the finder",
+          send: () => {
+            closeFinders();
+            post({ id: nextId(), kind: "finder", n: 0, done: false });
+          },
+        };
       if (registry.has(word)) return { say: `runs ${word}`, send: () => runOrClose(rest), echo: true };
       if (`/${word}` in custom) return { say: `runs /${word}`, send: () => runOrClose(t), echo: true };
       return { say: `no command /${word}` };
