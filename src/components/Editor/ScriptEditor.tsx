@@ -89,6 +89,7 @@ type Props = {
   scripts?: Array<{ keyword: string; hint: string }>;
   lead?: number;
   onEnter?: () => void;
+  onTab?: () => boolean;
   showErrors?: boolean;
   autoFocus?: boolean;
   placeholder?: string;
@@ -108,6 +109,7 @@ export const ScriptEditor: React.FC<Props> = ({
   scripts,
   lead = 0,
   onEnter,
+  onTab,
   showErrors = true,
   autoFocus,
   placeholder = '#ask {t1} "write a handoff note for {t2}" as $note:string\n#send "{note}" to {t2}',
@@ -273,6 +275,10 @@ export const ScriptEditor: React.FC<Props> = ({
     if (onEnter && e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       onEnter();
+      return;
+    }
+    if (e.key === "Tab" && onTab?.()) {
+      e.preventDefault();
       return;
     }
     if (e.key === "Tab") {
