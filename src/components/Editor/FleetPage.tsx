@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
+  BookmarkSimpleIcon,
   ChatCircleTextIcon,
   FolderIcon,
   FolderOpenIcon,
@@ -296,8 +297,10 @@ export const ChoiceCard: React.FC<{ entry: Extract<HubEntry, { kind: "choice" }>
   );
 };
 
-export const FinderCard: React.FC<{ entry: Extract<HubEntry, { kind: "finder" }>; onRunCommand?: (cmd: string) => void }> = ({ entry, onRunCommand }) => {
-  const dir: string = useAtomValue(settingsAtom)?.directory ?? "";
+export const FinderCard: React.FC<{ entry: Extract<HubEntry, { kind: "finder" }>; onRunCommand?: (...cmds: string[]) => void }> = ({ entry, onRunCommand }) => {
+  const settings = useAtomValue(settingsAtom);
+  const dir: string = settings?.directory ?? "";
+  const bookmarks: Record<string, string> = settings?.bookmarks ?? {};
   const [folders, setFolders] = useState<string[]>([]);
   useEffect(() => {
     if (!dir) return;
@@ -312,6 +315,32 @@ export const FinderCard: React.FC<{ entry: Extract<HubEntry, { kind: "finder" }>
       live = false;
     };
   }, [dir, entry.n]);
+  const row = (key: string, Icon: Icon, label: string, cd: string, hint?: string) => (
+    <div key={key} className="group flex items-center min-w-0 hover:bg-white/10">
+      <button
+        onClick={() => onRunCommand?.(cd)}
+        title={hint}
+        className="flex-1 min-w-0 px-3 py-1 flex items-center gap-2 text-left text-xs cursor-pointer"
+        style={{ color: FG }}
+      >
+        <Icon size={12} className="flex-shrink-0" style={{ color: MUTED }} />
+        <span className="truncate">{label}</span>
+        {hint && (
+          <span className="min-w-0 truncate text-[11px]" style={{ color: FAINT }}>
+            {hint}
+          </span>
+        )}
+      </button>
+      <button
+        onClick={() => onRunCommand?.(cd, "tab")}
+        className="flex-shrink-0 mr-2 px-1.5 rounded text-[10px] cursor-pointer opacity-0 group-hover:opacity-100 hover:bg-white/20"
+        style={{ color: MUTED }}
+      >
+        + tab
+      </button>
+    </div>
+  );
+  const marks = Object.entries(bookmarks).sort(([a], [b]) => a.localeCompare(b));
   return (
     <Card>
       <div className="flex items-center gap-2 px-3 pt-2.5 pb-2 min-w-0">
@@ -325,7 +354,7 @@ export const FinderCard: React.FC<{ entry: Extract<HubEntry, { kind: "finder" }>
       {!entry.done && (
         <>
           <div className="px-3 pb-2 text-[11px] leading-5" style={{ color: FAINT }}>
-            folder name or cd &lt;path&gt; · .. · ~ · mkdir &lt;name&gt; · tab [--name &lt;name&gt;] · done
+            folder name or cd &lt;path&gt; · .. · ~ · mkdir &lt;name&gt; · tab [&lt;folder&gt;] · bm &lt;name&gt; · bm add|rm &lt;name&gt; · done
           </div>
           <div className="max-h-[280px] overflow-y-auto" style={{ borderTop: `1px solid ${LINE}` }}>
             {folders.length === 0 && (
@@ -333,18 +362,13 @@ export const FinderCard: React.FC<{ entry: Extract<HubEntry, { kind: "finder" }>
                 no folders
               </div>
             )}
-            {folders.map((name) => (
-              <button
-                key={name}
-                onClick={() => onRunCommand?.(`cd ${JSON.stringify(name)}`)}
-                className="w-full px-3 py-1 flex items-center gap-2 min-w-0 text-left text-xs cursor-pointer hover:bg-white/10"
-                style={{ color: FG }}
-              >
-                <FolderIcon size={12} className="flex-shrink-0" style={{ color: MUTED }} />
-                <span className="truncate">{name}</span>
-              </button>
-            ))}
+            {folders.map((name) => row(name, FolderIcon, name, `cd ${JSON.stringify(name)}`))}
           </div>
+          {marks.length > 0 && (
+            <div className="max-h-[200px] overflow-y-auto" style={{ borderTop: `1px solid ${LINE}` }}>
+              {marks.map(([name, path]) => row(`bm:${name}`, BookmarkSimpleIcon, name, `cd ${JSON.stringify(path)} --absolute`, path))}
+            </div>
+          )}
         </>
       )}
     </Card>

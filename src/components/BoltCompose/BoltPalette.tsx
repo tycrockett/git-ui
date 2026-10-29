@@ -14,7 +14,7 @@ const SHOWN = 60;
 const WELL = { background: "rgba(0,0,0,0.35)" };
 const HELP = new Map(helpGroups.flatMap((g) => g.entries).map((e) => [e.name, e.description]));
 const NAV = new Set(["cd", "..", "mkdir"]);
-const FINDER_HELP = "finder · folder name or cd <path> · .. · ~ · mkdir <name> · tab · done";
+const FINDER_HELP = "finder · folder name or cd <path> · .. · ~ · mkdir <name> · tab [<folder>] · bm <name> · bm add|rm <name> · done";
 
 type Props = {
   results: any[];
@@ -109,7 +109,12 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
     const finder = thread.filter((e): e is Extract<typeof e, { kind: "finder" }> => e.kind === "finder" && !e.done).pop();
     if (finder && !/^[/@#:]/.test(t)) {
       const bump = () => setThread((xs) => xs.map((e) => (e.id === finder.id && e.kind === "finder" ? { ...e, n: e.n + 1 } : e)));
-      const nav = (cmd: string) => () => void navigateInPalette(() => run(cmd)).finally(bump);
+      const nav =
+        (...cmds: string[]) =>
+        () =>
+          void navigateInPalette(async () => {
+            for (const c of cmds) await run(c);
+          }).finally(bump);
       const home: string | undefined = settings?.home;
       const q = JSON.stringify;
       if (!t) return { say: FINDER_HELP };
@@ -119,7 +124,18 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       if (t === "~") return { say: "goes home", send: nav("cd") };
       const mk = t.match(/^mkdir\s+(.+)$/);
       if (mk) return { say: `makes ${mk[1]}`, send: nav(`mkdir ${q(mk[1])}`) };
+      const tab = t.match(/^tab\s+(?!-|(?:add|rm|group|ungroup)(?:\s|$))(.+)$/);
+      if (tab) return { say: `adds ${tab[1]} as a tab`, send: nav(`cd ${q(tab[1])}`, "tab") };
       if (/^tab(\s|$)/.test(t)) return { say: "adds this folder as a tab", send: nav(t) };
+      const bm = t.match(/^bm(?:\s+(add|rm|go))?(?:\s+(.+))?$/);
+      if (bm) {
+        const [, sub, name] = bm;
+        if (!name) return { say: "bm <name> · bm add <name> · bm rm <name>" };
+        if (sub === "add" || sub === "rm") return { say: `${sub === "add" ? "bookmarks this folder as" : "removes bookmark"} ${name}`, send: nav(`bm ${sub} ${q(name)}`) };
+        const path = settings?.bookmarks?.[name];
+        if (!path) return { say: `no bookmark ${name}` };
+        return { say: `goes to ${path}`, send: nav(`cd ${q(path)} --absolute`) };
+      }
       const to = t.replace(/^cd\s+/, "");
       if (to === "cd") return { say: "goes home", send: nav("cd") };
       if (to.startsWith("~/") && home) return { say: `goes to ${to}`, send: nav(`cd ${q(home + to.slice(1))} --absolute`) };
@@ -218,7 +234,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
   const pinned = useRef<string | null>(null);
 
   useEffect(() => {
-    const mine = thread.findLast((e) => e.kind === "say" && e.from === ME);
+    const mine = thread.findLast((e) => (e.kind === "say" && e.from === ME) || e.kind === "finder");
     if (!mine || mine.id === pinned.current) return;
     const opening = pinned.current === null;
     pinned.current = mine.id;
@@ -240,7 +256,14 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
             ) : e.kind === "choice" ? (
               <ChoiceCard entry={e} />
             ) : e.kind === "finder" ? (
-              <FinderCard entry={e} onRunCommand={(c: string) => void navigateInPalette(() => runRef.current(c))} />
+              <FinderCard
+                entry={e}
+                onRunCommand={(...cmds: string[]) =>
+                  void navigateInPalette(async () => {
+                    for (const c of cmds) await runRef.current(c);
+                  })
+                }
+              />
             ) : e.kind === "spawn" ? (
               <button
                 onClick={() => reveal({ cwd: e.cwd, sessionId: e.sessionId })}
