@@ -490,26 +490,27 @@ function ChipSquare({ chip }: { chip: Chip }) {
   const { icon: Glyph, color } = CHIP_LOOK[chip.kind];
   const counted = chip.kind !== "model" && chip.kind !== "cost" && chip.count > 1;
   return (
-    <div className="flex flex-col items-center gap-1">
-      <div
-        ref={el}
-        title={[chip.title, chip.detail].filter(Boolean).join("\n")}
-        onClick={chip.url ? () => window.open(chip.url) : undefined}
-        className={`relative w-10 h-10 rounded-[8px] flex items-center justify-center ${chip.url ? "cursor-pointer" : ""}`}
-        style={{ background: "var(--tx-card)", border: `1.5px solid ${color}`, boxShadow: "var(--tx-shadow)" }}
+    <div
+      ref={el}
+      onClick={chip.url ? () => window.open(chip.url) : undefined}
+      className={`group relative w-10 h-10 rounded-[8px] flex items-center justify-center ${chip.url ? "cursor-pointer" : ""}`}
+      style={{ background: "var(--tx-card)", border: `1.5px solid ${color}`, boxShadow: "var(--tx-shadow)" }}
+    >
+      <Glyph size={18} weight="bold" color={color} />
+      {counted && (
+        <span
+          className="absolute -top-2.5 -right-2.5 min-w-4 h-4 px-1 rounded-full flex items-center justify-center text-[9px] font-bold"
+          style={{ background: color, color: "var(--tx-canvas)" }}
+        >
+          {chip.count}
+        </span>
+      )}
+      <span
+        className="absolute bottom-full left-0 mb-2 px-2 py-1 rounded-md whitespace-nowrap text-[10px] leading-tight pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity flex flex-col"
+        style={{ background: "var(--tx-card)", border: "1px solid var(--tx-line-hover)", boxShadow: "var(--tx-shadow)", color: "var(--tx-text)" }}
       >
-        <Glyph size={18} weight="bold" color={color} />
-        {counted && (
-          <span
-            className="absolute -top-2.5 -right-2.5 min-w-4 h-4 px-1 rounded-full flex items-center justify-center text-[9px] font-bold"
-            style={{ background: color, color: "var(--tx-canvas)" }}
-          >
-            {chip.count}
-          </span>
-        )}
-      </div>
-      <span className="max-w-[56px] truncate text-[9px] leading-none" style={{ color: "var(--tx-text-2)" }}>
         {chip.title}
+        {chip.detail && <span style={{ color: "var(--tx-text-3)" }}>{chip.detail}</span>}
       </span>
     </div>
   );
@@ -1351,7 +1352,7 @@ export function TranscriptView({
                 </span>
               )}
               {key === "agent" && t.chips.length > 0 && (
-                <div className="absolute bottom-3 left-8 flex gap-3">
+                <div className="absolute bottom-3 left-8 flex gap-2">
                   {t.chips.map((c) => (
                     <ChipSquare key={c.kind} chip={c} />
                   ))}
