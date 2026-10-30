@@ -847,8 +847,8 @@ export function TranscriptView({
       const style = getComputedStyle(rows[0]);
       const gap = parseFloat(style.columnGap) || 0;
       const gapY = parseFloat(style.rowGap) || 0;
-      const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-      const tall = rows[0].clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const tall = rows[0].clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
       const size = Math.max(48, Math.floor((tall - gapY * (ROWS - 1)) / ROWS));
       const w = Math.round(size * 1.6);
       const wide = Math.round(w * 1.2);
