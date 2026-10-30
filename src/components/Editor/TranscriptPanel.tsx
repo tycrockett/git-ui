@@ -106,8 +106,8 @@ export const STYLES = `
     100% { opacity: 0; }
   }
   @keyframes transcript-spark {
-    from { opacity: 1; transform: none; }
-    to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.2); }
+    from { opacity: 1; stroke-dashoffset: 30; }
+    to { opacity: 0; stroke-dashoffset: -100; }
   }
   @keyframes transcript-wait {
     0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--dot) 70%, transparent); }
@@ -516,6 +516,13 @@ function ChipSquare({ chip }: { chip: Chip }) {
   );
 }
 
+// A spark's flight: out along angle, bending down by drop; the dash slides along it so the streak always points where it's going.
+function sparkArc(from: Point, angle: number, reach: number, drop: number) {
+  const dx = Math.cos(angle) * reach;
+  const dy = Math.sin(angle) * reach;
+  return `M${from.x} ${from.y} Q${from.x + dx * 0.6} ${from.y + dy * 0.6} ${from.x + dx} ${from.y + dy + drop}`;
+}
+
 function Ember({ path, pulse, ms, k, seed }: { path: string; pulse: Pulse; ms: number; k: number; seed: number }) {
   const motion = useRef<SVGAnimateMotionElement>(null);
   useEffect(() => {
@@ -537,23 +544,19 @@ function Ember({ path, pulse, ms, k, seed }: { path: string; pulse: Pulse; ms: n
         keyTimes="0;1"
         calcMode="linear"
       />
-      <line
-        x2={-Math.cos(angle) * (6 + seed * 6)}
-        y2={-Math.sin(angle) * (6 + seed * 6)}
+      <path
+        d={sparkArc({ x: 0, y: 0 }, angle, reach, 16)}
+        fill="none"
+        pathLength={100}
+        strokeDasharray="30 100"
         stroke={hot ? "#fff" : pulse.color}
-        strokeWidth={1.2 + seed * 1}
+        strokeWidth={1 + seed * 0.6}
         strokeLinecap="round"
-        style={
-          {
-            opacity: 0,
-            filter: `drop-shadow(0 0 2px ${pulse.color}) drop-shadow(0 0 4px ${pulse.color})`,
-            transformBox: "fill-box",
-            transformOrigin: "center",
-            "--dx": `${Math.cos(angle) * reach}px`,
-            "--dy": `${Math.sin(angle) * reach + 16}px`,
-            animation: `transcript-spark ${350 + seed * 350}ms ease-out ${pulse.delay + ms * k}ms forwards`,
-          } as React.CSSProperties
-        }
+        style={{
+          opacity: 0,
+          filter: `drop-shadow(0 0 2px ${pulse.color}) drop-shadow(0 0 4px ${pulse.color})`,
+          animation: `transcript-spark ${350 + seed * 350}ms ease-out ${pulse.delay + ms * k}ms forwards`,
+        }}
       />
     </g>
   );
@@ -591,26 +594,20 @@ function Sparks({ at, pulse, ms }: { at: Point; pulse: Pulse; ms: number }) {
       {Array.from({ length: 8 }, (_, i) => {
         const angle = (i / 8) * Math.PI * 2;
         return (
-          <line
+          <path
             key={i}
-            x1={at.x}
-            y1={at.y}
-            x2={at.x - Math.cos(angle) * 9}
-            y2={at.y - Math.sin(angle) * 9}
+            d={sparkArc(at, angle, 26, 8)}
+            fill="none"
+            pathLength={100}
+            strokeDasharray="30 100"
             stroke={i % 2 ? "#fff" : pulse.color}
-            strokeWidth={1.8}
+            strokeWidth={1.4}
             strokeLinecap="round"
-            style={
-              {
-                opacity: 0,
-                filter: `drop-shadow(0 0 3px ${pulse.color})`,
-                transformBox: "fill-box",
-                transformOrigin: "center",
-                "--dx": `${Math.cos(angle) * 26}px`,
-                "--dy": `${Math.sin(angle) * 26 + 6}px`,
-                animation: `transcript-spark 500ms ease-out ${pulse.delay + ms * 0.95}ms forwards`,
-              } as React.CSSProperties
-            }
+            style={{
+              opacity: 0,
+              filter: `drop-shadow(0 0 3px ${pulse.color})`,
+              animation: `transcript-spark 500ms ease-out ${pulse.delay + ms * 0.95}ms forwards`,
+            }}
           />
         );
       })}
