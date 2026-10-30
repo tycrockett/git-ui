@@ -187,6 +187,7 @@ interface Window {
           label: string;
           needsInput: boolean;
           claudePid: number | null;
+          claudeSessionId: string | null;
           lastOutputAt: number;
         }
       > | null
