@@ -107,7 +107,7 @@ export const STYLES = `
   }
   @keyframes transcript-spark {
     from { opacity: 1; transform: none; }
-    to { opacity: 0; transform: translate(var(--dx), var(--dy)); }
+    to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.2); }
   }
   @keyframes transcript-wait {
     0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--dot) 70%, transparent); }
@@ -537,16 +537,21 @@ function Ember({ path, pulse, ms, k, seed }: { path: string; pulse: Pulse; ms: n
         keyTimes="0;1"
         calcMode="linear"
       />
-      <circle
-        r={1 + seed * 1.6}
-        fill={hot ? "#fff" : pulse.color}
+      <line
+        x2={-Math.cos(angle) * (3 + seed * 3)}
+        y2={-Math.sin(angle) * (3 + seed * 3)}
+        stroke={hot ? "#fff" : pulse.color}
+        strokeWidth={0.6 + seed * 0.6}
+        strokeLinecap="round"
         style={
           {
             opacity: 0,
-            filter: `drop-shadow(0 0 3px ${pulse.color})`,
+            filter: `drop-shadow(0 0 1px ${pulse.color})`,
+            transformBox: "fill-box",
+            transformOrigin: "center",
             "--dx": `${Math.cos(angle) * reach}px`,
-            "--dy": `${Math.sin(angle) * reach + 10}px`,
-            animation: `transcript-spark ${450 + seed * 400}ms ease-out ${pulse.delay + ms * k}ms forwards`,
+            "--dy": `${Math.sin(angle) * reach + 16}px`,
+            animation: `transcript-spark ${250 + seed * 250}ms ease-out ${pulse.delay + ms * k}ms forwards`,
           } as React.CSSProperties
         }
       />
@@ -586,18 +591,23 @@ function Sparks({ at, pulse, ms }: { at: Point; pulse: Pulse; ms: number }) {
       {Array.from({ length: 8 }, (_, i) => {
         const angle = (i / 8) * Math.PI * 2;
         return (
-          <circle
+          <line
             key={i}
-            cx={at.x}
-            cy={at.y}
-            r={2}
-            fill={pulse.color}
+            x1={at.x}
+            y1={at.y}
+            x2={at.x - Math.cos(angle) * 5}
+            y2={at.y - Math.sin(angle) * 5}
+            stroke={i % 2 ? "#fff" : pulse.color}
+            strokeWidth={1}
+            strokeLinecap="round"
             style={
               {
                 opacity: 0,
+                transformBox: "fill-box",
+                transformOrigin: "center",
                 "--dx": `${Math.cos(angle) * 18}px`,
-                "--dy": `${Math.sin(angle) * 18}px`,
-                animation: `transcript-spark 450ms ease-out ${pulse.delay + ms * 0.95}ms forwards`,
+                "--dy": `${Math.sin(angle) * 18 + 6}px`,
+                animation: `transcript-spark 350ms ease-out ${pulse.delay + ms * 0.95}ms forwards`,
               } as React.CSSProperties
             }
           />
