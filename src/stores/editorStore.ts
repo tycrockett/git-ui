@@ -3,6 +3,7 @@ import type { Atom, Getter, Setter } from "jotai";
 import { atomFamily, selectAtom } from "jotai/utils";
 import { loadKeybindingsAtom } from "../services/keybindings/keybindings";
 import { settingsAtom } from "./directoryStore";
+import { shellQuote } from "../services/ontology/prompt";
 import { getTerminalBuffer, pendingScrollback, replayOnMount } from "../services/terminalBuffer";
 import { getWebviewScroll, setWebviewScroll } from "../services/webviewScroll";
 import { addToMruAtom } from "./mruStore";
@@ -46,6 +47,7 @@ export type Tab = {
   diff: { original: string; modified: string; filePath: string; language: string } | null;
   terminalSessionId?: string;
   terminalLabel?: string;
+  terminalClaudeSessionId?: string;
   terminalName?: string;
   url?: string;
   isVirtual?: boolean;
@@ -1298,6 +1300,7 @@ export type TermInfo = {
   label: string;
   needsInput: boolean;
   claudePid: number | null;
+  claudeSessionId: string | null;
   lastOutputAt: number;
 };
 
@@ -1313,7 +1316,8 @@ export const sameTermInfo = (x?: TermInfo, y?: TermInfo): boolean =>
     x.status === y.status &&
     x.label === y.label &&
     x.needsInput === y.needsInput &&
-    x.claudePid === y.claudePid);
+    x.claudePid === y.claudePid &&
+    x.claudeSessionId === y.claudeSessionId);
 
 export const sameTerminalStatus = (
   a: Record<string, TermInfo>,
@@ -1643,7 +1647,7 @@ export const diffExternalChangeAtom = atom(null, (get, set, tabId: string) => {
 
 type SerializedTab =
   | { mode: "file"; filePath: string }
-  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string; label?: string; name?: string; graph?: TermGraph }
+  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string; label?: string; name?: string; graph?: TermGraph; claudeSessionId?: string }
   | { mode: "web"; url: string; scrollY?: number }
   // The panel carries nothing: what it shows lives in bolt.json.
   | { mode: "bolt" }
@@ -1686,10 +1690,12 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
         const entry: SerializedTab & { mode: "terminal" } = { mode: "terminal", cwd: tab.filePath };
         // A restart always kills the PTYs, so the live label is gone by the time
         // the tab comes back. Carry the last one over as the fallback name.
-        const live = tab.terminalSessionId
-          ? getDefaultStore().get(terminalStatusAtom)[tab.terminalSessionId]?.label
+        const info = tab.terminalSessionId
+          ? getDefaultStore().get(terminalStatusAtom)[tab.terminalSessionId]
           : undefined;
-        const label = (live || tab.terminalLabel || "").trim();
+        const label = (info?.label || tab.terminalLabel || "").trim();
+        const claudeSessionId = info ? info.claudeSessionId : tab.terminalClaudeSessionId;
+        if (claudeSessionId) entry.claudeSessionId = claudeSessionId;
         if (label) entry.label = label;
         if (tab.terminalName) entry.name = tab.terminalName;
         if (tab.terminalSessionId) {
@@ -1817,7 +1823,15 @@ async function restoreSession(
           } else {
             const result = await window.pty.spawn(st.cwd);
             sessionId = result.sessionId;
-            if (st.scrollback) {
+            if (st.claudeSessionId) {
+              // The daemon died with claude in it; relaunch it on the same transcript instead of leaving a bare shell.
+              const command = `${getDefaultStore().get(settingsAtom).agentCommand || "c"} --resume ${shellQuote(st.claudeSessionId)}`;
+              const id = sessionId;
+              void import("./terminalSendStore").then(({ dispatchToTerminals }) => {
+                const store = getDefaultStore();
+                dispatchToTerminals(store.get, store.set, [id], command);
+              });
+            } else if (st.scrollback) {
               pendingScrollback.set(sessionId, st.scrollback.replace(/\n/g, "\r\n"));
             }
           }
@@ -1832,6 +1846,7 @@ async function restoreSession(
             diff: null,
             terminalSessionId: sessionId,
             terminalLabel: st.label,
+            terminalClaudeSessionId: st.claudeSessionId,
             terminalName: st.name,
           });
           if (st.graph) {

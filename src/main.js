@@ -854,7 +854,7 @@ const LABEL_MIN_INTERVAL_MS = 10_000;
 // (turn finished, resting), "shell", and "waiting" (blocked on a prompt or dialog — the
 // only one that means claude actually wants you). `!== "busy"` was the first cut and lit
 // every open session, since a session at rest is "idle", not "waiting".
-const NO_CLAUDE_INFO = { label: null, needsInput: false };
+const NO_CLAUDE_INFO = { label: null, needsInput: false, claudeSessionId: null };
 const CLAUDE_SESSIONS_DIR = path.join(os.homedir(), ".claude", "sessions");
 
 async function claudeRegistry(claudePid) {
@@ -905,7 +905,7 @@ async function claudeInfo(claudePid) {
   // Only the label is cached — `status` lives in the registry file, which changes
   // independently of the transcript's mtime, so a cache hit still reports it fresh.
   const needsInput = reg.status === "waiting";
-  return { label: await transcriptLabel(reg.sessionId, reg.cwd), needsInput };
+  return { label: await transcriptLabel(reg.sessionId, reg.cwd), needsInput, claudeSessionId: reg.sessionId };
 }
 
 function pidAlive(pid) {
@@ -1070,9 +1070,9 @@ ipcMain.handle("pty:status", async () => {
       const status = isClaude ? (sustained ? "claude" : "working") : hasForegroundJob ? "working" : "idle";
       // Claude's foreground command is just "claude"; its real intent lives in
       // the transcript prompt, so prefer that whenever Claude is foreground.
-      const { label, needsInput } = isClaude
+      const { label, needsInput, claudeSessionId } = isClaude
         ? await claudeInfo(tpgid)
-        : { label: s.lastCommand, needsInput: false };
+        : { label: s.lastCommand, needsInput: false, claudeSessionId: null };
       return [
         s.sessionId,
         {
@@ -1080,6 +1080,7 @@ ipcMain.handle("pty:status", async () => {
           label: label || "",
           needsInput,
           claudePid: isClaude ? tpgid : null,
+          claudeSessionId,
           // Which terminal is the live one. Already tracked for the pulse; exposed so
           // callers can order by it instead of by the arbitrary tab creation order.
           lastOutputAt: lastOutputAt.get(s.sessionId) ?? 0,

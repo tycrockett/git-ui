@@ -7,6 +7,7 @@ const info = (o: Partial<TermInfo>): TermInfo => ({
   label: "",
   needsInput: false,
   claudePid: null,
+  claudeSessionId: null,
   lastOutputAt: 0,
   ...o,
 });
