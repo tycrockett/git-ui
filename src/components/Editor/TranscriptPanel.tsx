@@ -524,7 +524,7 @@ function Ember({ path, pulse, ms, k, seed }: { path: string; pulse: Pulse; ms: n
   }, [pulse.delay]);
   const angle = seed * Math.PI * 2;
   const reach = 10 + ((seed * 7.3) % 1) * 18;
-  const hot = seed < 0.35;
+  const hot = seed < 0.5;
   return (
     <g>
       <animateMotion
@@ -538,20 +538,20 @@ function Ember({ path, pulse, ms, k, seed }: { path: string; pulse: Pulse; ms: n
         calcMode="linear"
       />
       <line
-        x2={-Math.cos(angle) * (3 + seed * 3)}
-        y2={-Math.sin(angle) * (3 + seed * 3)}
+        x2={-Math.cos(angle) * (6 + seed * 6)}
+        y2={-Math.sin(angle) * (6 + seed * 6)}
         stroke={hot ? "#fff" : pulse.color}
-        strokeWidth={0.6 + seed * 0.6}
+        strokeWidth={1.2 + seed * 1}
         strokeLinecap="round"
         style={
           {
             opacity: 0,
-            filter: `drop-shadow(0 0 1px ${pulse.color})`,
+            filter: `drop-shadow(0 0 2px ${pulse.color}) drop-shadow(0 0 4px ${pulse.color})`,
             transformBox: "fill-box",
             transformOrigin: "center",
             "--dx": `${Math.cos(angle) * reach}px`,
             "--dy": `${Math.sin(angle) * reach + 16}px`,
-            animation: `transcript-spark ${250 + seed * 250}ms ease-out ${pulse.delay + ms * k}ms forwards`,
+            animation: `transcript-spark ${350 + seed * 350}ms ease-out ${pulse.delay + ms * k}ms forwards`,
           } as React.CSSProperties
         }
       />
@@ -595,19 +595,20 @@ function Sparks({ at, pulse, ms }: { at: Point; pulse: Pulse; ms: number }) {
             key={i}
             x1={at.x}
             y1={at.y}
-            x2={at.x - Math.cos(angle) * 5}
-            y2={at.y - Math.sin(angle) * 5}
+            x2={at.x - Math.cos(angle) * 9}
+            y2={at.y - Math.sin(angle) * 9}
             stroke={i % 2 ? "#fff" : pulse.color}
-            strokeWidth={1}
+            strokeWidth={1.8}
             strokeLinecap="round"
             style={
               {
                 opacity: 0,
+                filter: `drop-shadow(0 0 3px ${pulse.color})`,
                 transformBox: "fill-box",
                 transformOrigin: "center",
-                "--dx": `${Math.cos(angle) * 18}px`,
-                "--dy": `${Math.sin(angle) * 18 + 6}px`,
-                animation: `transcript-spark 350ms ease-out ${pulse.delay + ms * 0.95}ms forwards`,
+                "--dx": `${Math.cos(angle) * 26}px`,
+                "--dy": `${Math.sin(angle) * 26 + 6}px`,
+                animation: `transcript-spark 500ms ease-out ${pulse.delay + ms * 0.95}ms forwards`,
               } as React.CSSProperties
             }
           />
