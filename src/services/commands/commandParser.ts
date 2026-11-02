@@ -3,7 +3,7 @@ import type { ParsedCommand } from "../../types/commands";
 // Verbs the MCP runCommand tool may run — the rest of the registry deletes, commits
 // or merges, and wants a human at the keyboard. Matched against the registry's keys,
 // so it is case-sensitive for the same reason executeCommand is.
-export const MCP_COMMANDS = new Set(["new", "go", "tab", "edit", "delete", "web"]);
+export const MCP_COMMANDS = new Set(["new", "go", "tab", "edit", "delete", "browser"]);
 
 /**
  * Parses command line input, handling quoted strings and expanding combined flags
@@ -68,7 +68,7 @@ export const mcpRefusal = (cmds: string[]): string | null => {
   return null;
 };
 
-const NON_RESULT_COMMANDS = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "open", "web", "diff", "bolt", "repo", "mkdir", "clear"]);
+const NON_RESULT_COMMANDS = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "open", "browser", "diff", "bolt", "repo", "mkdir", "clear"]);
 
 // `bm` and `bm go` open the browser view; `bm list` and friends still print.
 export const isNonResultCommand = (cmd: string) => {
