@@ -12,7 +12,6 @@ const {
   Menu,
   utilityProcess,
   Notification,
-  session,
 } = require("electron");
 
 // Enable hardware-accelerated compositing on Linux/Wayland. Without the Ozone
@@ -664,6 +663,16 @@ const pushLog = (list, entry) => {
 };
 
 ipcMain.handle("webview:logs", (_event, { id, kind }) => guestLogs.get(id)?.[kind] ?? []);
+
+ipcMain.handle("webview:responseBody", async (_event, { id, requestId }) => {
+  const guest = webContents.fromId(id);
+  if (!guest) return { error: "web tab is gone" };
+  try {
+    return await guest.debugger.sendCommand("Network.getResponseBody", { requestId });
+  } catch (err) {
+    return { error: err.message };
+  }
+});
 
 ipcMain.handle("webview:devtools", (_event, id) => {
   const guest = webContents.fromId(id);
@@ -2156,6 +2165,27 @@ app.on("web-contents-created", (_event, contents) => {
   contents.on("did-start-navigation", (e) => {
     if (e.isMainFrame && !e.isSameDocument) logs.console.length = logs.network.length = 0;
   });
+  try {
+    contents.debugger.attach("1.3");
+    contents.debugger.sendCommand("Network.enable").catch(() => {});
+  } catch (err) {
+    console.error("[webview] debugger attach failed:", err.message);
+  }
+  contents.debugger.on("message", (_e, method, p) => {
+    if (method === "Network.requestWillBeSent") {
+      if (p.redirectResponse) return;
+      pushLog(logs.network, { requestId: p.requestId, method: p.request.method, url: p.request.url, resourceType: p.type });
+      return;
+    }
+    const entry =
+      (method === "Network.responseReceived" || method === "Network.loadingFailed") &&
+      logs.network.findLast((n) => n.requestId === p.requestId);
+    if (!entry) return;
+    if (method === "Network.responseReceived") {
+      entry.status = p.response.status;
+      entry.mimeType = p.response.mimeType;
+    } else entry.status = p.errorText;
+  });
   contents.on("console-message", (e) => {
     pushLog(logs.console, { level: e.level, message: e.message, source: `${e.sourceId}:${e.lineNumber}` });
   });
@@ -2188,19 +2218,6 @@ app.on("web-contents-created", (_event, contents) => {
 });
 
 app.whenReady().then(async () => {
-  const logRequest = (d) => {
-    const logs = guestLogs.get(d.webContentsId);
-    if (!logs) return;
-    pushLog(logs.network, {
-      method: d.method,
-      url: d.url,
-      status: d.error || d.statusCode,
-      resourceType: d.resourceType,
-      fromCache: d.fromCache,
-    });
-  };
-  session.defaultSession.webRequest.onCompleted(logRequest);
-  session.defaultSession.webRequest.onErrorOccurred(logRequest);
   await mcpServer.start().catch((err) => console.error("[mcp] Failed to start:", err));
   createWindow();
 

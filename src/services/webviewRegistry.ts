@@ -11,6 +11,10 @@ export function setActiveWebview(tabId: string, el: unknown) {
   active = { tabId, el, armed: active?.tabId === tabId ? active.armed : false };
 }
 
+export function clearActiveWebview(tabId: string, el: unknown) {
+  if (active?.tabId === tabId && active.el === el) active = null;
+}
+
 export function setArmed(tabId: string, armed: boolean) {
   if (active?.tabId === tabId) active.armed = armed;
 }

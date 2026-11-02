@@ -5,7 +5,7 @@ import { updateTabUrlAtom } from "../../stores/editorStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { getWebviewScroll, setWebviewScroll } from "../../services/webviewScroll";
 import { setInspected, type InspectedElement } from "../../services/webviewInspect";
-import { setActiveWebview, setArmed } from "../../services/webviewRegistry";
+import { clearActiveWebview, setActiveWebview, setArmed } from "../../services/webviewRegistry";
 import { overlayAtom, clearShapes, type Shape } from "../../services/webviewOverlay";
 import { trimSlash } from "../../services/ontology/normalize";
 import { toUrl } from "../../utils";
@@ -151,9 +151,11 @@ export function WebTab({ tab, visible, groupActive }: { tab: Tab; visible: boole
   // The `browse` MCP tool acts on whichever web tab is showing, and only writes
   // to it while that tab is armed.
   useEffect(() => {
-    if (!visible || !ref.current) return;
-    setActiveWebview(tab.id, ref.current);
+    const el = ref.current;
+    if (!visible || !el) return;
+    setActiveWebview(tab.id, el);
     setArmed(tab.id, armed);
+    return () => clearActiveWebview(tab.id, el);
   }, [visible, tab.id, armed]);
 
   const btn = "p-1 rounded transition-colors disabled:opacity-30 disabled:cursor-default cursor-pointer hover:bg-[var(--theme-bg-hover)]";
