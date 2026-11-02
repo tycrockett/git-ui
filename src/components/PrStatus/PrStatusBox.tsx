@@ -321,7 +321,7 @@ export const PrStatusBox: React.FC<PrStatusBoxProps> = ({
 
         {done && (
           <button
-            onClick={() => onRunCommand("del")}
+            onClick={() => onRunCommand("delete")}
             title="Remove the worktree, delete the branch and close its workspace tab"
             className="flex-shrink-0 flex items-center gap-1 px-2 py-1 rounded-md transition-colors cursor-pointer"
             style={{

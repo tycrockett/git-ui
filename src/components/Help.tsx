@@ -129,27 +129,27 @@ Help.list = helpPage("List", [
   },
 ]);
 
-Help.del = helpPage("Del", [
+Help.delete = helpPage("Delete", [
   {
     title: "Delete branch",
-    usage: "del <branch-name> -b",
+    usage: "delete <branch-name> -b",
     runs: ["git checkout <default-branch>", "git branch -D <branch-name>"],
     note: "Switches to the default branch, then deletes. With no name given, deletes the current branch. If the branch has a worktree, the worktree and its tab are removed first.",
   },
   {
     title: "Verify no remote, then delete",
-    usage: "del <branch-name> -bv",
+    usage: "delete <branch-name> -bv",
     runs: ["git fetch -p", "git branch -D <branch-name>"],
     note: "Fetches and prunes first, then deletes only if the branch has no remote origin. Aborts with a warning if a remote still exists.",
   },
   {
     title: "Delete remote branch",
-    usage: "del <branch-name> -br",
+    usage: "delete <branch-name> -br",
     runs: ["git push origin -d <branch-name>"],
   },
   {
     title: "Drop stash",
-    usage: "del -s [<n>]",
+    usage: "delete -s [<n>]",
     runs: ["git stash drop stash@{<n>}"],
     note: "Drops stash 0 unless an index is given.",
   },

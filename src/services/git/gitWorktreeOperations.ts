@@ -253,7 +253,21 @@ export const removeWorktree = async (
   await exec(context, `git worktree remove${forceFlag} "${worktreePath}"`, []);
 };
 
-export type RepoConfig = { worktreeInclude?: string; postSetup?: string[] };
+export const deleteWorktreeAndBranch = async (
+  mainRepoPath: string,
+  worktreePath: string,
+  branch: string
+): Promise<void> => {
+  const mainContext: CommandContext = { directory: mainRepoPath, args: [] };
+  try {
+    await removeWorktree(mainContext, worktreePath, true);
+  } catch {
+    await exec(mainContext, "git worktree prune", []);
+  }
+  await exec(mainContext, `git branch -D ${branch}`, []);
+};
+
+export type RepoConfig ={ worktreeInclude?: string; postSetup?: string[] };
 
 const REPO_CONFIG_FILE = "repo-config.json";
 

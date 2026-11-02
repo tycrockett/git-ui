@@ -74,7 +74,7 @@ export const helpGroups: HelpGroup[] = [
         flags: [{ flag: "-b" }, { flag: "-c" }, { flag: "-s" }],
       },
       {
-        name: "del",
+        name: "delete",
         description: "Delete a branch or a stash",
         icon: TrashIcon,
         flags: [{ flag: "-b" }, { flag: "-s" }, { flag: "-r" }, { flag: "-v" }],
