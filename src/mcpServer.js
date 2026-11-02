@@ -477,13 +477,13 @@ class McpServer {
         {
           name: "browse",
           description:
-            "Drive the web tab the user currently has showing in Bolt.\n\n`read` (page or one selector's text), `screenshot`, `draw` and `clear` always work. `draw` puts `shapes` on a see-through layer over the tab so you can point the user at something — box the element you just changed, arrow to it, write a note; the page underneath stays usable and is never touched. Drawings add up across calls, move with the page as it scrolls, and are wiped by `clear` or a navigation. `screenshot` does not show them. `navigate`, `click` and `type` only work while the user has armed that tab with the robot button in its toolbar, and are refused otherwise — so ask them to arm it rather than retrying.\n\nOnly do this when the user has asked you to; it acts on a real browser in front of them, and a click here can submit a form or spend money exactly as theirs would.\n\nFor `screenshot`, `path` writes the PNG to disk as well as returning it inline. Pass it whenever the user wants the image kept rather than just looked at — saved, attached to something, compared against a later run, or handed to another tool. If they want it kept and named no path, ask where to put it.",
+            "Drive the web tab the user currently has showing in Bolt.\n\n`read` (page or one selector's text), `screenshot`, `draw` and `clear` always work. `draw` puts `shapes` on a see-through layer over the tab so you can point the user at something — box the element you just changed, arrow to it, write a note; the page underneath stays usable and is never touched. Drawings add up across calls, move with the page as it scrolls, and are wiped by `clear` or a navigation. `screenshot` does not show them. `console` returns the page's console messages and `network` its requests (method, status, url, type), both since the page last loaded; `devtools` opens Chrome DevTools for the tab in its own window. These three always work too. `navigate`, `click` and `type` only work while the user has armed that tab with the robot button in its toolbar, and are refused otherwise — so ask them to arm it rather than retrying.\n\nOnly do this when the user has asked you to; it acts on a real browser in front of them, and a click here can submit a form or spend money exactly as theirs would.\n\nFor `screenshot`, `path` writes the PNG to disk as well as returning it inline. Pass it whenever the user wants the image kept rather than just looked at — saved, attached to something, compared against a later run, or handed to another tool. If they want it kept and named no path, ask where to put it.",
           inputSchema: {
             type: "object",
             properties: {
               action: {
                 type: "string",
-                enum: ["navigate", "click", "type", "read", "screenshot", "draw", "clear"],
+                enum: ["navigate", "click", "type", "read", "screenshot", "draw", "clear", "console", "network", "devtools"],
                 description: "What to do with the tab.",
               },
               url: { type: "string", description: "For navigate: where to go." },

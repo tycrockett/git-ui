@@ -264,6 +264,8 @@ contextBridge.exposeInMainWorld("webview", {
   saveImage: (dataUrl, filePath) => ipcRenderer.invoke("webview:saveImage", { dataUrl, filePath }),
   click: (id, x, y) => ipcRenderer.invoke("webview:click", { id, x, y }),
   insertText: (id, text) => ipcRenderer.invoke("webview:insertText", { id, text }),
+  logs: (id, kind) => ipcRenderer.invoke("webview:logs", { id, kind }),
+  devtools: (id) => ipcRenderer.invoke("webview:devtools", id),
   onKey: (callback) => {
     const handler = (_event, input) => callback(input);
     ipcRenderer.on("webview:key", handler);

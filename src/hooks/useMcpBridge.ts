@@ -1295,6 +1295,21 @@ async function handleBrowse(args: any): Promise<McpToolResult> {
       clearShapes(active.tabId);
       return textResult("Cleared drawings");
     }
+    case "console":
+    case "network": {
+      const entries = await window.webview.logs(el.getWebContentsId(), action);
+      if (!entries.length) return textResult(`${el.getURL()}\n\nNo ${action} entries since this page loaded.`);
+      const lines = entries.map((e) =>
+        action === "console"
+          ? `[${e.level}] ${e.message} (${e.source})`
+          : `${e.method} ${e.status} ${e.url} (${e.resourceType}${e.fromCache ? ", cache" : ""})`
+      );
+      return textResult(`${el.getURL()}\n\n${lines.join("\n").slice(-MAX_READ)}`);
+    }
+    case "devtools": {
+      await window.webview.devtools(el.getWebContentsId());
+      return textResult(`Opened DevTools for ${el.getURL()}`);
+    }
     default:
       return errorResult(`Unknown browse action: ${action}`);
   }
