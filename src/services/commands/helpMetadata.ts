@@ -246,7 +246,7 @@ export const helpGroups: HelpGroup[] = [
         flags: [],
       },
       {
-        name: "web",
+        name: "browser",
         description: "Open a browser tab, optionally at a URL",
         icon: GlobeIcon,
         flags: [{ flag: "-o" }],

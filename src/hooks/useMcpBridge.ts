@@ -1193,7 +1193,7 @@ type Point = [number, number];
 
 async function handleBrowse(args: any): Promise<McpToolResult> {
   const active = getActiveWebview();
-  if (!active) return errorResult("No web tab is showing in Bolt. Ask the user to open one with `web <url>`.");
+  if (!active) return errorResult("No web tab is showing in Bolt. Ask the user to open one with `browser <url>`.");
   const el = active.el as WebviewEl;
   const { action, url, selector, text, path } = args || {};
   const sel = JSON.stringify(selector || "");

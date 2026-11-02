@@ -244,7 +244,7 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
         await terminalCommand(context);
       },
     },
-    web: {
+    browser: {
       type: "built-in",
       execute: async (context) => {
         await webCommand(context);

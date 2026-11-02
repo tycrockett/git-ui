@@ -86,11 +86,11 @@ assert.equal(branchArg(ctx("merge main")), "main", "merge <branch>");
 assert.ok(!has(ctx("open -b"), "--browser"), "open -b is not --browser");
 assert.ok(has(ctx("open --browser"), "--browser"), "open --browser");
 
-// web
-assert.ok(has(ctx("web -o github.com"), "-o"), "web -o");
-assert.equal(branchArg(ctx("web -o github.com")), "github.com", "web -o <url>: url is positional");
-assert.equal(branchArg(ctx("web github.com -o")), "github.com", "web <url> -o: flag-last still finds the url");
-assert.equal(branchArg(ctx("web -o")), undefined, "web -o alone has no url");
+// browser
+assert.ok(has(ctx("browser -o github.com"), "-o"), "browser -o");
+assert.equal(branchArg(ctx("browser -o github.com")), "github.com", "browser -o <url>: url is positional");
+assert.equal(branchArg(ctx("browser github.com -o")), "github.com", "browser <url> -o: flag-last still finds the url");
+assert.equal(branchArg(ctx("browser -o")), undefined, "browser -o alone has no url");
 
 // tab
 assert.equal(ctx("tab group Payments").args[0], "group", "tab group: subcommand is args[0]");
