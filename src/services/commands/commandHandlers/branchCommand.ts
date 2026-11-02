@@ -23,7 +23,7 @@ import {
   getWorktreeContext,
   getWorktreeForBranch,
   getWorktreeList,
-  removeWorktree,
+  deleteWorktreeAndBranch,
 } from "../../git/gitWorktreeOperations";
 
 const branchArg = (context: FullCommandContext): string | undefined =>
@@ -92,7 +92,7 @@ export const deleteBranch = async (context: FullCommandContext): Promise<void> =
     return;
   }
 
-  // `del <name> -b` must delete <name>, not whatever is checked out.
+  // `delete <name> -b` must delete <name>, not whatever is checked out.
   const branchToDelete =
     branchArg(context) || (await getCurrentBranch(context.directory));
   const defaultBranch = await getDefaultBranch(context.directory);
@@ -106,7 +106,7 @@ export const deleteBranch = async (context: FullCommandContext): Promise<void> =
         context.add({
           type: "error",
           key: "verifyRemote",
-          message: `'${branchToDelete}' still has a remote origin — not deleting. Use 'del ${branchToDelete} -b' to delete anyway.`,
+          message: `'${branchToDelete}' still has a remote origin — not deleting. Use 'delete ${branchToDelete} -b' to delete anyway.`,
         });
       }
       return;
@@ -132,17 +132,11 @@ export const deleteBranch = async (context: FullCommandContext): Promise<void> =
     // own outcome and never throws, so it can be safely deferred behind a modal;
     // false tells the caller its optimistic tab removal has to be undone.
     const performDeletion = async (): Promise<boolean> => {
-      const mainContext = { ...context, directory: mainDir };
       try {
         if (inWorktree) {
           context.setDirectory(mainDir);
         }
-        try {
-          await removeWorktree(mainContext, worktreePath, true);
-        } catch {
-          await exec(mainContext, "git worktree prune", []);
-        }
-        await exec(mainContext, `git branch -D ${branchToDelete}`, []);
+        await deleteWorktreeAndBranch(mainDir, worktreePath, branchToDelete);
         if (context.add) {
           context.add({
             type: "message",
@@ -167,9 +161,7 @@ export const deleteBranch = async (context: FullCommandContext): Promise<void> =
       }
     };
 
-    // Defer to the close-tab choice so the user chooses how the worktree tab
-    // closes: "Close all" tears down the workspace, "Close tab" leaves it as an
-    // orphan, "Cancel" aborts the deletion entirely.
+    // Only "Close all" runs the deletion; "Close tab" and "Cancel" keep the worktree and branch.
     if (context.requestCloseTab) {
       const tabName = tabNameFor(worktreePath);
       await context.requestCloseTab({ name: tabName, path: worktreePath }, performDeletion);

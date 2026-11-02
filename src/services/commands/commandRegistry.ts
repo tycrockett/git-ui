@@ -52,7 +52,7 @@ import { boltCommand } from "./commandHandlers/boltCommand";
 
 // Verbs whose first positional argument is a branch name — drives argument
 // tab-completion and match highlighting in the results dropdown.
-export const BRANCH_ARG_COMMANDS = new Set(["go", "new", "del", "merge"]);
+export const BRANCH_ARG_COMMANDS = new Set(["go", "new", "delete", "merge"]);
 
 // Declaration order is the tab-completion tiebreak (useKeyboardShortcuts takes
 // the first key that startsWith the input), so the git verbs lead each prefix.
@@ -82,7 +82,7 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
         await listCommand(context);
       },
     },
-    del: {
+    delete: {
       type: "git",
       execute: async (context) => {
         await delCommand(context);

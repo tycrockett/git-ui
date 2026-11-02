@@ -52,14 +52,14 @@ assert.equal(
 );
 
 // del
-const delBranch = ctx("del feat-x -b");
+const delBranch = ctx("delete feat-x -b");
 assert.equal(branchArg(delBranch), "feat-x", "del: name is positional");
-assert.ok(!has(delBranch, "-s", "--stash"), "del -b is not a stash drop");
-assert.ok(has(ctx("del feat-x -bv"), "-v"), "del -bv explodes to -v");
-assert.ok(has(ctx("del feat-x -br"), "-r"), "del -br explodes to -r");
-assert.ok(has(ctx("del -s"), "-s"), "del -s drops a stash");
-assert.equal(index(ctx("del -s 2")), "2", "del -s <n> carries the index");
-assert.equal(index(ctx("del -s")), "0", "del -s defaults to stash 0");
+assert.ok(!has(delBranch, "-s", "--stash"), "delete -b is not a stash drop");
+assert.ok(has(ctx("delete feat-x -bv"), "-v"), "delete -bv explodes to -v");
+assert.ok(has(ctx("delete feat-x -br"), "-r"), "delete -br explodes to -r");
+assert.ok(has(ctx("delete -s"), "-s"), "delete -s drops a stash");
+assert.equal(index(ctx("delete -s 2")), "2", "delete -s <n> carries the index");
+assert.equal(index(ctx("delete -s")), "0", "delete -s defaults to stash 0");
 
 // stash verbs
 assert.equal(index(ctx("pop 3")), "3", "pop <n>");

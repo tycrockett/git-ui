@@ -47,6 +47,9 @@ import {
   prPathsAtom,
   openWebAtom,
 } from "./stores/editorStore";
+import { gitStatusRefreshTriggerAtom } from "./stores/gitStatusTriggerStore";
+import { getCurrentBranch } from "./services/git/gitOperations";
+import { getWorktreeContext, deleteWorktreeAndBranch } from "./services/git/gitWorktreeOperations";
 import { EditorPanel, EmptyState } from "./components/Editor";
 import { BookmarkView } from "./components/BookmarkView";
 import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "./stores/bookmarkViewStore";
@@ -102,8 +105,8 @@ function App() {
 
   // Single entry point for the close-tab choice in the Bolt composer — used by
   // the tab's X button, the cmd+shift+x shortcut, and commands (e.g. `del -b`).
-  // When `onConfirm` is supplied it runs for both "Close all" and "Close tab";
-  // only "Cancel" (or closing the composer) skips it.
+  // "Close all" deletes the tab's worktree + branch (or runs `onConfirm` instead);
+  // "Close tab" never deletes anything.
   const fromMcp = useRef(false);
   const requestCloseTab = useCallback(
     (raw: Tab, onConfirm?: () => Promise<boolean>) => {
@@ -114,13 +117,13 @@ function App() {
         title: "Close tab",
         detail: tab.name,
         options: [
-          { key: "a", label: "Close all", hint: "Close the tab and all files & terminals in it", tone: "var(--theme-error)" },
+          { key: "a", label: "Close all", hint: "Close the tab, its files & terminals, and delete its worktree & branch", tone: "var(--theme-error)" },
           { key: "s", label: "Close tab", hint: "Remove the tab but keep its files & terminals", tone: "var(--theme-accent)" },
           { key: "d", label: "Cancel", hint: "Keep the tab", tone: "var(--theme-fg-muted)" },
         ],
         onPick: (key) => {
-          if (key === "a") void closeTabAll(tab, onConfirm);
-          else if (key === "s") void closeTabOnly(tab, onConfirm);
+          if (key === "a") void closeTabAll(tab, onConfirm ?? (() => deleteTabWorktree(tab.path)));
+          else if (key === "s") void closeTabOnly(tab);
         },
       });
     },
@@ -488,6 +491,21 @@ function App() {
   const closeTabOnly = async (tab: Tab, onConfirm?: () => Promise<boolean>) => {
     const removed = dropTabFromSettings(tab);
     if (onConfirm && (await onConfirm()) === false) restoreTabInSettings(removed);
+  };
+
+  const deleteTabWorktree = async (path: string): Promise<boolean> => {
+    try {
+      const { isWorktree, mainRepoPath } = await getWorktreeContext(path);
+      if (!isWorktree) return true;
+      const branch = await getCurrentBranch(path);
+      await deleteWorktreeAndBranch(mainRepoPath, path, branch);
+      return true;
+    } catch (error) {
+      console.error("Close all: worktree delete failed", error);
+      return false;
+    } finally {
+      getDefaultStore().set(gitStatusRefreshTriggerAtom, (prev: number) => prev + 1);
+    }
   };
 
   const closeTabAll = async (tab: Tab, onConfirm?: () => Promise<boolean>) => {

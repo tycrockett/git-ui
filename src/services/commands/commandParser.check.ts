@@ -16,7 +16,7 @@ const allowed = (line: string) => MCP_COMMANDS.has(parseCommand(line).command);
 assert.ok(allowed("new my-branch -bw"));
 assert.ok(allowed("go main"));
 assert.ok(allowed("  edit src/App.tsx"));
-assert.ok(allowed("del my-branch -b"));
+assert.ok(allowed("delete my-branch -b"));
 assert.ok(allowed("web localhost:3000"));
 assert.ok(!allowed("commit"));
 assert.ok(!allowed("merge main"));
