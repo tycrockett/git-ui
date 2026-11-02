@@ -495,10 +495,10 @@ function App() {
 
   const deleteTabWorktree = async (path: string): Promise<boolean> => {
     try {
-      const { isWorktree, mainRepoPath } = await getWorktreeContext(path);
-      if (!isWorktree) return true;
+      const context = await getWorktreeContext(path).catch(() => null);
+      if (!context?.isWorktree) return true;
       const branch = await getCurrentBranch(path);
-      await deleteWorktreeAndBranch(mainRepoPath, path, branch);
+      await deleteWorktreeAndBranch(context.mainRepoPath, path, branch);
       return true;
     } catch (error) {
       console.error("Close all: worktree delete failed", error);
