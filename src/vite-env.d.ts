@@ -341,6 +341,10 @@ interface Window {
     insertText: (id: number, text: string) => Promise<boolean>;
     logs: (id: number, kind: "console" | "network") => Promise<any[]>;
     devtools: (id: number) => Promise<boolean>;
+    responseBody: (
+      id: number,
+      requestId: string
+    ) => Promise<{ body: string; base64Encoded: boolean } | { error: string }>;
     onKey: (
       callback: (input: {
         key: string;

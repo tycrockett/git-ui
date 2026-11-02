@@ -491,7 +491,11 @@ class McpServer {
                 type: "string",
                 description: "For click and type: the css selector of the target. For read: limits it to that element.",
               },
-              text: { type: "string", description: "For type: what to put in the field." },
+              text: {
+                type: "string",
+                description:
+                  "For type: what to put in the field. For network: only requests whose url contains this, newest five, returned with their response bodies.",
+              },
               shapes: {
                 type: "array",
                 description:

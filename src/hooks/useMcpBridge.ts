@@ -1191,6 +1191,17 @@ const MAX_READ = 20000;
 
 type Point = [number, number];
 
+async function listLogs(el: WebviewEl, kind: "console" | "network"): Promise<McpToolResult> {
+  const entries = await window.webview.logs(el.getWebContentsId(), kind);
+  if (!entries.length) return textResult(`${el.getURL()}\n\nNo ${kind} entries since this page loaded.`);
+  const lines = entries.map((e) =>
+    kind === "console"
+      ? `[${e.level}] ${e.message} (${e.source})`
+      : `${e.method} ${e.status ?? "pending"} ${e.url} (${e.resourceType})`
+  );
+  return textResult(`${el.getURL()}\n\n${lines.join("\n").slice(-MAX_READ)}`);
+}
+
 async function handleBrowse(args: any): Promise<McpToolResult> {
   const active = getActiveWebview();
   if (!active) return errorResult("No web tab is showing in Bolt. Ask the user to open one with `browser <url>`.");
@@ -1295,17 +1306,23 @@ async function handleBrowse(args: any): Promise<McpToolResult> {
       clearShapes(active.tabId);
       return textResult("Cleared drawings");
     }
-    case "console":
     case "network": {
-      const entries = await window.webview.logs(el.getWebContentsId(), action);
-      if (!entries.length) return textResult(`${el.getURL()}\n\nNo ${action} entries since this page loaded.`);
-      const lines = entries.map((e) =>
-        action === "console"
-          ? `[${e.level}] ${e.message} (${e.source})`
-          : `${e.method} ${e.status} ${e.url} (${e.resourceType}${e.fromCache ? ", cache" : ""})`
+      if (!text) return listLogs(el, "network");
+      const id = el.getWebContentsId();
+      const hits = (await window.webview.logs(id, "network")).filter((n) => n.url.includes(text)).reverse().slice(0, 5);
+      if (!hits.length) return textResult(`${el.getURL()}\n\nNo request since this page loaded has a url containing ${text}.`);
+      const parts = await Promise.all(
+        hits.map(async (n) => {
+          const res = await window.webview.responseBody(id, n.requestId);
+          const body =
+            "error" in res ? `(no body: ${res.error})` : res.base64Encoded ? `(binary, ${n.mimeType})` : res.body.slice(0, MAX_READ);
+          return `${n.method} ${n.status ?? "pending"} ${n.url}\n${body}`;
+        })
       );
-      return textResult(`${el.getURL()}\n\n${lines.join("\n").slice(-MAX_READ)}`);
+      return textResult(`${el.getURL()}\n\n${parts.join("\n\n")}`);
     }
+    case "console":
+      return listLogs(el, "console");
     case "devtools": {
       await window.webview.devtools(el.getWebContentsId());
       return textResult(`Opened DevTools for ${el.getURL()}`);

@@ -266,6 +266,7 @@ contextBridge.exposeInMainWorld("webview", {
   insertText: (id, text) => ipcRenderer.invoke("webview:insertText", { id, text }),
   logs: (id, kind) => ipcRenderer.invoke("webview:logs", { id, kind }),
   devtools: (id) => ipcRenderer.invoke("webview:devtools", id),
+  responseBody: (id, requestId) => ipcRenderer.invoke("webview:responseBody", { id, requestId }),
   onKey: (callback) => {
     const handler = (_event, input) => callback(input);
     ipcRenderer.on("webview:key", handler);
