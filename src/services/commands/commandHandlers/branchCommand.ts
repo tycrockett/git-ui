@@ -260,17 +260,20 @@ export const newCommand = async (
 ): Promise<void> => {
   const branchName = branchArg(context);
   const flags = getFlags(context);
-  const wantsWorktree = flags.includes("--worktree") || flags.includes("-w");
+  const bare =
+    !!branchName &&
+    !["-b", "--branch", "-w", "--worktree"].some((f) => flags.includes(f));
+  const wantsWorktree = bare || flags.includes("--worktree") || flags.includes("-w");
 
   if (!wantsWorktree) {
     if (!branchName) {
-      throw new Error("new requires a branch name — try 'new <name> -b'");
+      throw new Error("new requires a branch name");
     }
     await newBranch(context, branchName);
     return;
   }
 
-  const wantsBranch = flags.includes("--branch") || flags.includes("-b");
+  const wantsBranch = bare || flags.includes("--branch") || flags.includes("-b");
   let targetBranch: string;
   let created: CreatedWorktree;
 

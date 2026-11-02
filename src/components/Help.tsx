@@ -73,9 +73,9 @@ Help.new = helpPage("New", [
   },
   {
     title: "Create branch with worktree",
-    usage: "new <branch-name> -bw",
+    usage: "new <branch-name>",
     runs: ["git worktree add -b <branch> ~/.worktrees/<repo>/<branch>"],
-    note: "Creates a new branch and its worktree together, then switches to that directory.",
+    note: "Same as -bw. Creates a new branch and its worktree together, then switches to that directory.",
   },
   {
     title: "Worktree for the current branch",
