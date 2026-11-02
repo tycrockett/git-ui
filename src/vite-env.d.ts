@@ -339,6 +339,8 @@ interface Window {
     saveImage: (dataUrl: string, filePath: string) => Promise<{ path: string } | { error: string }>;
     click: (id: number, x: number, y: number) => Promise<boolean>;
     insertText: (id: number, text: string) => Promise<boolean>;
+    logs: (id: number, kind: "console" | "network") => Promise<any[]>;
+    devtools: (id: number) => Promise<boolean>;
     onKey: (
       callback: (input: {
         key: string;

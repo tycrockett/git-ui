@@ -12,6 +12,7 @@ const {
   Menu,
   utilityProcess,
   Notification,
+  session,
 } = require("electron");
 
 // Enable hardware-accelerated compositing on Linux/Wayland. Without the Ozone
@@ -655,6 +656,22 @@ ipcMain.handle("webview:screenshot", async (_event, { id, rect }) => {
 });
 
 // Input sent from main is isTrusted:true; executeJavaScript clicks aren't, and some sites ignore those.
+const guestLogs = new Map();
+// ponytail: ring buffer of 500, raise if pages log more
+const pushLog = (list, entry) => {
+  list.push(entry);
+  if (list.length > 500) list.shift();
+};
+
+ipcMain.handle("webview:logs", (_event, { id, kind }) => guestLogs.get(id)?.[kind] ?? []);
+
+ipcMain.handle("webview:devtools", (_event, id) => {
+  const guest = webContents.fromId(id);
+  if (!guest) return false;
+  guest.openDevTools({ mode: "detach" });
+  return true;
+});
+
 ipcMain.handle("webview:click", (_event, { id, x, y }) => {
   const guest = webContents.fromId(id);
   if (!guest) return false;
@@ -2132,6 +2149,16 @@ ipcMain.handle("app:notify", (_event, { title, body }) => {
 // the OS browser instead — an in-app tab has no address bar to escape from.
 app.on("web-contents-created", (_event, contents) => {
   if (contents.getType() !== "webview") return;
+  const id = contents.id;
+  const logs = { console: [], network: [] };
+  guestLogs.set(id, logs);
+  contents.once("destroyed", () => guestLogs.delete(id));
+  contents.on("did-start-navigation", (e) => {
+    if (e.isMainFrame && !e.isSameDocument) logs.console.length = logs.network.length = 0;
+  });
+  contents.on("console-message", (e) => {
+    pushLog(logs.console, { level: e.level, message: e.message, source: `${e.sourceId}:${e.lineNumber}` });
+  });
   contents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) routeUrl(url);
     else if (/^mailto:/i.test(url)) shell.openExternal(url);
@@ -2161,6 +2188,19 @@ app.on("web-contents-created", (_event, contents) => {
 });
 
 app.whenReady().then(async () => {
+  const logRequest = (d) => {
+    const logs = guestLogs.get(d.webContentsId);
+    if (!logs) return;
+    pushLog(logs.network, {
+      method: d.method,
+      url: d.url,
+      status: d.error || d.statusCode,
+      resourceType: d.resourceType,
+      fromCache: d.fromCache,
+    });
+  };
+  session.defaultSession.webRequest.onCompleted(logRequest);
+  session.defaultSession.webRequest.onErrorOccurred(logRequest);
   await mcpServer.start().catch((err) => console.error("[mcp] Failed to start:", err));
   createWindow();
 
