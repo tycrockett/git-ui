@@ -529,9 +529,9 @@ function Ember({ path, pulse, ms, k, seed }: { path: string; pulse: Pulse; ms: n
     const timer = setTimeout(() => motion.current?.beginElement(), pulse.delay);
     return () => clearTimeout(timer);
   }, [pulse.delay]);
-  const angle = seed * Math.PI * 2;
+  const angle = Math.PI + (seed - 0.5);
   const reach = 10 + ((seed * 7.3) % 1) * 18;
-  const hot = seed < 0.5;
+  const drop = (((seed * 3.7) % 1) - 0.5) * 12;
   return (
     <g>
       <animateMotion
@@ -540,16 +540,17 @@ function Ember({ path, pulse, ms, k, seed }: { path: string; pulse: Pulse; ms: n
         begin="indefinite"
         fill="freeze"
         path={path}
+        rotate={pulse.reverse ? "auto-reverse" : "auto"}
         keyPoints={pulse.reverse ? `1;${1 - k}` : `0;${k}`}
         keyTimes="0;1"
         calcMode="linear"
       />
       <path
-        d={sparkArc({ x: 0, y: 0 }, angle, reach, 16)}
+        d={sparkArc({ x: -6, y: 0 }, angle, reach, drop)}
         fill="none"
         pathLength={100}
         strokeDasharray="30 100"
-        stroke={hot ? "#fff" : pulse.color}
+        stroke={pulse.color}
         strokeWidth={1 + seed * 0.6}
         strokeLinecap="round"
         style={{
@@ -600,7 +601,7 @@ function Sparks({ at, pulse, ms }: { at: Point; pulse: Pulse; ms: number }) {
             fill="none"
             pathLength={100}
             strokeDasharray="30 100"
-            stroke={i % 2 ? "#fff" : pulse.color}
+            stroke={pulse.color}
             strokeWidth={1.4}
             strokeLinecap="round"
             style={{
