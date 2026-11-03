@@ -59,11 +59,9 @@ export const PulseDots: React.FC<{ on: boolean; waiting?: boolean }> = ({ on, wa
           ? {
               left: "calc(50% - 1px)",
               top: "calc(50% - 1px)",
-              opacity: 0,
-              scale: "0.4",
-              animation: "none",
+              animation: `pulseDotOut ${t.exitDuration}ms ease-in ${t.exitDelay}ms both`,
               background: wasWaiting ? WAITING_ORANGE : undefined,
-              transition: `left ${t.exitDuration}ms cubic-bezier(.5,0,.9,.6) ${t.exitDelay}ms, top ${t.exitDuration}ms cubic-bezier(.3,0,.7,1) ${t.exitDelay}ms, opacity ${t.exitDuration}ms ease-in ${t.exitDelay}ms, scale ${t.exitDuration}ms ease-in ${t.exitDelay}ms`,
+              transition: `left ${t.exitDuration}ms cubic-bezier(.5,0,.9,.6) ${t.exitDelay}ms, top ${t.exitDuration}ms cubic-bezier(.3,0,.7,1) ${t.exitDelay}ms`,
             }
           : waiting
             ? { left, top, animation: "none", opacity: 1, background: WAITING_ORANGE }

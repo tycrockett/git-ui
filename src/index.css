@@ -256,6 +256,12 @@ body,
   50%      { opacity: 1; }
 }
 
+/* A keyframe, not a transition: opacity was owned by pulseDot, so a transition has nothing to start from and snaps to 0. */
+@keyframes pulseDotOut {
+  from { opacity: 1; scale: 1; }
+  to   { opacity: 0; scale: 0.4; }
+}
+
 .pulse-dot {
   position: absolute;
   width: 2px;
