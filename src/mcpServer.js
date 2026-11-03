@@ -670,7 +670,7 @@ class McpServer {
         {
           name: "readBoard",
           description:
-            "Read the Bolt board: the thread the user and every fleet session post to with askFleet, plus the job cards Bolt commands leave. Use it to pick up a handoff note or a notice another session left. Newest last.",
+            "Read the Bolt board: the thread the user and every fleet session post to with askFleet, plus the job cards Bolt commands leave. Use it to pick up a handoff note or a notice another session left. Newest last.\n\nWith `board`, read that invite-only board instead: notes the user and the sessions invited to it left for each other. Only invited sessions can read one; listBoards says which you are on.",
           inputSchema: {
             type: "object",
             properties: {
@@ -678,7 +678,38 @@ class McpServer {
                 type: "number",
                 description: "How many of the latest entries to return. Default 20.",
               },
+              board: { type: "string", description: "An invite-only board's name, from listBoards. Omit to read the fleet thread." },
+              cwd: { type: "string", description: "Your own working directory; Bolt uses it to find your terminal. Required with `board`." },
+              sessionId: { type: "string", description: "Your Claude session id, if you know it. Makes finding your terminal exact." },
             },
+          },
+        },
+        {
+          name: "listBoards",
+          description:
+            "List the invite-only Bolt boards you have been invited to. The user makes a board and invites sessions to it; invited sessions share notes there with readBoard and postBoard.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              cwd: { type: "string", description: "Your own working directory; Bolt uses it to find your terminal." },
+              sessionId: { type: "string", description: "Your Claude session id, if you know it. Makes finding your terminal exact." },
+            },
+            required: ["cwd"],
+          },
+        },
+        {
+          name: "postBoard",
+          description:
+            "Leave a note on an invite-only Bolt board you have been invited to. The user and every other session on the board can read it with readBoard. Use it for what the others on the board would be wrong without: a decision, a contract, a port you took, a handoff.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              board: { type: "string", description: "The board's name, from listBoards." },
+              text: { type: "string", description: "The note." },
+              cwd: { type: "string", description: "Your own working directory; Bolt uses it to find your terminal." },
+              sessionId: { type: "string", description: "Your Claude session id, if you know it. Makes finding your terminal exact." },
+            },
+            required: ["board", "text", "cwd"],
           },
         },
         {

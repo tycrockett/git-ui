@@ -8,6 +8,7 @@ import { getTerminalBuffer, pendingScrollback, replayOnMount } from "../services
 import { getWebviewScroll, setWebviewScroll } from "../services/webviewScroll";
 import { addToMruAtom } from "./mruStore";
 import { termGraphsAtom, type TermGraph } from "./termGraphStore";
+import { renameBoardMember } from "./boardStore";
 import { gitStatusRefreshTriggerAtom } from "./gitStatusTriggerStore";
 import {
   adjacentGroupIndex,
@@ -1853,6 +1854,7 @@ async function restoreSession(
             const store = getDefaultStore();
             store.set(termGraphsAtom, { ...store.get(termGraphsAtom), [sessionId]: st.graph });
           }
+          if (st.daemonSessionId) renameBoardMember(st.daemonSessionId, sessionId);
         } catch {
           // PTY spawn/attach failed — skip
         }

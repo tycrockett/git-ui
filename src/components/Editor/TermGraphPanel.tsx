@@ -51,6 +51,7 @@ import {
 import { openFileAtLineAtom, openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
 import { kindIcon } from "./boltIcons";
 import { STYLES, TOKENS, TranscriptPanel } from "./TranscriptPanel";
+import { BoardPanel } from "./BoardPanel";
 
 type FlowNode = Node<{ node: GraphNode }, "term">;
 
@@ -534,7 +535,7 @@ export function TermGraphSplit({
           />
           <div className="shrink-0 min-w-0 flex flex-col" style={{ width: `${share * 100}%`, background: "var(--theme-bg)" }}>
             <div className="flex shrink-0 text-xs" style={{ borderBottom: "1px solid var(--theme-bg-surface)" }}>
-              {(["graph", "transcript"] as const).map((p) => (
+              {(["graph", "transcript", "board"] as const).map((p) => (
                 <button
                   key={p}
                   onClick={() => setPage({ termId, page: p })}
@@ -549,7 +550,13 @@ export function TermGraphSplit({
               ))}
             </div>
             <div className="flex-1 min-h-0">
-              {page === "graph" ? <TermGraphPanel termId={termId} cwd={cwd} /> : <TranscriptPanel termId={termId} />}
+              {page === "graph" ? (
+                <TermGraphPanel termId={termId} cwd={cwd} />
+              ) : page === "board" ? (
+                <BoardPanel termId={termId} />
+              ) : (
+                <TranscriptPanel termId={termId} />
+              )}
             </div>
           </div>
         </>

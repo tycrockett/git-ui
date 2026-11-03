@@ -24,7 +24,7 @@ export type GraphEdge = { id: string; from: string; to: string; label?: string; 
 
 export type Landmark = { x: number; y: number };
 
-export type TermPage = "graph" | "transcript";
+export type TermPage = "graph" | "transcript" | "board";
 
 // share is the panel's fraction of the terminal + panel width (1/3 when unset); width is the old px size, kept only because saved sessions carry it.
 export type TermGraph = {
@@ -217,7 +217,7 @@ export const setGraphShareAtom = atom(null, (_get, set, payload: { termId: strin
 );
 
 export const setGraphPageAtom = atom(null, (_get, set, payload: { termId: string; page: TermPage }) =>
-  set(update, { termId: payload.termId, fn: (g) => ({ ...g, page: payload.page }) }),
+  set(update, { termId: payload.termId, fn: (g) => ({ ...g, open: true, page: payload.page }) }),
 );
 
 export const toggleGraphAtom = atom(null, (_get, set, termId: string) =>

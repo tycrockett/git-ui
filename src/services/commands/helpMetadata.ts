@@ -252,6 +252,12 @@ export const helpGroups: HelpGroup[] = [
         flags: [{ flag: "-o" }],
       },
       {
+        name: "board",
+        description: "Open a shared notes board in the focused terminal's panel; bare lists boards",
+        icon: NotepadIcon,
+        flags: [],
+      },
+      {
         name: "todo",
         description: "Manage todo items",
         icon: CheckSquareIcon,

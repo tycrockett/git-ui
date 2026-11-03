@@ -41,6 +41,7 @@ import { helpCommand } from "./commandHandlers/helpCommand";
 import { todoCommand } from "./commandHandlers/todoCommand";
 import { terminalCommand } from "./commandHandlers/terminalCommand";
 import { webCommand } from "./commandHandlers/webCommand";
+import { boardCommand } from "./commandHandlers/boardCommand";
 import { editCommand } from "./commandHandlers/editCommand";
 import { debugCommand } from "./commandHandlers/debugCommand";
 import { notesCommand } from "./commandHandlers/notesCommand";
@@ -285,6 +286,12 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       type: "built-in",
       execute: async (context) => {
         await boltCommand(context);
+      },
+    },
+    board: {
+      type: "built-in",
+      execute: async (context) => {
+        await boardCommand(context);
       },
     },
     pwd: {
