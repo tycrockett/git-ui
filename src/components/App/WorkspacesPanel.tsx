@@ -134,12 +134,12 @@ const StatusBadge: React.FC<{ summary: TermSummary; where: string }> = ({ summar
   if (!summary.status) return null;
   return (
     <span
-      className={`ml-auto flex items-center justify-center flex-shrink-0 rounded-[3px] ${summary.status === "claude" ? "terminal-pulse" : ""} ${summary.needsInput ? "terminal-needs-input" : ""}`}
+      className={`ml-auto flex items-center justify-center flex-shrink-0 rounded-[3px] ${summary.status === "claude" ? "terminal-pulse" : ""} ${summary.needsInput ? "terminal-pulse" : ""}`}
       style={{ width: 12, height: 12, background: termBg(summary.status), color: "var(--theme-bg)" }}
       title={`${summary.count} terminal${summary.count === 1 ? "" : "s"} in ${where}${summary.needsInput ? " — one is waiting for you" : ""}`}
     >
       <TerminalIcon size={9} weight="bold" />
-      {summary.status === "claude" && <PulseDots />}
+      {summary.needsInput ? <PulseDots waiting /> : summary.status === "claude" && <PulseDots />}
     </span>
   );
 };

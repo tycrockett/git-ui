@@ -92,11 +92,11 @@ function TerminalTabInfo({
   return (
     <>
       <span
-        className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${status === "claude" ? "terminal-pulse" : ""} ${info?.needsInput ? "terminal-needs-input" : ""}`}
+        className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${status === "claude" ? "terminal-pulse" : ""} ${info?.needsInput ? "terminal-pulse" : ""}`}
         style={{ width: 14, height: 14, background: termBg(status), color: "var(--theme-bg)" }}
       >
         <Terminal size={10} weight="bold" />
-        {status === "claude" && <PulseDots />}
+        {info?.needsInput ? <PulseDots waiting /> : status === "claude" && <PulseDots />}
       </span>
       {editing ? (
         <input
