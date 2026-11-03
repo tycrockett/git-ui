@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { PulseDots } from "../PulseDots";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   setActiveGroupAtom,
@@ -95,6 +96,7 @@ function TerminalTabInfo({
         style={{ width: 14, height: 14, background: termBg(status), color: "var(--theme-bg)" }}
       >
         <Terminal size={10} weight="bold" />
+        {status === "claude" && <PulseDots />}
       </span>
       {editing ? (
         <input

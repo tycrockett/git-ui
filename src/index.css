@@ -250,30 +250,28 @@ body,
   80% { translate: calc(2px * var(--juice-shake)) 0; }
 }
 
-/* opacity + scale on a pseudo-element, not an animated box-shadow: a blurred
-   shadow repaints every frame, and this runs forever once per running chip. */
-@keyframes terminalPulse {
-  0%   { opacity: 1; scale: 0.8; }
-  70%  { opacity: 0; scale: 1.15; }
-  100% { opacity: 0; scale: 1.15; }
+/* Opacity only, per dot: a repainting box-shadow ran forever once per running chip. */
+@keyframes pulseDot {
+  0%, 100% { opacity: 0.3; }
+  50%      { opacity: 1; }
 }
 
 .terminal-pulse {
   position: relative;
 }
 
-.terminal-pulse::after {
-  content: "";
+.pulse-dot {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
   pointer-events: none;
-  box-shadow: 0 0 4px 2px color-mix(in srgb, var(--pulse-color, var(--theme-success, #98c379)) 70%, transparent);
-  animation: terminalPulse 1.5s ease-out infinite;
+  background: var(--pulse-color, var(--theme-success, #98c379));
+  animation: pulseDot ease-in-out infinite;
 }
 
 /* Claude is parked waiting on you. `outline` (not `border`) so it reserves no
-   space and spills outside the chip, the same way terminalPulse's box-shadow does. */
+   space and spills outside the chip, the same way the pulse dots do. */
 .terminal-needs-input {
   outline: 1px solid var(--theme-success, #98c379);
   outline-offset: 1px;

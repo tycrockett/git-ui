@@ -8,6 +8,7 @@ import { prBadge, type PrBadge } from "../../services/git/prStatus";
 import type { PrInfo } from "../../services/git/gitUtils";
 import { TerminalSendBar } from "./TerminalSendBar";
 import { TerminalChip } from "./TerminalChip";
+import { PulseDots } from "../PulseDots";
 import { FleetRow } from "./FleetRow";
 import { composeRequestAtom, hubTargetsAtom } from "../../stores/fleetStore";
 import {
@@ -139,6 +140,7 @@ const StatusBadge: React.FC<{ summary: TermSummary; where: string }> = ({ summar
       title={`${summary.count} terminal${summary.count === 1 ? "" : "s"} in ${where}${summary.needsInput ? " — one is waiting for you" : ""}`}
     >
       <TerminalIcon size={9} weight="bold" />
+      {summary.status === "claude" && <PulseDots />}
     </span>
   );
 };
@@ -733,6 +735,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           style={{ width: 12, height: 12, background: PR_BADGE_BG[badge], color: "var(--theme-bg)", "--pulse-color": PR_BADGE_BG[badge] } as React.CSSProperties}
         >
           <GithubLogoIcon size={9} weight="bold" />
+          {badge === "running" && <PulseDots />}
         </span>
         <span className="truncate text-xs" style={{ color: "var(--chip-fg, var(--theme-fg-muted))" }}>
           #{pr.number} {pr.title}

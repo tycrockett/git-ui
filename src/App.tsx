@@ -338,6 +338,10 @@ function App() {
     // ...and close it again when a command finished without emitting anything,
     // so a tab-opening or silent command never leaves an empty panel behind.
     onEmpty: () => setResultsOpen(false),
+    // Cards from a command whose palette was closed mid-run would otherwise sit hidden.
+    onEmitted: (cmd: string) => {
+      if (!isNonResultCommand(cmd) && !getDefaultStore().get(boltPaletteAtom)) setResultsOpen(true);
+    },
     requestCloseTab,
   });
 
