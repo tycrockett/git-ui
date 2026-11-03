@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { Plus, Plugs, PlugsConnected, X } from "@phosphor-icons/react";
+import { Plus, Plugs, PlugsConnected, Trash, X } from "@phosphor-icons/react";
 import { hubTargetsAtom } from "../../stores/fleetStore";
 import { uniqueGraphName } from "../../stores/termGraphStore";
-import { addMemberAtom, boardsAtom, ensureBoardAtom, postNoteAtom, removeMemberAtom } from "../../stores/boardStore";
+import { addMemberAtom, boardsAtom, deleteBoardAtom, ensureBoardAtom, postNoteAtom, removeMemberAtom } from "../../stores/boardStore";
 
 const boxStyle = { background: "var(--theme-bg-input)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" };
 const btnStyle = { background: "var(--theme-accent)", color: "#fff", borderRadius: 8 };
@@ -31,6 +31,7 @@ export function BoardPanel({ termId }: { termId: string }) {
   const addMember = useSetAtom(addMemberAtom);
   const removeMember = useSetAtom(removeMemberAtom);
   const postNote = useSetAtom(postNoteAtom);
+  const deleteBoard = useSetAtom(deleteBoardAtom);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
 
@@ -64,19 +65,30 @@ export function BoardPanel({ termId }: { termId: string }) {
           const connected = b.members.includes(termId);
           const Icon = connected ? PlugsConnected : Plugs;
           return (
-            <button
+            <div
               key={b.id}
+              role="button"
               onClick={() => {
                 if (!connected) addMember({ boardId: b.id, sessionId: termId });
                 setPickedId(b.id);
               }}
-              className="flex items-center gap-1.5 text-left text-xs px-2 py-1 rounded cursor-pointer"
+              className="group flex items-center gap-1.5 text-left text-xs px-2 py-1 rounded cursor-pointer"
               style={{ ...(b.id === board?.id ? boxStyle : { border: "1px solid transparent" }), ...(connected ? {} : muted) }}
               title={connected ? `${b.name} — connected` : `${b.name} — disconnected, click to connect`}
             >
               <Icon size={12} className="shrink-0" style={{ color: connected ? "var(--theme-accent)" : "var(--theme-fg-muted)" }} />
-              <span className="truncate">{b.name}</span>
-            </button>
+              <span className="truncate flex-1">{b.name}</span>
+              <button
+                className="shrink-0 opacity-0 group-hover:opacity-100 hover:opacity-70 cursor-pointer"
+                title="Delete board"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (window.confirm(`Delete ${b.name} and its notes?`)) deleteBoard(b.id);
+                }}
+              >
+                <Trash size={12} />
+              </button>
+            </div>
           );
         })}
       </div>

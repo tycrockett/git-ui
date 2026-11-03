@@ -35,6 +35,8 @@ export const postNoteAtom = atom(null, (get, set, p: { boardId: string; from: st
   set(boardsAtom, patch(get(boardsAtom), p.boardId, (b) => ({ ...b, notes: [...b.notes, { id: nextId("note"), from: p.from, text: p.text, at: Date.now() }] }))),
 );
 
+export const deleteBoardAtom = atom(null, (get, set, boardId: string) => set(boardsAtom, get(boardsAtom).filter((b) => b.id !== boardId)));
+
 // Members are pty session ids, which a restore replaces; renames are kept so boards loaded later still map.
 const renamed = new Map<string, string>();
 const remap = (boards: Board[]) => boards.map((b) => ({ ...b, members: b.members.map((m) => renamed.get(m) ?? m) }));
