@@ -3,57 +3,39 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { Plus, X } from "@phosphor-icons/react";
 import { terminalStatusAtom } from "../../stores/editorStore";
 import { hubTargetsAtom } from "../../stores/fleetStore";
+import { uniqueGraphName } from "../../stores/termGraphStore";
 import { addMemberAtom, boardsAtom, ensureBoardAtom, postNoteAtom, removeMemberAtom } from "../../stores/boardStore";
 
 const boxStyle = { background: "var(--theme-bg-input)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" };
 
-function NewBoard({ termId, onDone }: { termId: string; onDone?: () => void }) {
-  const ensureBoard = useSetAtom(ensureBoardAtom);
-  const addMember = useSetAtom(addMemberAtom);
-  const [name, setName] = useState("");
-  const create = () => {
-    if (!name.trim()) return;
-    const board = ensureBoard(name);
-    addMember({ boardId: board.id, sessionId: termId });
-    setName("");
-    onDone?.();
-  };
-  return (
-    <div className="p-3 flex gap-2 text-xs">
-      <input
-        autoFocus
-        placeholder="New board name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") create();
-          if (e.key === "Escape") onDone?.();
-        }}
-        className="flex-1 min-w-0 rounded px-2 py-1 outline-none"
-        style={boxStyle}
-      />
-      <button onClick={create} disabled={!name.trim()} className="px-2 rounded cursor-pointer disabled:opacity-40" style={boxStyle}>
-        Create
-      </button>
-    </div>
-  );
-}
-
 export function BoardPanel({ termId }: { termId: string }) {
-  const boards = useAtomValue(boardsAtom).filter((b) => b.members.includes(termId));
+  const allBoards = useAtomValue(boardsAtom);
+  const boards = allBoards.filter((b) => b.members.includes(termId));
   const targets = useAtomValue(hubTargetsAtom);
   const status = useAtomValue(terminalStatusAtom);
+  const ensureBoard = useSetAtom(ensureBoardAtom);
   const addMember = useSetAtom(addMemberAtom);
   const removeMember = useSetAtom(removeMemberAtom);
   const postNote = useSetAtom(postNoteAtom);
   const [pickedId, setPickedId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
   const [picking, setPicking] = useState(false);
   const [draft, setDraft] = useState("");
 
+  const create = () => {
+    const board = ensureBoard(uniqueGraphName("Board", Object.fromEntries(allBoards.map((b) => [b.name, true]))));
+    addMember({ boardId: board.id, sessionId: termId });
+    setPickedId(board.id);
+  };
+
   const board = boards.find((b) => b.id === pickedId) ?? boards[boards.length - 1];
-  if (!board) return <NewBoard termId={termId} />;
-  if (creating) return <NewBoard termId={termId} onDone={() => setCreating(false)} />;
+  if (!board)
+    return (
+      <div className="p-3 text-xs">
+        <button onClick={create} className="px-2 py-1 rounded cursor-pointer" style={boxStyle}>
+          Create board
+        </button>
+      </div>
+    );
   const boardId = board.id;
 
   const sessions = targets.filter((t) => t.kind === "terminal" && t.members[0].sessionId && status[t.members[0].sessionId]?.claudePid);
@@ -95,8 +77,8 @@ export function BoardPanel({ termId }: { termId: string }) {
         <button className="flex items-center gap-1 text-xs px-2 py-0.5 rounded" style={boxStyle} onClick={() => setPicking((p) => !p)}>
           <Plus size={10} /> invite
         </button>
-        <button className="text-xs px-2 py-0.5 rounded ml-auto" style={boxStyle} onClick={() => setCreating(true)}>
-          new board
+        <button className="text-xs px-2 py-0.5 rounded ml-auto" style={boxStyle} onClick={create}>
+          create board
         </button>
         {picking && (
           <div className="absolute left-3 top-full mt-1 z-10 min-w-64 rounded shadow-lg py-1" style={boxStyle}>
