@@ -21,11 +21,10 @@ export function queueWrite(sessionId: string, data: string, delayMs = 0): Promis
 
 const PASTE_SETTLE_MS = 150;
 
-// A raw newline submits mid-message, and an Enter in the same write as a paste is swallowed into it.
+// A raw newline submits mid-message, and claude reads any long burst as a paste and swallows an Enter sent with it.
 export function queueSubmit(sessionId: string, text: string): Promise<void> {
-  const pasted = text.startsWith("\x1b[200~");
-  if (!pasted && !text.includes("\n")) return queueWrite(sessionId, text + "\r");
-  void queueWrite(sessionId, pasted ? text : `\x1b[200~${text}\x1b[201~`);
+  const raw = text.startsWith("\x1b[200~") || !text.includes("\n");
+  void queueWrite(sessionId, raw ? text : `\x1b[200~${text}\x1b[201~`);
   return queueWrite(sessionId, "\r", PASTE_SETTLE_MS);
 }
 
