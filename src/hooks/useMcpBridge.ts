@@ -804,11 +804,22 @@ function boardFor(args: any): { board: Board; termId: string } | McpToolResult {
   return { board, termId };
 }
 
+function membersOf(board: Board, termId: string): string {
+  const targets = store.get(hubTargetsAtom);
+  return board.members
+    .map((m) => {
+      const t = targets.find((x) => x.kind === "terminal" && x.members[0].sessionId === m);
+      const name = t ? `@${t.handle} (${t.label})` : `closed terminal ${m.slice(0, 8)}`;
+      return m === termId ? `${name} -- you` : name;
+    })
+    .join(", ");
+}
+
 function handleListBoards(args: any): McpToolResult {
   const termId = callerTerminal(args);
   if (!termId) return errorResult("Could not tell which Bolt terminal you are running in. Pass your cwd, and your sessionId if you know it.");
   const mine = store.get(boardsAtom).filter((b) => b.members.includes(termId));
-  return textResult(mine.map((b) => `${b.name} (${b.notes.length} notes)`).join("\n") || "You are not on any board.");
+  return textResult(mine.map((b) => `${b.name} (${b.notes.length} notes) -- members: ${membersOf(b, termId)}`).join("\n") || "You are not on any board.");
 }
 
 function handlePostBoard(args: any): McpToolResult {
@@ -826,7 +837,8 @@ function handleReadBoard(args: any): McpToolResult {
   const hit = boardFor(args);
   if ("content" in hit) return hit;
   const notes = hit.board.notes.slice(-limit).map((n) => `${n.from}: ${n.text}`);
-  return textResult(notes.join("\n\n") || `${hit.board.name} is empty.`);
+  const members = `Members: ${membersOf(hit.board, hit.termId)}`;
+  return textResult(`${members}\n\n${notes.join("\n\n") || `${hit.board.name} has no notes.`}`);
 }
 
 // The connection carries no per-pty identity, so the caller's terminal is inferred: its own
