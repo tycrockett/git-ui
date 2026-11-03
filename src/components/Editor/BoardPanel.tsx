@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Plus, Plugs, PlugsConnected, Trash, X } from "@phosphor-icons/react";
 import { hubTargetsAtom } from "../../stores/fleetStore";
+import { normalizeTab, settingsAtom } from "../../stores/directoryStore";
+import { terminalsByWorkspaceAtom } from "../../stores/editorStore";
 import { uniqueGraphName } from "../../stores/termGraphStore";
 import { postToBoardAtom } from "../../stores/boardRelay";
 import { addMemberAtom, boardsAtom, deleteBoardAtom, ensureBoardAtom, removeMemberAtom } from "../../stores/boardStore";
@@ -28,6 +30,8 @@ export function BoardPanel({ termId }: { termId: string }) {
   const allBoards = useAtomValue(boardsAtom);
   const boards = allBoards.filter((b) => b.members.includes(termId));
   const targets = useAtomValue(hubTargetsAtom);
+  const settings = useAtomValue(settingsAtom);
+  const byWs = useAtomValue(terminalsByWorkspaceAtom);
   const ensureBoard = useSetAtom(ensureBoardAtom);
   const addMember = useSetAtom(addMemberAtom);
   const removeMember = useSetAtom(removeMemberAtom);
@@ -48,6 +52,12 @@ export function BoardPanel({ termId }: { termId: string }) {
     sessionId === termId
       ? "this terminal"
       : (targets.find((t) => t.kind === "terminal" && t.members[0].sessionId === sessionId)?.label ?? `closed terminal ${sessionId.slice(0, 8)}`);
+
+  const colorOf = (from: string) => {
+    const sessionId = targets.find((t) => t.kind === "terminal" && `@${t.handle}` === from)?.members[0].sessionId;
+    const path = sessionId && Object.entries(byWs).find(([, terms]) => terms.some((t) => t.sessionId === sessionId))?.[0];
+    return path ? [...(settings.pinned || []), ...(settings.tabs || [])].map(normalizeTab).find((t) => t.path === path)?.color : undefined;
+  };
 
   const send = () => {
     const text = draft.trim();
@@ -112,14 +122,27 @@ export function BoardPanel({ termId }: { termId: string }) {
           </div>
           <div className="flex-1 overflow-y-auto p-3 space-y-3">
             {board.notes.length === 0 && <div className="text-xs" style={muted}>No notes yet.</div>}
-            {board.notes.map((n) => (
-              <div key={n.id}>
-                <div className="text-xs" style={muted}>
-                  {n.from} · {new Date(n.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+            {board.notes.map((n) => {
+              const color = colorOf(n.from);
+              const mine = n.from === "you";
+              return (
+                <div key={n.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
+                  <div className="text-xs mb-1" style={muted}>
+                    {n.from} · {new Date(n.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                  </div>
+                  <div
+                    className="text-sm whitespace-pre-wrap rounded-lg px-3 py-2 max-w-[85%]"
+                    style={
+                      color
+                        ? { color: "var(--theme-fg)", background: `color-mix(in srgb, ${color} 22%, var(--theme-bg-surface))`, border: `1px solid color-mix(in srgb, ${color} 55%, transparent)` }
+                        : boxStyle
+                    }
+                  >
+                    {n.text}
+                  </div>
                 </div>
-                <div className="text-sm whitespace-pre-wrap">{n.text}</div>
-              </div>
-            ))}
+              );
+            })}
           </div>
           <div className="p-3" style={{ borderTop: "1px solid var(--theme-border)" }}>
             <textarea
