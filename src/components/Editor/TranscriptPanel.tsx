@@ -1421,10 +1421,15 @@ export function TranscriptView({
       )}
       {mini ? (
         <div className="relative flex-1 flex flex-row min-h-0 min-w-0" style={band("var(--tx-agent)")}>
-          <div className="flex flex-col pl-8 pr-3 shrink-0 items-start justify-start py-5">{rootColumn}</div>
-          {/* One area for every tile; agents, tools and files each stay in a cluster of their own. */}
+          <div className="flex flex-col gap-4 pl-8 pr-3 shrink-0 items-start py-5 min-h-0" style={{ width: grid.big + 44 }}>
+            {rootColumn}
+            <div data-scroll="mini-agent" className="relative z-[2] flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden flex flex-wrap content-start gap-1.5">
+              {cols.agent.map(miniTile)}
+            </div>
+          </div>
+          {/* Tools and files share one area, each kept in a cluster of its own. */}
           <div data-scroll="mini" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-wrap content-start gap-6 p-5">
-            {COLUMNS.map(({ key }) =>
+            {COLUMNS.filter(({ key }) => key !== "agent").map(({ key }) =>
               cols[key].length ? (
                 <div key={key} className="flex flex-wrap content-start gap-1.5">
                   {cols[key].map(miniTile)}
