@@ -645,7 +645,7 @@ class McpServer {
         {
           name: "readBoard",
           description:
-            "Read an invite-only Bolt board: notes the user and the sessions invited to it left for each other. Only invited sessions can read one; listBoards says which you are on. Newest last.",
+            "Read an invite-only Bolt board: notes the user and the sessions invited to it left for each other, headed by the terminals on it (@handle and label). Only invited sessions can read one; listBoards says which you are on. Newest last.",
           inputSchema: {
             type: "object",
             properties: {
@@ -662,7 +662,7 @@ class McpServer {
         {
           name: "listBoards",
           description:
-            "List the invite-only Bolt boards you have been invited to. The user makes a board and invites sessions to it; invited sessions share notes there with readBoard and postBoard.",
+            "List the invite-only Bolt boards you have been invited to, with the terminals on each (@handle and label). The user makes a board and invites sessions to it; invited sessions share notes there with readBoard and postBoard.",
           inputSchema: {
             type: "object",
             properties: {
