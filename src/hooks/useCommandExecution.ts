@@ -56,6 +56,7 @@ interface UseCommandExecutionProps {
   setStatus: (status: any) => void;
   onError?: (message: string) => void;
   onEmpty?: () => void;
+  onEmitted?: (cmd: string) => void;
   requestCloseTab?: (tab: Tab, onConfirm?: () => Promise<boolean>) => void;
 }
 
@@ -66,6 +67,7 @@ export const useCommandExecution = ({
   setStatus,
   onError,
   onEmpty,
+  onEmitted,
   requestCloseTab,
 }: UseCommandExecutionProps) => {
   const [updatedAt, setUpdatedAt] = useState<number>(Date.now());
@@ -200,6 +202,7 @@ export const useCommandExecution = ({
       // Before the git refresh below — that's ~30 spawns and the palette
       // shouldn't sit open and empty waiting on it.
       if (!emitted) onEmpty?.();
+      else onEmitted?.(typed);
       const store = getDefaultStore();
       const currentDir = store.get(settingsAtom).directory;
       // A cd is already refreshed by everything keyed on the directory (useGitStatus, usePr, useTabBranchStatuses); repeating it here cost ~30 spawns.

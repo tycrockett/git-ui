@@ -7,6 +7,7 @@ import {
   selectedTerminalsAtom,
   toggleTerminalAtom,
 } from "../../stores/terminalSendStore";
+import { PulseDots } from "../PulseDots";
 import { deliverJobAtom, hubTargetsAtom, hubThreadAtom, type HubEntry } from "../../stores/fleetStore";
 
 interface TerminalChipProps {
@@ -63,6 +64,7 @@ export const TerminalChip: React.FC<TerminalChipProps> = ({ term, index, onOpen 
         style={{ width: 12, height: 12, background, color: "var(--theme-bg)" }}
       >
         <TerminalIcon size={9} weight="bold" />
+        {isClaude && <PulseDots />}
       </span>
       {handle && (
         <span className="flex-shrink-0 text-[10px] tabular-nums" style={{ color: "var(--chip-fg, var(--theme-fg-muted))", opacity: 0.6 }}>
