@@ -16,6 +16,8 @@ import {
 } from "../../stores/transcriptStore";
 import { openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
 import {
+  ArrowsInSimple,
+  ArrowsOutSimple,
   Asterisk,
   Brain,
   Coins,
@@ -58,6 +60,8 @@ import {
 const ROWS = 3;
 // Room right of each agent card for its dot cluster.
 const DOTS = 56;
+// Tightest an overflowing agent column may stack over the one before it.
+const MIN_STEP = 32;
 
 const COLUMNS = [
   { key: "agent", label: "Agents", color: "var(--tx-agent)" },
@@ -277,6 +281,7 @@ function Card({
   when,
   enter,
   sink = 0,
+  mini = false,
   onRef,
   onOpen,
 }: {
@@ -289,6 +294,8 @@ function Card({
   // False when the card only moved (grid ↔ deck), so it slides in instead of popping in.
   enter: boolean;
   sink?: number;
+  // An icon-only square that grows to full size while its slot is hovered.
+  mini?: boolean;
   onRef: (el: HTMLElement | null) => void;
   onOpen?: () => void;
 }) {
@@ -337,7 +344,7 @@ function Card({
       }}
       onClick={onOpen}
       title={[card.kind, card.file ?? label].filter(Boolean).join(" ")}
-      className="transcript-card relative shrink-0 overflow-hidden p-3 flex flex-row gap-2 items-start leading-[1.35]"
+      className={`transcript-card relative shrink-0 overflow-hidden flex flex-row gap-2 items-start leading-[1.35] ${mini ? "w-12 h-12 p-1 group-hover:w-(--card-w) group-hover:h-(--card-h) group-hover:p-3" : "p-3"}`}
       style={{
         borderRadius: 10,
         backgroundColor: root
@@ -350,7 +357,7 @@ function Card({
         color: "var(--tx-text)",
         opacity: done ? 0.7 : 1,
         transform: sink ? `translateY(${sink * 7}px) scale(${1 - sink * 0.05})` : undefined,
-        transition: "background-color 0.15s, border-color 0.15s, transform 200ms cubic-bezier(.34,1.45,.5,1)",
+        transition: "background-color 0.15s, border-color 0.15s, transform 200ms cubic-bezier(.34,1.45,.5,1), width 150ms, height 150ms, padding 150ms",
         cursor: onOpen ? "pointer" : "default",
         animation: active ? "transcript-busy 1.4s ease-in-out infinite" : undefined,
       }}
@@ -844,11 +851,15 @@ export function TranscriptView({
   const dotEls = useRef(new Map<string, HTMLElement>());
   const [dotAt, setDotAt] = useState(new Map<string, Point>());
   // Cards are sized so exactly ROWS lines fill a band's height, then each line shows as many as fit across.
-  const [grid, setGrid] = useState({ w: 180, wide: 216, h: 90, big: 224, across: { agent: 2, tool: 2, file: 2 } });
-  const fit = (key: Band) => ROWS * grid.across[key];
+  const [mini, setMini] = useState(false);
+  const [grid, setGrid] = useState({ w: 180, wide: 216, h: 90, big: 224, room: 480, across: { agent: 2, tool: 2, file: 2 } });
+  const slot = grid.w + DOTS;
+  const squeeze = Math.max(grid.across.agent, 1 + Math.floor(Math.max(0, grid.room - slot) / MIN_STEP));
+  const fit = (key: Band) => ROWS * (key === "agent" ? squeeze : grid.across[key]);
   useEffect(() => {
     const root = box.current;
-    if (!root) return;
+    // Mini keeps the last full-size grid, so a hovered tile grows to the size it has in the bands.
+    if (!root || mini) return;
     const rows = [...root.querySelectorAll<HTMLElement>("[data-scroll]")];
     const ro = new ResizeObserver(() => {
       if (!rows.length) return;
@@ -863,13 +874,13 @@ export function TranscriptView({
       const across = Object.fromEntries(
         rows.map((row) => [row.dataset.scroll, Math.max(1, Math.floor((row.clientWidth - pad + gap) / ((row.dataset.scroll === "agent" ? w + DOTS : wide) + gap)))]),
       ) as Record<Band, number>;
-      setGrid({ w, wide, h: Math.round(size * 0.8), big: size * 2, across });
+      setGrid({ w, wide, h: Math.round(size * 0.8), big: size * 2, room: rows[0].clientWidth - pad, across });
     });
     ro.observe(root);
     // The agents band loses width to the root card, so each band counts its own cards across.
     for (const row of rows) ro.observe(row);
     return () => ro.disconnect();
-  }, [empty]);
+  }, [empty, mini]);
 
   const done = useMemo(() => new Set(t.done), [t.done]);
   // A finished agent stays in the grid until its finish plane lands on main, then slides into the deck behind main.
@@ -894,7 +905,7 @@ export function TranscriptView({
       shown.current[key] = new Map(out[key].map((n) => [n.id, t.touched[n.id]]));
     }
     return out;
-  }, [t, grid.across, parked]);
+  }, [t, grid, parked]);
   // Re-renders every 15s so "2m ago" keeps counting while nothing new arrives.
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -1040,7 +1051,7 @@ export function TranscriptView({
   }, []);
   // The dots cluster by a tiny force sim: a spring to a point under main or right of an agent, pushing each other apart.
   const sim = useRef(new Map<string, { owner: string; x: number; y: number; vx: number; vy: number }>());
-  const size = (owner: string) => (owner === "main" ? { w: grid.big, h: grid.big / 2 } : { w: grid.w, h: grid.h });
+  const size = (owner: string) => (owner === "main" ? { w: grid.big, h: grid.big / 2 } : mini ? { w: 48, h: 48 } : { w: grid.w, h: grid.h });
   const placers = useRef(new Map<string, (p: Point) => void>());
   const place = useCallback((id: string, fn: ((p: Point) => void) | null) => {
     if (fn) placers.current.set(id, fn);
@@ -1185,7 +1196,7 @@ export function TranscriptView({
       frame = requestAnimationFrame(step);
     };
     return () => cancelAnimationFrame(frame);
-  }, [dots, grid, measure]);
+  }, [dots, grid, mini, measure]);
 
   // When a column reorders, each card slides from where it was to where it is now; flights are re-measured
   // every frame while that runs, so dots in the air still land on their card.
@@ -1278,6 +1289,7 @@ export function TranscriptView({
       when={ago(t.seenAt[c.id], now)}
       enter={!spots.current.has(c.id)}
       sink={sunk[c.id]}
+      mini={mini && c.column !== "root" && !parked.has(c.id)}
       onRef={ref(c.id)}
       onOpen={
         c.file
@@ -1328,6 +1340,60 @@ export function TranscriptView({
   const fanAcross = Math.max(1, Math.floor((grid.across.agent * (grid.w + 8)) / (grid.big + 8)));
   const fanRows = Math.ceil(cols.finished.length / fanAcross);
 
+  const rootColumn = (
+    <div className="relative" onMouseEnter={() => setFanned(true)} onMouseLeave={() => setFanned(false)}>
+      {/* Sized to the whole fan while open, so the gaps between fanned cards don't close it. */}
+      <div
+        className={`absolute left-0 top-0 [&_.transcript-card>*]:transition-opacity ${fanned ? "z-20" : "z-0 [&_.transcript-card>*]:opacity-0"}`}
+        style={fanned ? { width: (grid.big + 8) * (fanAcross + 1), height: (grid.big / 2 + 8) * fanRows } : undefined}
+      >
+        {cols.finished.map((c, i) => (
+          <div
+            key={c.id}
+            className="absolute left-0 top-0 [&>*]:w-full [&>*]:h-full"
+            style={{
+              width: grid.big,
+              height: grid.big / 2,
+              zIndex: cols.finished.length - i,
+              transition: "transform 300ms cubic-bezier(.2,.8,.2,1), opacity 300ms",
+              opacity: fanned || i < 2 ? 1 : 0,
+              transform: fanned
+                ? `translate(${(grid.big + 8) * (1 + (i % fanAcross))}px, ${(grid.big / 2 + 8) * Math.floor(i / fanAcross)}px)`
+                : `translate(${Math.min(i + 1, 2) * 4}px, ${Math.min(i + 1, 2) * 4}px)`,
+            }}
+          >
+            {card(c)}
+          </div>
+        ))}
+      </div>
+      <div className="relative z-[1] [&>*]:w-(--big) [&>*]:h-[calc(var(--big)/2)]" style={{ "--big": `${grid.big}px` } as React.CSSProperties}>
+        {card(cols.root)}
+      </div>
+      {dotsOf("main")}
+    </div>
+  );
+  const band = (color: string) => ({
+    borderRadius: 12,
+    background: `linear-gradient(180deg, color-mix(in srgb, ${color} 7%, var(--tx-canvas)), color-mix(in srgb, ${color} 3%, var(--tx-canvas)))`,
+    border: `1px solid color-mix(in srgb, ${color} 18%, transparent)`,
+  });
+  // ponytail: a tile near the right edge grows past the area's edge and is clipped; open leftward if that bites.
+  const miniTile = (c: CardNode) => {
+    const agent = c.column === "agent";
+    return (
+      <div
+        key={c.id}
+        className="group relative shrink-0 hover:z-30"
+        style={{ paddingRight: agent ? DOTS : 0, "--card-w": `${agent ? grid.w : grid.wide}px`, "--card-h": `${grid.h}px` } as React.CSSProperties}
+      >
+        <div className="relative isolate w-12 h-12 [&>svg]:-z-10">
+          {card(c)}
+          {agent && dotsOf(c.id)}
+        </div>
+      </div>
+    );
+  };
+
   if (empty)
     return (
       <div className="h-full flex items-center justify-center text-xs" style={{ color: "var(--theme-fg-muted)" }}>
@@ -1338,13 +1404,36 @@ export function TranscriptView({
   return (
     <div ref={box} className="h-full relative flex flex-col gap-3 p-2" style={{ ...TOKENS, background: "var(--tx-canvas)" }}>
       <style>{STYLES}</style>
-      {t.chips.length > 0 && (
+      <button
+        onClick={() => setMini((m) => !m)}
+        title={mini ? "Expand" : "Minimize"}
+        className="absolute bottom-4 right-4 z-40 p-1.5 rounded-md cursor-pointer"
+        style={{ color: "var(--tx-text-2)", border: "1px solid var(--tx-line)", background: "var(--tx-card)" }}
+      >
+        {mini ? <ArrowsOutSimple size={14} /> : <ArrowsInSimple size={14} />}
+      </button>
+      {!mini && t.chips.length > 0 && (
         <div className="flex gap-2 pt-2 pl-2 shrink-0">
           {t.chips.map((c) => (
             <ChipSquare key={c.kind} chip={c} />
           ))}
         </div>
       )}
+      {mini ? (
+        <div className="relative flex-1 flex flex-row min-h-0 min-w-0" style={band("var(--tx-agent)")}>
+          <div className="flex flex-col pl-8 pr-3 shrink-0 items-start justify-start py-5">{rootColumn}</div>
+          {/* One area for every tile; agents, tools and files each stay in a cluster of their own. */}
+          <div data-scroll="mini" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-wrap content-start gap-6 p-5">
+            {COLUMNS.map(({ key }) =>
+              cols[key].length ? (
+                <div key={key} className="flex flex-wrap content-start gap-1.5">
+                  {cols[key].map(miniTile)}
+                </div>
+              ) : null,
+            )}
+          </div>
+        </div>
+      ) : (
       <div className="flex flex-col gap-3 flex-1 min-h-0">
         {COLUMNS.map(({ key, label, color }) => {
           const list = cols[key];
@@ -1352,11 +1441,7 @@ export function TranscriptView({
             <div
               key={key}
               className="relative flex-1 flex flex-row min-h-0 min-w-0"
-              style={{
-                borderRadius: 12,
-                background: `linear-gradient(180deg, color-mix(in srgb, ${color} 7%, var(--tx-canvas)), color-mix(in srgb, ${color} 3%, var(--tx-canvas)))`,
-                border: `1px solid color-mix(in srgb, ${color} 18%, transparent)`,
-              }}
+              style={band(color)}
             >
               {list.length > fit(key) && (
                 <span
@@ -1370,52 +1455,30 @@ export function TranscriptView({
                 title={label}
                 className={key === "agent" ? "flex flex-col pl-8 pr-3 shrink-0 items-start justify-start py-5" : "hidden"}
               >
-                {key === "agent" ? (
-                  <div className="relative" onMouseEnter={() => setFanned(true)} onMouseLeave={() => setFanned(false)}>
-                    {/* Sized to the whole fan while open, so the gaps between fanned cards don't close it. */}
-                    <div
-                      className={`absolute left-0 top-0 [&_.transcript-card>*]:transition-opacity ${fanned ? "z-20" : "z-0 [&_.transcript-card>*]:opacity-0"}`}
-                      style={fanned ? { width: (grid.big + 8) * (fanAcross + 1), height: (grid.big / 2 + 8) * fanRows } : undefined}
-                    >
-                      {cols.finished.map((c, i) => (
-                        <div
-                          key={c.id}
-                          className="absolute left-0 top-0 [&>*]:w-full [&>*]:h-full"
-                          style={{
-                            width: grid.big,
-                            height: grid.big / 2,
-                            zIndex: cols.finished.length - i,
-                            transition: "transform 300ms cubic-bezier(.2,.8,.2,1), opacity 300ms",
-                            opacity: fanned || i < 2 ? 1 : 0,
-                            transform: fanned
-                              ? `translate(${(grid.big + 8) * (1 + (i % fanAcross))}px, ${(grid.big / 2 + 8) * Math.floor(i / fanAcross)}px)`
-                              : `translate(${Math.min(i + 1, 2) * 4}px, ${Math.min(i + 1, 2) * 4}px)`,
-                          }}
-                        >
-                          {card(c)}
-                        </div>
-                      ))}
-                    </div>
-                    <div className="relative z-[1] [&>*]:w-(--big) [&>*]:h-[calc(var(--big)/2)]" style={{ "--big": `${grid.big}px` } as React.CSSProperties}>
-                      {card(cols.root)}
-                    </div>
-                    {dotsOf("main")}
-                  </div>
-                ) : null}
+                {key === "agent" ? rootColumn : null}
               </div>
               <div
                 data-scroll={key}
                 // Agents stack down and wrap into a new column, each with room on its right for its dots.
-                className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col px-5 pt-5 pb-5 [&>*>*]:w-(--card-w) [&>*>*]:h-(--card-h) ${key === "agent" ? "flex-wrap content-start gap-2" : "gap-2"}`}
+                className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex px-5 pt-5 pb-5 gap-2 ${key === "agent" ? "flex-row [&>*>*>*]:w-(--card-w) [&>*>*>*]:h-(--card-h)" : "flex-col [&>*>*]:w-(--card-w) [&>*>*]:h-(--card-h)"}`}
                 // "safe" falls back to the top once a row overflows, so its first cards stay reachable.
                 style={{ justifyContent: key === "agent" ? "flex-start" : "safe center", "--card-w": `${key === "agent" ? grid.w : grid.wide}px`, "--card-h": `${grid.h}px` } as React.CSSProperties}
               >
                 {key === "agent"
-                  ? list.map((c) => (
-                      <div key={c.id} style={{ paddingRight: DOTS }}>
-                        {agentCard(c)}
-                      </div>
-                    ))
+                  ? Array.from({ length: Math.ceil(list.length / ROWS) }, (_, col) => {
+                      const n = Math.ceil(list.length / ROWS);
+                      // Past what fits side by side, every extra column tucks further under the one before it.
+                      const step = n > grid.across.agent ? Math.max(MIN_STEP, (grid.room - slot) / (n - 1)) : slot + 8;
+                      return (
+                        <div key={col} className="relative flex flex-col gap-2 shrink-0 z-(--z) hover:z-50" style={{ marginLeft: col ? step - slot - 8 : 0, "--z": n - col } as React.CSSProperties}>
+                          {list.slice(col * ROWS, col * ROWS + ROWS).map((c) => (
+                            <div key={c.id} style={{ paddingRight: DOTS }}>
+                              {agentCard(c)}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })
                   : diamondRows(list.length, grid.across[key], ROWS).map((n, i, rows) => {
                       const start = rows.slice(0, i).reduce((a, b) => a + b, 0);
                       return (
@@ -1429,6 +1492,7 @@ export function TranscriptView({
           );
         })}
       </div>
+      )}
       <svg className="absolute inset-0 w-full h-full pointer-events-none overflow-visible">
         {flights.flatMap((f) =>
           t.pulses
