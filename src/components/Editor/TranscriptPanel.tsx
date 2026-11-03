@@ -555,7 +555,6 @@ function Ember({ path, pulse, ms, k, seed }: { path: string; pulse: Pulse; ms: n
         strokeLinecap="round"
         style={{
           opacity: 0,
-          filter: `drop-shadow(0 0 2px ${pulse.color}) drop-shadow(0 0 4px ${pulse.color})`,
           animation: `transcript-spark ${350 + seed * 350}ms ease-out ${pulse.delay + ms * k}ms forwards`,
         }}
       />
