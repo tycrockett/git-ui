@@ -74,5 +74,5 @@ const NON_RESULT_COMMANDS = new Set(["cd", "..", "terminal", "close", "debug", "
 export const isNonResultCommand = (cmd: string) => {
   const trimmed = cmd.trim();
   const command = trimmed.split(/\s+/)[0].toLowerCase();
-  return NON_RESULT_COMMANDS.has(command) || command.startsWith(":") || trimmed === "bm" || trimmed.startsWith("bm go ");
+  return NON_RESULT_COMMANDS.has(command) || command.startsWith(":") || trimmed === "bm" || trimmed.startsWith("bm go ") || trimmed.startsWith("board ");
 };

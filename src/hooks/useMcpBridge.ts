@@ -16,6 +16,7 @@ import {
 } from "../stores/editorStore";
 import { removeFromGraphAtom, termGraphsAtom, upsertGraphAtom } from "../stores/termGraphStore";
 import { askFleetAtom, hubTargetsAtom, hubThreadAtom, memberForCwd } from "../stores/fleetStore";
+import { boardsAtom, findBoard, postNoteAtom, type Board } from "../stores/boardStore";
 import {
   applyComponentsAtom,
   applyContainersAtom,
@@ -138,6 +139,10 @@ export async function handleToolCall(name: string, args: any): Promise<McpToolRe
       return handleAskFleet(args);
     case "readBoard":
       return handleReadBoard(args);
+    case "listBoards":
+      return handleListBoards(args);
+    case "postBoard":
+      return handlePostBoard(args);
     case "graphUpsert":
     case "graphRead":
     case "graphRemove":
@@ -810,8 +815,41 @@ async function handleAskFleet(args: any): Promise<McpToolResult> {
   return textResult(answer);
 }
 
+// Membership is checked against the terminal callerTerminal infers, so it holds only as far as a caller's cwd and sessionId are honest.
+function boardFor(args: any): { board: Board; termId: string } | McpToolResult {
+  const name = typeof args?.board === "string" ? args.board.trim() : "";
+  const board = name ? findBoard(store.get(boardsAtom), name) : undefined;
+  const termId = callerTerminal(args);
+  if (!termId) return errorResult("Could not tell which Bolt terminal you are running in. Pass your cwd, and your sessionId if you know it.");
+  if (!board || !board.members.includes(termId)) return errorResult(`Not a member of board ${name || "(none named)"}.`);
+  return { board, termId };
+}
+
+function handleListBoards(args: any): McpToolResult {
+  const termId = callerTerminal(args);
+  if (!termId) return errorResult("Could not tell which Bolt terminal you are running in. Pass your cwd, and your sessionId if you know it.");
+  const mine = store.get(boardsAtom).filter((b) => b.members.includes(termId));
+  return textResult(mine.map((b) => `${b.name} (${b.notes.length} notes)`).join("\n") || "You are not on any board.");
+}
+
+function handlePostBoard(args: any): McpToolResult {
+  const text = typeof args?.text === "string" ? args.text.trim() : "";
+  if (!text) return errorResult("text is required.");
+  const hit = boardFor(args);
+  if ("content" in hit) return hit;
+  const from = store.get(hubTargetsAtom).find((t) => t.kind === "terminal" && t.members[0].sessionId === hit.termId)?.handle ?? hit.termId;
+  store.set(postNoteAtom, { boardId: hit.board.id, from: `@${from}`, text });
+  return textResult(`Posted to ${hit.board.name}.`);
+}
+
 function handleReadBoard(args: any): McpToolResult {
   const limit = typeof args?.limit === "number" && args.limit > 0 ? Math.floor(args.limit) : 20;
+  if (args?.board) {
+    const hit = boardFor(args);
+    if ("content" in hit) return hit;
+    const notes = hit.board.notes.slice(-limit).map((n) => `${n.from}: ${n.text}`);
+    return textResult(notes.join("\n\n") || `${hit.board.name} is empty.`);
+  }
   const lines = store.get(hubThreadAtom).flatMap((e) => {
     if (e.kind === "say") return [e.text];
     if (e.kind === "ask") return [`${e.text} (asks: ${e.question})`];

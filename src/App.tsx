@@ -53,6 +53,7 @@ import { getWorktreeContext, deleteWorktreeAndBranch } from "./services/git/gitW
 import { EditorPanel, EmptyState } from "./components/Editor";
 import { BookmarkView } from "./components/BookmarkView";
 import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "./stores/bookmarkViewStore";
+import { flushBoards, initBoards } from "./stores/boardStore";
 import { askChoiceAtom, boltPaletteAtom, enterFleetAtom, patchChoiceImagesAtom, flushHubThread, ingestAsksAtom, initHubThread } from "./stores/fleetStore";
 import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
@@ -221,6 +222,8 @@ function App() {
     void initBoltCommands().then((off) => (unsubCommands = off));
     let unsubThread = () => {};
     void initHubThread().then((off) => (unsubThread = off));
+    let unsubBoards = () => {};
+    void initBoards().then((off) => (unsubBoards = off));
 
     // Flush all pending saves immediately before OS sleep/suspend
     const unsubSuspend = window.lifecycle.onSuspend(() => {
@@ -230,6 +233,7 @@ function App() {
       flushCommandHistorySave();
       flushBoltCommands();
       flushHubThread();
+      flushBoards();
     });
 
     // Respawn terminal PTYs after waking from sleep
@@ -245,6 +249,7 @@ function App() {
       unsubHistory();
       unsubCommands();
       unsubThread();
+      unsubBoards();
       unsubSuspend();
       unsubResume();
     };
