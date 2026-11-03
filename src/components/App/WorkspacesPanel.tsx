@@ -134,12 +134,12 @@ const StatusBadge: React.FC<{ summary: TermSummary; where: string }> = ({ summar
   if (!summary.status) return null;
   return (
     <span
-      className={`ml-auto flex items-center justify-center flex-shrink-0 rounded-[3px] ${summary.status === "claude" ? "terminal-pulse" : ""} ${summary.needsInput ? "terminal-pulse" : ""}`}
+      className={`ml-auto flex items-center justify-center flex-shrink-0 rounded-[3px] relative`}
       style={{ width: 12, height: 12, background: termBg(summary.status), color: "var(--theme-bg)" }}
       title={`${summary.count} terminal${summary.count === 1 ? "" : "s"} in ${where}${summary.needsInput ? " — one is waiting for you" : ""}`}
     >
       <TerminalIcon size={9} weight="bold" />
-      {summary.needsInput ? <PulseDots waiting /> : summary.status === "claude" && <PulseDots />}
+      <PulseDots on={summary.status === "claude" || summary.needsInput} waiting={summary.needsInput} />
     </span>
   );
 };
@@ -730,11 +730,11 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         className="flex items-center gap-1.5 w-full min-w-0 rounded-[3px]"
       >
         <span
-          className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${badge === "running" ? "terminal-pulse" : ""}`}
+          className={`flex items-center justify-center flex-shrink-0 rounded-[3px] relative`}
           style={{ width: 12, height: 12, background: PR_BADGE_BG[badge], color: "var(--theme-bg)", "--pulse-color": PR_BADGE_BG[badge] } as React.CSSProperties}
         >
           <GithubLogoIcon size={9} weight="bold" />
-          {badge === "running" && <PulseDots />}
+          <PulseDots on={badge === "running"} />
         </span>
         <span className="truncate text-xs" style={{ color: "var(--chip-fg, var(--theme-fg-muted))" }}>
           #{pr.number} {pr.title}

@@ -60,11 +60,11 @@ export const TerminalChip: React.FC<TerminalChipProps> = ({ term, index, onOpen 
         />
       )}
       <span
-        className={`flex items-center justify-center flex-shrink-0 rounded-[3px] ${isClaude ? "terminal-pulse" : ""} ${info?.needsInput ? "terminal-pulse" : ""}`}
+        className={`flex items-center justify-center flex-shrink-0 rounded-[3px] relative`}
         style={{ width: 12, height: 12, background, color: "var(--theme-bg)" }}
       >
         <TerminalIcon size={9} weight="bold" />
-        {info?.needsInput ? <PulseDots waiting /> : isClaude && <PulseDots />}
+        <PulseDots on={isClaude || !!info?.needsInput} waiting={info?.needsInput} />
       </span>
       {handle && (
         <span className="flex-shrink-0 text-[10px] tabular-nums" style={{ color: "var(--chip-fg, var(--theme-fg-muted))", opacity: 0.6 }}>
