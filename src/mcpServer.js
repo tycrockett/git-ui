@@ -11,7 +11,6 @@ const REQUEST_TIMEOUT = 10000;
 // the default would report a timeout for a command that is still succeeding.
 const RUN_COMMAND_TIMEOUT = 120000;
 // An ask runs a whole headless claude on the other side before it can answer.
-const ASK_FLEET_TIMEOUT = 600000;
 // The CLI only surfaces its own allowlist of tools from an `ide` websocket, so
 // Bolt's own tools are reachable only over an ordinary MCP transport. Fixed port
 // because `claude mcp add` stores a literal URL; a second instance loses it.
@@ -644,33 +643,9 @@ class McpServer {
           },
         },
         {
-          name: "askFleet",
-          description:
-            "Reach the other terminals the user has open in Bolt. You are one of several sessions working side by side -- the user watches all of them on one Bolt board, and this is how you speak in it.\n\nWith `to`, you ask one of them and the answer comes back as this tool's result: use it when the question belongs to another repo rather than yours -- whether the backend already exposes a mutation, which port a sibling took, what contract another worktree settled on. You get a real answer instead of guessing or inventing an interface. Without `to`, you post a notice for the user and the rest of the fleet: say so when you take a port, change a shared contract, or find something the others would be wrong without.\n\n`cwd` is your own working directory, which is how the fleet knows who is speaking; pass it every time. Handles come back on every answer and read like @backend or @07-pending-and-resume. Asking does not type into anyone's screen, so it never interrupts the session you ask.\n\nUse this rather than sendToTerminals: that types into a session the user is watching, this holds a conversation. Do not use it to answer a terminal's own permission or choice dialog -- that is the user's.",
-          inputSchema: {
-            type: "object",
-            properties: {
-              cwd: {
-                type: "string",
-                description: "Your own working directory. This is how the fleet knows which terminal is speaking.",
-              },
-              text: {
-                type: "string",
-                description: "The question to ask, or the notice to post.",
-              },
-              to: {
-                type: "string",
-                description:
-                  "The member to ask, as a handle like `backend`. Omit to post to the thread for the user and the rest of the fleet.",
-              },
-            },
-            required: ["cwd", "text"],
-          },
-        },
-        {
           name: "readBoard",
           description:
-            "Read the Bolt board: the thread the user and every fleet session post to with askFleet, plus the job cards Bolt commands leave. Use it to pick up a handoff note or a notice another session left. Newest last.\n\nWith `board`, read that invite-only board instead: notes the user and the sessions invited to it left for each other. Only invited sessions can read one; listBoards says which you are on.",
+            "Read an invite-only Bolt board: notes the user and the sessions invited to it left for each other. Only invited sessions can read one; listBoards says which you are on. Newest last.",
           inputSchema: {
             type: "object",
             properties: {
@@ -678,8 +653,8 @@ class McpServer {
                 type: "number",
                 description: "How many of the latest entries to return. Default 20.",
               },
-              board: { type: "string", description: "An invite-only board's name, from listBoards. Omit to read the fleet thread." },
-              cwd: { type: "string", description: "Your own working directory; Bolt uses it to find your terminal. Required with `board`." },
+              board: { type: "string", description: "The board's name, from listBoards." },
+              cwd: { type: "string", description: "Your own working directory; Bolt uses it to find your terminal." },
               sessionId: { type: "string", description: "Your Claude session id, if you know it. Makes finding your terminal exact." },
             },
           },
@@ -1289,7 +1264,7 @@ class McpServer {
     return this._requestRenderer(
       "mcp:tool-call",
       { name, arguments: args },
-      name === "askFleet" ? ASK_FLEET_TIMEOUT : slow ? RUN_COMMAND_TIMEOUT * batch : REQUEST_TIMEOUT,
+      slow ? RUN_COMMAND_TIMEOUT * batch : REQUEST_TIMEOUT,
     );
   }
 
