@@ -2,7 +2,7 @@
 import { createStore } from "jotai";
 import { settingsAtom } from "./directoryStore";
 import { columnsStateAtom, workspacesAtom, type TermInfo } from "./editorStore";
-import { expandBoardRefs, fleetBriefing, freshReplies, splitSteps, hubMembersAtom, hubTargetsAtom, memberForCwd, parsePost, shouldFork } from "./fleetStore";
+import { expandBoardRefs, freshReplies, splitSteps, hubMembersAtom, hubTargetsAtom, parsePost, shouldFork } from "./fleetStore";
 
 const info = (o: Partial<TermInfo>): TermInfo => ({
   status: "idle",
@@ -112,19 +112,6 @@ is("...but still moves the anchor", freshReplies([turn("assistant", "a"), turn("
 // An anchor aged out of the 8-turn window falls back to the newest, never the backlog.
 is("a lost anchor takes only the last", freshReplies([turn("assistant", "a"), turn("assistant", "b")], "gone").replies.join(), "b");
 
-// --- the briefing ---
-
-// Named references are reachable, so the addressee asks for itself, as often as it needs.
-const brief = fleetBriefing("member-portal", ["backend"], "/src/member-portal");
-is("the briefing names the tool", brief.includes("askFleet"), true);
-is("...the caller's own handle", brief.includes("@member-portal"), true);
-is("...who it can reach", brief.includes("@backend"), true);
-is("...and the cwd the tool demands", brief.includes("/src/member-portal"), true);
-// Typed into a pty and followed by Enter, so a newline would submit half of it.
-is("the briefing is one line", brief.includes("\n"), false);
-// No reference means no errand: a plain post goes as typed.
-is("nothing to reach, nothing appended", fleetBriefing("backend", [], "/src/backend"), "");
-
 // --- when a hop forks ---
 
 // Forking replays a transcript and drags in whatever that session was arguing about.
@@ -136,20 +123,6 @@ is("a consulted streaming session forks", shouldFork(info({ claudePid: 1, status
 // A plain shell has no transcript to resume at all.
 is("no claude means no fork", shouldFork(info({ claudePid: null, status: "working" }), "addressee"), false);
 is("no terminal means no fork", shouldFork(undefined, "addressee"), false);
-
-// --- who is calling ---
-
-// An MCP connection carries no caller identity, so a child names its own cwd.
-is("an exact cwd resolves", memberForCwd(targets, "/src/backend")?.handle, "backend");
-// A claude started in a subdirectory is still that workspace's terminal.
-is("a subdirectory resolves to its workspace", memberForCwd(targets, "/src/backend/api/v2")?.handle, "backend");
-is("the worktree does not answer for the main repo", memberForCwd(targets, "/wt/07-pending-and-resume")?.handle, "07-pending-and-resume");
-// A prefix that is not a path boundary is a different directory entirely.
-is("a sibling with a shared prefix does not match", memberForCwd(targets, "/src/backend-old"), null);
-// A terminal is never the answer: a directory cannot say which of its sessions is calling.
-is("identity resolves to the workspace, not a terminal", memberForCwd(targets, "/src/backend")?.handle, "backend");
-is("a trailing slash is the same directory", memberForCwd(targets, "/src/backend/")?.handle, "backend");
-is("an unknown directory is nobody", memberForCwd(targets, "/tmp/scratch"), null);
 
 // --- @board refs and && steps ---
 

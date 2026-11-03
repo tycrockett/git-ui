@@ -284,23 +284,12 @@ export async function forkFrom(
 const patch = (get: Getter, set: (a: typeof hubThreadAtom, v: HubEntry[]) => void, id: string, fn: (e: HubEntry) => HubEntry) =>
   set(hubThreadAtom, get(hubThreadAtom).map((e) => (e.id === id ? fn(e) : e)));
 
-const ANSWER = "Answer from what this repo actually shows. Be brief and concrete.";
-
-// The addressee does the work in its own session and asks for itself, as many times as it
-// turns out to need -- a hub that asked one question up front decided in advance that there
-// would be exactly one, and that the work could wait for it.
-export function fleetBriefing(self: string, refs: string[], cwd: string) {
-  if (refs.length === 0) return "";
-  const names = refs.map((r) => `@${r}`).join(", ");
-  return ` [fleet: you are @${self}. Reach ${names} with the askFleet tool (cwd: ${cwd}) whenever you need them, and keep going.]`;
-}
-
 // Named references make it a briefing, not an errand: the post goes to the live session so
 // the work is visible and resumable, and every round-trip shows up in this thread by itself.
 export const submitPostAtom = atom(null, async (get, set, text: string) => {
   const targets = get(hubTargetsAtom);
   const byHandle = new Map(targets.map((t) => [t.handle, t]));
-  const { tos, refs, body } = parsePost(text, [...byHandle.keys()]);
+  const { tos, body } = parsePost(text, [...byHandle.keys()]);
 
   set(postAtom, say(ME, text));
   if (!body) return;
@@ -311,15 +300,10 @@ export const submitPostAtom = atom(null, async (get, set, text: string) => {
     return;
   }
 
-  const reachable = refs.filter((r) => byHandle.get(r));
   const steps = splitSteps(expandBoardRefs(body, get(hubThreadAtom), targets));
   for (const target of recipients) {
     for (const member of target.members) {
-      const last = steps.length - 1;
-      await set(deliverAtom, {
-        member,
-        steps: steps.map((s, i) => (i === last ? s + fleetBriefing(target.handle, reachable, member.cwd) : s)),
-      });
+      await set(deliverAtom, { member, steps });
     }
   }
 });
@@ -378,32 +362,6 @@ export const revealMemberAtom = atom(null, (get, set, p: { cwd: string; sessionI
   set(settingsAtom, { ...settings, directory: p.cwd });
 });
 
-// There is no per-caller identity on an MCP connection, so a child names its own cwd and the
-// longest matching workspace is who it is -- a claude started in a subdirectory still resolves.
-// Only workspaces are candidates: a directory cannot say which of its terminals is calling.
-export function memberForCwd(targets: HubTarget[], cwd: string): HubMember | null {
-  const path = cwd.replace(/\/+$/, "");
-  let best: HubMember | null = null;
-  for (const t of targets) {
-    if (t.kind !== "workspace") continue;
-    const member = t.members[0];
-    const base = member.cwd.replace(/\/+$/, "");
-    if (path !== base && !path.startsWith(`${base}/`)) continue;
-    if (!best || base.length > best.cwd.replace(/\/+$/, "").length) best = member;
-  }
-  return best;
-}
-
-// askFleet carries only a cwd, and a workspace can hold several sessions; the one the hub
-// addressed is the one mid-turn and asking.
-function askerOf(get: Getter, cwd: string): string | null {
-  const path = cwd.replace(/\/+$/, "");
-  const addressed = get(hubMembersAtom).find(
-    (m) => m.sessionId && awaiting.has(m.sessionId) && (path === m.cwd.replace(/\/+$/, "") || path.startsWith(`${m.cwd.replace(/\/+$/, "")}/`)),
-  );
-  return addressed?.sessionId ?? null;
-}
-
 async function runJob(
   get: Getter,
   set: (a: typeof postAtom, e: HubEntry) => void,
@@ -441,12 +399,12 @@ async function runJob(
 export const boltForkAtom = atom(null, async (get, set, p: { sessionId: string; text: string }) => {
   const member = get(hubMembersAtom).find((m) => m.sessionId === p.sessionId);
   if (!member) return;
-  const { body, refs } = parsePost(p.text, get(hubTargetsAtom).map((t) => t.handle));
+  const { body } = parsePost(p.text, get(hubTargetsAtom).map((t) => t.handle));
   if (!body.trim()) return;
   await runJob(get, set, {
     member,
     ask: body,
-    prompt: expandBoardRefs(body, get(hubThreadAtom), get(hubTargetsAtom)) + fleetBriefing(member.handle, refs, member.cwd),
+    prompt: expandBoardRefs(body, get(hubThreadAtom), get(hubTargetsAtom)),
     from: p.sessionId,
     role: "addressee",
   });
@@ -586,31 +544,6 @@ export const cancelChoicesAtom = atom(null, (get, set) => {
 
 export const patchChoiceImagesAtom = atom(null, (get, set, p: { id: string; images: Record<string, string> }) =>
   patch(get, set, p.id, (e) => (e.kind === "choice" && !e.done ? { ...e, options: e.options.map((o) => (p.images[o.key] ? { ...o, image: p.images[o.key] } : o)) } : e)),
-);
-
-// What a terminal calls to reach the fleet. The answer goes back as the tool's result rather
-// than into its screen, so asking costs the caller nothing but the wait.
-export const askFleetAtom = atom(
-  null,
-  async (get, set, p: { cwd: string; text: string; to?: string }): Promise<string> => {
-    const from = memberForCwd(get(hubTargetsAtom), p.cwd);
-    set(postAtom, say(from?.sessionId ?? from?.handle ?? ME, from ? `@${from.handle}: ${p.text}` : p.text));
-
-    if (!p.to) return "Posted to the fleet.";
-
-    const target = get(hubTargetsAtom).find((t) => t.handle === p.to!.replace(/^@/, "").toLowerCase());
-    if (!target) return `No fleet member called @${p.to}. Post without \`to\` to leave it for the user.`;
-    const to = target.members[0];
-
-    const hop = await runJob(get, set, {
-      member: to,
-      ask: p.text,
-      prompt: `${p.text}\n\n${ANSWER}`,
-      from: askerOf(get, p.cwd),
-      role: "consulted",
-    });
-    return hop.error ? `@${to.handle} could not answer: ${hop.error}` : hop.text || `@${to.handle} had no answer.`;
-  },
 );
 
 // --- the fleet workspace ---

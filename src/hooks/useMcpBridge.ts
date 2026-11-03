@@ -15,7 +15,7 @@ import {
   focusedTerminalAtom,
 } from "../stores/editorStore";
 import { removeFromGraphAtom, termGraphsAtom, upsertGraphAtom } from "../stores/termGraphStore";
-import { askFleetAtom, hubTargetsAtom, hubThreadAtom, memberForCwd } from "../stores/fleetStore";
+import { hubTargetsAtom } from "../stores/fleetStore";
 import { boardsAtom, findBoard, postNoteAtom, type Board } from "../stores/boardStore";
 import {
   applyComponentsAtom,
@@ -135,8 +135,6 @@ export async function handleToolCall(name: string, args: any): Promise<McpToolRe
       return handleSendToTerminals(args);
     case "readTerminals":
       return handleReadTerminals(args);
-    case "askFleet":
-      return handleAskFleet(args);
     case "readBoard":
       return handleReadBoard(args);
     case "listBoards":
@@ -796,25 +794,6 @@ async function handleReadTerminals(args: any): Promise<McpToolResult> {
   return textResult(JSON.stringify(out));
 }
 
-async function handleAskFleet(args: any): Promise<McpToolResult> {
-  const cwd = typeof args?.cwd === "string" ? args.cwd.trim() : "";
-  if (!cwd) return errorResult("cwd is required: your own working directory, so the fleet knows who is speaking.");
-  const text = typeof args?.text === "string" ? args.text : "";
-  if (!text.trim()) return errorResult("text is required: what to ask, or the notice to post.");
-  const to = typeof args?.to === "string" && args.to.trim() ? args.to.trim() : undefined;
-
-  const targets = store.get(hubTargetsAtom);
-  if (!memberForCwd(targets, cwd)) {
-    // Posting anyway would put an unattributable line in the user's thread.
-    return errorResult(
-      `No Bolt workspace holds ${cwd}. Open it as a tab first; members are ${targets.map((t) => `@${t.handle}`).join(", ") || "none"}.`,
-    );
-  }
-
-  const answer = await store.set(askFleetAtom, { cwd, text, to });
-  return textResult(answer);
-}
-
 // Membership is checked against the terminal callerTerminal infers, so it holds only as far as a caller's cwd and sessionId are honest.
 function boardFor(args: any): { board: Board; termId: string } | McpToolResult {
   const name = typeof args?.board === "string" ? args.board.trim() : "";
@@ -844,19 +823,10 @@ function handlePostBoard(args: any): McpToolResult {
 
 function handleReadBoard(args: any): McpToolResult {
   const limit = typeof args?.limit === "number" && args.limit > 0 ? Math.floor(args.limit) : 20;
-  if (args?.board) {
-    const hit = boardFor(args);
-    if ("content" in hit) return hit;
-    const notes = hit.board.notes.slice(-limit).map((n) => `${n.from}: ${n.text}`);
-    return textResult(notes.join("\n\n") || `${hit.board.name} is empty.`);
-  }
-  const lines = store.get(hubThreadAtom).flatMap((e) => {
-    if (e.kind === "say") return [e.text];
-    if (e.kind === "ask") return [`${e.text} (asks: ${e.question})`];
-    if (e.kind === "job") return [`[${e.to}] ${e.ask} → ${e.error ?? e.steps[e.steps.length - 1]?.reply ?? e.status}`];
-    return [];
-  });
-  return textResult(lines.slice(-limit).join("\n\n") || "The board is empty.");
+  const hit = boardFor(args);
+  if ("content" in hit) return hit;
+  const notes = hit.board.notes.slice(-limit).map((n) => `${n.from}: ${n.text}`);
+  return textResult(notes.join("\n\n") || `${hit.board.name} is empty.`);
 }
 
 // The connection carries no per-pty identity, so the caller's terminal is inferred: its own
