@@ -3,7 +3,8 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { Plus, Plugs, PlugsConnected, Trash, X } from "@phosphor-icons/react";
 import { hubTargetsAtom } from "../../stores/fleetStore";
 import { uniqueGraphName } from "../../stores/termGraphStore";
-import { addMemberAtom, boardsAtom, deleteBoardAtom, ensureBoardAtom, postNoteAtom, removeMemberAtom } from "../../stores/boardStore";
+import { postToBoardAtom } from "../../stores/boardRelay";
+import { addMemberAtom, boardsAtom, deleteBoardAtom, ensureBoardAtom, removeMemberAtom } from "../../stores/boardStore";
 
 const boxStyle = { background: "var(--theme-bg-input)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" };
 const btnStyle = { background: "var(--theme-accent)", color: "#fff", borderRadius: 8 };
@@ -30,7 +31,7 @@ export function BoardPanel({ termId }: { termId: string }) {
   const ensureBoard = useSetAtom(ensureBoardAtom);
   const addMember = useSetAtom(addMemberAtom);
   const removeMember = useSetAtom(removeMemberAtom);
-  const postNote = useSetAtom(postNoteAtom);
+  const postNote = useSetAtom(postToBoardAtom);
   const deleteBoard = useSetAtom(deleteBoardAtom);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -125,7 +126,7 @@ export function BoardPanel({ termId }: { termId: string }) {
               className="w-full text-sm rounded p-2 resize-none"
               style={boxStyle}
               rows={2}
-              placeholder="Post a note (⌘↵)"
+              placeholder="Post a note, @handle to notify (⌘↵)"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {

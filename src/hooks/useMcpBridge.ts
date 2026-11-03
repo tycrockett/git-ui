@@ -16,7 +16,8 @@ import {
 } from "../stores/editorStore";
 import { removeFromGraphAtom, termGraphsAtom, upsertGraphAtom } from "../stores/termGraphStore";
 import { hubTargetsAtom } from "../stores/fleetStore";
-import { boardsAtom, findBoard, postNoteAtom, type Board } from "../stores/boardStore";
+import { boardsAtom, findBoard, type Board } from "../stores/boardStore";
+import { postToBoardAtom } from "../stores/boardRelay";
 import {
   applyComponentsAtom,
   applyContainersAtom,
@@ -828,8 +829,8 @@ function handlePostBoard(args: any): McpToolResult {
   const hit = boardFor(args);
   if ("content" in hit) return hit;
   const from = store.get(hubTargetsAtom).find((t) => t.kind === "terminal" && t.members[0].sessionId === hit.termId)?.handle ?? hit.termId;
-  store.set(postNoteAtom, { boardId: hit.board.id, from: `@${from}`, text });
-  return textResult(`Posted to ${hit.board.name}.`);
+  const notified = store.set(postToBoardAtom, { boardId: hit.board.id, from: `@${from}`, fromTerm: hit.termId, text });
+  return textResult(`Posted to ${hit.board.name}.${notified.length ? ` Notified ${notified.join(", ")}.` : ""}`);
 }
 
 function handleReadBoard(args: any): McpToolResult {

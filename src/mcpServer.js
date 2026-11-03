@@ -675,7 +675,7 @@ class McpServer {
         {
           name: "postBoard",
           description:
-            "Leave a note on an invite-only Bolt board you have been invited to. The user and every other session on the board can read it with readBoard. Use it for what the others on the board would be wrong without: a decision, a contract, a port you took, a handoff.",
+            "Leave a note on an invite-only Bolt board you have been invited to. The user and every other session on the board can read it with readBoard. Use it for what the others on the board would be wrong without: a decision, a contract, a port you took, a handoff. Mention a member as @handle (from listBoards) to push the note into their session so they answer; only mention when you need them to act or reply.",
           inputSchema: {
             type: "object",
             properties: {
