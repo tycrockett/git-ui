@@ -67,7 +67,11 @@ export async function initBoards(): Promise<() => void> {
   const store = getDefaultStore();
   try {
     const saved = await window.store.read(FILE);
-    if (Array.isArray(saved?.boards)) store.set(boardsAtom, [...remap(saved.boards as Board[]), ...store.get(boardsAtom)]);
+    if (Array.isArray(saved?.boards)) {
+      const merged = [...remap(saved.boards as Board[]), ...store.get(boardsAtom)];
+      // StrictMode runs this twice, and each run used to append the file again.
+      store.set(boardsAtom, merged.filter((b, i) => merged.findIndex((x) => x.id === b.id) === i));
+    }
   } catch {
     // Nothing saved yet.
   }
