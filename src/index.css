@@ -256,10 +256,6 @@ body,
   50%      { opacity: 1; }
 }
 
-.terminal-pulse {
-  position: relative;
-}
-
 .pulse-dot {
   position: absolute;
   width: 2px;
