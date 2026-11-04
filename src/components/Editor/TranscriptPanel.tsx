@@ -58,6 +58,7 @@ import {
 } from "@phosphor-icons/react";
 
 const ROWS = 3;
+const MINI_ROWS = 5;
 // Room right of each agent card for its dot cluster.
 const DOTS = 56;
 // Tightest an overflowing agent column may stack over the one before it.
@@ -1441,23 +1442,22 @@ export function TranscriptView({
         <div className="relative flex-1 flex flex-row min-h-0 min-w-0" style={band("var(--tx-agent)")}>
           <div className="flex flex-col gap-4 pl-8 pr-3 shrink-0 items-start py-5 min-h-0" style={{ width: grid.big + 44 }}>
             {rootColumn}
-            <div data-scroll="mini-agent" className="relative z-[2] flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden flex flex-wrap content-start gap-1.5">
+            <div data-scroll="mini-agent" className="relative z-[2] flex-1 min-h-0 w-full overflow-hidden flex flex-wrap content-start gap-1.5" style={{ maxHeight: MINI_ROWS * 48 + (MINI_ROWS - 1) * 6 }}>
               {cols.agent.map(miniTile)}
             </div>
           </div>
-          {/* A file sits beside the tool that last landed on it; the rest keep a cluster of their own. */}
-          <div data-scroll="mini" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-wrap content-start gap-6 p-5">
-            {cols.tool.length ? (
-              <div className="flex flex-wrap content-start gap-1.5">
-                {cols.tool.map((tool) => (
-                  <div key={tool.id} className="flex flex-wrap content-start gap-1.5">
-                    {miniTile(tool)}
-                    {cols.file.filter((f) => pulled.get(f.id) === tool.id).map(miniTile)}
-                  </div>
-                ))}
+          {/* Newest tool first, so the rows past MINI_ROWS that get clipped are the oldest. */}
+          <div
+            data-scroll="mini"
+            className="flex-1 min-h-0 self-start overflow-hidden flex flex-col gap-1.5 m-5"
+            style={{ maxHeight: MINI_ROWS * 48 + (MINI_ROWS - 1) * 6 }}
+          >
+            {loose.length ? <div className="flex flex-wrap gap-1.5 shrink-0">{loose.map(miniTile)}</div> : null}
+            {cols.tool.map((tool) => (
+              <div key={tool.id} className="flex flex-wrap gap-1.5 shrink-0">
+                {[tool, ...cols.file.filter((f) => pulled.get(f.id) === tool.id)].map(miniTile)}
               </div>
-            ) : null}
-            {loose.length ? <div className="flex flex-wrap content-start gap-1.5">{loose.map(miniTile)}</div> : null}
+            ))}
           </div>
         </div>
       ) : (
