@@ -924,7 +924,7 @@ export function TranscriptView({
   useEffect(() => {
     const row = mini ? box.current?.querySelector<HTMLElement>('[data-scroll="mini"]') : null;
     if (!row) return;
-    const ro = new ResizeObserver(() => setMiniAcross(Math.max(1, Math.floor((row.clientWidth + 6) / (48 + 6)))));
+    const ro = new ResizeObserver(() => setMiniAcross(Math.max(1, Math.floor((row.clientWidth - 24 + 6) / (48 + 6)))));
     ro.observe(row);
     return () => ro.disconnect();
   }, [mini, empty]);
@@ -1461,11 +1461,12 @@ export function TranscriptView({
         <div className="relative flex-1 flex flex-row min-h-0 min-w-0" style={band("var(--tx-agent)")}>
           <div className="flex flex-col gap-4 pl-8 pr-3 shrink-0 items-start py-5 min-h-0" style={{ width: grid.big + 44 }}>
             {rootColumn}
-            <div data-scroll="mini-agent" className="relative z-[2] flex-1 min-h-0 w-full overflow-hidden flex flex-wrap content-start gap-1.5" style={{ maxHeight: MINI_ROWS * 48 + (MINI_ROWS - 1) * 6 }}>
+            {/* Padded out by the glow's reach and pulled back by the same margin, so a pulsing card isn't clipped at the edge. */}
+            <div data-scroll="mini-agent" className="relative z-[2] flex-1 min-h-0 w-[calc(100%+24px)] -m-3 p-3 overflow-hidden flex flex-wrap content-start gap-1.5" style={{ maxHeight: MINI_ROWS * 48 + (MINI_ROWS - 1) * 6 + 24 }}>
               {cols.agent.map(miniTile)}
             </div>
           </div>
-          <div data-scroll="mini" className="flex-1 min-w-0 min-h-0 self-start overflow-hidden flex flex-col gap-1.5 m-5">
+          <div data-scroll="mini" className="flex-1 min-w-0 min-h-0 self-start overflow-hidden flex flex-col gap-1.5 m-2 p-3">
             {cols.tool.slice(0, MINI_ROWS).map((tool) => (
               <div key={tool.id} className="flex gap-1.5 shrink-0">
                 {[tool, ...filesOf(tool.id)].map(miniTile)}
