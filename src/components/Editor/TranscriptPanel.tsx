@@ -58,7 +58,6 @@ import {
 } from "@phosphor-icons/react";
 
 const ROWS = 3;
-const MINI_ROWS = 5;
 // Tailwind's w-12 tile in px; the root font-size is 75%, so rem-based sizes are read, not assumed.
 const tilePx = () => 3 * parseFloat(getComputedStyle(document.documentElement).fontSize);
 // Room right of each agent card for its dot cluster.
@@ -932,7 +931,7 @@ export function TranscriptView({
       const wide = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const tall = row.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
       const fit = (room: number) => Math.max(1, Math.floor((room + gap) / (tilePx() + gap)));
-      setMiniFit({ across: fit(wide), down: Math.min(MINI_ROWS, fit(tall)) });
+      setMiniFit({ across: fit(wide), down: fit(tall) });
     });
     ro.observe(row);
     return () => ro.disconnect();
