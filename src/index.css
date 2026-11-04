@@ -265,12 +265,22 @@ body,
 
 .pulse-dot {
   position: absolute;
-  width: 3px;
-  height: 3px;
+  width: 2px;
+  height: 2px;
   border-radius: 50%;
   pointer-events: none;
   background: var(--pulse-color, var(--theme-success, #98c379));
   animation: pulseDot ease-in-out infinite;
+}
+
+/* !important beats each badge's inline solid fill; :not(out) brings the fill back as the dots burst. */
+:has(> .pulse-dot:not(.pulse-dot-out)) {
+  background: transparent !important;
+}
+
+:has(> .pulse-dot) > svg {
+  position: relative;
+  z-index: 1;
 }
 
 /* Claude is parked waiting on you. `outline` (not `border`) so it reserves no
