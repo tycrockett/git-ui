@@ -224,7 +224,7 @@ function fileIcon(file: string): Icon {
   return FILE_ICONS[name.slice(dot + 1).toLowerCase()] ?? FileText;
 }
 
-function cardIcon(card: CardNode): Icon {
+export function cardIcon(card: CardNode): Icon {
   if (card.column === "root") return Asterisk;
   if (card.id.startsWith("mcp:")) return Plug;
   if (card.column === "agent") return AGENT_ICONS[card.kind ?? ""] ?? Robot;

@@ -1,5 +1,5 @@
 import { getDefaultStore } from "jotai";
-import type { editor, IRange } from "monaco-editor";
+import { editor, type IRange, type Uri } from "monaco-editor";
 import { settingsAtom } from "../stores/directoryStore";
 import { trimSlash } from "./ontology/normalize";
 
@@ -51,6 +51,19 @@ const paths = new WeakMap<editor.ICodeEditor, string>();
 
 export function pathOfEditor(ed: editor.ICodeEditor): string | undefined {
   return paths.get(ed);
+}
+
+export function modelsForPath(filePath: string): editor.ITextModel[] {
+  return editor
+    .getEditors()
+    .filter((ed) => paths.get(ed) === filePath)
+    .map((ed) => ed.getModel())
+    .filter((m): m is editor.ITextModel => !!m);
+}
+
+export function pathOfModel(uri: Uri): string | undefined {
+  const ed = editor.getEditors().find((e) => e.getModel()?.uri.toString() === uri.toString());
+  return ed && paths.get(ed);
 }
 
 export function watchSelection(ed: editor.ICodeEditor, getPath: () => string | undefined) {

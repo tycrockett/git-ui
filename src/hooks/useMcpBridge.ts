@@ -50,7 +50,7 @@ import { trimSlash } from "../services/ontology/normalize";
 import { shellQuote } from "../services/ontology/prompt";
 import { buildRoles, type Role } from "../services/ontology/role";
 import { flowGaps, type Flow } from "../services/world/flow";
-import { clearSelection, pathOfEditor, reportSelection } from "../services/mcpSelection";
+import { clearSelection, pathOfEditor, pathOfModel, reportSelection } from "../services/mcpSelection";
 import { getInspected } from "../services/webviewInspect";
 import { getActiveWebview } from "../services/webviewRegistry";
 import { drawShapes, clearShapes, type Shape } from "../services/webviewOverlay";
@@ -1058,16 +1058,16 @@ function handleGetCurrentSelection(): McpToolResult {
 }
 
 function handleGetDiagnostics(args: any): McpToolResult {
-  const markers = monaco.editor.getModelMarkers({});
+  const markers = monaco.editor.getModelMarkers({}).map((m) => ({ ...m, filePath: pathOfModel(m.resource) ?? m.resource.path }));
   let filtered = markers;
 
   if (args?.uri) {
     const targetPath = args.uri.replace("file://", "");
-    filtered = markers.filter((m) => m.resource.path === targetPath);
+    filtered = markers.filter((m) => m.filePath === targetPath);
   }
 
   const diagnostics = filtered.map((m) => ({
-    filePath: m.resource.path,
+    filePath: m.filePath,
     severity: m.severity === 8 ? "error" : m.severity === 4 ? "warning" : m.severity === 2 ? "info" : "hint",
     message: m.message,
     startLine: m.startLineNumber,

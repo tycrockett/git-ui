@@ -24,7 +24,7 @@ export type GraphEdge = { id: string; from: string; to: string; label?: string; 
 
 export type Landmark = { x: number; y: number };
 
-export type TermPage = "graph" | "transcript" | "board";
+export type TermPage = "graph" | "transcript" | "orbit" | "board";
 
 // share is the panel's fraction of the terminal + panel width (1/3 when unset); width is the old px size, kept only because saved sessions carry it.
 export type TermGraph = {

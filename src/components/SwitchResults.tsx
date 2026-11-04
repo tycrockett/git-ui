@@ -26,13 +26,14 @@ import {
   WarningIcon,
   ArrowRightIcon,
   XCircleIcon,
+  type Icon,
 } from "@phosphor-icons/react";
 import { useMemo, useCallback, useState, useEffect } from "react";
 import { getDefaultStore } from "jotai";
 import { openFileAtom, openDiffAtom, attachExistingTerminalAtom } from "../stores/editorStore";
 
 
-const gitMessageIconMap: Record<string, { icon: React.ElementType; color: string; weight?: "fill" }> = {
+const gitMessageIconMap: Record<string, { icon: Icon; color: string; weight?: "fill" }> = {
   fetch: { icon: CloudArrowDownIcon, color: "text-blue-400", weight: "fill" },
   fetching: { icon: CloudArrowDownIcon, color: "text-blue-400" },
   pull: { icon: ArrowFatDownIcon, color: "text-blue-400", weight: "fill" },
@@ -107,7 +108,7 @@ const DirectoryList = ({ data, query }: any) => (
   </div>
 );
 
-const statusMap: Record<string, { color: string; icon: React.ElementType }> = {
+const statusMap: Record<string, { color: string; icon: Icon }> = {
   modified: { color: "var(--theme-gutter-modified)", icon: PencilSimpleIcon },
   added: { color: "var(--theme-gutter-added)", icon: PlusIcon },
   deleted: { color: "var(--theme-gutter-deleted)", icon: TrashIcon },

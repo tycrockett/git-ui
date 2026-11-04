@@ -11,11 +11,17 @@ const LANGUAGE_TO_SERVER: Record<string, string> = {
   rust: "rust",
 };
 
+const RIPWIRE_LANGUAGES = new Set([
+  "c", "cpp", "objective-c", "java", "kotlin", "scala", "csharp", "ruby", "php", "elixir",
+  "lua", "shell", "swift", "dart", "sql", "graphql", "proto", "sol", "hcl",
+]);
+
 const SERVER_CONFIGS: Record<string, { command: string; args: string[] }> = {
   typescript: { command: "typescript-language-server", args: ["--stdio"] },
   python: { command: "pyright-langserver", args: ["--stdio"] },
   go: { command: "gopls", args: [] },
   rust: { command: "rust-analyzer", args: [] },
+  ripwire: { command: "ripwire-rs", args: ["--lsp"] },
 };
 
 // Document version tracking
@@ -45,7 +51,7 @@ function languageIdForLsp(language: string): string {
 }
 
 export function getServerIdForLanguage(language: string): string | null {
-  return LANGUAGE_TO_SERVER[language] || null;
+  return LANGUAGE_TO_SERVER[language] || (RIPWIRE_LANGUAGES.has(language) ? "ripwire" : null);
 }
 
 export function getServerConfig(serverId: string) {

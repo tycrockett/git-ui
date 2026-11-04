@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import * as monaco from "monaco-editor";
+import { modelsForPath } from "../services/mcpSelection";
 
 /**
  * Subscribes to LSP notifications from the main process
@@ -10,10 +11,8 @@ export function useLspDiagnostics() {
     const unsub = window.lsp.onNotification((data) => {
       if (data.method === "textDocument/publishDiagnostics") {
         const { uri, diagnostics } = data.params;
-        // Find the model by URI
-        const models = monaco.editor.getModels();
-        const model = models.find((m) => `file://${m.uri.path}` === uri);
-        if (!model) return;
+        const models = modelsForPath(decodeURIComponent(uri.replace(/^file:\/\//, "")));
+        if (!models.length) return;
 
         const markers = diagnostics.map((d: any) => ({
           severity: mapSeverity(d.severity),
@@ -25,7 +24,7 @@ export function useLspDiagnostics() {
           source: d.source || "lsp",
         }));
 
-        monaco.editor.setModelMarkers(model, "lsp", markers);
+        for (const model of models) monaco.editor.setModelMarkers(model, "lsp", markers);
       }
     });
 
