@@ -274,22 +274,35 @@ body,
 }
 
 /* !important beats each badge's inline solid fill; :not(out) brings the fill back as the dots burst. */
-:has(> .pulse-dot:not(.pulse-dot-out)) {
+:has(> .pulse-dots:not(.pulse-dots-out)) {
   background: transparent !important;
-  color: var(--theme-fg) !important;
 }
 
-:has(> .pulse-dot:not(.pulse-dot-out))::before {
+:has(> .pulse-dots:not(.pulse-dots-out)) > svg {
+  visibility: hidden;
+}
+
+.pulse-dots {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The badge's own icon, read in PulseDots, punched out of the dots. Off while exiting: the mask would clip the burst. */
+.pulse-dots:not(.pulse-dots-out) {
+  mask-image: var(--icon-mask), linear-gradient(#000 0 0);
+  mask-position: center;
+  mask-size: var(--icon-size), 100% 100%;
+  mask-repeat: no-repeat;
+  mask-composite: exclude;
+}
+
+.pulse-dots:not(.pulse-dots-out)::before {
   content: "";
   position: absolute;
   inset: 2px;
   border-radius: 2px;
   background: color-mix(in srgb, var(--pulse-color, var(--theme-success, #98c379)) 20%, transparent);
-}
-
-:has(> .pulse-dot) > svg {
-  position: relative;
-  z-index: 1;
 }
 
 /* Claude is parked waiting on you. `outline` (not `border`) so it reserves no
