@@ -275,7 +275,8 @@ body,
 
 /* !important beats each badge's inline solid fill; :not(out) brings the fill back as the dots burst. */
 :has(> .pulse-dot:not(.pulse-dot-out)) {
-  background: transparent !important;
+  background: color-mix(in srgb, var(--pulse-color, var(--theme-success, #98c379)) 40%, transparent) !important;
+  color: var(--theme-fg) !important;
 }
 
 :has(> .pulse-dot) > svg {
