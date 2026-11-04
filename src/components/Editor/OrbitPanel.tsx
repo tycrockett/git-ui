@@ -15,6 +15,34 @@ const GLOW_MS = 3000;
 
 type V3 = [number, number, number];
 
+// The 2D panel's plane, M-8,-6 L8,0 L-8,6 L-4,0, nose along +x.
+const PLANE = new THREE.ShapeGeometry(
+  new THREE.Shape([new THREE.Vector2(-8, -6), new THREE.Vector2(8, 0), new THREE.Vector2(-8, 6), new THREE.Vector2(-4, 0)]),
+).scale(0.22, 0.22, 0.22);
+
+// A plane and two fading copies trailing it, as the 2D PulseDot draws them.
+const COPIES = [
+  { lag: 80, scale: 0.55, alpha: 0.25 },
+  { lag: 40, scale: 0.75, alpha: 0.5 },
+  { lag: 0, scale: 1, alpha: 1 },
+];
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+// flightPath from the 2D panel in 3D: a curve that banks to one side, seeded by the pulse id so it never jumps.
+function flight(a: THREE.Vector3, b: THREE.Vector3, id: number) {
+  const u = b.clone().sub(a);
+  const len = u.length() || 1;
+  u.divideScalar(len);
+  const side = new THREE.Vector3().crossVectors(u, UP);
+  if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+  side.normalize().multiplyScalar(id % 2 ? 1 : -1);
+  const bank = Math.max(4, len * 0.35) * (0.5 + ((id * 0.618) % 1));
+  const c1 = a.clone().addScaledVector(u, len * 0.25).addScaledVector(side, bank);
+  const c2 = b.clone().addScaledVector(u, -len * 0.25).addScaledVector(side, bank * 0.6);
+  return new THREE.CubicBezierCurve3(a, c1, c2, b);
+}
+
 function themeColor(v: string): THREE.Color {
   const name = v.match(/var\((--[^)]+)\)/)?.[1] ?? v;
   const raw = name.startsWith("--") ? getComputedStyle(document.documentElement).getPropertyValue(name).trim() : name;
@@ -123,7 +151,7 @@ function Scene({ t, map, cwd }: { t: Transcript; map: RipwireMap | null; cwd: st
     map.files.forEach((_, i) => mesh.setColorAt(i, colors.dim));
   }, [map, colors]);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
     const time = clock.getElapsedTime();
     const now = Date.now();
     const { t, agents, tools, lit } = live.current;
@@ -150,21 +178,34 @@ function Scene({ t, map, cwd }: { t: Transcript; map: RipwireMap | null; cwd: st
     const edges = new Map(t.edges.map((e) => [e.id, e]));
     let used = 0;
     for (const p of t.pulses) {
-      if (used >= POOL) break;
-      const k = (now - p.at - p.delay) / PULSE_MS;
+      if (used + COPIES.length > POOL * COPIES.length) break;
       const edge = edges.get(p.edgeId);
-      if (k < 0 || k > 1 || !edge) continue;
+      if (!edge || now < p.at + p.delay) continue;
       const [from, to] = p.reverse ? [edge.to, edge.from] : [edge.from, edge.to];
-      const a = where(from);
-      const b = where(to);
-      const dot = pulseRefs.current[used++];
-      if (!dot) continue;
-      dot.visible = true;
-      dot.position.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k + Math.sin(k * Math.PI) * 3, a[2] + (b[2] - a[2]) * k);
+      const curve = flight(new THREE.Vector3(...where(from)), new THREE.Vector3(...where(to)), p.id);
+      // Same rule as the 2D panel: crossing the whole map takes PULSE_MS, so no leg outlasts what the store schedules.
+      const ms = PULSE_MS * Math.min(1, Math.max(0.25, curve.v0.distanceTo(curve.v3) / (radius * 2)));
+      if (now > p.at + p.delay + COPIES[0].lag + ms) continue;
       if (!pulseColors.has(p.color)) pulseColors.set(p.color, themeColor(p.color));
-      (dot.material as THREE.MeshBasicMaterial).color.copy(pulseColors.get(p.color)!);
+      for (const c of COPIES) {
+        const plane = pulseRefs.current[used++];
+        if (!plane) continue;
+        const k = (now - p.at - p.delay - c.lag) / ms;
+        plane.visible = k >= 0 && k <= 1;
+        if (!plane.visible) continue;
+        const at = curve.getPoint(k);
+        const ahead = curve.getTangent(k);
+        const facing = camera.position.clone().sub(at);
+        facing.sub(ahead.clone().multiplyScalar(facing.dot(ahead))).normalize();
+        plane.quaternion.setFromRotationMatrix(tmp.m.makeBasis(ahead, facing.clone().cross(ahead), facing));
+        plane.position.copy(at);
+        plane.scale.setScalar(c.scale);
+        const mat = plane.material as THREE.MeshBasicMaterial;
+        mat.color.copy(pulseColors.get(p.color)!);
+        mat.opacity = c.alpha * (k < 0.9 ? 1 : (1 - k) / 0.1);
+      }
     }
-    for (let i = used; i < POOL; i++) if (pulseRefs.current[i]) pulseRefs.current[i]!.visible = false;
+    for (let i = used; i < POOL * COPIES.length; i++) if (pulseRefs.current[i]) pulseRefs.current[i]!.visible = false;
   });
 
   const hovered = hover !== null && map ? map.files[hover] : null;
@@ -229,10 +270,9 @@ function Scene({ t, map, cwd }: { t: Transcript; map: RipwireMap | null; cwd: st
         </group>
       ))}
 
-      {Array.from({ length: POOL }, (_, i) => (
-        <mesh key={i} ref={(el) => void (pulseRefs.current[i] = el)} visible={false}>
-          <sphereGeometry args={[1.4, 12, 12]} />
-          <meshBasicMaterial toneMapped={false} />
+      {Array.from({ length: POOL * COPIES.length }, (_, i) => (
+        <mesh key={i} ref={(el) => void (pulseRefs.current[i] = el)} geometry={PLANE} visible={false}>
+          <meshBasicMaterial toneMapped={false} transparent depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
       ))}
 

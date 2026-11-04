@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 // Concentric with the badge's rounded-[3px]: ring sits GAP px out, so its corner radius is 3 + GAP.
 const R = 3;
 const DOT = 3;
-const GAP = 0;
+const GAP = DOT / 4;
 const pos = (base: string, offset: number) => `calc(${base} + ${(offset - DOT / 2).toFixed(2)}px)`;
 const CORNERS = [
   { x: `${R}px`, y: `${R}px`, sx: -1, sy: -1 },
