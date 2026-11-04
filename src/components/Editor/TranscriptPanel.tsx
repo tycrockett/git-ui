@@ -896,7 +896,22 @@ export function TranscriptView({
       });
     return () => timers.forEach(clearTimeout);
   }, [done, parked]);
-  const shown = useRef({ agent: new Map<string, number>(), tool: new Map<string, number>(), file: new Map<string, number>() });
+  // In mini, a file joins the tool whose plane last landed on it.
+  const [pulled, setPulled] = useState<ReadonlyMap<string, string>>(new Map());
+  const pullSeen = useRef(new Set<number>());
+  useEffect(() => {
+    const column = new Map(t.nodes.map((n) => [n.id, n.column]));
+    const ends = new Map(t.edges.map((e) => [e.id, e]));
+    // Timers outlive re-runs on purpose: a pulse is only scheduled once, so clearing it would lose the pull.
+    for (const p of t.pulses) {
+      const e = ends.get(p.edgeId);
+      if (p.reverse || pullSeen.current.has(p.id) || !e || column.get(e.from) !== "tool" || column.get(e.to) !== "file") continue;
+      pullSeen.current.add(p.id);
+      const wait = p.at + p.delay + (flightMs.current.get(p.id) ?? PULSE_MS) - Date.now();
+      setTimeout(() => setPulled((m) => new Map(m).set(e.to, e.from)), Math.max(0, wait));
+    }
+  }, [t.pulses, t.edges, t.nodes]);
+  const shown =useRef({ agent: new Map<string, number>(), tool: new Map<string, number>(), file: new Map<string, number>() });
   const cols = useMemo(() => {
     const sorted = columns(t);
     const out = { ...sorted, agent: sorted.agent.filter((n) => !parked.has(n.id)), finished: sorted.agent.filter((n) => parked.has(n.id)) };
@@ -1254,7 +1269,7 @@ export function TranscriptView({
     };
     frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
-  }, [cols, measure]);
+  }, [cols, measure, pulled]);
 
   useEffect(() => {
     const root = box.current;
@@ -1394,6 +1409,9 @@ export function TranscriptView({
     );
   };
 
+  const toolIds = new Set(cols.tool.map((c) => c.id));
+  const loose = cols.file.filter((f) => !toolIds.has(pulled.get(f.id) ?? ""));
+
   if (empty)
     return (
       <div className="h-full flex items-center justify-center text-xs" style={{ color: "var(--theme-fg-muted)" }}>
@@ -1427,15 +1445,19 @@ export function TranscriptView({
               {cols.agent.map(miniTile)}
             </div>
           </div>
-          {/* Tools and files share one area, each kept in a cluster of its own. */}
+          {/* A file sits beside the tool that last landed on it; the rest keep a cluster of their own. */}
           <div data-scroll="mini" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-wrap content-start gap-6 p-5">
-            {COLUMNS.filter(({ key }) => key !== "agent").map(({ key }) =>
-              cols[key].length ? (
-                <div key={key} className="flex flex-wrap content-start gap-1.5">
-                  {cols[key].map(miniTile)}
-                </div>
-              ) : null,
-            )}
+            {cols.tool.length ? (
+              <div className="flex flex-wrap content-start gap-1.5">
+                {cols.tool.map((tool) => (
+                  <div key={tool.id} className="flex flex-wrap content-start gap-1.5">
+                    {miniTile(tool)}
+                    {cols.file.filter((f) => pulled.get(f.id) === tool.id).map(miniTile)}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {loose.length ? <div className="flex flex-wrap content-start gap-1.5">{loose.map(miniTile)}</div> : null}
           </div>
         </div>
       ) : (
