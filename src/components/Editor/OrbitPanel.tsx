@@ -21,15 +21,15 @@ function themeColor(v: string): THREE.Color {
   return new THREE.Color(raw || "#888");
 }
 
-function agentAt(i: number, time: number): V3 {
-  const r = 9 + i * 2.5;
-  const a = time * (0.35 / (1 + i * 0.25)) + i * 2.4;
-  return [Math.cos(a) * r, Math.sin(a * 0.7) * 1.5 + ((i % 3) - 1) * 2, Math.sin(a) * r];
+function agentAt(i: number): V3 {
+  const r = 16 + i * 1.5;
+  const a = i * 2.4;
+  return [Math.cos(a) * r, ((i % 3) - 1) * 3, Math.sin(a) * r];
 }
 
-function around(c: V3, i: number, time: number, r: number): V3 {
-  const a = time * 0.6 + i * 1.3;
-  return [c[0] + Math.cos(a) * r, c[1] + Math.sin(a * 1.3) * 0.8 + 1.5, c[2] + Math.sin(a) * r];
+function around(c: V3, i: number, r: number): V3 {
+  const a = i * 1.3;
+  return [c[0] + Math.cos(a) * r, c[1] + 1.5, c[2] + Math.sin(a) * r];
 }
 
 function Scene({ t, map, cwd }: { t: Transcript; map: RipwireMap | null; cwd: string }) {
@@ -71,15 +71,15 @@ function Scene({ t, map, cwd }: { t: Transcript; map: RipwireMap | null; cwd: st
   const live = useRef({ t, agents, tools, lit, offMap });
   live.current = { t, agents, tools, lit, offMap };
 
-  const where = (id: string, time: number): V3 => {
+  const where = (id: string): V3 => {
     const { t, agents, tools } = live.current;
     if (id === "main") return [0, 0, 0];
     const ai = agents.findIndex((n) => n.id === id);
-    if (ai >= 0) return agentAt(ai, time);
+    if (ai >= 0) return agentAt(ai);
     const ti = tools.findIndex((n) => n.id === id);
     if (ti >= 0) {
       const owner = t.edges.find((e) => e.to === id)?.from ?? "main";
-      return around(owner === id ? [0, 0, 0] : where(owner, time), ti, time, 4);
+      return around(owner === id ? [0, 0, 0] : where(owner), ti, 4);
     }
     const node = t.nodes.find((n) => n.id === id);
     if (node?.file) {
@@ -140,8 +140,8 @@ function Scene({ t, map, cwd }: { t: Transcript; map: RipwireMap | null; cwd: st
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
 
-    agents.forEach((_, i) => agentRefs.current[i]?.position.set(...agentAt(i, time)));
-    tools.forEach((n, i) => toolRefs.current[i]?.position.set(...where(n.id, time)));
+    agents.forEach((_, i) => agentRefs.current[i]?.position.set(...agentAt(i)));
+    tools.forEach((n, i) => toolRefs.current[i]?.position.set(...where(n.id)));
     sunHalo.current?.scale.setScalar(1 + Math.sin(time * 1.5) * 0.06);
 
     const edges = new Map(t.edges.map((e) => [e.id, e]));
@@ -152,8 +152,8 @@ function Scene({ t, map, cwd }: { t: Transcript; map: RipwireMap | null; cwd: st
       const edge = edges.get(p.edgeId);
       if (k < 0 || k > 1 || !edge) continue;
       const [from, to] = p.reverse ? [edge.to, edge.from] : [edge.from, edge.to];
-      const a = where(from, time);
-      const b = where(to, time);
+      const a = where(from);
+      const b = where(to);
       const dot = pulseRefs.current[used++];
       if (!dot) continue;
       dot.visible = true;
@@ -233,7 +233,7 @@ function Scene({ t, map, cwd }: { t: Transcript; map: RipwireMap | null; cwd: st
         </mesh>
       ))}
 
-      <OrbitControls makeDefault autoRotate autoRotateSpeed={0.25} enableDamping />
+      <OrbitControls makeDefault enableDamping />
     </>
   );
 }

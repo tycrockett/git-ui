@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const DOT = 2;
-const N = 4;
+const N = 6;
 const CORNERS = [0, N - 1, N * (N - 1), N * N - 1];
 const GRID = Array.from({ length: N * N }, (_, i) => i)
   .filter((i) => !CORNERS.includes(i))
@@ -40,9 +40,18 @@ export const PulseDots: React.FC<{ on: boolean; waiting?: boolean }> = ({ on, wa
     return () => clearTimeout(id);
   }, [exiting]);
 
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const svg = el?.parentElement?.querySelector(":scope > svg");
+    if (!el || !svg) return;
+    el.style.setProperty("--icon-mask", `url("data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}")`);
+    el.style.setProperty("--icon-size", `${svg.getAttribute("width")}px`);
+  }, [on]);
+
   if (!on && !exiting) return null;
   return (
-    <>
+    <span ref={ref} aria-hidden className={exiting ? "pulse-dots pulse-dots-out" : "pulse-dots"}>
       {GRID.map(([left, top, dx, dy], i) => {
         const t = timing[i];
         const style: React.CSSProperties = exiting
@@ -55,8 +64,8 @@ export const PulseDots: React.FC<{ on: boolean; waiting?: boolean }> = ({ on, wa
               background: wasWaiting ? WAITING_ORANGE : undefined,
             } as React.CSSProperties)
           : { left, top, animationDelay: t.animationDelay, animationDuration: t.animationDuration, background: waiting ? WAITING_ORANGE : undefined };
-        return <span key={i} aria-hidden className={exiting ? "pulse-dot pulse-dot-out" : "pulse-dot"} style={style} />;
+        return <span key={i} className="pulse-dot" style={style} />;
       })}
-    </>
+    </span>
   );
 };
