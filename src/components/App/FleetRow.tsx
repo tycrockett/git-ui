@@ -43,7 +43,7 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
       <div
         onClick={() => enterFleet()}
         title="Bolt — the board and your Bolt commands"
-        className="bolt-row relative mx-1 p-2 rounded-md cursor-pointer"
+        className="bolt-row mx-1 p-2 rounded-md cursor-pointer"
         style={{
           background: active ? "#5294b1" : "rgba(255, 255, 255, 0.035)",
           boxShadow: "0 1px 3px rgba(0, 0, 0, 0.35)",
@@ -51,20 +51,18 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
           "--chip-fg": "rgba(255, 255, 255, 0.72)",
         } as React.CSSProperties}
       >
-        {/* Own box for --pulse-color, or it would cascade into the Fleet chips' badges. */}
-        <span aria-hidden className="pointer-events-none absolute inset-0" style={{ "--pulse-color": ELECTRIC } as React.CSSProperties}>
-          <PulseDots on={jobs.length > 0} waiting={waiting} radius={6} />
-        </span>
         <div
-          className={`${loading ? "bolt-surge-loop" : active ? "bolt-surge" : ""} flex items-center gap-2.5 rounded-md px-2 py-1.5`}
+          className={`${loading ? "bolt-surge-loop" : active ? "bolt-surge" : ""} relative flex items-center gap-2.5 rounded-md px-2 py-1.5`}
           style={{
+            "--pulse-color": ELECTRIC,
             background: loading
               ? `linear-gradient(55deg, transparent 35%, rgba(255, 255, 255, 0.6) 50%, transparent 65%) -30% 0 / 250% 100% no-repeat, linear-gradient(55deg, #9be5ff, ${ELECTRIC})`
               : `linear-gradient(55deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%) -30% 0 / 250% 100% no-repeat, transparent`,
             color: loading ? ON_ELECTRIC : active ? "var(--theme-fg)" : "var(--theme-fg-muted)",
             fontWeight: active || loading ? 600 : undefined,
-          }}
+          } as React.CSSProperties}
         >
+          <PulseDots on={jobs.length > 0} waiting={waiting} radius={6} />
           <LightningIcon size={14} weight="fill" className={`flex-shrink-0 ${loading ? "bolt-strike" : ""}`} style={loading ? undefined : { color: "rgba(92, 211, 255, 0.7)" }} />
           <span className="truncate text-sm font-bold" style={loading ? undefined : { color: "#fff" }}>Bolt</span>
           {jobs.length === 0 && (
