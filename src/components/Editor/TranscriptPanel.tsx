@@ -903,15 +903,22 @@ export function TranscriptView({
   useEffect(() => {
     const column = new Map(t.nodes.map((n) => [n.id, n.column]));
     const ends = new Map(t.edges.map((e) => [e.id, e]));
+    const pull = (e: Transcript["edges"][number]) => column.get(e.from) === "tool" && column.get(e.to) === "file";
+    const flying = new Set(t.pulses.map((p) => p.edgeId));
+    for (const c of Object.values(t.calls)) for (const f of c.files ?? []) flying.add(f);
+    // Replayed history and finished calls never fly to the file, so their files join their tool at once.
+    const now = t.edges.filter((e) => pull(e) && !flying.has(e.id) && !pulled.has(e.to));
+    if (now.length) setPulled((m) => new Map([...m, ...now.map((e) => [e.to, e.from] as const)]));
     // Timers outlive re-runs on purpose: a pulse is only scheduled once, so clearing it would lose the pull.
     for (const p of t.pulses) {
       const e = ends.get(p.edgeId);
-      if (p.reverse || pullSeen.current.has(p.id) || !e || column.get(e.from) !== "tool" || column.get(e.to) !== "file") continue;
+      if (pullSeen.current.has(p.id) || !e || !pull(e)) continue;
       pullSeen.current.add(p.id);
-      const wait = p.at + p.delay + (flightMs.current.get(p.id) ?? PULSE_MS) - Date.now();
+      // A write lands on the file; a read's answer leaves from it.
+      const wait = p.at + p.delay + (p.reverse ? 0 : (flightMs.current.get(p.id) ?? PULSE_MS)) - Date.now();
       setTimeout(() => setPulled((m) => new Map(m).set(e.to, e.from)), Math.max(0, wait));
     }
-  }, [t.pulses, t.edges, t.nodes]);
+  }, [t.pulses, t.edges, t.nodes, t.calls, pulled]);
   const shown =useRef({ agent: new Map<string, number>(), tool: new Map<string, number>(), file: new Map<string, number>() });
   const cols = useMemo(() => {
     const sorted = columns(t);
