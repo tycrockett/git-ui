@@ -4,11 +4,12 @@ import {
   toLspPosition,
   toMonacoRange,
 } from "./lspClient";
+import { pathOfModel } from "../mcpSelection";
 
 const registeredLanguages = new Set<string>();
 
-function filePathToUri(filePath: string): string {
-  return `file://${filePath}`;
+function docUri(model: monacoTypes.editor.ITextModel): string {
+  return `file://${pathOfModel(model.uri) ?? model.uri.path}`;
 }
 
 export function registerLspProviders(m: typeof monacoTypes, language: string) {
@@ -23,7 +24,7 @@ export function registerLspProviders(m: typeof monacoTypes, language: string) {
     provideCompletionItems: async (model, position) => {
       try {
         const result = await window.lsp.request(serverId, "textDocument/completion", {
-          textDocument: { uri: filePathToUri(model.uri.path) },
+          textDocument: { uri: docUri(model) },
           position: toLspPosition(position.lineNumber, position.column),
         });
 
@@ -62,7 +63,7 @@ export function registerLspProviders(m: typeof monacoTypes, language: string) {
     provideHover: async (model, position) => {
       try {
         const result = await window.lsp.request(serverId, "textDocument/hover", {
-          textDocument: { uri: filePathToUri(model.uri.path) },
+          textDocument: { uri: docUri(model) },
           position: toLspPosition(position.lineNumber, position.column),
         });
 
@@ -97,7 +98,7 @@ export function registerLspProviders(m: typeof monacoTypes, language: string) {
     provideDefinition: async (model, position) => {
       try {
         const result = await window.lsp.request(serverId, "textDocument/definition", {
-          textDocument: { uri: filePathToUri(model.uri.path) },
+          textDocument: { uri: docUri(model) },
           position: toLspPosition(position.lineNumber, position.column),
         });
 
@@ -119,7 +120,7 @@ export function registerLspProviders(m: typeof monacoTypes, language: string) {
     provideReferences: async (model, position, context) => {
       try {
         const result = await window.lsp.request(serverId, "textDocument/references", {
-          textDocument: { uri: filePathToUri(model.uri.path) },
+          textDocument: { uri: docUri(model) },
           position: toLspPosition(position.lineNumber, position.column),
           context: { includeDeclaration: context.includeDeclaration },
         });
@@ -141,7 +142,7 @@ export function registerLspProviders(m: typeof monacoTypes, language: string) {
     provideRenameEdits: async (model, position, newName) => {
       try {
         const result = await window.lsp.request(serverId, "textDocument/rename", {
-          textDocument: { uri: filePathToUri(model.uri.path) },
+          textDocument: { uri: docUri(model) },
           position: toLspPosition(position.lineNumber, position.column),
           newName,
         });
@@ -173,7 +174,7 @@ export function registerLspProviders(m: typeof monacoTypes, language: string) {
     provideCodeActions: async (model, range) => {
       try {
         const result = await window.lsp.request(serverId, "textDocument/codeAction", {
-          textDocument: { uri: filePathToUri(model.uri.path) },
+          textDocument: { uri: docUri(model) },
           range: {
             start: toLspPosition(range.startLineNumber, range.startColumn),
             end: toLspPosition(range.endLineNumber, range.endColumn),
