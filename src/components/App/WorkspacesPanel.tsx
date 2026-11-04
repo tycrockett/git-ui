@@ -9,7 +9,6 @@ import type { PrInfo } from "../../services/git/gitUtils";
 import { TerminalSendBar } from "./TerminalSendBar";
 import { TerminalChip } from "./TerminalChip";
 import { PulseDots } from "../PulseDots";
-import { DotField } from "./DotField";
 import { FleetRow } from "./FleetRow";
 import { composeRequestAtom, hubTargetsAtom } from "../../stores/fleetStore";
 import {
@@ -99,13 +98,6 @@ const sharedColor = <T extends { color?: string }>(rows: T[]): string | undefine
 
 // `of` reads as "n of x" — a collapsed group drawing only its chipped cards owes
 // you both numbers, or the badge looks like the group shrank.
-// Solider than the transcript cards, so the dot field behind doesn't wash them out.
-const PANEL_TOKENS = {
-  ...TOKENS,
-  "--tx-card": "color-mix(in srgb, var(--theme-bg-surface) 90%, var(--theme-fg))",
-  "--tx-card-hover": "color-mix(in srgb, var(--theme-bg-surface) 85%, var(--theme-fg))",
-} as React.CSSProperties;
-
 const CountBadge = ({ count, of, color }: { count: number; of?: number; color?: string }) => (
   <span
     className="flex-shrink-0 rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums"
@@ -840,7 +832,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       <div
         key={tab.path}
         data-tab-path={tab.path}
-        data-tab-color={tabColor || undefined}
         data-tab-group={isPinned ? "pinned" : (groupKey(tab, groups) ?? "tab")}
         data-hint-primary=""
         draggable
@@ -908,9 +899,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   };
 
   return (
-    <div className="relative isolate flex flex-col h-full" data-hint-group="workspaces" style={PANEL_TOKENS}>
+    <div className="flex flex-col h-full" data-hint-group="workspaces" style={TOKENS}>
       <style>{STYLES}</style>
-      <DotField />
       {/* Outside the scroll container, like TerminalSendBar below it, or it scrolls away. */}
       <FleetRow>
         <AnimatedChipList
