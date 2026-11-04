@@ -62,6 +62,9 @@ const ROWS = 3;
 const tilePx = () => 3 * parseFloat(getComputedStyle(document.documentElement).fontSize);
 // Room right of each agent card for its dot cluster.
 const DOTS = 56;
+// Main's card width in mini; its height is half, like the full view's.
+const MINI_BIG = 180;
+const MINI_GAP = 56;
 // Tightest an overflowing agent column may stack over the one before it.
 const MIN_STEP = 32;
 
@@ -855,6 +858,7 @@ export function TranscriptView({
   // Cards are sized so exactly ROWS lines fill a band's height, then each line shows as many as fit across.
   const [mini, setMini] = useState(true);
   const [grid, setGrid] = useState({ w: 180, wide: 216, h: 90, big: 224, room: 480, across: { agent: 2, tool: 2, file: 2 } });
+  const big = mini ? MINI_BIG : grid.big;
   const slot = grid.w + DOTS;
   const squeeze = Math.max(grid.across.agent, 1 + Math.floor(Math.max(0, grid.room - slot) / MIN_STEP));
   const fit = (key: Band) => ROWS * (key === "agent" ? squeeze : grid.across[key]);
@@ -1091,7 +1095,7 @@ export function TranscriptView({
   }, []);
   // The dots cluster by a tiny force sim: a spring to a point under main or right of an agent, pushing each other apart.
   const sim = useRef(new Map<string, { owner: string; x: number; y: number; vx: number; vy: number }>());
-  const size = (owner: string) => (owner === "main" ? { w: grid.big, h: grid.big / 2 } : mini ? { w: tilePx(), h: tilePx() } : { w: grid.w, h: grid.h });
+  const size = (owner: string) => (owner === "main" ? { w: big, h: big / 2 } : mini ? { w: tilePx(), h: tilePx() } : { w: grid.w, h: grid.h });
   const placers = useRef(new Map<string, (p: Point) => void>());
   const place = useCallback((id: string, fn: ((p: Point) => void) | null) => {
     if (fn) placers.current.set(id, fn);
@@ -1377,7 +1381,7 @@ export function TranscriptView({
       {dotsOf(c.id)}
     </div>
   );
-  const fanAcross = Math.max(1, Math.floor((grid.across.agent * (grid.w + 8)) / (grid.big + 8)));
+  const fanAcross = Math.max(1, Math.floor((grid.across.agent * (grid.w + 8)) / (big + 8)));
   const fanRows = Math.ceil(cols.finished.length / fanAcross);
 
   const rootColumn = (
@@ -1385,20 +1389,20 @@ export function TranscriptView({
       {/* Sized to the whole fan while open, so the gaps between fanned cards don't close it. */}
       <div
         className={`absolute left-0 top-0 [&_.transcript-card>*]:transition-opacity ${fanned ? "z-20" : "z-0 [&_.transcript-card>*]:opacity-0"}`}
-        style={fanned ? { width: (grid.big + 8) * (fanAcross + 1), height: (grid.big / 2 + 8) * fanRows } : undefined}
+        style={fanned ? { width: (big + 8) * (fanAcross + 1), height: (big / 2 + 8) * fanRows } : undefined}
       >
         {cols.finished.map((c, i) => (
           <div
             key={c.id}
             className="absolute left-0 top-0 [&>*]:w-full [&>*]:h-full"
             style={{
-              width: grid.big,
-              height: grid.big / 2,
+              width: big,
+              height: big / 2,
               zIndex: cols.finished.length - i,
               transition: "transform 300ms cubic-bezier(.2,.8,.2,1), opacity 300ms",
               opacity: fanned || i < 2 ? 1 : 0,
               transform: fanned
-                ? `translate(${(grid.big + 8) * (1 + (i % fanAcross))}px, ${(grid.big / 2 + 8) * Math.floor(i / fanAcross)}px)`
+                ? `translate(${(big + 8) * (1 + (i % fanAcross))}px, ${(big / 2 + 8) * Math.floor(i / fanAcross)}px)`
                 : `translate(${Math.min(i + 1, 2) * 4}px, ${Math.min(i + 1, 2) * 4}px)`,
             }}
           >
@@ -1406,7 +1410,7 @@ export function TranscriptView({
           </div>
         ))}
       </div>
-      <div className="relative z-[1] [&>*]:w-(--big) [&>*]:h-[calc(var(--big)/2)]" style={{ "--big": `${grid.big}px` } as React.CSSProperties}>
+      <div className="relative z-[1] [&>*]:w-(--big) [&>*]:h-[calc(var(--big)/2)]" style={{ "--big": `${big}px` } as React.CSSProperties}>
         {card(cols.root)}
       </div>
       {dotsOf("main")}
@@ -1467,13 +1471,15 @@ export function TranscriptView({
       )}
       {mini ? (
         <div className="relative flex-1 flex flex-col min-h-0 min-w-0" style={band("var(--tx-agent)")}>
-          {/* Bottom padding leaves room for main's dots, which hang below its card. */}
-          <div className="flex flex-row gap-4 pl-8 pr-5 pt-5 items-start shrink-0" style={{ paddingBottom: 56 }}>
+          {/* MINI_GAP leaves room for main's dots, which hang below its card. */}
+          <div className="flex flex-col pl-8 pr-5 pt-5 items-start shrink-0" style={{ gap: MINI_GAP, paddingBottom: MINI_GAP }}>
             {rootColumn}
-            {/* Padded out by the glow's reach and pulled back by the same margin, so a pulsing card isn't clipped at the edge. */}
-            <div data-scroll="mini-agent" className="relative z-[2] flex-1 min-w-0 -m-3 p-3 overflow-hidden flex flex-wrap content-start gap-1.5" style={{ maxHeight: `calc(${grid.big / 2}px + 1.5rem)` }}>
-              {cols.agent.map(miniTile)}
-            </div>
+            {cols.agent.length > 0 && (
+              /* Padded out by the glow's reach and pulled back by the same margin, so a pulsing card isn't clipped at the edge. */
+              <div data-scroll="mini-agent" className="relative z-[2] self-stretch -m-3 p-3 overflow-hidden flex flex-wrap content-start gap-1.5">
+                {cols.agent.map(miniTile)}
+              </div>
+            )}
           </div>
           <div data-scroll="mini" className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-row items-start gap-1.5 mx-5 mb-2 p-3">
             {cols.tool.slice(0, miniFit.across).map((tool) => (
