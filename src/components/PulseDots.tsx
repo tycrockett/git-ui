@@ -45,7 +45,11 @@ export const PulseDots: React.FC<{ on: boolean; waiting?: boolean }> = ({ on, wa
     const el = ref.current;
     const svg = el?.parentElement?.querySelector(":scope > svg");
     if (!el || !svg) return;
-    el.style.setProperty("--icon-mask", `url("data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}")`);
+    const bold = svg.cloneNode(true) as SVGElement;
+    bold.setAttribute("stroke", "#000");
+    bold.setAttribute("stroke-width", "24");
+    bold.setAttribute("stroke-linejoin", "round");
+    el.style.setProperty("--icon-mask", `url("data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(bold))}")`);
     el.style.setProperty("--icon-size", `${svg.getAttribute("width")}px`);
   }, [on]);
 
