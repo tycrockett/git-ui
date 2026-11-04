@@ -257,6 +257,11 @@ body,
 }
 
 /* A keyframe, not a transition: opacity was owned by pulseDot, so a transition has nothing to start from and snaps to 0. */
+@keyframes dotFieldPulse {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 1; }
+}
+
 @keyframes dotSpotPulse {
   0%, 100% { opacity: 0.55; }
   50%      { opacity: 1; }
