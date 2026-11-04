@@ -3,6 +3,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { LightningIcon, SpinnerIcon } from "@phosphor-icons/react";
 import { liveColumnsDirAtom, FLEET_DIR } from "../../stores/editorStore";
 import { enterFleetAtom, hubThreadAtom } from "../../stores/fleetStore";
+import { PulseDots } from "../PulseDots";
 
 const ELECTRIC = "#5cd3ff";
 const STRIKE = `@media (prefers-reduced-motion: no-preference) {
@@ -42,7 +43,7 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
       <div
         onClick={() => enterFleet()}
         title="Bolt — the board and your Bolt commands"
-        className="bolt-row mx-1 p-2 rounded-md cursor-pointer"
+        className="bolt-row relative mx-1 p-2 rounded-md cursor-pointer"
         style={{
           background: active ? "#5294b1" : "rgba(255, 255, 255, 0.035)",
           boxShadow: "0 1px 3px rgba(0, 0, 0, 0.35)",
@@ -50,6 +51,10 @@ export const FleetRow: React.FC<{ children?: React.ReactNode }> = ({ children })
           "--chip-fg": "rgba(255, 255, 255, 0.72)",
         } as React.CSSProperties}
       >
+        {/* Own box for --pulse-color, or it would cascade into the Fleet chips' badges. */}
+        <span aria-hidden className="pointer-events-none absolute inset-0" style={{ "--pulse-color": ELECTRIC } as React.CSSProperties}>
+          <PulseDots on={jobs.length > 0} waiting={waiting} radius={6} />
+        </span>
         <div
           className={`${loading ? "bolt-surge-loop" : active ? "bolt-surge" : ""} flex items-center gap-2.5 rounded-md px-2 py-1.5`}
           style={{
