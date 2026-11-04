@@ -1,28 +1,13 @@
 import React, { useEffect, useState } from "react";
 
-// Concentric with the badge's rounded-[3px]: ring sits GAP px out, so its corner radius is 3 + GAP.
-const R = 3;
-const DOT = 3;
-const GAP = DOT / 2;
-const pos = (base: string, offset: number) => `calc(${base} + ${(offset - DOT / 2).toFixed(2)}px)`;
-const CORNERS = [
-  { x: `${R}px`, y: `${R}px`, sx: -1, sy: -1 },
-  { x: `100% - ${R}px`, y: `${R}px`, sx: 1, sy: -1 },
-  { x: `100% - ${R}px`, y: `100% - ${R}px`, sx: 1, sy: 1 },
-  { x: `${R}px`, y: `100% - ${R}px`, sx: -1, sy: 1 },
-];
-const RING = [
-  ...CORNERS.flatMap(({ x, y, sx, sy }) =>
-    [0, 30, 60, 90].map((deg) => {
-      const a = (deg * Math.PI) / 180;
-      return [pos(x, sx * (R + GAP) * Math.cos(a)), pos(y, sy * (R + GAP) * Math.sin(a)), sx * Math.cos(a), sy * Math.sin(a)] as const;
-    }),
-  ),
-  [pos("50%", 0), pos("0px", -GAP), 0, -1] as const,
-  [pos("50%", 0), pos("100%", GAP), 0, 1] as const,
-  [pos("0px", -GAP), pos("50%", 0), -1, 0] as const,
-  [pos("100%", GAP), pos("50%", 0), 1, 0] as const,
-];
+const DOT = 2;
+const N = 4;
+const GRID = Array.from({ length: N * N }, (_, i) => {
+  const fx = ((i % N) + 0.5) / N;
+  const fy = (Math.floor(i / N) + 0.5) / N;
+  const len = Math.hypot(fx - 0.5, fy - 0.5);
+  return [`calc(${fx * 100}% - ${DOT / 2}px)`, `calc(${fy * 100}% - ${DOT / 2}px)`, (fx - 0.5) / len, (fy - 0.5) / len] as const;
+});
 
 export const WAITING_ORANGE = "#f0883e";
 
@@ -30,7 +15,7 @@ const EXIT_MS = 900;
 
 export const PulseDots: React.FC<{ on: boolean; waiting?: boolean }> = ({ on, waiting }) => {
   const [timing] = useState(() =>
-    RING.map(() => ({
+    GRID.map(() => ({
       animationDelay: `${-Math.random() * 2.4}s`,
       animationDuration: `${1.2 + Math.random() * 1.2}s`,
       exitDelay: Math.random() * 60,
@@ -55,7 +40,7 @@ export const PulseDots: React.FC<{ on: boolean; waiting?: boolean }> = ({ on, wa
   if (!on && !exiting) return null;
   return (
     <>
-      {RING.map(([left, top, dx, dy], i) => {
+      {GRID.map(([left, top, dx, dy], i) => {
         const t = timing[i];
         const style: React.CSSProperties = exiting
           ? ({
@@ -67,7 +52,7 @@ export const PulseDots: React.FC<{ on: boolean; waiting?: boolean }> = ({ on, wa
               background: wasWaiting ? WAITING_ORANGE : undefined,
             } as React.CSSProperties)
           : { left, top, animationDelay: t.animationDelay, animationDuration: t.animationDuration, background: waiting ? WAITING_ORANGE : undefined };
-        return <span key={i} aria-hidden className="pulse-dot" style={style} />;
+        return <span key={i} aria-hidden className={exiting ? "pulse-dot pulse-dot-out" : "pulse-dot"} style={style} />;
       })}
     </>
   );
