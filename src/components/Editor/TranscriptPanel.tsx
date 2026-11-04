@@ -919,7 +919,16 @@ export function TranscriptView({
       setTimeout(() => setPulled((m) => new Map(m).set(e.to, e.from)), Math.max(0, wait));
     }
   }, [t.pulses, t.edges, t.nodes, t.calls, pulled]);
-  const shown =useRef({ agent: new Map<string, number>(), tool: new Map<string, number>(), file: new Map<string, number>() });
+  // Tiles that fit across the mini tools area, so each tool's row shows only its newest files.
+  const [miniAcross, setMiniAcross] = useState(1);
+  useEffect(() => {
+    const row = mini ? box.current?.querySelector<HTMLElement>('[data-scroll="mini"]') : null;
+    if (!row) return;
+    const ro = new ResizeObserver(() => setMiniAcross(Math.max(1, Math.floor((row.clientWidth + 6) / (48 + 6)))));
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, [mini, empty]);
+  const shown = useRef({ agent: new Map<string, number>(), tool: new Map<string, number>(), file: new Map<string, number>() });
   const cols = useMemo(() => {
     const sorted = columns(t);
     const out = { ...sorted, agent: sorted.agent.filter((n) => !parked.has(n.id)), finished: sorted.agent.filter((n) => parked.has(n.id)) };
@@ -1417,8 +1426,11 @@ export function TranscriptView({
     );
   };
 
-  const toolIds = new Set(cols.tool.map((c) => c.id));
-  const loose = cols.file.filter((f) => !toolIds.has(pulled.get(f.id) ?? ""));
+  const filesOf = (tool: string) =>
+    cols.file
+      .filter((f) => pulled.get(f.id) === tool)
+      .sort((a, b) => (t.touched[b.id] ?? 0) - (t.touched[a.id] ?? 0))
+      .slice(0, miniAcross - 1);
 
   if (empty)
     return (
@@ -1453,16 +1465,10 @@ export function TranscriptView({
               {cols.agent.map(miniTile)}
             </div>
           </div>
-          {/* Newest tool first, so the rows past MINI_ROWS that get clipped are the oldest. */}
-          <div
-            data-scroll="mini"
-            className="flex-1 min-h-0 self-start overflow-hidden flex flex-col gap-1.5 m-5"
-            style={{ maxHeight: MINI_ROWS * 48 + (MINI_ROWS - 1) * 6 }}
-          >
-            {loose.length ? <div className="flex flex-wrap gap-1.5 shrink-0">{loose.map(miniTile)}</div> : null}
-            {cols.tool.map((tool) => (
-              <div key={tool.id} className="flex flex-wrap gap-1.5 shrink-0">
-                {[tool, ...cols.file.filter((f) => pulled.get(f.id) === tool.id)].map(miniTile)}
+          <div data-scroll="mini" className="flex-1 min-w-0 min-h-0 self-start overflow-hidden flex flex-col gap-1.5 m-5">
+            {cols.tool.slice(0, MINI_ROWS).map((tool) => (
+              <div key={tool.id} className="flex gap-1.5 shrink-0">
+                {[tool, ...filesOf(tool.id)].map(miniTile)}
               </div>
             ))}
           </div>
