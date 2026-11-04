@@ -27,9 +27,9 @@ function agentAt(i: number): V3 {
   return [Math.cos(a) * r, ((i % 3) - 1) * 3, Math.sin(a) * r];
 }
 
-function around(c: V3, i: number, r: number): V3 {
-  const a = i * 1.3;
-  return [c[0] + Math.cos(a) * r, c[1] + 1.5, c[2] + Math.sin(a) * r];
+function around(c: V3, k: number, n: number, r: number): V3 {
+  const a = (k / n) * Math.PI * 2;
+  return [c[0] + Math.cos(a) * r, c[1] + 1.5 + (k % 2) * 2.5, c[2] + Math.sin(a) * r];
 }
 
 function Scene({ t, map, cwd }: { t: Transcript; map: RipwireMap | null; cwd: string }) {
@@ -76,10 +76,13 @@ function Scene({ t, map, cwd }: { t: Transcript; map: RipwireMap | null; cwd: st
     if (id === "main") return [0, 0, 0];
     const ai = agents.findIndex((n) => n.id === id);
     if (ai >= 0) return agentAt(ai);
-    const ti = tools.findIndex((n) => n.id === id);
-    if (ti >= 0) {
-      const owner = t.edges.find((e) => e.to === id)?.from ?? "main";
-      return around(owner === id ? [0, 0, 0] : where(owner), ti, 4);
+    if (tools.some((n) => n.id === id)) {
+      const ownerOf = (tid: string) => t.edges.find((e) => e.to === tid)?.from ?? "main";
+      const owner = ownerOf(id);
+      const siblings = tools.filter((n) => ownerOf(n.id) === owner);
+      const k = siblings.findIndex((n) => n.id === id);
+      // The sun's halo has radius 4.6, so main's cards need a wider ring than an agent's.
+      return around(owner === id ? [0, 0, 0] : where(owner), k, siblings.length, owner === "main" ? 6 + siblings.length : 3 + siblings.length);
     }
     const node = t.nodes.find((n) => n.id === id);
     if (node?.file) {
@@ -228,7 +231,7 @@ function Scene({ t, map, cwd }: { t: Transcript; map: RipwireMap | null; cwd: st
 
       {Array.from({ length: POOL }, (_, i) => (
         <mesh key={i} ref={(el) => void (pulseRefs.current[i] = el)} visible={false}>
-          <sphereGeometry args={[0.45, 10, 10]} />
+          <sphereGeometry args={[1.4, 12, 12]} />
           <meshBasicMaterial toneMapped={false} />
         </mesh>
       ))}
