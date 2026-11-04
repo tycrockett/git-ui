@@ -66,9 +66,7 @@ export const PulseDots: React.FC<{ on: boolean; waiting?: boolean }> = ({ on, wa
               animation: `pulseDotOut ${t.exitDuration}ms cubic-bezier(.15,.7,.3,1) ${t.exitDelay}ms both`,
               background: wasWaiting ? WAITING_ORANGE : undefined,
             } as React.CSSProperties)
-          : waiting
-            ? { left, top, animation: "none", opacity: 1, background: WAITING_ORANGE }
-            : { left, top, animationDelay: t.animationDelay, animationDuration: t.animationDuration };
+          : { left, top, animationDelay: t.animationDelay, animationDuration: t.animationDuration, background: waiting ? WAITING_ORANGE : undefined };
         return <span key={i} aria-hidden className="pulse-dot" style={style} />;
       })}
     </>

@@ -9,6 +9,7 @@ import type { PrInfo } from "../../services/git/gitUtils";
 import { TerminalSendBar } from "./TerminalSendBar";
 import { TerminalChip } from "./TerminalChip";
 import { PulseDots } from "../PulseDots";
+import { DotField } from "./DotField";
 import { FleetRow } from "./FleetRow";
 import { composeRequestAtom, hubTargetsAtom } from "../../stores/fleetStore";
 import {
@@ -832,6 +833,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       <div
         key={tab.path}
         data-tab-path={tab.path}
+        data-tab-color={tabColor || undefined}
         data-tab-group={isPinned ? "pinned" : (groupKey(tab, groups) ?? "tab")}
         data-hint-primary=""
         draggable
@@ -898,7 +900,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full" data-hint-group="workspaces">
+    <div className="relative isolate flex flex-col h-full" data-hint-group="workspaces">
+      <DotField />
       {/* Outside the scroll container, like TerminalSendBar below it, or it scrolls away. */}
       <FleetRow>
         <AnimatedChipList
