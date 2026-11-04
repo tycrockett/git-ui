@@ -59,6 +59,8 @@ import {
 
 const ROWS = 3;
 const MINI_ROWS = 5;
+// Tailwind's w-12 tile in px; the root font-size is 75%, so rem-based sizes are read, not assumed.
+const tilePx = () => 3 * parseFloat(getComputedStyle(document.documentElement).fontSize);
 // Room right of each agent card for its dot cluster.
 const DOTS = 56;
 // Tightest an overflowing agent column may stack over the one before it.
@@ -919,12 +921,19 @@ export function TranscriptView({
       setTimeout(() => setPulled((m) => new Map(m).set(e.to, e.from)), Math.max(0, wait));
     }
   }, [t.pulses, t.edges, t.nodes, t.calls, pulled]);
-  // Tiles that fit across the mini tools area, so each tool's row shows only its newest files.
-  const [miniAcross, setMiniAcross] = useState(1);
+  // Tiles that fit in the mini tools area: one column per tool, its newest files down to the bottom.
+  const [miniFit, setMiniFit] = useState({ across: 1, down: 1 });
   useEffect(() => {
     const row = mini ? box.current?.querySelector<HTMLElement>('[data-scroll="mini"]') : null;
     if (!row) return;
-    const ro = new ResizeObserver(() => setMiniAcross(Math.max(1, Math.floor((row.clientWidth - 24 + 6) / (48 + 6)))));
+    const ro = new ResizeObserver(() => {
+      const style = getComputedStyle(row);
+      const gap = parseFloat(style.columnGap) || 0;
+      const wide = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const tall = row.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const fit = (room: number) => Math.max(1, Math.floor((room + gap) / (tilePx() + gap)));
+      setMiniFit({ across: fit(wide), down: Math.min(MINI_ROWS, fit(tall)) });
+    });
     ro.observe(row);
     return () => ro.disconnect();
   }, [mini, empty]);
@@ -1083,7 +1092,7 @@ export function TranscriptView({
   }, []);
   // The dots cluster by a tiny force sim: a spring to a point under main or right of an agent, pushing each other apart.
   const sim = useRef(new Map<string, { owner: string; x: number; y: number; vx: number; vy: number }>());
-  const size = (owner: string) => (owner === "main" ? { w: grid.big, h: grid.big / 2 } : mini ? { w: 48, h: 48 } : { w: grid.w, h: grid.h });
+  const size = (owner: string) => (owner === "main" ? { w: grid.big, h: grid.big / 2 } : mini ? { w: tilePx(), h: tilePx() } : { w: grid.w, h: grid.h });
   const placers = useRef(new Map<string, (p: Point) => void>());
   const place = useCallback((id: string, fn: ((p: Point) => void) | null) => {
     if (fn) placers.current.set(id, fn);
@@ -1430,7 +1439,7 @@ export function TranscriptView({
     cols.file
       .filter((f) => pulled.get(f.id) === tool)
       .sort((a, b) => (t.touched[b.id] ?? 0) - (t.touched[a.id] ?? 0))
-      .slice(0, miniAcross - 1);
+      .slice(0, miniFit.down - 1);
 
   if (empty)
     return (
@@ -1458,17 +1467,18 @@ export function TranscriptView({
         </div>
       )}
       {mini ? (
-        <div className="relative flex-1 flex flex-row min-h-0 min-w-0" style={band("var(--tx-agent)")}>
-          <div className="flex flex-col gap-4 pl-8 pr-3 shrink-0 items-start py-5 min-h-0" style={{ width: grid.big + 44 }}>
+        <div className="relative flex-1 flex flex-col min-h-0 min-w-0" style={band("var(--tx-agent)")}>
+          {/* Bottom padding leaves room for main's dots, which hang below its card. */}
+          <div className="flex flex-row gap-4 pl-8 pr-5 pt-5 items-start shrink-0" style={{ paddingBottom: 56 }}>
             {rootColumn}
             {/* Padded out by the glow's reach and pulled back by the same margin, so a pulsing card isn't clipped at the edge. */}
-            <div data-scroll="mini-agent" className="relative z-[2] flex-1 min-h-0 w-[calc(100%+24px)] -m-3 p-3 overflow-hidden flex flex-wrap content-start gap-1.5" style={{ maxHeight: MINI_ROWS * 48 + (MINI_ROWS - 1) * 6 + 24 }}>
+            <div data-scroll="mini-agent" className="relative z-[2] flex-1 min-w-0 -m-3 p-3 overflow-hidden flex flex-wrap content-start gap-1.5" style={{ maxHeight: `calc(${grid.big / 2}px + 1.5rem)` }}>
               {cols.agent.map(miniTile)}
             </div>
           </div>
-          <div data-scroll="mini" className="flex-1 min-w-0 min-h-0 self-start overflow-hidden flex flex-col gap-1.5 m-2 p-3">
-            {cols.tool.slice(0, MINI_ROWS).map((tool) => (
-              <div key={tool.id} className="flex gap-1.5 shrink-0">
+          <div data-scroll="mini" className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-row items-start gap-1.5 mx-5 mb-2 p-3">
+            {cols.tool.slice(0, miniFit.across).map((tool) => (
+              <div key={tool.id} className="flex flex-col gap-1.5 shrink-0">
                 {[tool, ...filesOf(tool.id)].map(miniTile)}
               </div>
             ))}
