@@ -853,7 +853,7 @@ export function TranscriptView({
   const dotEls = useRef(new Map<string, HTMLElement>());
   const [dotAt, setDotAt] = useState(new Map<string, Point>());
   // Cards are sized so exactly ROWS lines fill a band's height, then each line shows as many as fit across.
-  const [mini, setMini] = useState(false);
+  const [mini, setMini] = useState(true);
   const [grid, setGrid] = useState({ w: 180, wide: 216, h: 90, big: 224, room: 480, across: { agent: 2, tool: 2, file: 2 } });
   const slot = grid.w + DOTS;
   const squeeze = Math.max(grid.across.agent, 1 + Math.floor(Math.max(0, grid.room - slot) / MIN_STEP));
