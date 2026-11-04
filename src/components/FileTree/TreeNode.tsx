@@ -15,10 +15,11 @@ import {
   GearSixIcon,
   BracketsSquareIcon,
   ArrowBendUpRightIcon,
+  type Icon,
 } from "@phosphor-icons/react";
 import { StackCaret } from "../StackCaret";
 
-const EXT_ICON_MAP: Record<string, React.ElementType> = {
+const EXT_ICON_MAP: Record<string, Icon> = {
   ts: FileTsIcon,
   tsx: FileTsIcon,
   js: FileJsIcon,
@@ -61,7 +62,7 @@ const CONFIG_FILES = new Set([
   "forge.config.js",
 ]);
 
-function getFileIcon(name: string): React.ElementType {
+function getFileIcon(name: string): Icon {
   if (CONFIG_FILES.has(name)) return GearSixIcon;
   const ext = name.split(".").pop()?.toLowerCase() || "";
   return EXT_ICON_MAP[ext] || FileIcon;

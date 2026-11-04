@@ -2,12 +2,15 @@ import React, { useEffect, useState } from "react";
 
 const DOT = 2;
 const N = 4;
-const GRID = Array.from({ length: N * N }, (_, i) => {
-  const fx = ((i % N) + 0.5) / N;
-  const fy = (Math.floor(i / N) + 0.5) / N;
-  const len = Math.hypot(fx - 0.5, fy - 0.5);
-  return [`calc(${fx * 100}% - ${DOT / 2}px)`, `calc(${fy * 100}% - ${DOT / 2}px)`, (fx - 0.5) / len, (fy - 0.5) / len] as const;
-});
+const CORNERS = [0, N - 1, N * (N - 1), N * N - 1];
+const GRID = Array.from({ length: N * N }, (_, i) => i)
+  .filter((i) => !CORNERS.includes(i))
+  .map((i) => {
+    const fx = ((i % N) + 0.5) / N;
+    const fy = (Math.floor(i / N) + 0.5) / N;
+    const len = Math.hypot(fx - 0.5, fy - 0.5);
+    return [`calc(${fx * 100}% - ${DOT / 2}px)`, `calc(${fy * 100}% - ${DOT / 2}px)`, (fx - 0.5) / len, (fy - 0.5) / len] as const;
+  });
 
 export const WAITING_ORANGE = "#f0883e";
 
