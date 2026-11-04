@@ -1472,7 +1472,7 @@ export function TranscriptView({
       {mini ? (
         <div className="relative flex-1 flex flex-col min-h-0 min-w-0" style={band("var(--tx-agent)")}>
           {/* MINI_GAP leaves room for main's dots, which hang below its card. */}
-          <div className="flex flex-col pl-8 pr-5 pt-5 items-start shrink-0" style={{ gap: MINI_GAP, paddingBottom: MINI_GAP }}>
+          <div className="flex flex-col px-5 pt-5 items-center shrink-0" style={{ gap: MINI_GAP, paddingBottom: MINI_GAP }}>
             {rootColumn}
             {cols.agent.length > 0 && (
               /* Padded out by the glow's reach and pulled back by the same margin, so a pulsing card isn't clipped at the edge. */
