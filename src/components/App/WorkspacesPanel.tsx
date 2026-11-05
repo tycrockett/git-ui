@@ -143,8 +143,8 @@ const FolderGlyph = ({ worktree, open }: { worktree: boolean; open: boolean }) =
     />
     {worktree && (
       <g
-        stroke="var(--row-fg, #fbbf24)"
-        fill="var(--row-fg, #fbbf24)"
+        stroke="#fbbf24"
+        fill="#fbbf24"
         style={{ transform: open ? "translate(1.5px, 1.5px)" : "none", transition: `transform ${FOLDER_EASE}` }}
       >
         <path d="M6 7v4.75M6 10.5c3 0 4-1 4-2.75" fill="none" />
