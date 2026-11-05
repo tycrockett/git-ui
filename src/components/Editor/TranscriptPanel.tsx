@@ -371,7 +371,7 @@ function Card({
       }}
       onClick={onOpen}
       title={[card.kind, card.file ?? label].filter(Boolean).join(" ")}
-      className={`transcript-card relative shrink-0 overflow-hidden flex flex-row gap-2 leading-[1.35] ${mini ? "w-12 h-12 p-0 items-center justify-center group-hover:w-(--card-w) group-hover:h-(--card-h) group-hover:p-3 group-hover:items-start group-hover:justify-start" : "p-3 items-start"}`}
+      className={`transcript-card relative shrink-0 overflow-hidden flex flex-row gap-2 leading-[1.35] ${mini ? "w-12 h-12 p-1 items-center justify-center group-hover:w-(--card-w) group-hover:h-(--card-h) group-hover:p-3 group-hover:items-start group-hover:justify-start" : "p-3 items-start"}`}
       style={{
         borderRadius: 10,
         backgroundColor: root
