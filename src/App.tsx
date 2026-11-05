@@ -734,9 +734,6 @@ function App() {
     prevDirectoryRef.current = next;
   }, [settings.directory, switchWorkspace]);
   const { width: leftPaneWidth, handleDividerMouseDown } = useSplitPane(300);
-  const currentBranchInfo = gitStatus.branches?.list?.find(
-    (b: { name: string }) => b.name === gitStatus.branches?.current
-  );
   const { pr, loading: prLoading, prDirectory } = usePr(
     settings.directory,
     gitStatus.branches?.current
@@ -780,10 +777,7 @@ function App() {
             className="flex flex-col overflow-hidden flex-shrink-0"
             style={{ width: leftPaneWidth }}
           >
-            <SidebarTabs
-              currentBranch={gitStatus.branches?.current}
-              isWorktree={currentBranchInfo?.isWorktree}
-            />
+            <SidebarTabs />
             <div className="relative flex-1 min-h-0">
               <BoltPalette
                 results={resultsList}

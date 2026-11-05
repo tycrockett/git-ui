@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon } from "@phosphor-icons/react";
+import { XIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
@@ -121,6 +121,19 @@ type Chip = WorkspaceTerminal | WorkspaceWeb | WorkspacePanel | PrChip | QueuedC
 // GitHub's own greens, not the theme's, so the badge reads as "this is GitHub"
 // the way the web chip's blue reads as "this is a browser" — and either way it
 // stays outside termBg's range so it never looks like a terminal status.
+const FolderGlyph = ({ worktree }: { worktree: boolean }) => (
+  <svg width={14} height={14} viewBox="0 0 16 16" fill="none" strokeWidth={1.25} strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
+    <path d="M1.5 4.5V12.5a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3h-4a1 1 0 0 0-1 1.5Z" stroke="currentColor" />
+    {worktree && (
+      <g stroke="var(--row-fg, #fbbf24)" fill="var(--row-fg, #fbbf24)">
+        <path d="M6 7v4.75M6 10.5c3 0 4-1 4-2.75" fill="none" />
+        <circle cx={6} cy={7} r={0.9} stroke="none" />
+        <circle cx={10} cy={7.5} r={0.9} stroke="none" />
+      </g>
+    )}
+  </svg>
+);
+
 const PR_BADGE_BG: Record<PrBadge, string> = {
   failed: "var(--theme-error)",
   running: "var(--theme-warning)",
@@ -633,6 +646,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           {/* Inner wrapper, not the padded row: the caret measures from its left
               edge and has to land in the same column as the chips below. */}
           <div data-chip-id={tab.path} className="flex items-center gap-2 min-w-0">
+            <FolderGlyph worktree={isWorktree} />
             {isPinned && (
               <PushPinIcon
                 size={11}
@@ -641,7 +655,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                 style={{ color: isActive ? activeColor : "var(--theme-fg-faint)" }}
               />
             )}
-            <span className="truncate min-w-0 text-sm">{tab.name}</span>
+            <span className="truncate min-w-0 text-sm font-semibold">{tab.name}</span>
           </div>
           <span className="flex-1" />
           {portNums.length > 0 && (
@@ -660,9 +674,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               {portNums[0]}
               {portNums.length > 1 && `+${portNums.length - 1}`}
             </button>
-          )}
-          {isWorktree && (
-            <TreeStructureIcon size={12} className="flex-shrink-0" style={{ color: "var(--row-fg, #fbbf24)" }} />
           )}
           <span className="relative flex-shrink-0 flex items-center justify-center" style={{ width: 18, height: 18 }}>
             {index >= 0 && index < 8 && (
