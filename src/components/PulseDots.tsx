@@ -1,32 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-// Concentric with the badge's rounded-[3px]: ring sits GAP px out, so its corner radius is 3 + GAP.
 const R = 3;
 const DOT = 3;
 const GAP = DOT / 4;
-const pos = (base: string, offset: number) => `calc(${base} + ${(offset - DOT / 2).toFixed(2)}px)`;
-const CORNERS = [
-  { x: `${R}px`, y: `${R}px`, sx: -1, sy: -1 },
-  { x: `100% - ${R}px`, y: `${R}px`, sx: 1, sy: -1 },
-  { x: `100% - ${R}px`, y: `100% - ${R}px`, sx: 1, sy: 1 },
-  { x: `${R}px`, y: `100% - ${R}px`, sx: -1, sy: 1 },
-];
-const RING = [
-  ...CORNERS.flatMap(({ x, y, sx, sy }) =>
-    [0, 30, 60, 90].map((deg) => {
-      const a = (deg * Math.PI) / 180;
-      return [pos(x, sx * (R + GAP) * Math.cos(a)), pos(y, sy * (R + GAP) * Math.sin(a)), sx * Math.cos(a), sy * Math.sin(a)] as const;
-    }),
-  ),
-  [pos("50%", 0), pos("0px", -GAP), 0, -1] as const,
-  [pos("50%", 0), pos("100%", GAP), 0, 1] as const,
-  [pos("0px", -GAP), pos("50%", 0), -1, 0] as const,
-  [pos("100%", GAP), pos("50%", 0), 1, 0] as const,
-];
 
 type Dot = readonly [string, string, number, number];
 
-const SPACE = 8;
+const SPACE = 2.5;
 const px = (n: number) => `${(n - DOT / 2).toFixed(2)}px`;
 
 function sizedRing(w: number, h: number, r: number): Dot[] {
@@ -61,14 +41,13 @@ export const WAITING_ORANGE = "#f0883e";
 
 const EXIT_MS = 900;
 
-// `radius` sizes the ring to the parent instead of a 12px badge, so it can wrap a whole card.
-export const PulseDots: React.FC<{ on: boolean; waiting?: boolean; radius?: number }> = ({ on, waiting, radius }) => {
+export const PulseDots: React.FC<{ on: boolean; waiting?: boolean; radius?: number }> = ({ on, waiting, radius = R }) => {
   const timing = useRef<ReturnType<typeof randomTiming>[]>([]);
   const marker = useRef<HTMLSpanElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   useLayoutEffect(() => {
     const parent = marker.current?.parentElement;
-    if (radius === undefined || !parent) return;
+    if (!parent) return;
     const measure = () => setSize({ w: parent.offsetWidth, h: parent.offsetHeight });
     measure();
     const ro = new ResizeObserver(measure);
@@ -89,9 +68,9 @@ export const PulseDots: React.FC<{ on: boolean; waiting?: boolean; radius?: numb
     return () => clearTimeout(id);
   }, [exiting]);
 
-  const sizer = radius !== undefined && <span ref={marker} hidden />;
-  if (!on && !exiting) return sizer || null;
-  const ring: readonly Dot[] = radius === undefined ? RING : size ? sizedRing(size.w, size.h, radius) : [];
+  const sizer = <span ref={marker} hidden />;
+  if (!on && !exiting) return sizer;
+  const ring: readonly Dot[] = size ? sizedRing(size.w, size.h, radius) : [];
   return (
     <>
       {sizer}
