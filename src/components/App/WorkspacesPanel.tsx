@@ -929,7 +929,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               data-hint-group="sidebar-chrome"
               onClick={() => togglePinnedSection(previewPinned.some((t) => chipped.has(t.path)))}
               title="Toggle pinned (⌘0)"
-              className="flex items-center gap-1 w-full px-2 py-4 rounded-md cursor-pointer transition-colors hover:!bg-[var(--theme-bg-hover)]"
+              className="flex items-center gap-1 w-[calc(100%-0.5rem)] mx-1 px-2 py-4 rounded-md cursor-pointer transition-colors hover:!bg-[var(--theme-bg-hover)]"
               style={{ color: "#fff", background: "rgba(255, 255, 255, 0.035)", boxShadow: "0 1px 3px rgba(0, 0, 0, 0.35)" }}
             >
               <StackCaret open={!pinnedCollapsed} chips={pinnedCollapsed && !pinnedChippedCollapsed} size={11} />
@@ -995,7 +995,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                   });
                 }}
                 title={`Toggle ${g.name}`}
-                className="group/hdr flex items-center gap-1 w-full px-2 py-4 rounded-md cursor-pointer transition-colors hover:!bg-[var(--theme-bg-hover)]"
+                className="group/hdr flex items-center gap-1 w-[calc(100%-0.5rem)] mx-1 px-2 py-4 rounded-md cursor-pointer transition-colors hover:!bg-[var(--theme-bg-hover)]"
                 style={{
                   color: color ?? "#fff",
                   background: overGroup === g.name ? "var(--theme-bg-hover)" : "rgba(255, 255, 255, 0.035)",
