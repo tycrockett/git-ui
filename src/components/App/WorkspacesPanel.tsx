@@ -657,9 +657,6 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               edge and has to land in the same column as the chips below. */}
           <div data-chip-id={tab.path} className="flex items-center gap-2 min-w-0">
             <FolderGlyph open={isActive} />
-            {isWorktree && (
-              <TreeStructureIcon size={12} className="flex-shrink-0 -ml-1" style={{ color: "var(--row-fg, #fbbf24)" }} />
-            )}
             {isPinned && (
               <PushPinIcon
                 size={11}
@@ -714,9 +711,12 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           >
             <BranchStatusIndicator status={status} />
             {repoName && <span className="truncate min-w-0 shrink-[1]">{repoName}</span>}
+            {(showBranch || isWorktree) && <span className="flex-shrink-0">·</span>}
+            {isWorktree && (
+              <TreeStructureIcon size={10} className="flex-shrink-0" style={{ color: "var(--row-fg, #fbbf24)" }} />
+            )}
             {showBranch && (
               <>
-                <span className="flex-shrink-0">·</span>
                 <span className="flex min-w-0 shrink-[100]" title={branch}>
                   <span className="truncate min-w-0">{splitBranch(branch).head}</span>
                   <span className="flex-shrink-0">{splitBranch(branch).tail}</span>
@@ -728,7 +728,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                 className="flex-shrink-0"
                 title={`Created ${new Date(created).toLocaleString()}`}
               >
-                {(repoName || showBranch) && "· "}
+                {(repoName || showBranch || isWorktree) && "· "}
                 {formatAge(Date.now() - created)}
               </span>
             )}
