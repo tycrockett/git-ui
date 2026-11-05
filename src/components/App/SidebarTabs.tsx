@@ -1,19 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { FolderIcon, StackIcon, MagnifyingGlassIcon, TreeStructureIcon } from "@phosphor-icons/react";
+import { FolderIcon, StackIcon, MagnifyingGlassIcon} from "@phosphor-icons/react";
 import { sidebarModeAtom, cycleStepAtom, collapseTickAtom } from "../../stores/searchStore";
 import { sidebarVisibleAtom } from "../../stores/editorStore";
-import { settingsAtom } from "../../stores/directoryStore";
-import { getRepoName } from "../../services/git/gitRepositoryOperations";
 
 type Mode = "files" | "workspaces" | "search";
-
-interface SidebarTabsProps {
-  // Branch data lives in useGitStatus's local state, not an atom, so it has to
-  // arrive as a prop from App.
-  currentBranch?: string;
-  isWorktree?: boolean;
-}
 
 const TABS: { mode: Mode; Icon: React.ComponentType<any>; label: string }[] = [
   { mode: "workspaces", Icon: StackIcon, label: "Workspaces" },
@@ -85,12 +76,9 @@ const CycleDots: React.FC<{ step: number; from: number; fading: boolean }> = ({
 
 // The frameless window has no native title bar, so this bar doubles as the
 // window drag handle ([-webkit-app-region:drag]); the buttons opt out.
-export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorktree }) => {
+export const SidebarTabs: React.FC = () => {
   const [mode, setMode] = useAtom(sidebarModeAtom);
   const setVisible = useSetAtom(sidebarVisibleAtom);
-  const settings = useAtomValue(settingsAtom);
-
-  const directory = settings.directory || "";
 
   const cycleStep = useAtomValue(cycleStepAtom);
   const collapseTick = useAtomValue(collapseTickAtom);
@@ -98,8 +86,7 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
   const [cycleFading, setCycleFading] = useState(false);
   const [cycleFrom, setCycleFrom] = useState(0);
   const lastStep = useRef(cycleStep);
-  // Unmount trails the fade — it can't fade while gone, and staying mounted would
-  // cost the branch label the pill's width for the whole session.
+  // Unmount trails the fade — it can't fade while gone.
   useEffect(() => {
     if (!collapseTick) return;
     setCycleFrom(lastStep.current);
@@ -113,21 +100,6 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
       clearTimeout(gone);
     };
   }, [collapseTick]);
-
-  // Same fetch-and-cancel shape as FileTree's header. `getRepoName` resolves a
-  // worktree to its shared main repo, so this stays put while cd'ing around.
-  const [repoName, setRepoName] = useState<string | null>(null);
-  useEffect(() => {
-    setRepoName(null);
-    if (!directory) return;
-    let cancelled = false;
-    getRepoName(directory).then((name) => {
-      if (!cancelled) setRepoName(name);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [directory]);
 
   return (
     <div
@@ -157,33 +129,6 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({ currentBranch, isWorkt
 
       {cycleShown && <CycleDots step={cycleStep} from={cycleFrom} fading={cycleFading} />}
 
-      {(currentBranch || repoName) && (
-        <div
-          className="flex items-center gap-1.5 min-w-0 overflow-hidden ml-auto text-xs"
-          title={directory}
-        >
-          {currentBranch && (
-            <>
-              {isWorktree && (
-                <TreeStructureIcon size={10} className="flex-shrink-0 text-amber-400" />
-              )}
-              <span className="truncate" style={{ color: "var(--theme-accent)" }}>
-                {currentBranch}
-              </span>
-            </>
-          )}
-          {currentBranch && repoName && (
-            <span className="flex-shrink-0" style={{ color: "var(--theme-fg-faint)" }}>
-              ·
-            </span>
-          )}
-          {repoName && (
-            <span className="truncate" style={{ color: "var(--theme-fg-muted)" }}>
-              {repoName}
-            </span>
-          )}
-        </div>
-      )}
     </div>
   );
 };

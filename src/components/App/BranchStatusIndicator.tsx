@@ -71,8 +71,6 @@ export const BranchStatusIndicator: React.FC<{ status?: BranchStatus }> = ({
           boxSizing: "border-box",
           background: filled ? color : "transparent",
           border: `1.5px ${status.hasCommits ? "solid" : "dashed"} ${color}`,
-          // The amber dot sits on an amber tab fill, so it carries its own separation ring.
-          boxShadow: "0 0 0 1px rgba(0, 0, 0, 0.35)",
         }}
       />
     </span>
