@@ -22,6 +22,7 @@ import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, pinnedC
 import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
 import { darken } from "../../stores/themeStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
+import { splitBranch } from "./splitBranch";
 import { StackCaret } from "../StackCaret";
 import { BarbCaret } from "../BarbCaret";
 import { formatAge } from "../../utils/timeUtils";
@@ -616,25 +617,31 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const showClose = isActive || isGone;
     const repoName = repoNames[tab.path];
     const created = createdAt[tab.path];
+    const status = statuses?.[tab.path];
+    const branch = status?.branch;
     // A worktree dir is named for its branch, so the segment would just repeat a label already on the card.
-    const branch = statuses?.[tab.path]?.branch;
     const showBranch = branch && branch !== tab.name && branch !== repoName;
     return (
       <>
-        {/* Unconditional: the controls live here, so it can't be gated on the
-            metadata text the way the old standalone line was. */}
-        <div className="relative flex items-center gap-2 pl-4 pr-1">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <BranchStatusIndicator status={statuses?.[tab.path]} />
-            <span
-              className="truncate min-w-0 text-[10px]"
-              style={{ color: "var(--row-fg-faint, var(--theme-fg-faint))", fontWeight: 400 }}
-              title={created ? `Created ${new Date(created).toLocaleString()}` : undefined}
-            >
-              {[repoName, created && formatAge(Date.now() - created)]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
+        <div
+          className="relative flex items-center gap-2 pl-4 pr-1 pt-1"
+          style={{
+            color: isActive ? activeColor : inactiveColor,
+            fontWeight: isActive ? 600 : undefined,
+          }}
+        >
+          {/* Inner wrapper, not the padded row: the caret measures from its left
+              edge and has to land in the same column as the chips below. */}
+          <div data-chip-id={tab.path} className="flex items-center gap-2 min-w-0">
+            {isPinned && (
+              <PushPinIcon
+                size={11}
+                weight="fill"
+                className="flex-shrink-0"
+                style={{ color: isActive ? activeColor : "var(--theme-fg-faint)" }}
+              />
+            )}
+            <span className="truncate min-w-0 text-sm">{tab.name}</span>
           </div>
           <span className="flex-1" />
           {portNums.length > 0 && (
@@ -676,33 +683,31 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             </button>
           </span>
         </div>
-        <div
-          className={`relative flex items-center gap-2 pl-4 pr-1 ${showBranch ? "pt-0.5" : "py-1.5"}`}
-          style={{
-            color: isActive ? activeColor : inactiveColor,
-            fontWeight: isActive ? 600 : undefined,
-          }}
-        >
-          {/* Inner wrapper, not the padded row: the caret measures from its left
-              edge and has to land in the same column as the chips below. */}
-          <div data-chip-id={tab.path} className="flex items-center gap-2 min-w-0">
-            {isPinned && (
-              <PushPinIcon
-                size={11}
-                weight="fill"
-                className="flex-shrink-0"
-                style={{ color: isActive ? activeColor : "var(--theme-fg-faint)" }}
-              />
-            )}
-            <span className="truncate min-w-0 text-sm">{tab.name}</span>
-          </div>
-        </div>
-        {showBranch && (
+        {(status?.inGit || repoName || created) && (
           <div
-            className="truncate pl-4 pr-1 text-[10px] leading-[10px]"
-            style={{ color: "var(--row-fg-faint, var(--theme-fg-faint))" }}
+            className="flex items-center gap-1.5 min-w-0 pl-4 pr-1 pb-1 text-[10px] leading-[14px]"
+            style={{ color: "var(--row-fg-faint, var(--theme-fg-faint))", fontWeight: 400 }}
           >
-            {branch}
+            <BranchStatusIndicator status={status} />
+            {repoName && <span className="truncate min-w-0 shrink-[1]">{repoName}</span>}
+            {showBranch && (
+              <>
+                <span className="flex-shrink-0">·</span>
+                <span className="flex min-w-0 shrink-[100]" title={branch}>
+                  <span className="truncate min-w-0">{splitBranch(branch).head}</span>
+                  <span className="flex-shrink-0">{splitBranch(branch).tail}</span>
+                </span>
+              </>
+            )}
+            {created && (
+              <span
+                className="flex-shrink-0"
+                title={`Created ${new Date(created).toLocaleString()}`}
+              >
+                {(repoName || showBranch) && "· "}
+                {formatAge(Date.now() - created)}
+              </span>
+            )}
           </div>
         )}
       </>
