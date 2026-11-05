@@ -642,8 +642,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     const created = createdAt[tab.path];
     const status = statuses?.[tab.path];
     const branch = status?.branch;
-    // A worktree dir is named for its branch, so the segment would just repeat a label already on the card.
-    const showBranch = branch && branch !== tab.name && branch !== repoName;
+    const showBranch = branch && (isWorktree || (branch !== tab.name && branch !== repoName));
     return (
       <>
         <div
