@@ -268,6 +268,23 @@ function hitAnimation(pulse: Pulse, el: HTMLElement, ms: number): [Keyframe[], K
   ];
 }
 
+// A mini tile's icon is thrown into the far wall by the landing plane, rebounds, and settles back in the middle.
+function knockAnimation(pulse: Pulse, dir: Point, ms: number): [Keyframe[], KeyframeAnimationOptions] {
+  const at = (k: number) => `translate(${dir.x * k}px, ${dir.y * k}px)`;
+  const squash = `scale(${1 - Math.abs(dir.x) * 0.2}, ${1 - Math.abs(dir.y) * 0.2})`;
+  return [
+    [
+      { transform: "none" },
+      { transform: `${at(6)} ${squash}`, offset: 0.18 },
+      { transform: at(-3), offset: 0.42 },
+      { transform: at(1.5), offset: 0.64 },
+      { transform: at(-0.5), offset: 0.82 },
+      { transform: "none" },
+    ],
+    { duration: 650, delay: pulse.delay + ms * 0.95, easing: "ease-out" },
+  ];
+}
+
 // The card has room for one line, so show the end of what was said, not the start.
 const lastLines = (text: string) =>
   text
@@ -282,6 +299,7 @@ function Card({
   done,
   active,
   hit,
+  knock,
   ms = PULSE_MS,
   when,
   enter,
@@ -294,6 +312,8 @@ function Card({
   done: boolean;
   active: boolean;
   hit?: Pulse;
+  // Which way the landing plane was flying, so a mini tile's icon is thrown that way.
+  knock?: Point;
   ms?: number;
   when: string;
   // False when the card only moved (grid ↔ deck), so it slides in instead of popping in.
@@ -305,6 +325,7 @@ function Card({
   onOpen?: () => void;
 }) {
   const el = useRef<HTMLDivElement | null>(null);
+  const iconEl = useRef<HTMLSpanElement | null>(null);
   // What the card shows catches up to the transcript when the plane carrying the change lands.
   const [card, setCard] = useState(latest);
   useEffect(() => {
@@ -321,6 +342,7 @@ function Card({
   const CardIcon = cardIcon(card);
   useEffect(() => {
     if (hit && el.current) el.current.animate(...hitAnimation(hit, el.current, ms));
+    if (hit && mini && knock && iconEl.current) iconEl.current.animate(...knockAnimation(hit, knock, ms));
   }, [hit]);
   useEffect(() => {
     if (!enter) return;
@@ -349,7 +371,7 @@ function Card({
       }}
       onClick={onOpen}
       title={[card.kind, card.file ?? label].filter(Boolean).join(" ")}
-      className={`transcript-card relative shrink-0 overflow-hidden flex flex-row gap-2 items-start leading-[1.35] ${mini ? "w-12 h-12 p-1 group-hover:w-(--card-w) group-hover:h-(--card-h) group-hover:p-3" : "p-3"}`}
+      className={`transcript-card relative shrink-0 overflow-hidden flex flex-row gap-2 items-start leading-[1.35] ${mini ? "w-12 h-12 p-0 items-center justify-center group-hover:w-(--card-w) group-hover:h-(--card-h) group-hover:p-3 group-hover:items-start group-hover:justify-start" : "p-3"}`}
       style={{
         borderRadius: 10,
         backgroundColor: root
@@ -368,12 +390,13 @@ function Card({
       }}
     >
       <span
-        className="shrink-0 w-10 h-10 flex items-center justify-center"
+        ref={iconEl}
+        className={`shrink-0 flex items-center justify-center ${mini ? "w-7 h-7 group-hover:w-10 group-hover:h-10 transition-[width,height] duration-150" : "w-10 h-10"}`}
         style={{ borderRadius: 8, background: `color-mix(in srgb, ${tint} 14%, transparent)` }}
       >
-        <CardIcon size={22} style={{ color: tint }} />
+        <CardIcon size="73%" style={{ color: tint }} />
       </span>
-      <span className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col gap-px">
+      <span className={`flex-1 min-w-0 min-h-0 overflow-hidden flex-col gap-px ${mini ? "hidden group-hover:flex" : "flex"}`}>
         <span className="flex items-baseline gap-2 min-w-0">
           <span className="truncate flex-1 text-[9.35px] font-semibold">
             {/* A terminal's own transcript calls its root "claude"; the merged one names itself. */}
@@ -1322,6 +1345,15 @@ export function TranscriptView({
     if (el) cardEls.current.set(id, el);
     else cardEls.current.delete(id);
   };
+  const knockOf = (id: string) => {
+    const p = hits.get(id);
+    const f = p && flights.find((x) => x.id === p.edgeId);
+    if (!f) return undefined;
+    const dx = (f.b.x - f.a.x) * (p.reverse ? -1 : 1);
+    const dy = (f.b.y - f.a.y) * (p.reverse ? -1 : 1);
+    const len = Math.hypot(dx, dy) || 1;
+    return { x: dx / len, y: dy / len };
+  };
   const card = (c: CardNode) => (
     <Card
       key={c.id}
@@ -1329,6 +1361,7 @@ export function TranscriptView({
       done={done.has(c.id)}
       active={active.has(c.id)}
       hit={flightMs.current.has(hits.get(c.id)?.id ?? -1) ? hits.get(c.id) : undefined}
+      knock={knockOf(c.id)}
       ms={flightMs.current.get(hits.get(c.id)?.id ?? -1)}
       when={ago(t.seenAt[c.id], now)}
       enter={!spots.current.has(c.id)}
