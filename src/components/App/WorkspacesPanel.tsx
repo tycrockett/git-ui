@@ -121,11 +121,18 @@ type Chip = WorkspaceTerminal | WorkspaceWeb | WorkspacePanel | PrChip | QueuedC
 // GitHub's own greens, not the theme's, so the badge reads as "this is GitHub"
 // the way the web chip's blue reads as "this is a browser" — and either way it
 // stays outside termBg's range so it never looks like a terminal status.
-const FolderGlyph = ({ worktree }: { worktree: boolean }) => (
-  <svg width={14} height={14} viewBox="0 0 16 16" fill="none" strokeWidth={1.25} strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
-    <path d="M1.5 4.5V12.5a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3h-4a1 1 0 0 0-1 1.5Z" stroke="currentColor" />
+const FolderGlyph = ({ worktree, open }: { worktree: boolean; open: boolean }) => (
+  <svg width={14} height={14} viewBox="0 0 16 16" stroke="currentColor" fill="currentColor" strokeWidth={1.25} strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
+    {open ? (
+      <>
+        <path d="M1.5 12.5V4a1 1 0 0 1 1-1h4L8 5h5a1 1 0 0 1 1 1v1" fillOpacity={0.45} />
+        <path d="M1.5 13.5 4 8a1 1 0 0 1 .9-.6h9.6a.7.7 0 0 1 .64 1L13.2 13a1 1 0 0 1-.9.5Z" />
+      </>
+    ) : (
+      <path d="M1.5 4.5V12.5a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3h-4a1 1 0 0 0-1 1.5Z" />
+    )}
     {worktree && (
-      <g stroke="var(--row-fg, #fbbf24)" fill="var(--row-fg, #fbbf24)">
+      <g stroke="var(--row-fg, #fbbf24)" fill="var(--row-fg, #fbbf24)" transform={open ? "translate(1 1.5)" : undefined}>
         <path d="M6 7v4.75M6 10.5c3 0 4-1 4-2.75" fill="none" />
         <circle cx={6} cy={7} r={0.9} stroke="none" />
         <circle cx={10} cy={7.5} r={0.9} stroke="none" />
@@ -646,7 +653,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           {/* Inner wrapper, not the padded row: the caret measures from its left
               edge and has to land in the same column as the chips below. */}
           <div data-chip-id={tab.path} className="flex items-center gap-2 min-w-0">
-            <FolderGlyph worktree={isWorktree} />
+            <FolderGlyph worktree={isWorktree} open={isActive} />
             {isPinned && (
               <PushPinIcon
                 size={11}
