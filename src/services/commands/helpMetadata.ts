@@ -119,7 +119,7 @@ export const helpGroups: HelpGroup[] = [
         name: "sync",
         description: "Pull the default branch and merge it in",
         icon: ArrowsClockwiseIcon,
-        flags: [{ flag: "--from" }],
+        flags: [],
       },
       {
         name: "stash",

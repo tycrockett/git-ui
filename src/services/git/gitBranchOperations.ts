@@ -164,9 +164,7 @@ const pullWithStats = async (
 export const update = async (context: CommandContext): Promise<boolean> => {
   const currentBranch = await getCurrentBranch(context.directory);
 
-  let fromBranch =
-    getFlag(context, "--from").value ??
-    context.args.find((arg) => !arg.startsWith("-"));
+  let fromBranch = context.args.find((arg) => !arg.startsWith("-"));
 
   if (!fromBranch) {
     fromBranch = await getDefaultBranch(context.directory);

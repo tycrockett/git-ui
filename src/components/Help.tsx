@@ -269,14 +269,14 @@ Help.merge = helpPage("Merge", [
 Help.sync = helpPage("Sync", [
   {
     title: "Sync current branch",
-    usage: "sync [--from=<branch>]",
+    usage: "sync [<branch>]",
     runs: [
       "git checkout <from-branch>",
       "git pull origin <from-branch>",
       "git checkout <current-branch>",
       "git merge <from-branch>",
     ],
-    note: "Updates the default branch (or --from=<branch>), then merges it into the current branch.",
+    note: "Updates the default branch (or <branch>), then merges it into the current branch.",
   },
 ]);
 
