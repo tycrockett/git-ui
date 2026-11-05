@@ -342,7 +342,7 @@ function Card({
   const CardIcon = cardIcon(card);
   useEffect(() => {
     if (hit && el.current) el.current.animate(...hitAnimation(hit, el.current, ms));
-    if (hit && mini && knock && iconEl.current) iconEl.current.animate(...knockAnimation(hit, knock, ms));
+    if (hit && mini && knock && iconEl.current?.firstElementChild) iconEl.current.firstElementChild.animate(...knockAnimation(hit, knock, ms));
   }, [hit]);
   useEffect(() => {
     if (!enter) return;
@@ -371,7 +371,7 @@ function Card({
       }}
       onClick={onOpen}
       title={[card.kind, card.file ?? label].filter(Boolean).join(" ")}
-      className={`transcript-card relative shrink-0 overflow-hidden flex flex-row gap-2 items-start leading-[1.35] ${mini ? "w-12 h-12 p-0 items-center justify-center group-hover:w-(--card-w) group-hover:h-(--card-h) group-hover:p-3 group-hover:items-start group-hover:justify-start" : "p-3"}`}
+      className={`transcript-card relative shrink-0 overflow-hidden flex flex-row gap-2 leading-[1.35] ${mini ? "w-12 h-12 p-0 items-center justify-center group-hover:w-(--card-w) group-hover:h-(--card-h) group-hover:p-3 group-hover:items-start group-hover:justify-start" : "p-3 items-start"}`}
       style={{
         borderRadius: 10,
         backgroundColor: root
@@ -391,10 +391,10 @@ function Card({
     >
       <span
         ref={iconEl}
-        className={`shrink-0 flex items-center justify-center ${mini ? "w-7 h-7 group-hover:w-10 group-hover:h-10 transition-[width,height] duration-150" : "w-10 h-10"}`}
+        className={`shrink-0 flex items-center justify-center ${mini ? "w-full h-full group-hover:w-10 group-hover:h-10 transition-[width,height] duration-150" : "w-10 h-10"}`}
         style={{ borderRadius: 8, background: `color-mix(in srgb, ${tint} 14%, transparent)` }}
       >
-        <CardIcon size="73%" style={{ color: tint }} />
+        <CardIcon size={22} style={{ color: tint }} />
       </span>
       <span className={`flex-1 min-w-0 min-h-0 overflow-hidden flex-col gap-px ${mini ? "hidden group-hover:flex" : "flex"}`}>
         <span className="flex items-baseline gap-2 min-w-0">
