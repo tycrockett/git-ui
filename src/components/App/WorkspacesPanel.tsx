@@ -120,18 +120,33 @@ type Chip = WorkspaceTerminal | WorkspaceWeb | WorkspacePanel | PrChip | QueuedC
 // GitHub's own greens, not the theme's, so the badge reads as "this is GitHub"
 // the way the web chip's blue reads as "this is a browser" — and either way it
 // stays outside termBg's range so it never looks like a terminal status.
+const FOLDER_EASE = "200ms var(--ease-spring-soft, ease-out)";
+
 const FolderGlyph = ({ worktree, open }: { worktree: boolean; open: boolean }) => (
-  <svg width={14} height={14} viewBox="0 0 16 16" stroke="currentColor" fill="currentColor" strokeWidth={1.25} strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
-    {open ? (
-      <>
-        <path d="M1.5 12.5V4a1 1 0 0 1 1-1h4L8 5h5a1 1 0 0 1 1 1v1" fillOpacity={0.45} />
-        <path d="M1.5 13.5 4 8a1 1 0 0 1 .9-.6h9.6a.7.7 0 0 1 .64 1L13.2 13a1 1 0 0 1-.9.5Z" />
-      </>
-    ) : (
-      <path d="M1.5 4.5V12.5a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H8L6.5 3h-4a1 1 0 0 0-1 1.5Z" />
-    )}
+  <svg width={14} height={14} viewBox="0 0 16 16" overflow="visible" stroke="currentColor" fill="currentColor" strokeWidth={1.25} strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
+    <path
+      d="M1.5 13V4a1 1 0 0 1 1-1h4L8 5h5a1 1 0 0 1 1 1v7"
+      style={{ fillOpacity: open ? 0.45 : 1, transition: `fill-opacity ${FOLDER_EASE}` }}
+    />
+    <rect
+      x={1.5}
+      y={5}
+      width={13}
+      height={8.5}
+      rx={1}
+      style={{
+        transformBox: "view-box",
+        transformOrigin: "1.5px 13.5px",
+        transform: open ? "skewX(-18deg) scaleY(0.72)" : "none",
+        transition: `transform ${FOLDER_EASE}`,
+      }}
+    />
     {worktree && (
-      <g stroke="var(--row-fg, #fbbf24)" fill="var(--row-fg, #fbbf24)" transform={open ? "translate(1 1.5)" : undefined}>
+      <g
+        stroke="var(--row-fg, #fbbf24)"
+        fill="var(--row-fg, #fbbf24)"
+        style={{ transform: open ? "translate(1.5px, 1.5px)" : "none", transition: `transform ${FOLDER_EASE}` }}
+      >
         <path d="M6 7v4.75M6 10.5c3 0 4-1 4-2.75" fill="none" />
         <circle cx={6} cy={7} r={0.9} stroke="none" />
         <circle cx={10} cy={7.5} r={0.9} stroke="none" />
