@@ -1110,7 +1110,7 @@ export function TranscriptView({
       const out = 4 + Math.random() * 2;
       const drift = (Math.random() - 0.5) * 4;
       b =
-        owner === "main"
+        owner === "main" || mini
           ? { owner, x: w / 2 + jitter, y: h + 2, vx: drift, vy: out }
           : { owner, x: w + 2, y: h / 2 + jitter, vx: out, vy: drift };
       sim.current.set(id, b);
@@ -1202,7 +1202,7 @@ export function TranscriptView({
       const bodies = [...sim.current.values()];
       for (const b of bodies) {
         const { w, h } = size(b.owner);
-        const main = b.owner === "main";
+        const main = b.owner === "main" || mini;
         b.vx += ((main ? w / 2 : w + 22) - b.x) * 0.02;
         b.vy += ((main ? h + 34 : h / 2) - b.y) * 0.02;
       }
@@ -1421,14 +1421,13 @@ export function TranscriptView({
     background: `linear-gradient(180deg, color-mix(in srgb, ${color} 7%, var(--tx-canvas)), color-mix(in srgb, ${color} 3%, var(--tx-canvas)))`,
     border: `1px solid color-mix(in srgb, ${color} 18%, transparent)`,
   });
-  // ponytail: a tile near the right edge grows past the area's edge and is clipped; open leftward if that bites.
   const miniTile = (c: CardNode) => {
     const agent = c.column === "agent";
     return (
       <div
         key={c.id}
         className="group relative shrink-0 hover:z-30"
-        style={{ paddingRight: agent ? DOTS : 0, "--card-w": `${agent ? grid.w : grid.wide}px`, "--card-h": `${grid.h}px` } as React.CSSProperties}
+        style={{ "--card-w": `${agent ? grid.w : grid.wide}px`, "--card-h": `${grid.h}px` } as React.CSSProperties}
       >
         <div className="relative isolate w-12 h-12 [&>svg]:-z-10">
           {card(c)}
@@ -1475,13 +1474,12 @@ export function TranscriptView({
           <div className="flex flex-col px-5 pt-5 items-center shrink-0" style={{ gap: MINI_GAP, paddingBottom: MINI_GAP }}>
             {rootColumn}
             {cols.agent.length > 0 && (
-              /* Padded out by the glow's reach and pulled back by the same margin, so a pulsing card isn't clipped at the edge. */
-              <div data-scroll="mini-agent" className="relative z-[2] self-stretch -m-3 p-3 overflow-hidden flex flex-wrap content-start gap-1.5">
+              <div data-scroll="mini-agent" className="relative z-[2] self-stretch flex flex-wrap justify-center content-start gap-x-1.5" style={{ rowGap: MINI_GAP }}>
                 {cols.agent.map(miniTile)}
               </div>
             )}
           </div>
-          <div data-scroll="mini" className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-row items-start gap-1.5 mx-5 mb-2 p-3">
+          <div data-scroll="mini" className="flex-1 min-w-0 min-h-0 flex flex-row justify-center items-start gap-1.5 mx-5 mb-2 p-3">
             {cols.tool.slice(0, miniFit.across).map((tool) => (
               <div key={tool.id} className="flex flex-col gap-1.5 shrink-0">
                 {[tool, ...filesOf(tool.id)].map(miniTile)}
