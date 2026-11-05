@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { XIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
@@ -122,7 +122,7 @@ type Chip = WorkspaceTerminal | WorkspaceWeb | WorkspacePanel | PrChip | QueuedC
 // stays outside termBg's range so it never looks like a terminal status.
 const FOLDER_EASE = "200ms var(--ease-spring-soft, ease-out)";
 
-const FolderGlyph = ({ worktree, open }: { worktree: boolean; open: boolean }) => (
+const FolderGlyph = ({ open }: { open: boolean }) => (
   <svg width={14} height={14} viewBox="0 0 16 16" overflow="visible" stroke="currentColor" fill="currentColor" strokeWidth={1.25} strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0">
     <path
       d="M1.5 13V4a1 1 0 0 1 1-1h4L8 5h5a1 1 0 0 1 1 1v7"
@@ -141,17 +141,6 @@ const FolderGlyph = ({ worktree, open }: { worktree: boolean; open: boolean }) =
         transition: `transform ${FOLDER_EASE}`,
       }}
     />
-    {worktree && (
-      <g
-        stroke="#fbbf24"
-        fill="#fbbf24"
-        style={{ transform: open ? "translate(1.5px, 1.5px)" : "none", transition: `transform ${FOLDER_EASE}` }}
-      >
-        <path d="M6 7v4.75M6 10.5c3 0 4-1 4-2.75" fill="none" />
-        <circle cx={6} cy={7} r={0.9} stroke="none" />
-        <circle cx={10} cy={7.5} r={0.9} stroke="none" />
-      </g>
-    )}
   </svg>
 );
 
@@ -667,7 +656,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           {/* Inner wrapper, not the padded row: the caret measures from its left
               edge and has to land in the same column as the chips below. */}
           <div data-chip-id={tab.path} className="flex items-center gap-2 min-w-0">
-            <FolderGlyph worktree={isWorktree} open={isActive} />
+            <FolderGlyph open={isActive} />
+            {isWorktree && (
+              <TreeStructureIcon size={12} className="flex-shrink-0 -ml-1" style={{ color: "var(--row-fg, #fbbf24)" }} />
+            )}
             {isPinned && (
               <PushPinIcon
                 size={11}
