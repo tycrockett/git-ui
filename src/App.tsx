@@ -113,7 +113,7 @@ function App() {
     (raw: Tab, onConfirm?: () => Promise<boolean>) => {
       const tab = normalizeTab(raw);
       // Claude asked for the delete outright, so there is no one to answer the choice.
-      if (fromMcp.current) return void closeTabAll(tab, onConfirm);
+      if (fromMcp.current) return closeTabAll(tab, onConfirm);
       askChoice({
         title: "Close tab",
         detail: tab.name,
