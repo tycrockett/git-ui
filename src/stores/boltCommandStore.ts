@@ -537,7 +537,7 @@ function tryRun(text: string, self?: ComposeSelf): boolean {
     });
     return true;
   }
-  void runScript(m.command.keyword, m.command.script ?? "", text, { ...m.bound, input: m.input });
+  void runScript(m.command.name || m.command.keyword, m.command.script ?? "", text, { ...m.bound, input: m.input });
   return true;
 }
 
