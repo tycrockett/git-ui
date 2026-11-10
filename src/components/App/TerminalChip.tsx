@@ -7,7 +7,7 @@ import {
   selectedTerminalsAtom,
   toggleTerminalAtom,
 } from "../../stores/terminalSendStore";
-import { PulseDots } from "../PulseDots";
+import { PulseDots, WAITING_ORANGE } from "../PulseDots";
 import { deliverJobAtom, hubTargetsAtom, hubThreadAtom, type HubEntry } from "../../stores/fleetStore";
 
 interface TerminalChipProps {
@@ -30,7 +30,7 @@ export const TerminalChip: React.FC<TerminalChipProps> = ({ term, index, onOpen 
 
   const status = info?.status ?? "idle";
   const isClaude = status === "claude";
-  const background = termBg(status);
+  const background = info?.needsInput ? WAITING_ORANGE : termBg(status);
   const fallback = status === "claude" ? "claude working" : status === "working" ? "working" : "idle";
   const label = [term.name, info?.label?.trim()].filter(Boolean).join(" · ") || fallback;
 
