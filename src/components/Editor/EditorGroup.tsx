@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { PulseDots, WAITING_ORANGE } from "../PulseDots";
+import { PulseDots, WAITING_CYAN } from "../PulseDots";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   setActiveGroupAtom,
@@ -93,7 +93,7 @@ function TerminalTabInfo({
     <>
       <span
         className={`flex items-center justify-center flex-shrink-0 rounded-[3px] relative`}
-        style={{ width: 14, height: 14, background: info?.needsInput ? WAITING_ORANGE : termBg(status), color: "var(--theme-bg)" }}
+        style={{ width: 14, height: 14, background: info?.needsInput ? WAITING_CYAN : termBg(status), color: "var(--theme-bg)" }}
       >
         <Terminal size={10} weight="bold" />
         <PulseDots on={status === "claude" || !!info?.needsInput} waiting={info?.needsInput} />

@@ -37,7 +37,7 @@ const randomTiming = () => ({
   burst: 6 + Math.random() * 6,
 });
 
-export const WAITING_ORANGE = "#f0883e";
+export const WAITING_CYAN = "#39c5cf";
 
 const EXIT_MS = 900;
 
@@ -83,9 +83,9 @@ export const PulseDots: React.FC<{ on: boolean; waiting?: boolean; radius?: numb
               "--dx": `${(dx * t.burst).toFixed(2)}px`,
               "--dy": `${(dy * t.burst).toFixed(2)}px`,
               animation: `pulseDotOut ${t.exitDuration}ms cubic-bezier(.15,.7,.3,1) ${t.exitDelay}ms both`,
-              background: wasWaiting ? WAITING_ORANGE : undefined,
+              background: wasWaiting ? WAITING_CYAN : undefined,
             } as React.CSSProperties)
-          : { left, top, animationDelay: t.animationDelay, animationDuration: t.animationDuration, background: waiting ? WAITING_ORANGE : undefined };
+          : { left, top, animationDelay: t.animationDelay, animationDuration: t.animationDuration, background: waiting ? WAITING_CYAN : undefined };
         return <span key={i} aria-hidden className="pulse-dot" style={style} />;
       })}
     </>
