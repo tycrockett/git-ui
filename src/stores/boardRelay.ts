@@ -17,11 +17,12 @@ export const postToBoardAtom = atom(
       (t) => t.kind === "terminal" && t.members[0].sessionId && t.members[0].sessionId !== p.fromTerm && board.members.includes(t.members[0].sessionId) && mentions(p.text, t.handle),
     );
     const handles = hit.map((t) => `@${t.handle}`);
+    const to = hit.map((t) => t.members[0].sessionId!);
     if (!p.push) {
-      set(postNoteAtom, { boardId: p.boardId, from: p.from, text: p.text, flags: hit.map((t) => t.members[0].sessionId!) });
+      set(postNoteAtom, { boardId: p.boardId, from: p.from, text: p.text, to, flags: to });
       return { pushed: [], flagged: handles };
     }
-    set(postNoteAtom, { boardId: p.boardId, from: p.from, text: p.text });
+    set(postNoteAtom, { boardId: p.boardId, from: p.from, text: p.text, to });
     const flat = p.text.replace(/\s+/g, " ").trim();
     for (const t of hit)
       void queueSubmit(

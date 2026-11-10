@@ -1,7 +1,7 @@
 import { atom, getDefaultStore } from "jotai";
 
-// flags are member session ids the note was addressed to that have not read the board since.
-export type BoardNote = { id: string; from: string; text: string; at: number; flags?: string[] };
+// to is the member session ids a note mentioned; flags is the subset that has not read the board since.
+export type BoardNote = { id: string; from: string; text: string; at: number; to?: string[]; flags?: string[] };
 export type Board = { id: string; name: string; members: string[]; notes: BoardNote[] };
 
 export const boardsAtom = atom<Board[]>([]);
@@ -32,12 +32,12 @@ export const removeMemberAtom = atom(null, (get, set, p: { boardId: string; sess
   set(boardsAtom, patch(get(boardsAtom), p.boardId, (b) => ({ ...b, members: b.members.filter((m) => m !== p.sessionId) }))),
 );
 
-export const postNoteAtom = atom(null, (get, set, p: { boardId: string; from: string; text: string; flags?: string[] }) =>
+export const postNoteAtom = atom(null, (get, set, p: { boardId: string; from: string; text: string; to?: string[]; flags?: string[] }) =>
   set(
     boardsAtom,
     patch(get(boardsAtom), p.boardId, (b) => ({
       ...b,
-      notes: [...b.notes, { id: nextId("note"), from: p.from, text: p.text, at: Date.now(), ...(p.flags?.length ? { flags: p.flags } : {}) }],
+      notes: [...b.notes, { id: nextId("note"), from: p.from, text: p.text, at: Date.now(), ...(p.to?.length ? { to: p.to } : {}), ...(p.flags?.length ? { flags: p.flags } : {}) }],
     })),
   ),
 );
@@ -53,6 +53,7 @@ export const clearFlagsAtom = atom(null, (get, set, p: { boardId: string; sessio
 );
 
 export const flaggedFor = (board: Board, sessionId: string) => board.notes.filter((n) => n.flags?.includes(sessionId));
+export const lastSentTo = (board: Board, sessionId: string) => [...board.notes].reverse().find((n) => n.to?.includes(sessionId) || n.flags?.includes(sessionId));
 
 export const deleteBoardAtom = atom(null, (get, set, boardId: string) => set(boardsAtom, get(boardsAtom).filter((b) => b.id !== boardId)));
 
@@ -62,7 +63,11 @@ const remap = (boards: Board[]) =>
   boards.map((b) => ({
     ...b,
     members: b.members.map((m) => renamed.get(m) ?? m),
-    notes: b.notes.map((n) => (n.flags ? { ...n, flags: n.flags.map((f) => renamed.get(f) ?? f) } : n)),
+    notes: b.notes.map((n) => ({
+      ...n,
+      ...(n.to ? { to: n.to.map((f) => renamed.get(f) ?? f) } : {}),
+      ...(n.flags ? { flags: n.flags.map((f) => renamed.get(f) ?? f) } : {}),
+    })),
   }));
 
 export function renameBoardMember(from: string, to: string) {

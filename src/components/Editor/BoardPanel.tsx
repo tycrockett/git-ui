@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { Asterisk, Flag, Plus, Plugs, PlugsConnected, Trash, User, X } from "@phosphor-icons/react";
+import { Flag, Plus, Plugs, PlugsConnected, Robot, Trash, X } from "@phosphor-icons/react";
 import { hubTargetsAtom } from "../../stores/fleetStore";
 import { normalizeTab, settingsAtom } from "../../stores/directoryStore";
 import { terminalsByWorkspaceAtom } from "../../stores/editorStore";
 import { uniqueGraphName } from "../../stores/termGraphStore";
 import { postToBoardAtom } from "../../stores/boardRelay";
-import { addMemberAtom, boardsAtom, deleteBoardAtom, ensureBoardAtom, flaggedFor, removeMemberAtom } from "../../stores/boardStore";
+import { addMemberAtom, boardsAtom, deleteBoardAtom, ensureBoardAtom, flaggedFor, lastSentTo, removeMemberAtom } from "../../stores/boardStore";
 import { STYLES, TOKENS } from "./TranscriptPanel";
 
 const boxStyle = { background: "var(--theme-bg-input)", color: "var(--theme-fg)", border: "1px solid var(--theme-border)" };
@@ -56,9 +56,8 @@ export function BoardPanel({ termId }: { termId: string }) {
     return handle ? `@${handle}` : labelOf(sessionId);
   };
 
-  const colorOf = (from: string) => {
-    const sessionId = targets.find((t) => t.kind === "terminal" && `@${t.handle}` === from)?.members[0].sessionId;
-    const path = sessionId && Object.entries(byWs).find(([, terms]) => terms.some((t) => t.sessionId === sessionId))?.[0];
+  const colorOfSession = (sessionId: string) => {
+    const path = Object.entries(byWs).find(([, terms]) => terms.some((t) => t.sessionId === sessionId))?.[0];
     return path ? [...(settings.pinned || []), ...(settings.tabs || [])].map(normalizeTab).find((t) => t.path === path)?.color : undefined;
   };
 
@@ -114,62 +113,61 @@ export function BoardPanel({ termId }: { termId: string }) {
         </div>
       ) : (
         <div className="flex-1 min-w-0 flex flex-col">
-          <div className="flex flex-wrap items-center gap-2 p-3" style={{ borderBottom: "1px solid var(--theme-border)" }}>
-            <span className="text-sm font-bold mr-2">{board.name}</span>
-            {board.members.map((m) => (
-              <span key={m} className="flex items-center gap-1 text-xs px-2 py-0.5 rounded" style={boxStyle}>
-                {flaggedFor(board, m).length > 0 && (
-                  <span title={`${flaggedFor(board, m).length} unread flagged`} className="flex items-center gap-0.5" style={{ color: "var(--theme-warning)" }}>
-                    <Flag size={10} weight="fill" />
-                    {flaggedFor(board, m).length}
-                  </span>
-                )}
-                {labelOf(m)}
-                <button onClick={() => removeMember({ boardId: board.id, sessionId: m })} title="Remove from board">
-                  <X size={10} />
-                </button>
-              </span>
-            ))}
+          <div className="flex items-center gap-2 p-3" style={{ borderBottom: "1px solid var(--theme-border)" }}>
+            <span className="text-sm font-bold">{board.name}</span>
           </div>
           <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-2" style={{ background: "var(--tx-canvas)" }}>
-            {board.notes.length === 0 && <div className="text-xs" style={muted}>No notes yet.</div>}
-            {board.notes.map((n) => {
-              const mine = n.from === "you";
-              const tint = colorOf(n.from) ?? (mine ? "var(--theme-accent)" : "var(--tx-agent)");
-              const NoteIcon = mine ? User : Asterisk;
+            {board.members.map((m) => {
+              const last = lastSentTo(board, m);
+              const unread = flaggedFor(board, m).length;
+              const tint = colorOfSession(m) ?? "var(--tx-agent)";
               return (
                 <div
-                  key={n.id}
-                  title={n.text}
-                  className="transcript-card relative shrink-0 overflow-hidden flex flex-row gap-2 items-start p-3 leading-[1.35]"
+                  key={m}
+                  title={last?.text}
+                  className="transcript-card group relative shrink-0 overflow-hidden flex flex-row gap-2 items-start p-3 leading-[1.35]"
                   style={{ borderRadius: 10, backgroundColor: "var(--tx-card)", border: "1px solid var(--tx-line)", boxShadow: "var(--tx-shadow)", color: "var(--tx-text)" }}
                 >
                   <span className="shrink-0 w-10 h-10 flex items-center justify-center" style={{ borderRadius: 8, background: `color-mix(in srgb, ${tint} 14%, transparent)` }}>
-                    <NoteIcon size={22} style={{ color: tint }} />
+                    <Robot size={22} style={{ color: tint }} />
                   </span>
                   <span className="flex-1 min-w-0 flex flex-col gap-px">
-                    <span className="flex items-baseline gap-2 min-w-0">
-                      <span className="truncate flex-1 text-[9.35px] font-semibold">{n.from}</span>
-                      <span className="shrink-0 text-[9.35px]" style={{ color: "var(--tx-text-3)" }}>
-                        {new Date(n.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="truncate flex-1 text-[9.35px] font-semibold">
+                        {handleOf(m)}
+                        {m === termId ? " (this terminal)" : targetOf(m) ? ` · ${labelOf(m)}` : ""}
                       </span>
+                      {unread > 0 && (
+                        <span
+                          title={`${unread} unread`}
+                          className="shrink-0 flex items-center gap-1 text-[9.35px] px-1.5 py-px rounded"
+                          style={{ color: "var(--theme-warning)", background: "color-mix(in srgb, var(--theme-warning) 14%, transparent)" }}
+                        >
+                          <Flag size={9} weight="fill" /> {unread} unread
+                        </span>
+                      )}
+                      <button
+                        className="shrink-0 opacity-0 group-hover:opacity-100 hover:opacity-70 cursor-pointer"
+                        onClick={() => removeMember({ boardId: board.id, sessionId: m })}
+                        title="Remove from board"
+                      >
+                        <X size={10} />
+                      </button>
                     </span>
-                    <span className="line-clamp-2 text-[9.35px]" style={{ color: "var(--tx-text-2)" }}>
-                      {n.text.replace(/\s+/g, " ").trim()}
-                    </span>
-                    {n.flags?.length ? (
-                      <span className="flex flex-wrap gap-1 mt-1">
-                        {n.flags.map((f) => (
-                          <span
-                            key={f}
-                            className="flex items-center gap-1 text-[9.35px] px-1.5 py-px rounded"
-                            style={{ color: "var(--theme-warning)", background: "color-mix(in srgb, var(--theme-warning) 14%, transparent)" }}
-                          >
-                            <Flag size={9} weight="fill" /> unread · {handleOf(f)}
-                          </span>
-                        ))}
+                    {last ? (
+                      <>
+                        <span className="line-clamp-2 text-[9.35px]" style={{ color: "var(--tx-text-2)" }}>
+                          {last.text.replace(/\s+/g, " ").trim()}
+                        </span>
+                        <span className="text-[9.35px]" style={{ color: "var(--tx-text-3)" }}>
+                          {last.from} · {new Date(last.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-[9.35px]" style={{ color: "var(--tx-text-3)" }}>
+                        Nothing sent to it yet.
                       </span>
-                    ) : null}
+                    )}
                   </span>
                 </div>
               );
