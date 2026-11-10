@@ -165,6 +165,12 @@ body,
   }
 }
 
+@keyframes gradientFade {
+  from {
+    opacity: 0;
+  }
+}
+
 /* `translate`, not `transform` — targets already carry a centering transform. */
 @keyframes riseIn {
   from {

@@ -96,6 +96,38 @@ const onFill = (hex: string): React.CSSProperties =>
 const sharedColor = <T extends { color?: string }>(rows: T[]): string | undefined =>
   rows.length > 0 && rows.every((r) => r.color === rows[0].color) ? rows[0].color : undefined;
 
+const groupGradient = <T extends { color?: string }>(rows: T[]): string | undefined =>
+  sharedColor(rows) !== undefined || !rows.some((r) => r.color)
+    ? undefined
+    : `linear-gradient(to right, ${rows.map((r) => withAlpha(r.color ?? "#ffffff", 0.18)).join(", ")})`;
+
+// background-image can't transition, so a change fades the new layer in over the old one.
+const GradientFade = ({ bg }: { bg?: string }) => {
+  const [shown, setShown] = useState(bg);
+  const [prev, setPrev] = useState<string | undefined>();
+  if (shown !== bg) {
+    setPrev(shown);
+    setShown(bg);
+  }
+  const layer = "absolute inset-0 rounded-[inherit] pointer-events-none -z-10";
+  const done = () => setPrev(undefined);
+  return (
+    <>
+      {prev && (
+        <span
+          aria-hidden
+          className={layer}
+          style={{ background: prev, animation: bg ? undefined : "gradientFade 200ms ease-out reverse forwards" }}
+          onAnimationEnd={done}
+        />
+      )}
+      {bg && (
+        <span key={bg} aria-hidden className={layer} style={{ background: bg, animation: "gradientFade 200ms ease-out" }} onAnimationEnd={done} />
+      )}
+    </>
+  );
+};
+
 // `of` reads as "n of x" — a collapsed group drawing only its chipped cards owes
 // you both numbers, or the badge looks like the group shrank.
 const CountBadge = ({ count, of, color }: { count: number; of?: number; color?: string }) => (
@@ -1024,13 +1056,14 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                   });
                 }}
                 title={`Toggle ${g.name}`}
-                className="group/hdr flex items-center gap-1 w-full px-2 py-4 rounded-md cursor-pointer transition-colors hover:!bg-[var(--theme-bg-hover)]"
+                className="group/hdr relative isolate flex items-center gap-1 w-full px-2 py-4 rounded-md cursor-pointer transition-colors hover:!bg-[var(--theme-bg-hover)]"
                 style={{
                   color: color ?? "#fff",
                   background: overGroup === g.name ? "var(--theme-bg-hover)" : "rgba(255, 255, 255, 0.035)",
                   boxShadow: "0 1px 3px rgba(0, 0, 0, 0.35)",
                 }}
               >
+                <GradientFade bg={groupGradient(g.rows)} />
                 <StackCaret open={!collapsed} chips={collapsed && !chippedCollapsed.includes(g.name)} size={11} />
                 <span className="text-sm font-bold truncate">{g.name}</span>
                 <CountBadge
