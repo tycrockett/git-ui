@@ -101,7 +101,7 @@ const groupGradient = <T extends { color?: string }>(rows: T[]): string | undefi
     ? undefined
     : `linear-gradient(to right, ${rows.map((r) => withAlpha(r.color ?? "#ffffff", 0.18)).join(", ")})`;
 
-// background-image can't transition, so a change fades the new layer in over the old one.
+// background-image can't transition, so the new layer fades in while the old one fades out — both are translucent, so the old one must reach 0 before it's dropped.
 const GradientFade = ({ bg }: { bg?: string }) => {
   const [shown, setShown] = useState(bg);
   const [prev, setPrev] = useState<string | undefined>();
@@ -115,9 +115,10 @@ const GradientFade = ({ bg }: { bg?: string }) => {
     <>
       {prev && (
         <span
+          key={`prev:${prev}`}
           aria-hidden
           className={layer}
-          style={{ background: prev, animation: bg ? undefined : "gradientFade 200ms ease-out reverse forwards" }}
+          style={{ background: prev, animation: "gradientFade 200ms ease-out reverse forwards" }}
           onAnimationEnd={done}
         />
       )}
