@@ -41,6 +41,26 @@ export const WAITING_CYAN = "#39c5cf";
 
 const EXIT_MS = 900;
 
+type Firework = { id: number; left: string; top: string; sparks: React.CSSProperties[] };
+
+const SPARKS = 8;
+let nextId = 0;
+
+const firework = ([left, top]: Dot): Firework => ({
+  id: nextId++,
+  left,
+  top,
+  sparks: Array.from({ length: SPARKS }, (_, k) => {
+    const a = ((k + Math.random() * 0.5) / SPARKS) * Math.PI * 2;
+    const burst = 6 + Math.random() * 6;
+    return {
+      "--dx": `${(Math.cos(a) * burst).toFixed(2)}px`,
+      "--dy": `${(Math.sin(a) * burst).toFixed(2)}px`,
+      animation: `pulseDotOut ${500 + Math.random() * 300}ms cubic-bezier(.15,.7,.3,1) both`,
+    } as React.CSSProperties;
+  }),
+});
+
 export const PulseDots: React.FC<{ on: boolean; waiting?: boolean; radius?: number }> = ({ on, waiting, radius = R }) => {
   const timing = useRef<ReturnType<typeof randomTiming>[]>([]);
   const marker = useRef<HTMLSpanElement>(null);
@@ -67,6 +87,27 @@ export const PulseDots: React.FC<{ on: boolean; waiting?: boolean; radius?: numb
     const id = setTimeout(() => setExiting(false), EXIT_MS);
     return () => clearTimeout(id);
   }, [exiting]);
+  const [fireworks, setFireworks] = useState<Firework[]>([]);
+  useEffect(() => {
+    if (!on || !waiting || !size) return setFireworks([]);
+    const dots = sizedRing(size.w, size.h, radius);
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const later = (fn: () => void, ms: number) => {
+      const id = setTimeout(() => {
+        timers.delete(id);
+        fn();
+      }, ms);
+      timers.add(id);
+    };
+    const fire = () => {
+      const fw = firework(dots[Math.floor(Math.random() * dots.length)]);
+      setFireworks((f) => [...f, fw]);
+      later(() => setFireworks((f) => f.filter((x) => x !== fw)), EXIT_MS);
+      later(fire, 800 + Math.random() * 1400);
+    };
+    later(fire, Math.random() * 800);
+    return () => timers.forEach(clearTimeout);
+  }, [on, waiting, size, radius]);
 
   const sizer = <span ref={marker} hidden />;
   if (!on && !exiting) return sizer;
@@ -88,6 +129,11 @@ export const PulseDots: React.FC<{ on: boolean; waiting?: boolean; radius?: numb
           : { left, top, animationDelay: t.animationDelay, animationDuration: t.animationDuration, background: waiting ? WAITING_CYAN : undefined };
         return <span key={i} aria-hidden className="pulse-dot" style={style} />;
       })}
+      {fireworks.map((fw) =>
+        fw.sparks.map((s, k) => (
+          <span key={`${fw.id}-${k}`} aria-hidden className="pulse-dot" style={{ ...s, left: fw.left, top: fw.top, background: WAITING_CYAN }} />
+        )),
+      )}
     </>
   );
 };
