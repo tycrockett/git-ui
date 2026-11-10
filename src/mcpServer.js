@@ -645,7 +645,7 @@ class McpServer {
         {
           name: "readBoard",
           description:
-            "Read an invite-only Bolt board: notes the user and the sessions invited to it left for each other, headed by the terminals on it (@handle and label). Only invited sessions can read one; listBoards says which you are on. Newest last.",
+            "Read an invite-only Bolt board: notes the user and the sessions invited to it left for each other, headed by the terminals on it (@handle and label). Notes flagged for you come first, marked [flagged for you], and reading clears those flags. Only invited sessions can read one; listBoards says which you are on. Newest last.",
           inputSchema: {
             type: "object",
             properties: {
@@ -675,12 +675,16 @@ class McpServer {
         {
           name: "postBoard",
           description:
-            "Leave a note on an invite-only Bolt board you have been invited to. The user and every other session on the board can read it with readBoard. Use it for what the others on the board would be wrong without: a decision, a contract, a port you took, a handoff. Mention a member as @handle (from listBoards) to push the note into their session so they answer; only mention when you need them to act or reply.",
+            "Leave a note on an invite-only Bolt board you have been invited to. The user and every other session on the board can read it with readBoard. Use it for what the others on the board would be wrong without: a decision, a contract, a port you took, a handoff. Mention a member as @handle (from listBoards) to flag the note for them: it waits on the board with an unread badge until they call readBoard, and nothing is typed into their session. Set push only when the user told you to ask or tell that member something; push types the note into their session so they answer. Never push a reply.",
           inputSchema: {
             type: "object",
             properties: {
               board: { type: "string", description: "The board's name, from listBoards." },
               text: { type: "string", description: "The note." },
+              push: {
+                type: "boolean",
+                description: "Type the note into each @mentioned member's session. Only when the user asked you to reach that member; default false just flags it.",
+              },
               cwd: { type: "string", description: "Your own working directory; Bolt uses it to find your terminal." },
               sessionId: { type: "string", description: "Your Claude session id, if you know it. Makes finding your terminal exact." },
             },

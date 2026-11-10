@@ -16,7 +16,7 @@ import {
 } from "../stores/editorStore";
 import { removeFromGraphAtom, termGraphsAtom, upsertGraphAtom } from "../stores/termGraphStore";
 import { hubTargetsAtom } from "../stores/fleetStore";
-import { boardsAtom, findBoard, type Board } from "../stores/boardStore";
+import { boardsAtom, clearFlagsAtom, findBoard, flaggedFor, type Board } from "../stores/boardStore";
 import { postToBoardAtom } from "../stores/boardRelay";
 import {
   applyComponentsAtom,
@@ -820,7 +820,14 @@ function handleListBoards(args: any): McpToolResult {
   const termId = callerTerminal(args);
   if (!termId) return errorResult("Could not tell which Bolt terminal you are running in. Pass your cwd, and your sessionId if you know it.");
   const mine = store.get(boardsAtom).filter((b) => b.members.includes(termId));
-  return textResult(mine.map((b) => `${b.name} (${b.notes.length} notes) -- members: ${membersOf(b, termId)}`).join("\n") || "You are not on any board.");
+  return textResult(
+    mine
+      .map((b) => {
+        const flagged = flaggedFor(b, termId).length;
+        return `${b.name} (${b.notes.length} notes${flagged ? `, ${flagged} flagged for you` : ""}) -- members: ${membersOf(b, termId)}`;
+      })
+      .join("\n") || "You are not on any board.",
+  );
 }
 
 function handlePostBoard(args: any): McpToolResult {
@@ -829,16 +836,21 @@ function handlePostBoard(args: any): McpToolResult {
   const hit = boardFor(args);
   if ("content" in hit) return hit;
   const from = store.get(hubTargetsAtom).find((t) => t.kind === "terminal" && t.members[0].sessionId === hit.termId)?.handle ?? hit.termId;
-  const notified = store.set(postToBoardAtom, { boardId: hit.board.id, from: `@${from}`, fromTerm: hit.termId, text });
-  return textResult(`Posted to ${hit.board.name}.${notified.length ? ` Notified ${notified.join(", ")}.` : ""}`);
+  const { pushed, flagged } = store.set(postToBoardAtom, { boardId: hit.board.id, from: `@${from}`, fromTerm: hit.termId, text, push: args?.push === true });
+  const sent = pushed.length ? ` Pushed to ${pushed.join(", ")}.` : flagged.length ? ` Flagged for ${flagged.join(", ")}.` : "";
+  return textResult(`Posted to ${hit.board.name}.${sent}`);
 }
 
 function handleReadBoard(args: any): McpToolResult {
   const limit = typeof args?.limit === "number" && args.limit > 0 ? Math.floor(args.limit) : 20;
   const hit = boardFor(args);
   if ("content" in hit) return hit;
-  const notes = hit.board.notes.slice(-limit).map((n) => `${n.from}: ${n.text}`);
+  const flagged = flaggedFor(hit.board, hit.termId);
+  const recent = hit.board.notes.slice(-limit);
+  const shown = [...flagged.filter((n) => !recent.includes(n)), ...recent];
+  const notes = shown.map((n) => `${n.flags?.includes(hit.termId) ? "[flagged for you] " : ""}${n.from}: ${n.text}`);
   const members = `Members: ${membersOf(hit.board, hit.termId)}`;
+  if (flagged.length) store.set(clearFlagsAtom, { boardId: hit.board.id, sessionId: hit.termId });
   return textResult(`${members}\n\n${notes.join("\n\n") || `${hit.board.name} has no notes.`}`);
 }
 

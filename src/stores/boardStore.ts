@@ -1,6 +1,7 @@
 import { atom, getDefaultStore } from "jotai";
 
-export type BoardNote = { id: string; from: string; text: string; at: number };
+// flags are member session ids the note was addressed to that have not read the board since.
+export type BoardNote = { id: string; from: string; text: string; at: number; flags?: string[] };
 export type Board = { id: string; name: string; members: string[]; notes: BoardNote[] };
 
 export const boardsAtom = atom<Board[]>([]);
@@ -31,15 +32,38 @@ export const removeMemberAtom = atom(null, (get, set, p: { boardId: string; sess
   set(boardsAtom, patch(get(boardsAtom), p.boardId, (b) => ({ ...b, members: b.members.filter((m) => m !== p.sessionId) }))),
 );
 
-export const postNoteAtom = atom(null, (get, set, p: { boardId: string; from: string; text: string }) =>
-  set(boardsAtom, patch(get(boardsAtom), p.boardId, (b) => ({ ...b, notes: [...b.notes, { id: nextId("note"), from: p.from, text: p.text, at: Date.now() }] }))),
+export const postNoteAtom = atom(null, (get, set, p: { boardId: string; from: string; text: string; flags?: string[] }) =>
+  set(
+    boardsAtom,
+    patch(get(boardsAtom), p.boardId, (b) => ({
+      ...b,
+      notes: [...b.notes, { id: nextId("note"), from: p.from, text: p.text, at: Date.now(), ...(p.flags?.length ? { flags: p.flags } : {}) }],
+    })),
+  ),
 );
+
+export const clearFlagsAtom = atom(null, (get, set, p: { boardId: string; sessionId: string }) =>
+  set(
+    boardsAtom,
+    patch(get(boardsAtom), p.boardId, (b) => ({
+      ...b,
+      notes: b.notes.map((n) => (n.flags?.includes(p.sessionId) ? { ...n, flags: n.flags.filter((f) => f !== p.sessionId) } : n)),
+    })),
+  ),
+);
+
+export const flaggedFor = (board: Board, sessionId: string) => board.notes.filter((n) => n.flags?.includes(sessionId));
 
 export const deleteBoardAtom = atom(null, (get, set, boardId: string) => set(boardsAtom, get(boardsAtom).filter((b) => b.id !== boardId)));
 
 // Members are pty session ids, which a restore replaces; renames are kept so boards loaded later still map.
 const renamed = new Map<string, string>();
-const remap = (boards: Board[]) => boards.map((b) => ({ ...b, members: b.members.map((m) => renamed.get(m) ?? m) }));
+const remap = (boards: Board[]) =>
+  boards.map((b) => ({
+    ...b,
+    members: b.members.map((m) => renamed.get(m) ?? m),
+    notes: b.notes.map((n) => (n.flags ? { ...n, flags: n.flags.map((f) => renamed.get(f) ?? f) } : n)),
+  }));
 
 export function renameBoardMember(from: string, to: string) {
   if (from === to) return;
