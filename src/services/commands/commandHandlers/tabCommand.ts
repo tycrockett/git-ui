@@ -145,8 +145,18 @@ export const tabCommand = async (
   const tabs = (context.settings.tabs || []).map(normalize);
   const pinned = (context.settings.pinned || []).map(normalize);
 
-  if (newName && [...tabs, ...pinned].some((t) => t.path === context.directory)) {
-    const rename = (t: Tab): Tab => (t.path === context.directory ? { ...t, name } : t);
+  const pathFlag = getFlag(context.args, "--path");
+  const target = pathFlag || context.directory;
+  const known = [...tabs, ...pinned].some((t) => t.path === target);
+
+  if (pathFlag && (!known || !newName)) {
+    const message = known ? "Usage: tab --name <name> --path <tab path>" : `No tab at ${pathFlag}`;
+    context.add?.({ type: "error", key: "tabRename", message });
+    return null;
+  }
+
+  if (newName && known) {
+    const rename = (t: Tab): Tab => (t.path === target ? { ...t, name } : t);
     context.setSettings({ ...context.settings, tabs: tabs.map(rename), pinned: pinned.map(rename) });
     context.add?.({ type: "message", key: "tabRename", message: `Renamed tab to ${name}` });
     return null;
