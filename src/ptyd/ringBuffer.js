@@ -13,6 +13,12 @@ class RingBuffer {
   }
 
   push(data) {
+    const wipe = Math.max(data.lastIndexOf("\x1b[3J"), data.lastIndexOf("\x1bc"));
+    // A real terminal already threw away what came before a scrollback wipe, so replaying it only re-runs every redraw.
+    if (wipe !== -1) {
+      this.clear();
+      data = data.slice(wipe);
+    }
     const bytes = Buffer.byteLength(data, "utf8");
     this._chunks.push(data);
     this._totalBytes += bytes;
