@@ -56,6 +56,7 @@ import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "./stores/bookmark
 import { flushBoards, initBoards } from "./stores/boardStore";
 import { askChoiceAtom, boltPaletteAtom, enterFleetAtom, patchChoiceImagesAtom, flushHubThread, ingestAsksAtom, initHubThread } from "./stores/fleetStore";
 import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
+import { TOKENS } from "./components/Editor/TranscriptPanel";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
 import { sidebarModeAtom } from "./stores/searchStore";
@@ -771,12 +772,17 @@ function App() {
   return (
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
       <div className="flex-1 flex overflow-hidden">
-        {/* Left pane: tabs (top) · mode content (scrolls) · footer (bottom) */}
+        {/* Left pane: tabs (top) · mode content (scrolls) · footer (bottom).
+            Framed like the terminal columns; the right inset is half since the editor's frame supplies the rest of the gap. */}
         {sidebarVisible && (
           <div
-            className="flex flex-col overflow-hidden flex-shrink-0"
-            style={{ width: leftPaneWidth }}
+            className="flex flex-col flex-shrink-0 py-3 pl-3 pr-1.5"
+            style={{ width: leftPaneWidth, ...TOKENS, background: "var(--tx-canvas)" }}
           >
+            <div
+              className="flex flex-col flex-1 min-h-0 rounded-[12px] overflow-hidden"
+              style={{ background: "var(--theme-bg)", border: "1px solid color-mix(in srgb, var(--theme-fg) 9%, transparent)" }}
+            >
             <SidebarTabs />
             <div className="relative flex-1 min-h-0">
               <BoltPalette
@@ -833,17 +839,18 @@ function App() {
               onOpenOrphan={openOrphanAsTab}
               onCloseOrphan={closeOrphan}
             />
+            </div>
           </div>
         )}
 
         {/* Divider + Editor panel */}
         {sidebarVisible && (
           <div
-            className="w-1 -mx-0.5 z-10 cursor-col-resize flex-shrink-0"
+            className="group w-1 -mx-0.5 z-10 cursor-col-resize flex-shrink-0"
             onMouseDown={handleDividerMouseDown}
           >
             <div
-              className="h-full w-px mx-auto"
+              className="h-full w-px mx-auto opacity-0 group-hover:opacity-100 transition-opacity"
               style={{ background: "var(--theme-border)" }}
             />
           </div>
