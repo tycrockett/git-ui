@@ -56,7 +56,6 @@ import { bookmarkViewActiveAtom, closeBookmarkViewAtom } from "./stores/bookmark
 import { flushBoards, initBoards } from "./stores/boardStore";
 import { askChoiceAtom, boltPaletteAtom, enterFleetAtom, patchChoiceImagesAtom, flushHubThread, ingestAsksAtom, initHubThread } from "./stores/fleetStore";
 import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
-import { TOKENS } from "./components/Editor/TranscriptPanel";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
 import { sidebarModeAtom } from "./stores/searchStore";
@@ -772,17 +771,12 @@ function App() {
   return (
     <div className="h-screen flex flex-col" style={{ background: "var(--theme-bg)" }}>
       <div className="flex-1 flex overflow-hidden">
-        {/* Left pane: tabs (top) · mode content (scrolls) · footer (bottom).
-            Framed like the terminal columns; the right inset is half since the editor's frame supplies the rest of the gap. */}
+        {/* Left pane: tabs (top) · mode content (scrolls) · footer (bottom). Boxed like the terminal columns, flush to the window. */}
         {sidebarVisible && (
           <div
-            className="flex flex-col flex-shrink-0 py-3 pl-3 pr-1.5"
-            style={{ width: leftPaneWidth, ...TOKENS, background: "var(--tx-canvas)" }}
+            className="flex flex-col flex-shrink-0 rounded-[12px] overflow-hidden"
+            style={{ width: leftPaneWidth, background: "var(--theme-bg)", border: "1px solid color-mix(in srgb, var(--theme-fg) 9%, transparent)" }}
           >
-            <div
-              className="flex flex-col flex-1 min-h-0 rounded-[12px] overflow-hidden"
-              style={{ background: "var(--theme-bg)", border: "1px solid color-mix(in srgb, var(--theme-fg) 9%, transparent)" }}
-            >
             <SidebarTabs />
             <div className="relative flex-1 min-h-0">
               <BoltPalette
@@ -839,7 +833,6 @@ function App() {
               onOpenOrphan={openOrphanAsTab}
               onCloseOrphan={closeOrphan}
             />
-            </div>
           </div>
         )}
 

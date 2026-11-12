@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { columnsStateAtom, columnWidthsAtom, splitWithTabAtom, refreshFileAtom, sidebarVisibleAtom } from "../../stores/editorStore";
+import { useAtom, useSetAtom } from "jotai";
+import { columnsStateAtom, columnWidthsAtom, splitWithTabAtom, refreshFileAtom } from "../../stores/editorStore";
 import { EditorGroup } from "./EditorGroup";
 
 export function EditorPanel() {
   const [columns] = useAtom(columnsStateAtom);
-  // The sidebar frame supplies half the gap before the first column.
-  const sidebarVisible = useAtomValue(sidebarVisibleAtom);
   const [, splitWithTab] = useAtom(splitWithTabAtom);
   const [splitDragOver, setSplitDragOver] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -249,7 +247,7 @@ export function EditorPanel() {
               <EditorGroup
                 group={group}
                 isActive={group.id === columns.activeGroupId}
-                joinsLeft={i > 0 || sidebarVisible}
+                joinsLeft={i > 0}
                 isLast={i === columns.groups.length - 1}
               />
             </div>
