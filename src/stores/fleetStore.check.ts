@@ -12,6 +12,7 @@ const info = (o: Partial<TermInfo>): TermInfo => ({
   agent: null,
   agentPid: null,
   agentSessionId: null,
+  agentResume: null,
   lastOutputAt: 0,
   ...o,
 });

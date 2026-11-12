@@ -190,6 +190,7 @@ interface Window {
           agent: "claude" | "omp" | null;
           agentPid: number | null;
           agentSessionId: string | null;
+          agentResume: string | null;
           lastOutputAt: number;
         }
       > | null

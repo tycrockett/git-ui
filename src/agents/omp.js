@@ -114,6 +114,9 @@ export async function info(_pid, tty) {
     prompt,
     needsInput: !!needsInput,
     sessionId,
+    // By path, not id: an id resolves only against omp's sessions for the cwd it is
+    // started in, and the shell restore respawns may not be where omp was launched.
+    resume: file,
   };
   cache.set(file, { mtimeMs: st.mtimeMs, size: st.size, info: result, prompt });
   return result;

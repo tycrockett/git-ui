@@ -48,7 +48,7 @@ export type Tab = {
   diff: { original: string; modified: string; filePath: string; language: string } | null;
   terminalSessionId?: string;
   terminalLabel?: string;
-  terminalClaudeSessionId?: string;
+  terminalAgentResume?: AgentResume;
   terminalName?: string;
   url?: string;
   isVirtual?: boolean;
@@ -1307,8 +1307,11 @@ export type WorkspaceTerminal = { sessionId: string; cwd: string; id: string; na
 //   agent   — an agent CLI is actively producing output (green + pulse)
 export type TermStatus = "idle" | "working" | "agent";
 // Which agent CLI main recognized in the foreground (src/agents). Only Claude has
-// transcripts, briefs, forks and resume behind it; claudePidOf gates those.
+// transcripts, briefs and forks behind it; claudePidOf gates those.
 export type AgentId = "claude" | "omp";
+// What restore needs to relaunch an agent on its session after the daemon died:
+// target is the agent's own `--resume` argument (claude: session id; omp: session file).
+export type AgentResume = { agent: AgentId; target: string };
 // The label is the agent's session title and last prompt for agent terminals, or the
 // last shell command (via shell integration) for plain shells; empty → use the status word.
 // prompt is the agent's last typed prompt on its own (the terminal's prompt card); null for shells.
@@ -1317,6 +1320,7 @@ export type AgentId = "claude" | "omp";
 // outline over the existing color, not a color of its own.
 // agentPid is the terminal's foreground agent process, when it has one — the
 // link from an agent session back to the Bolt terminal hosting it.
+// agentResume is what `--resume` takes for that agent's session (see AgentResume).
 // lastOutputAt is when this terminal last printed anything, 0 if it never has. It is
 // how "the session I'm actually using" is told from the one opened first.
 export type TermInfo = {
@@ -1327,6 +1331,7 @@ export type TermInfo = {
   agent: AgentId | null;
   agentPid: number | null;
   agentSessionId: string | null;
+  agentResume: string | null;
   lastOutputAt: number;
 };
 
@@ -1349,7 +1354,8 @@ export const sameTermInfo = (x?: TermInfo, y?: TermInfo): boolean =>
     x.needsInput === y.needsInput &&
     x.agent === y.agent &&
     x.agentPid === y.agentPid &&
-    x.agentSessionId === y.agentSessionId);
+    x.agentSessionId === y.agentSessionId &&
+    x.agentResume === y.agentResume);
 
 export const sameTerminalStatus = (
   a: Record<string, TermInfo>,
@@ -1679,7 +1685,18 @@ export const diffExternalChangeAtom = atom(null, (get, set, tabId: string) => {
 
 type SerializedTab =
   | { mode: "file"; filePath: string }
-  | { mode: "terminal"; cwd: string; scrollback?: string; daemonSessionId?: string; label?: string; name?: string; graph?: TermGraph; claudeSessionId?: string }
+  | {
+      mode: "terminal";
+      cwd: string;
+      scrollback?: string;
+      daemonSessionId?: string;
+      label?: string;
+      name?: string;
+      graph?: TermGraph;
+      agentResume?: AgentResume;
+      // Written by builds before omp could resume; read on restore only.
+      claudeSessionId?: string;
+    }
   | { mode: "web"; url: string; scrollY?: number }
   // The panel carries nothing: what it shows lives in bolt.json.
   | { mode: "bolt" }
@@ -1726,9 +1743,13 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
           ? getDefaultStore().get(terminalStatusAtom)[tab.terminalSessionId]
           : undefined;
         const label = (info?.label || tab.terminalLabel || "").trim();
-        // Restore resumes with `agentCommand --resume`, which only Claude's ids fit.
-        const claudeSessionId = info ? (info.agent === "claude" ? info.agentSessionId : null) : tab.terminalClaudeSessionId;
-        if (claudeSessionId) entry.claudeSessionId = claudeSessionId;
+        // Live info wins; a terminal the poll hasn't reached yet keeps what it was restored with.
+        const agentResume: AgentResume | undefined = info
+          ? info.agent && info.agentResume
+            ? { agent: info.agent, target: info.agentResume }
+            : undefined
+          : tab.terminalAgentResume;
+        if (agentResume) entry.agentResume = agentResume;
         if (label) entry.label = label;
         if (tab.terminalName) entry.name = tab.terminalName;
         if (tab.terminalSessionId) {
@@ -1834,6 +1855,13 @@ export function initSessionListeners() {
   });
 }
 
+// claude runs through the user's agentCommand (default `c`, their claude alias); omp has no
+// setting of its own, so it is invoked by name.
+function resumeCommand({ agent, target }: AgentResume): string {
+  const bin = agent === "claude" ? getDefaultStore().get(settingsAtom).agentCommand || "c" : "omp";
+  return `${bin} --resume ${shellQuote(target)}`;
+}
+
 async function restoreSession(
   session: SerializedSession,
   daemonSessionMap: Map<string, { sessionId: string }>,
@@ -1845,6 +1873,8 @@ async function restoreSession(
       if (st.mode === "terminal") {
         try {
           let sessionId: string;
+          const resume: AgentResume | undefined =
+            st.agentResume ?? (st.claudeSessionId ? { agent: "claude", target: st.claudeSessionId } : undefined);
 
           if (st.daemonSessionId && daemonSessionMap.has(st.daemonSessionId)) {
             const result = await window.pty.attach(st.daemonSessionId);
@@ -1856,9 +1886,9 @@ async function restoreSession(
           } else {
             const result = await window.pty.spawn(st.cwd);
             sessionId = result.sessionId;
-            if (st.claudeSessionId) {
-              // The daemon died with claude in it; relaunch it on the same transcript instead of leaving a bare shell.
-              const command = `${getDefaultStore().get(settingsAtom).agentCommand || "c"} --resume ${shellQuote(st.claudeSessionId)}`;
+            if (resume) {
+              // The daemon died with an agent in it; relaunch it on the same session instead of leaving a bare shell.
+              const command = resumeCommand(resume);
               const id = sessionId;
               void import("./terminalSendStore").then(({ dispatchToTerminals }) => {
                 const store = getDefaultStore();
@@ -1879,7 +1909,7 @@ async function restoreSession(
             diff: null,
             terminalSessionId: sessionId,
             terminalLabel: st.label,
-            terminalClaudeSessionId: st.claudeSessionId,
+            terminalAgentResume: resume,
             terminalName: st.name,
           });
           if (st.graph) {

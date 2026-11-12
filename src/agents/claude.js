@@ -118,5 +118,6 @@ export async function info(pid) {
     prompt: summary?.prompt ?? null,
     needsInput: reg.status === "waiting",
     sessionId: reg.sessionId,
+    resume: reg.sessionId,
   };
 }

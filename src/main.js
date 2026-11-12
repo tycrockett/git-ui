@@ -1006,6 +1006,7 @@ ipcMain.handle("pty:status", async () => {
           agent: agent ? agent.id : null,
           agentPid: agent ? tpgid : null,
           agentSessionId: found?.sessionId ?? null,
+          agentResume: found?.resume ?? null,
           // Which terminal is the live one. Already tracked for the pulse; exposed so
           // callers can order by it instead of by the arbitrary tab creation order.
           lastOutputAt: lastOutputAt.get(s.sessionId) ?? 0,
