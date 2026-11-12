@@ -33,6 +33,11 @@ export const refreshNotesAtom = atom(null, async (get, set) => {
   if (!unchanged) set(notesAtom, next);
 });
 
+export const deleteNoteAtom = atom(null, async (_get, set, path: string) => {
+  await window.file.delete(path);
+  await set(refreshNotesAtom);
+});
+
 // The name is the file's: one path segment, always .md. A name that already exists is
 // replaced, which is how a note is edited.
 export function noteFileName(name: string): string | null {

@@ -1,13 +1,17 @@
-import { useAtomValue } from "jotai";
+import { useState } from "react";
+import { useAtomValue, useSetAtom } from "jotai";
 import { termInfoAtom } from "../../stores/editorStore";
-import { notesAtom } from "../../stores/notesStore";
+import { deleteNoteAtom, notesAtom } from "../../stores/notesStore";
 import { getTerminal } from "../../services/terminalBuffer";
 
 // Bolt notes under an omp terminal: one tile per note, newest edit first. A click pastes the
-// note into this terminal's prompt without submitting it.
+// note into this terminal's prompt without submitting it. The hover × deletes the file, on a
+// second click: the first only arms it, since there is no undo.
 export function NotesStrip({ termId }: { termId: string }) {
   const isOmp = useAtomValue(termInfoAtom(termId))?.agent === "omp";
   const notes = useAtomValue(notesAtom);
+  const deleteNote = useSetAtom(deleteNoteAtom);
+  const [armed, setArmed] = useState<string | null>(null);
   if (!isOmp) return null;
 
   // xterm's paste, not a raw pty write: it brackets the text when omp asked for bracketed
@@ -29,16 +33,30 @@ export function NotesStrip({ termId }: { termId: string }) {
         </span>
       ) : (
         notes.map((n) => (
-          <button
+          <div
             key={n.path}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => void insert(n.path)}
-            title={`${n.name}\nclick to insert`}
-            className="shrink-0 max-w-[180px] h-6 leading-6 px-2 rounded text-[11px] truncate cursor-pointer"
+            onMouseLeave={() => armed === n.path && setArmed(null)}
+            className="group shrink-0 max-w-[180px] h-6 flex items-center rounded text-[11px]"
             style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
           >
-            {n.name}
-          </button>
+            <button
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => void insert(n.path)}
+              title={`${n.name}\nclick to insert`}
+              className="min-w-0 h-full leading-6 pl-2 pr-1 truncate cursor-pointer"
+            >
+              {n.name}
+            </button>
+            <button
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => (armed === n.path ? (setArmed(null), void deleteNote(n.path)) : setArmed(n.path))}
+              title={armed === n.path ? "click again to delete" : "delete note"}
+              className={`shrink-0 h-full pr-2 pl-0.5 cursor-pointer ${armed === n.path ? "" : "hidden group-hover:block"}`}
+              style={{ color: armed === n.path ? "var(--theme-error, #e06c75)" : "var(--theme-fg-faint)" }}
+            >
+              {armed === n.path ? "delete?" : "×"}
+            </button>
+          </div>
         ))
       )}
     </div>
