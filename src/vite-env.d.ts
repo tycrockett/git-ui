@@ -183,11 +183,12 @@ interface Window {
       Record<
         string,
         {
-          status: "idle" | "working" | "claude";
+          status: "idle" | "working" | "agent";
           label: string;
           needsInput: boolean;
-          claudePid: number | null;
-          claudeSessionId: string | null;
+          agent: "claude" | "omp" | null;
+          agentPid: number | null;
+          agentSessionId: string | null;
           lastOutputAt: number;
         }
       > | null

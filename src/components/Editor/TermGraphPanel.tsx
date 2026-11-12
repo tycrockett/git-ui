@@ -48,7 +48,7 @@ import {
   type TermGraph,
   DEFAULT_SHARE,
 } from "../../stores/termGraphStore";
-import { openFileAtLineAtom, openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
+import { claudePidOf, openFileAtLineAtom, openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
 import { kindIcon } from "./boltIcons";
 import { STYLES, TOKENS, TranscriptPanel } from "./TranscriptPanel";
 import { BoardPanel } from "./BoardPanel";
@@ -503,7 +503,7 @@ export function TermGraphSplit({
 
   // A claude starting in this terminal opens the panel once; closing it with cmd+t sticks until the next claude.
   const claudePid = useAtomValue(
-    useMemo(() => selectAtom(terminalStatusAtom, (s) => s[termId]?.claudePid ?? null), [termId]),
+    useMemo(() => selectAtom(terminalStatusAtom, (s) => claudePidOf(s[termId])), [termId]),
   );
   const openGraph = useSetAtom(openGraphAtom);
   useEffect(() => {

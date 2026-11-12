@@ -1,5 +1,6 @@
 import { atom, getDefaultStore, type Getter } from "jotai";
 import {
+  claudePidOf,
   columnsStateAtom,
   ensureGroup,
   liveColumnsDirAtom,
@@ -12,6 +13,7 @@ import {
   updateGroup,
   FLEET_DIR,
   type Tab,
+  type TermInfo,
 } from "./editorStore";
 import { normalizeTab, settingsAtom } from "./directoryStore";
 import { dispatchToTerminals, pendingSendsAtom } from "./terminalSendStore";
@@ -255,14 +257,15 @@ export function runHop(cwd: string, prompt: string, resume: string | null, owner
   });
 }
 
-type Live = { claudePid: number | null; status: string };
+type Live = { agent: TermInfo["agent"]; agentPid: number | null; status: string };
 
 // Forking costs a transcript replay and carries whatever that session was arguing about, so
 // it has to earn its place: the addressee was named, so its context is the point; a member
 // merely consulted only needs it while mid-task, and answers cheaper fresh when idle.
+// Only a claude session forks: the hop is `claude --resume --fork-session`.
 export function shouldFork(info: Live | undefined, role: "addressee" | "consulted") {
-  if (!info?.claudePid) return false;
-  return role === "addressee" || info.status === "claude" || info.status === "working";
+  if (info?.agent !== "claude" || !info.agentPid) return false;
+  return role === "addressee" || info.status === "agent" || info.status === "working";
 }
 
 // The claude transcript behind a terminal, which is what a fork resumes from.
@@ -275,7 +278,7 @@ export async function forkFrom(
   if (!shouldFork(info, role)) return null;
   try {
     const sessions = await window.claude.sessions(member.cwd);
-    return sessions.find((s) => s.pid === info!.claudePid)?.sessionId ?? null;
+    return sessions.find((s) => s.pid === info!.agentPid)?.sessionId ?? null;
   } catch {
     return null;
   }
@@ -627,13 +630,14 @@ export const ingestAsksAtom = atom(null, async (get, set) => {
     const info = status[sessionId];
     const watched = awaiting.has(sessionId);
     // Blocked is always worth surfacing; anything else only while an answer is owed.
-    if (!info?.claudePid || (!info.needsInput && !watched)) continue;
+    const claudePid = claudePidOf(info);
+    if (!info || !claudePid || (!info.needsInput && !watched)) continue;
     if (readAt.get(sessionId) === info.lastOutputAt) continue;
     readAt.set(sessionId, info.lastOutputAt);
 
     let brief;
     try {
-      brief = await window.claude.sessionBrief(info.claudePid);
+      brief = await window.claude.sessionBrief(claudePid);
     } catch {
       continue;
     }

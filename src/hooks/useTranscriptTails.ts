@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { terminalStatusAtom } from "../stores/editorStore";
+import { claudePidOf, terminalStatusAtom } from "../stores/editorStore";
 import { applyTailEventsAtom, resetTranscriptAtom } from "../stores/transcriptStore";
 
 // Every claude terminal is tailed from here, not from its panel, so the Transcripts page sees sessions whose panel is closed.
+// Claude's transcripts only: other agents have no tail to read.
 export function useTranscriptTails() {
   const status = useAtomValue(terminalStatusAtom);
   const apply = useSetAtom(applyTailEventsAtom);
@@ -12,18 +13,19 @@ export function useTranscriptTails() {
 
   useEffect(() => window.claude.onTail(apply), [apply]);
 
-  // ponytail: keyed on claudePid, so a /clear inside the same claude keeps tailing the old session.
+  // ponytail: keyed on the claude pid, so a /clear inside the same claude keeps tailing the old session.
   useEffect(() => {
     for (const [termId, pid] of started.current) {
-      if (status[termId]?.claudePid === pid) continue;
+      if (claudePidOf(status[termId]) === pid) continue;
       started.current.delete(termId);
       void window.claude.tailStop(termId);
     }
     for (const [termId, info] of Object.entries(status)) {
-      if (!info.claudePid || started.current.has(termId)) continue;
-      started.current.set(termId, info.claudePid);
+      const pid = claudePidOf(info);
+      if (!pid || started.current.has(termId)) continue;
+      started.current.set(termId, pid);
       reset(termId);
-      void window.claude.tailStart(termId, info.claudePid);
+      void window.claude.tailStart(termId, pid);
     }
   }, [status, reset]);
 }

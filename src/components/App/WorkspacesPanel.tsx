@@ -197,7 +197,7 @@ const StatusBadge: React.FC<{ summary: TermSummary; where: string }> = ({ summar
       title={`${summary.count} terminal${summary.count === 1 ? "" : "s"} in ${where}${summary.needsInput ? " — one is waiting for you" : ""}`}
     >
       <TerminalIcon size={9} weight="bold" />
-      <PulseDots on={summary.status === "claude" || summary.needsInput} waiting={summary.needsInput} />
+      <PulseDots on={summary.status === "agent" || summary.needsInput} waiting={summary.needsInput} />
     </span>
   );
 };
@@ -403,7 +403,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const toggleWorkspace = useSetAtom(toggleWorkspaceAtom);
 
   // Aggregate terminal state across a set of workspaces, for the indicator shown
-  // on a collapsed section's header. Priority: claude > working > idle.
+  // on a collapsed section's header. Priority: agent > working > idle.
   const termSummary = (paths: string[]): TermSummary => {
     const terms = paths.flatMap((p) => terminalsByWs[p] ?? []);
     return {
@@ -411,8 +411,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       status:
         terms.length === 0
           ? null
-          : terms.some((t) => termStatus[t.sessionId]?.status === "claude")
-            ? "claude"
+          : terms.some((t) => termStatus[t.sessionId]?.status === "agent")
+            ? "agent"
             : terms.some((t) => termStatus[t.sessionId]?.status === "working")
               ? "working"
               : "idle",

@@ -6,8 +6,9 @@ const info = (o: Partial<TermInfo>): TermInfo => ({
   status: "idle",
   label: "",
   needsInput: false,
-  claudePid: null,
-  claudeSessionId: null,
+  agent: null,
+  agentPid: null,
+  agentSessionId: null,
   lastOutputAt: 0,
   ...o,
 });
@@ -23,15 +24,16 @@ const is = (what: string, got: unknown, want: unknown) => {
 is("bare shell at a prompt", readiness(info({ status: "idle" })), "ready");
 
 // The surprising one, and the whole reason a queue is possible: pty:status reports
-// claude parked at its own prompt as `working` with a claudePid.
-is("claude parked at its prompt", readiness(info({ status: "working", claudePid: 42 })), "ready");
+// an agent parked at its own prompt as `working` with an agentPid -- whichever agent it is.
+is("claude parked at its prompt", readiness(info({ status: "working", agent: "claude", agentPid: 42 })), "ready");
 
-is("claude streaming", readiness(info({ status: "claude", claudePid: 42 })), "busy");
-is("some other foreground job", readiness(info({ status: "working", claudePid: null })), "busy");
+is("omp parked at its prompt", readiness(info({ status: "working", agent: "omp", agentPid: 7 })), "ready");
+is("claude streaming", readiness(info({ status: "agent", agent: "claude", agentPid: 42 })), "busy");
+is("some other foreground job", readiness(info({ status: "working", agentPid: null })), "busy");
 
 // needsInput outranks everything: a blocked claude looks idle-ish but a typed line
 // would answer its dialog by accident.
-is("blocked on a dialog", readiness(info({ status: "working", claudePid: 42, needsInput: true })), "blocked");
+is("blocked on a dialog", readiness(info({ status: "working", agent: "claude", agentPid: 42, needsInput: true })), "blocked");
 is("blocked outranks idle", readiness(info({ status: "idle", needsInput: true })), "blocked");
 
 // A terminal that closed drops out of terminalStatusAtom; its queue must not wait forever.

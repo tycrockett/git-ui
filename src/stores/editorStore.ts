@@ -1296,27 +1296,35 @@ export type WorkspaceTerminal = { sessionId: string; cwd: string; id: string; na
 
 // Per-terminal indicator state, as reported by window.pty.status():
 //   idle    — bare shell, nothing in the foreground (amber)
-//   working — any foreground job, including Claude parked at its own prompt
+//   working — any foreground job, including an agent parked at its own prompt
 //             (accent, no pulse — accent is the theme's cursor color, often grey)
-//   claude  — Claude is actively producing output (green + pulse)
-export type TermStatus = "idle" | "working" | "claude";
-// The label is the last Claude prompt for claude terminals, or the last shell
-// command (via shell integration) for plain shells; empty → use the status word.
-// needsInput splits the overloaded `working` bucket: only ever true for Claude,
+//   agent   — an agent CLI is actively producing output (green + pulse)
+export type TermStatus = "idle" | "working" | "agent";
+// Which agent CLI main recognized in the foreground (src/agents). Only Claude has
+// transcripts, briefs, forks and resume behind it; claudePidOf gates those.
+export type AgentId = "claude" | "omp";
+// The label is the agent's session title and last prompt for agent terminals, or the
+// last shell command (via shell integration) for plain shells; empty → use the status word.
+// needsInput splits the overloaded `working` bucket: only ever true for an agent,
 // and only when it's waiting on the user rather than thinking. Rendered as an
 // outline over the existing color, not a color of its own.
-// claudePid is the terminal's foreground Claude process, when it has one — the
-// link from a Claude session back to the Bolt terminal hosting it.
+// agentPid is the terminal's foreground agent process, when it has one — the
+// link from an agent session back to the Bolt terminal hosting it.
 // lastOutputAt is when this terminal last printed anything, 0 if it never has. It is
 // how "the session I'm actually using" is told from the one opened first.
 export type TermInfo = {
   status: TermStatus;
   label: string;
   needsInput: boolean;
-  claudePid: number | null;
-  claudeSessionId: string | null;
+  agent: AgentId | null;
+  agentPid: number | null;
+  agentSessionId: string | null;
   lastOutputAt: number;
 };
+
+/** The foreground claude's pid, for the features that read Claude's own files. */
+export const claudePidOf = (info: TermInfo | undefined): number | null =>
+  info?.agent === "claude" ? info.agentPid : null;
 
 // Live per-terminal status/label. Polled once in App (gated on any terminal
 // existing) and read by both the workspaces sidebar and the editor terminal tabs.
@@ -1330,8 +1338,9 @@ export const sameTermInfo = (x?: TermInfo, y?: TermInfo): boolean =>
     x.status === y.status &&
     x.label === y.label &&
     x.needsInput === y.needsInput &&
-    x.claudePid === y.claudePid &&
-    x.claudeSessionId === y.claudeSessionId);
+    x.agent === y.agent &&
+    x.agentPid === y.agentPid &&
+    x.agentSessionId === y.agentSessionId);
 
 export const sameTerminalStatus = (
   a: Record<string, TermInfo>,
@@ -1355,7 +1364,7 @@ export const termInfoAtom = atomFamily((sessionId: string) =>
 export const focusedTerminalAtom = atom<string | null>(null);
 
 export const termBg = (status: TermStatus): string =>
-  status === "claude"
+  status === "agent"
     ? "var(--theme-success, #98c379)"
     : status === "working"
       ? "var(--theme-accent)"
@@ -1708,7 +1717,8 @@ function serializeSession(state: EditorColumns): SerializedSession | null {
           ? getDefaultStore().get(terminalStatusAtom)[tab.terminalSessionId]
           : undefined;
         const label = (info?.label || tab.terminalLabel || "").trim();
-        const claudeSessionId = info ? info.claudeSessionId : tab.terminalClaudeSessionId;
+        // Restore resumes with `agentCommand --resume`, which only Claude's ids fit.
+        const claudeSessionId = info ? (info.agent === "claude" ? info.agentSessionId : null) : tab.terminalClaudeSessionId;
         if (claudeSessionId) entry.claudeSessionId = claudeSessionId;
         if (label) entry.label = label;
         if (tab.terminalName) entry.name = tab.terminalName;

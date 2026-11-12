@@ -14,7 +14,7 @@ import {
   type Task,
   type Transcript,
 } from "../../stores/transcriptStore";
-import { openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
+import { claudePidOf, openFileAtom, terminalStatusAtom } from "../../stores/editorStore";
 import {
   ArrowsInSimple,
   ArrowsOutSimple,
@@ -851,7 +851,7 @@ const ownerOf = (edge: string) => edge.slice(0, edge.indexOf("->"));
 
 export function TranscriptPanel({ termId }: { termId: string }) {
   const t = useAtomValue(transcriptAtom(termId));
-  const claudePid = useAtomValue(terminalStatusAtom)[termId]?.claudePid ?? null;
+  const claudePid = claudePidOf(useAtomValue(terminalStatusAtom)[termId]);
   return <TranscriptView t={t} empty={!claudePid && t.nodes.length <= 1} emptyText="No claude running in this terminal" />;
 }
 

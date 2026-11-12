@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { terminalStatusAtom } from "../../stores/editorStore";
+import { claudePidOf, terminalStatusAtom } from "../../stores/editorStore";
 import { hubTargetsAtom } from "../../stores/fleetStore";
 import { sendToTerminalAtom } from "../../stores/terminalSendStore";
 import { mergeTranscripts, transcriptsAtom } from "../../stores/transcriptStore";
@@ -14,7 +14,7 @@ export function TranscriptsPage({ visible }: { visible: boolean }) {
   const [asking, setAsking] = useState<string | null>(null);
   const [text, setText] = useState("");
   const { t, labels, idle, wave } = useMemo(() => {
-    const live = Object.fromEntries(Object.entries(all).filter(([id]) => status[id]?.claudePid));
+    const live = Object.fromEntries(Object.entries(all).filter(([id]) => claudePidOf(status[id])));
     const labels: Record<string, string> = {};
     for (const id of Object.keys(live)) labels[id] = status[id]?.label?.trim() || "claude";
     for (const target of targets) {
@@ -22,7 +22,7 @@ export function TranscriptsPage({ visible }: { visible: boolean }) {
       if (id && live[id]) labels[id] = target.label;
     }
     // A session never finishes like an agent does, so its card is busy only while its terminal says so.
-    const idle = new Set(Object.keys(live).filter((id) => status[id]?.status !== "claude").map((id) => `${id}/main`));
+    const idle = new Set(Object.keys(live).filter((id) => status[id]?.status !== "agent").map((id) => `${id}/main`));
     const wave = Object.values(live).reduce((n, x) => n + x.turns, 0);
     return { t: mergeTranscripts(live, labels), labels, idle, wave };
   }, [all, status, targets]);

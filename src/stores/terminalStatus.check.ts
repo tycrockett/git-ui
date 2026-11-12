@@ -5,8 +5,9 @@ const info = (o: Partial<TermInfo> = {}): TermInfo => ({
   status: "idle",
   label: "",
   needsInput: false,
-  claudePid: null,
-  claudeSessionId: null,
+  agent: null,
+  agentPid: null,
+  agentSessionId: null,
   lastOutputAt: 0,
   ...o,
 });
@@ -29,10 +30,10 @@ is(
   true,
 );
 
-is("status changed", sameTerminalStatus({ a: info() }, { a: info({ status: "claude" }) }), false);
+is("status changed", sameTerminalStatus({ a: info() }, { a: info({ status: "agent" }) }), false);
 is("label changed", sameTerminalStatus({ a: info() }, { a: info({ label: "tests" }) }), false);
 is("needsInput changed", sameTerminalStatus({ a: info() }, { a: info({ needsInput: true }) }), false);
-is("claudePid changed", sameTerminalStatus({ a: info() }, { a: info({ claudePid: 42 }) }), false);
+is("agentPid changed", sameTerminalStatus({ a: info() }, { a: info({ agent: "claude", agentPid: 42 }) }), false);
 
 is("terminal opened", sameTerminalStatus({ a: info() }, { a: info(), b: info() }), false);
 is("terminal closed", sameTerminalStatus({ a: info(), b: info() }, { a: info() }), false);

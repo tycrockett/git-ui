@@ -48,16 +48,16 @@ export function byRecency<T extends { sessionId: string }>(
 
 export type Readiness = "ready" | "busy" | "blocked" | "gone";
 
-// A terminal takes typed input at a prompt -- either the shell's or claude's. pty:status
-// reports claude parked at its own prompt as `working` with a claudePid; `claude` means
-// actively streaming, where a send would land mid-turn. `working` with no claudePid is
+// A terminal takes typed input at a prompt -- either the shell's or an agent's. pty:status
+// reports an agent parked at its own prompt as `working` with an agentPid; `agent` means
+// actively streaming, where a send would land mid-turn. `working` with no agentPid is
 // some other foreground job, which owns the keyboard.
 export const readiness = (info: TermInfo | undefined): Readiness =>
   !info
     ? "gone"
     : info.needsInput
       ? "blocked"
-      : info.status === "idle" || (info.status === "working" && info.claudePid)
+      : info.status === "idle" || (info.status === "working" && info.agentPid)
         ? "ready"
         : "busy";
 

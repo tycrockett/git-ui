@@ -1,5 +1,5 @@
 import { atom, getDefaultStore } from "jotai";
-import { openWorkspaceTerminalAtom, terminalsByWorkspaceAtom, terminalStatusAtom } from "./editorStore";
+import { claudePidOf, openWorkspaceTerminalAtom, terminalsByWorkspaceAtom, terminalStatusAtom } from "./editorStore";
 import { dispatchToTerminals, pendingSendsAtom, readiness } from "./terminalSendStore";
 import {
   ME,
@@ -45,7 +45,7 @@ const store = getDefaultStore();
 const POLL_MS = 1500;
 // A send whose command outruns the poll is never seen busy, so settling has a floor too.
 const SETTLE_MS = 6000;
-const CLAUDE_BOOT_MS = 30000;
+const AGENT_BOOT_MS = 30000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Job = Extract<HubEntry, { kind: "job" }>;
@@ -131,13 +131,13 @@ function membersOf(ref: string, vars: Vars): HubMember[] {
   return target.members;
 }
 
-// A shell that has not exec'd claude yet reads as ready, so the next #send would land at the shell prompt.
-async function waitForClaude(sessionId: string) {
-  for (const start = Date.now(); Date.now() - start < CLAUDE_BOOT_MS; ) {
-    if (store.get(terminalStatusAtom)[sessionId]?.claudePid) return;
+// A shell that has not exec'd the agent yet reads as ready, so the next #send would land at the shell prompt.
+async function waitForAgent(sessionId: string) {
+  for (const start = Date.now(); Date.now() - start < AGENT_BOOT_MS; ) {
+    if (store.get(terminalStatusAtom)[sessionId]?.agentPid) return;
     await sleep(POLL_MS);
   }
-  throw new Error("claude did not start within 30s");
+  throw new Error("the agent did not start within 30s");
 }
 
 // Blocked counts as busy: a dialog the user answers in the terminal lets the node carry on.
@@ -170,14 +170,14 @@ async function lastClaudeMessage(pid: number): Promise<string> {
 
 // ponytail: a shell has no message boundary, so its latest message is its last 40 lines minus the prompt.
 async function readLatest(sessionId: string): Promise<string> {
-  const pid = store.get(terminalStatusAtom)[sessionId]?.claudePid;
+  const pid = claudePidOf(store.get(terminalStatusAtom)[sessionId]);
   if (pid) return lastClaudeMessage(pid);
   return ((await window.pty.tail(sessionId, 41)) ?? "").split("\n").slice(0, -1).join("\n").trim();
 }
 
 // A shell's output is what follows the last echo of the command, minus the fresh prompt; claude's is its last message.
 async function outputOf(sessionId: string, text: string): Promise<string> {
-  const pid = store.get(terminalStatusAtom)[sessionId]?.claudePid;
+  const pid = claudePidOf(store.get(terminalStatusAtom)[sessionId]);
   if (pid) return lastClaudeMessage(pid);
   const lines = ((await window.pty.tail(sessionId, 400)) ?? "").split("\n");
   const first = text.trim().split("\n")[0];
@@ -296,9 +296,9 @@ async function inApp(jobId: string, node: Extract<BoltNode, { kind: "in-app" }>,
     case "startAgents": {
       const out = await tool("startAgents", { paths: [member.cwd], prompt: arg("prompt") });
       const started: Array<{ sessionId: string }> = JSON.parse(out).started ?? [];
-      await Promise.all(started.map((s) => waitForClaude(s.sessionId)));
+      await Promise.all(started.map((s) => waitForAgent(s.sessionId)));
       if (node.args.as && started[0]) vars[node.args.as] = SESSION + started[0].sessionId;
-      return `claude started in ${member.handle}`;
+      return `agent started in ${member.handle}`;
     }
     case "terminal": {
       const sessionId = await store.set(openWorkspaceTerminalAtom, member.cwd);
@@ -327,7 +327,7 @@ async function fetchNode(jobId: string, node: Extract<BoltNode, { kind: "fetch" 
   let text: string;
   if (node.mode === "live") {
     const sessionId = member.sessionId;
-    const pid = sessionId ? store.get(terminalStatusAtom)[sessionId]?.claudePid : null;
+    const pid = sessionId ? claudePidOf(store.get(terminalStatusAtom)[sessionId]) : null;
     if (!sessionId || !pid) throw new Error(`@${member.handle} has no live claude session`);
     await type(sessionId, prompt);
     const brief = await window.claude.sessionBrief(pid);

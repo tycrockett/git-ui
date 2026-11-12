@@ -56,6 +56,8 @@ import {
 } from "./aiProviders.js";
 import { recordUsage } from "./aiUsage.js";
 import { tailTranscript, transcriptFile } from "./claudeTranscript.js";
+import { agentFor } from "./agents/index.js";
+import { CLAUDE_SESSIONS_DIR, claudeRegistry, transcriptLabel } from "./agents/claude.js";
 
 // ---- PTY daemon client ---------------------------------------------
 
@@ -78,14 +80,14 @@ const daemonClient = new PtyDaemonClient({
   nodePtyPath: NODE_PTY_PATH,
 });
 
-// Per-session timestamp of the last PTY output byte. Drives the "Claude is
+// Per-session timestamp of the last PTY output byte. Drives the "agent is
 // actively working" pulse without any extra polling — every output chunk passes
 // through this forwarder exactly once.
 const lastOutputAt = new Map();
 // When the current uninterrupted output streak began. A gap longer than the
 // activity window starts a new streak; the pulse only shows once a streak has
 // lasted PULSE_DELAY_MS, so a momentary blip doesn't flash it.
-const claudeActiveSince = new Map();
+const streakSince = new Map();
 // 5s, not 1.2s: a tool call or thinking pause is routinely longer, and the
 // status flapping it caused re-rendered the whole sidebar on every poll.
 const ACTIVITY_WINDOW_MS = 5000;
@@ -126,7 +128,7 @@ function flushPtyData() {
 daemonClient.on("data", ({ sessionId, data }) => {
   const now = Date.now();
   if (now - (lastOutputAt.get(sessionId) ?? 0) > ACTIVITY_WINDOW_MS) {
-    claudeActiveSince.set(sessionId, now);
+    streakSince.set(sessionId, now);
   }
   lastOutputAt.set(sessionId, now);
   appendTail(sessionId, data);
@@ -140,7 +142,7 @@ daemonClient.on("exit", ({ sessionId, exitCode, signal }) => {
   // The last output has to reach the renderer before the exit that closes the tab.
   flushPtyData();
   lastOutputAt.delete(sessionId);
-  claudeActiveSince.delete(sessionId);
+  streakSince.delete(sessionId);
   tails.delete(sessionId);
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send("pty:exit", { sessionId, exitCode, signal });
@@ -818,122 +820,6 @@ ipcMain.handle("pty:list", async () => {
   }
 });
 
-// Report each terminal's status for the workspace indicator:
-//   "idle"    — the resting state (amber dot); shell sitting at its prompt, or
-//               Claude waiting at its own prompt without producing output
-//   "working" — a non-Claude command is running in the foreground (cyan dot,
-//               no pulse); e.g. a build, install, dev server, or editor
-//   "claude"  — the foreground process is Claude and it's actively producing
-//               output right now (green dot + pulse)
-// A pty shell is its own process-group leader, so the tty's foreground process
-// group (tpgid) differs from the shell's pid whenever something runs in front of
-// it. We read every process's (pid, tpgid, args) once to find that foreground
-// process and recognize Claude; "actively streaming" is decided by recent PTY
-// output, since Claude stays the foreground process even while idle at its prompt.
-// The workspace label for a claude terminal is the user's last typed prompt,
-// read from claude's per-project transcript at
-// ~/.claude/projects/<cwd with every non-alphanumeric dashed>/<session>.jsonl.
-// Newer claude writes its `last-prompt` record as a bare leafUuid pointer with
-// no inline text, so rather than trust one record shape we scan for the most
-// recent `user` message carrying human-typed text — version-independent, and
-// it skips tool_result carriers and system/meta blocks (<command-name>, etc.).
-// Cached per cwd, re-read only when the newest transcript's mtime changes.
-// ponytail: reverse full-file scan on mtime change; add a tail cap only if a
-// long autonomous session (last human prompt far back) measurably lags the poll.
-function promptFromUserRecord(rec) {
-  if (!rec || rec.isMeta) return null; // isMeta = the slash-command expansion, not the input
-  const msg = rec.message;
-  if (!msg || msg.role !== "user") return null;
-  const c = msg.content;
-  let text = null;
-  if (typeof c === "string") text = c;
-  else if (Array.isArray(c)) {
-    if (c.some((b) => b && b.type === "tool_result")) return null;
-    const block = c.find((b) => b && b.type === "text");
-    if (block) text = block.text;
-  }
-  if (typeof text !== "string") return null;
-  // A slash command is stored as <command-name>/foo</command-name>; show the
-  // command (plus any args) instead of the surrounding tag soup.
-  const name = text.match(/<command-name>([^<]+)<\/command-name>/);
-  if (name) {
-    const args = text.match(/<command-args>([^<]*)<\/command-args>/);
-    return (name[1] + (args && args[1].trim() ? " " + args[1].trim() : "")).trim();
-  }
-  const t = text.trim();
-  if (!t || t.startsWith("<") || t.startsWith("Caveat:")) return null;
-  return t;
-}
-
-const claudeLabelCache = new Map(); // sessionId → { mtimeMs, label, at }
-// An active session rewrites its transcript every tick, so the mtime key alone
-// never hits for exactly the sessions being polled — hence a floor as well.
-// ponytail: whole-file read, switch to a positional tail read if 10s feels stale.
-const LABEL_MIN_INTERVAL_MS = 10_000;
-// A claude terminal's label: the AI-generated session title (the human-readable
-// name claude shows in its own session list), with the last prompt appended
-// when it fits — falling back to prompt-only, then null, before a title exists.
-// Resolved per foreground claude PID via ~/.claude/sessions/<pid>.json
-// ({ pid, sessionId, cwd, status }), so two claude terminals in the same cwd never
-// share a label: each claude has its own sessionId → its own transcript file.
-// The same file's `status` gives `needsInput`. Values are "busy" (thinking), "idle"
-// (turn finished, resting), "shell", and "waiting" (blocked on a prompt or dialog — the
-// only one that means claude actually wants you). `!== "busy"` was the first cut and lit
-// every open session, since a session at rest is "idle", not "waiting".
-const NO_CLAUDE_INFO = { label: null, needsInput: false, claudeSessionId: null };
-const CLAUDE_SESSIONS_DIR = path.join(os.homedir(), ".claude", "sessions");
-
-async function claudeRegistry(claudePid) {
-  try {
-    return JSON.parse(await fs.readFile(path.join(CLAUDE_SESSIONS_DIR, `${claudePid}.json`), "utf8"));
-  } catch {
-    return null; // no session registry for this pid (older claude, or not claude)
-  }
-}
-
-async function transcriptLabel(sessionId, cwd) {
-  const file = path.join(
-    os.homedir(), ".claude", "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${sessionId}.jsonl`
-  );
-  let st;
-  try { st = await fs.stat(file); } catch { return null; }
-  const cached = claudeLabelCache.get(sessionId);
-  if (cached && (cached.mtimeMs === st.mtimeMs || Date.now() - cached.at < LABEL_MIN_INTERVAL_MS))
-    return cached.label;
-  let title = null, prompt = null;
-  try {
-    const lines = (await fs.readFile(file, "utf8")).split("\n");
-    for (let i = lines.length - 1; i >= 0 && !(title && prompt); i--) {
-      const line = lines[i];
-      if (!line) continue;
-      const isTitle = !title && line.includes('"ai-title"');
-      const isUser = !prompt && line.includes('"user"');
-      if (!isTitle && !isUser) continue; // cheap pre-filter
-      let rec;
-      try { rec = JSON.parse(line); } catch { continue; }
-      if (isTitle) {
-        if (typeof rec.aiTitle === "string" && rec.aiTitle.trim()) title = rec.aiTitle.trim();
-      } else {
-        const p = promptFromUserRecord(rec);
-        if (p) prompt = p;
-      }
-    }
-  } catch {}
-  const label = title ? (prompt ? `${title} · ${prompt}` : title) : prompt;
-  claudeLabelCache.set(sessionId, { mtimeMs: st.mtimeMs, label, at: Date.now() });
-  return label;
-}
-
-async function claudeInfo(claudePid) {
-  if (!claudePid) return NO_CLAUDE_INFO;
-  const reg = await claudeRegistry(claudePid);
-  if (!reg || !reg.sessionId || !reg.cwd) return NO_CLAUDE_INFO;
-  // Only the label is cached — `status` lives in the registry file, which changes
-  // independently of the transcript's mtime, so a cache hit still reports it fresh.
-  const needsInput = reg.status === "waiting";
-  return { label: await transcriptLabel(reg.sessionId, reg.cwd), needsInput, claudeSessionId: reg.sessionId };
-}
-
 function pidAlive(pid) {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
@@ -1063,23 +949,36 @@ ipcMain.handle("claude:tail-stop", async (_event, { termId }) => {
   return true;
 });
 
+// Report each terminal's status for the workspace indicator:
+//   "idle"    — the resting state (amber dot); shell sitting at its prompt
+//   "working" — something runs in the foreground (cyan dot, no pulse): a build,
+//               install, dev server, editor — or an agent parked at its own prompt
+//   "agent"   — the foreground process is an agent CLI (see ./agents) and it's
+//               actively producing output right now (green dot + pulse)
+// A pty shell is its own process-group leader, so the tty's foreground process
+// group (tpgid) differs from the shell's pid whenever something runs in front of
+// it. We read every process's (pid, tpgid, tty, args) once to find that foreground
+// process and recognize an agent; "actively streaming" is decided by recent PTY
+// output, since an agent stays the foreground process even while idle at its prompt.
+
 ipcMain.handle("pty:status", async () => {
   try {
     const { sessions } = await daemonClient.list();
     const live = (sessions || []).filter((s) => s.alive && s.pid);
     if (live.length === 0) return {};
     // `args=` must come last — it can contain spaces. Avoids the unreliable
-    // `-p <comma-list>` form across BSD/GNU ps.
-    const ps = await spawnOff("ps", ["-A", "-o", "pid=", "-o", "tpgid=", "-o", "args="], { shell: false });
+    // `-p <comma-list>` form across BSD/GNU ps. tty is what omp keys its session on.
+    const ps = await spawnOff("ps", ["-A", "-o", "pid=", "-o", "tpgid=", "-o", "tty=", "-o", "args="], { shell: false });
     const stdout = ps.code === 0 ? ps.stdout : "";
     const procByPid = new Map();
     for (const line of String(stdout).split("\n")) {
       const parts = line.trim().split(/\s+/);
-      if (parts.length >= 2) {
+      if (parts.length >= 3) {
         const pid = Number(parts[0]);
         const tpgid = Number(parts[1]);
-        const args = parts.slice(2).join(" ");
-        if (pid) procByPid.set(pid, { tpgid, args });
+        const tty = parts[2];
+        const args = parts.slice(3).join(" ");
+        if (pid) procByPid.set(pid, { tpgid, tty, args });
       }
     }
     const now = Date.now();
@@ -1087,26 +986,25 @@ ipcMain.handle("pty:status", async () => {
       const tpgid = procByPid.get(s.pid)?.tpgid;
       const hasForegroundJob = tpgid !== undefined && tpgid > 0 && tpgid !== s.pid;
       const foreground = hasForegroundJob ? procByPid.get(tpgid) : null;
-      const isClaude = !!foreground && /(^|[\s/])claude(\s|$)/.test(foreground.args);
+      const agent = foreground ? agentFor(foreground.args) : null;
       const active = now - (lastOutputAt.get(s.sessionId) ?? 0) <= ACTIVITY_WINDOW_MS;
-      const sustained = active && now - (claudeActiveSince.get(s.sessionId) ?? now) >= PULSE_DELAY_MS;
-      // claude streaming for ≥1s → "claude" (green pulse); claude idle at its
+      const sustained = active && now - (streakSince.get(s.sessionId) ?? now) >= PULSE_DELAY_MS;
+      // agent streaming for ≥1s → "agent" (green pulse); agent idle at its
       // prompt, briefly active, or any other foreground job → "working" (blue);
       // bare shell → "idle" (amber).
-      const status = isClaude ? (sustained ? "claude" : "working") : hasForegroundJob ? "working" : "idle";
-      // Claude's foreground command is just "claude"; its real intent lives in
-      // the transcript prompt, so prefer that whenever Claude is foreground.
-      const { label, needsInput, claudeSessionId } = isClaude
-        ? await claudeInfo(tpgid)
-        : { label: s.lastCommand, needsInput: false, claudeSessionId: null };
+      const status = agent ? (sustained ? "agent" : "working") : hasForegroundJob ? "working" : "idle";
+      // An agent's foreground command is just its own name; its real intent lives in
+      // its session, so prefer what the adapter reads from there.
+      const found = agent ? await agent.info(tpgid, foreground.tty) : null;
       return [
         s.sessionId,
         {
           status,
-          label: label || "",
-          needsInput,
-          claudePid: isClaude ? tpgid : null,
-          claudeSessionId,
+          label: (agent ? found?.label : s.lastCommand) || "",
+          needsInput: !!found?.needsInput,
+          agent: agent ? agent.id : null,
+          agentPid: agent ? tpgid : null,
+          agentSessionId: found?.sessionId ?? null,
           // Which terminal is the live one. Already tracked for the pulse; exposed so
           // callers can order by it instead of by the arbitrary tab creation order.
           lastOutputAt: lastOutputAt.get(s.sessionId) ?? 0,

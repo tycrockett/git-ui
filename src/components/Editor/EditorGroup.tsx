@@ -96,7 +96,7 @@ function TerminalTabInfo({
         style={{ width: 14, height: 14, background: info?.needsInput ? WAITING_CYAN : termBg(status), color: "var(--theme-bg)" }}
       >
         <Terminal size={10} weight="bold" />
-        <PulseDots on={status === "claude" || !!info?.needsInput} waiting={info?.needsInput} />
+        <PulseDots on={status === "agent" || !!info?.needsInput} waiting={info?.needsInput} />
       </span>
       {editing ? (
         <input

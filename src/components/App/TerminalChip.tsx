@@ -29,9 +29,9 @@ export const TerminalChip: React.FC<TerminalChipProps> = ({ term, index, onOpen 
   const handle = useAtomValue(hubTargetsAtom).find((t) => t.kind === "terminal" && t.members[0]?.sessionId === term.sessionId)?.handle;
 
   const status = info?.status ?? "idle";
-  const isClaude = status === "claude";
+  const streaming = status === "agent";
   const background = info?.needsInput ? WAITING_CYAN : termBg(status);
-  const fallback = status === "claude" ? "claude working" : status === "working" ? "working" : "idle";
+  const fallback = status === "agent" ? `${info?.agent ?? "agent"} working` : status === "working" ? "working" : "idle";
   const label = [term.name, info?.label?.trim()].filter(Boolean).join(" · ") || fallback;
 
   return (
@@ -64,7 +64,7 @@ export const TerminalChip: React.FC<TerminalChipProps> = ({ term, index, onOpen 
         style={{ width: 12, height: 12, background, color: "var(--theme-bg)" }}
       >
         <TerminalIcon size={9} weight="bold" />
-        <PulseDots on={isClaude || !!info?.needsInput} waiting={info?.needsInput} />
+        <PulseDots on={streaming || !!info?.needsInput} waiting={info?.needsInput} />
       </span>
       {handle && (
         <span className="flex-shrink-0 text-[10px] tabular-nums" style={{ color: "var(--chip-fg, var(--theme-fg-muted))", opacity: 0.6 }}>

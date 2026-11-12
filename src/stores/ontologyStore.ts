@@ -1,6 +1,7 @@
 import { atom, getDefaultStore } from "jotai";
 import Fuse from "fuse.js";
 import {
+  claudePidOf,
   columnsStateAtom,
   focusedTerminalAtom,
   moveTabToGroupAtom,
@@ -724,7 +725,7 @@ export const liveSessionsAtom = atom<ClaudeSession[]>([]);
 export const activeSessionAtom = atom<ClaudeSession | null>((get) => {
   const live = get(liveSessionsAtom);
   const terminal = get(focusedTerminalAtom);
-  const pid = terminal ? get(terminalStatusAtom)[terminal]?.claudePid : null;
+  const pid = terminal ? claudePidOf(get(terminalStatusAtom)[terminal]) : null;
   const focused = pid ? live.find((s) => s.pid === pid) : null;
   if (focused) return focused;
   const here = get(ontologyDirectoryAtom);
@@ -739,9 +740,9 @@ export const hostTerminalAtom = atom((get) => {
   const active = get(activeSessionAtom);
   if (!active) return null;
   const hit = Object.entries(get(terminalStatusAtom)).find(
-    ([, info]) => info.claudePid === active.pid,
+    ([, info]) => claudePidOf(info) === active.pid,
   );
-  return hit ? { sessionId: hit[0], busy: hit[1].status === "claude" } : null;
+  return hit ? { sessionId: hit[0], busy: hit[1].status === "agent" } : null;
 });
 
 export type AskMode = "same" | "fork";

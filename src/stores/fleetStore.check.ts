@@ -8,8 +8,9 @@ const info = (o: Partial<TermInfo>): TermInfo => ({
   status: "idle",
   label: "",
   needsInput: false,
-  claudePid: null,
-  claudeSessionId: null,
+  agent: null,
+  agentPid: null,
+  agentSessionId: null,
   lastOutputAt: 0,
   ...o,
 });
@@ -115,13 +116,14 @@ is("a lost anchor takes only the last", freshReplies([turn("assistant", "a"), tu
 // --- when a hop forks ---
 
 // Forking replays a transcript and drags in whatever that session was arguing about.
-is("the addressee forks, it was named", shouldFork(info({ claudePid: 1, status: "idle" }), "addressee"), true);
-is("a consulted idle session answers fresh", shouldFork(info({ claudePid: 1, status: "idle" }), "consulted"), false);
+is("the addressee forks, it was named", shouldFork(info({ agent: "claude", agentPid: 1, status: "idle" }), "addressee"), true);
+is("a consulted idle session answers fresh", shouldFork(info({ agent: "claude", agentPid: 1, status: "idle" }), "consulted"), false);
 // Mid-task, the question is probably about what it is doing right now.
-is("a consulted working session forks", shouldFork(info({ claudePid: 1, status: "working" }), "consulted"), true);
-is("a consulted streaming session forks", shouldFork(info({ claudePid: 1, status: "claude" }), "consulted"), true);
+is("a consulted working session forks", shouldFork(info({ agent: "claude", agentPid: 1, status: "working" }), "consulted"), true);
+is("a consulted streaming session forks", shouldFork(info({ agent: "claude", agentPid: 1, status: "agent" }), "consulted"), true);
 // A plain shell has no transcript to resume at all.
-is("no claude means no fork", shouldFork(info({ claudePid: null, status: "working" }), "addressee"), false);
+is("omp has no claude transcript to fork", shouldFork(info({ agent: "omp", agentPid: 1, status: "working" }), "addressee"), false);
+is("no claude means no fork", shouldFork(info({ agentPid: null, status: "working" }), "addressee"), false);
 is("no terminal means no fork", shouldFork(undefined, "addressee"), false);
 
 // --- @board refs and && steps ---

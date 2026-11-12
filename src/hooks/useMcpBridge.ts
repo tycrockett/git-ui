@@ -10,6 +10,7 @@ import {
   closeTabAtom,
   saveFileAtom,
   openWorkspaceTerminalAtom,
+  claudePidOf,
   terminalStatusAtom,
   terminalsByWorkspaceAtom,
   focusedTerminalAtom,
@@ -781,7 +782,8 @@ async function handleReadTerminals(args: any): Promise<McpToolResult> {
       out.push({ sessionId, gone: true });
       continue;
     }
-    const brief = info.claudePid ? await window.claude.sessionBrief(info.claudePid) : null;
+    const claudePid = claudePidOf(info);
+    const brief = claudePid ? await window.claude.sessionBrief(claudePid) : null;
     out.push({
       sessionId,
       status: info.status,
@@ -855,33 +857,32 @@ function handleReadBoard(args: any): McpToolResult {
 }
 
 // The connection carries no per-pty identity, so the caller's terminal is inferred: its own
-// claude session when it names one, else the claude terminal in its cwd, and among several
+// agent session when it names one, else the agent terminal in its cwd, and among several
 // the one streaming right now -- a tool call only ever arrives mid-turn.
 function callerTerminal(args: any): string | null {
   const status = store.get(terminalStatusAtom);
   const claimed = typeof args?.sessionId === "string" ? args.sessionId.trim() : "";
-  const pid = claimed ? store.get(liveSessionsAtom).find((s) => s.sessionId === claimed)?.pid : undefined;
-  if (pid) {
-    const hit = Object.entries(status).find(([, info]) => info.claudePid === pid);
+  if (claimed) {
+    const hit = Object.entries(status).find(([, info]) => info.agentSessionId === claimed);
     if (hit) return hit[0];
   }
   const cwd = cwdOf(args);
   const terminals = Object.values(store.get(terminalsByWorkspaceAtom))
     .flat()
-    .filter((t) => status[t.sessionId]?.claudePid);
-  const claude = terminals.map((t) => t.sessionId);
+    .filter((t) => status[t.sessionId]?.agentPid);
+  const agents = terminals.map((t) => t.sessionId);
   const here = terminals
     .filter((t) => {
       const tcwd = trimSlash(t.cwd);
       return !!cwd && !!tcwd && (cwd === tcwd || cwd.startsWith(tcwd + "/"));
     })
     .map((t) => t.sessionId);
-  const streaming = (ids: string[]) => ids.filter((id) => status[id]?.status === "claude");
+  const streaming = (ids: string[]) => ids.filter((id) => status[id]?.status === "agent");
   const focused = store.get(focusedTerminalAtom);
   if (here.length === 1) return here[0];
   if (streaming(here).length === 1) return streaming(here)[0];
   if (focused && here.includes(focused)) return focused;
-  if (here.length === 0 && streaming(claude).length === 1) return streaming(claude)[0];
+  if (here.length === 0 && streaming(agents).length === 1) return streaming(agents)[0];
   return null;
 }
 
