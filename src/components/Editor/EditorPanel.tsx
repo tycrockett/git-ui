@@ -261,7 +261,8 @@ export function EditorPanel() {
           style={{
             left: bar.left + (bar.width - Math.min(bar.width, 250)) / 2,
             width: Math.min(bar.width, 250),
-            background: "var(--theme-info)",
+            // Fixed, not --theme-info: themes without editorInfo.foreground fall back to the gutter's modified color (yellow in Atom One Dark).
+            background: "#3b82f6",
             opacity: hasFocus ? 1 : 0,
           }}
         />
