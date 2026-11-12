@@ -312,16 +312,18 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
     if (visible && groupActive) setFocusedTerminal(sessionId);
   }, [visible, groupActive, sessionId, setFocusedTerminal]);
 
+  // FitAddon sizes rows from its parent's computed (border-box) height and only subtracts xterm's own padding,
+  // so the inset lives on this wrapper; padding on the xterm parent would size past the box and clip the last row.
   return (
     <div
-      ref={containerRef}
       onContextMenu={() => setBoltTarget(sessionId)}
       className="absolute inset-0"
       style={{
         display: visible ? "block" : "none",
         backgroundColor: THEME_REGISTRY[theme]?.data?.colors?.["editor.background"] || "#1a1b2e",
-        padding: "8px",
       }}
-    />
+    >
+      <div ref={containerRef} className="absolute inset-2" />
+    </div>
   );
 }
