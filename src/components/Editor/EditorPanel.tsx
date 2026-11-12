@@ -261,7 +261,7 @@ export function EditorPanel() {
           style={{
             left: bar.left + (bar.width - Math.min(bar.width, 250)) / 2,
             width: Math.min(bar.width, 250),
-            background: "color-mix(in srgb, var(--theme-info) 25%, transparent)",
+            background: "var(--theme-info)",
             opacity: hasFocus ? 1 : 0,
           }}
         />
