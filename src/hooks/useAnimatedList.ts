@@ -7,7 +7,8 @@ export interface AnimatedEntry<T> {
   phase: ListPhase;
 }
 
-// Keeps removed items mounted through their exit transition.
+// Keeps removed items mounted through their exit transition. Live entries follow
+// `source` order; an exiting entry stays right after the entry it followed.
 export function useAnimatedList<T extends { id: string }>(
   source: T[],
   duration = 200
@@ -23,15 +24,24 @@ export function useAnimatedList<T extends { id: string }>(
   const sig = source.map((s) => s.id).join("|");
   useEffect(() => {
     setEntries((prev) => {
-      const incoming = new Map(source.map((s) => [s.id, s]));
-      const prevIds = new Set(prev.map((e) => e.item.id));
-      const next: AnimatedEntry<T>[] = prev.map((e) =>
-        incoming.has(e.item.id)
-          ? { item: incoming.get(e.item.id)!, phase: e.phase === "exit" ? "enter" : e.phase }
-          : { item: e.item, phase: "exit" }
-      );
+      const incoming = new Set(source.map((s) => s.id));
+      const before = new Map(prev.map((e) => [e.item.id, e]));
+      // Exiting entries keyed by the last surviving entry above them (null = top).
+      const exitsAfter = new Map<string | null, AnimatedEntry<T>[]>();
+      let anchor: string | null = null;
+      for (const e of prev) {
+        if (incoming.has(e.item.id)) {
+          anchor = e.item.id;
+          continue;
+        }
+        const exiting: AnimatedEntry<T> = { item: e.item, phase: "exit" };
+        exitsAfter.set(anchor, [...(exitsAfter.get(anchor) ?? []), exiting]);
+      }
+      const next: AnimatedEntry<T>[] = [...(exitsAfter.get(null) ?? [])];
       for (const s of source) {
-        if (!prevIds.has(s.id)) next.push({ item: s, phase: "enter" });
+        const old = before.get(s.id);
+        next.push({ item: s, phase: !old || old.phase === "exit" ? "enter" : old.phase });
+        next.push(...(exitsAfter.get(s.id) ?? []));
       }
       return next;
     });

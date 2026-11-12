@@ -259,8 +259,8 @@ const GroupRows: React.FC<{
   );
   const live = new Map(rows.map((t) => [t.path, t]));
   // `members` is the group's own order, drag preview included, and it drives the
-  // render: useAnimatedList keeps entries in the order they first arrived, so
-  // reading the order off the hook would freeze every reorder. It also decides
+  // render: useAnimatedList orders by `rows`, which lacks the drag preview, so
+  // reading the order off the hook would freeze every live reorder. It also decides
   // what may animate out — a card that left the group entirely (dragged to
   // another, closed, pinned) is drawn elsewhere already, and a ghost of it here
   // would hold the FLIP registration its live copy needs.
@@ -889,7 +889,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     // to its chips instead, and they carry their own ring.
     const wsSelected = selectedWorkspaces.includes(tab.path);
     const queued = terms.flatMap((t) => [t, ...(pendingSends[t.sessionId] ?? []).map((text, i) => ({ id: `queued:${t.sessionId}:${i}`, queued: text }))]);
-    const chips: Chip[] = [...(pr ? [{ id: `pr:${pr.number}`, isPr: true as const }] : []), ...queued, ...webs, ...panels];
+    // Grouped by kind, terminals (each trailed by its queued sends) first.
+    const chips: Chip[] = [...queued, ...(pr ? [{ id: `pr:${pr.number}`, isPr: true as const }] : []), ...webs, ...panels];
     return (
       <div
         key={tab.path}
