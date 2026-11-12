@@ -1024,7 +1024,7 @@ async function handleGetWorkspaceTabs(): Promise<McpToolResult> {
   // Naming a terminal is what lets sendToTerminals reach one rather than spawning.
   const byWorkspace = store.get(terminalsByWorkspaceAtom);
   const termStatus = store.get(terminalStatusAtom);
-  // The @handles bolt notes and boards mention: `name` for a workspace, `name/n` for one terminal.
+  // The @handles bolt notes and boards mention: `name` for a workspace, `name/<terminal name or session tag>` for one terminal.
   const targets = store.get(hubTargetsAtom);
   const handleOf = (pred: (t: (typeof targets)[number]) => boolean) => targets.find(pred)?.handle ?? null;
   const rows = [

@@ -9,7 +9,7 @@ import { getTerminal } from "../../services/terminalBuffer";
 // Bolt notes under an omp terminal: one tile per note, newest edit first. A click pastes the
 // note into this terminal's prompt without submitting it. The hover × deletes the file, on a
 // second click: the first only arms it, since there is no undo.
-// A note that @mentions this terminal (`@backend/2`) or its workspace (`@backend`) is outlined
+// A note that @mentions this terminal (`@backend/k3f9`) or its workspace (`@backend`) is outlined
 // and moved to the front, so the strip's clipping never hides it.
 export function NotesStrip({ termId }: { termId: string }) {
   const isOmp = useAtomValue(termInfoAtom(termId))?.agent === "omp";

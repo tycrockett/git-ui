@@ -7,7 +7,7 @@ import { atom } from "jotai";
 // from is the signature saveNote appends: who wrote it, as `@handle · repo (branch)`.
 export type Note = { name: string; path: string; mtimeMs: number; mentions: string[]; from: string | null };
 
-// `@backend` or `@backend/2`, lowercased. Not an email's `a@b`, nor a path's `.../@scope`.
+// `@backend` or `@backend/k3f9`, lowercased. Not an email's `a@b`, nor a path's `.../@scope`.
 export function noteMentions(text: string): string[] {
   const found = text.matchAll(/(?<![\w.@/])@([a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)?)/gi);
   return [...new Set([...found].map((m) => m[1].toLowerCase()))];

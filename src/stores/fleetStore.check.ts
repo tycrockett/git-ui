@@ -2,7 +2,7 @@
 import { createStore } from "jotai";
 import { settingsAtom } from "./directoryStore";
 import { columnsStateAtom, workspacesAtom, type TermInfo } from "./editorStore";
-import { expandBoardRefs, freshReplies, splitSteps, hubMembersAtom, hubTargetsAtom, parsePost, shouldFork } from "./fleetStore";
+import { expandBoardRefs, freshReplies, splitSteps, hubMembersAtom, hubTargetsAtom, parsePost, sessionTag, shouldFork } from "./fleetStore";
 
 const info = (o: Partial<TermInfo>): TermInfo => ({
   status: "idle",
@@ -60,12 +60,13 @@ is("...but never a live session", handle("07-pending-and-resume")?.sessionId, nu
 is("a workspace with no terminal still joins", handle("member-portal")?.sessionId, null);
 // A tab, each of its terminals, and every group.
 is("the tab itself is addressable", target("backend")?.kind, "workspace");
-is("so is a terminal inside it", target("backend/1")?.members[0].sessionId, "be");
-// Numbering is tab order, so a handle keeps pointing at the same session.
-is("...numbered in tab order, not recency", target("backend/2")?.members[0].sessionId, "be2");
+is("so is a terminal inside it", target(`backend/${sessionTag("be")}`)?.members[0].sessionId, "be");
+// The suffix is the session's own tag, so closing a terminal never re-points another's handle.
+is("...tagged by session, not position", target(`backend/${sessionTag("be2")}`)?.members[0].sessionId, "be2");
+is("no positional handles", target("backend/1"), undefined);
 // Addressing the tab means a new terminal; an existing one is reached only by its own handle.
 is("the tab never resolves to a live terminal", target("backend")?.members[0].sessionId, null);
-is("a lone terminal still gets its own handle", target("07-pending-and-resume/1")?.members[0].sessionId, "wt");
+is("a lone terminal still gets its own handle", target(`07-pending-and-resume/${sessionTag("wt")}`)?.members[0].sessionId, "wt");
 is("the group is addressable", target("launch")?.kind, "group");
 is("...and fans out to its tabs", target("launch")?.members.length, 2);
 
@@ -148,7 +149,7 @@ const dup = createStore();
 dup.set(settingsAtom, { directory: "/src/api", tabs: [{ name: "api", path: "/src/api" }] } as never);
 dup.set(columnsStateAtom, cols([{ ...term("a", "/src/api", "s1"), terminalName: "claude" }, { ...term("b", "/src/api", "s2"), terminalName: "claude" }]) as never);
 const dupHandles = dup.get(hubTargetsAtom).filter((t) => t.kind === "terminal").map((t) => t.handle);
-is("same-named terminals get distinct handles", JSON.stringify(dupHandles), JSON.stringify(["api/claude", "api/2"]));
+is("same-named terminals get distinct handles", JSON.stringify(dupHandles), JSON.stringify(["api/claude", `api/${sessionTag("s2")}`]));
 
 console.log(failed === 0 ? "PASS" : `${failed} FAILED`);
 process.exit(failed === 0 ? 0 : 1);

@@ -88,6 +88,16 @@ export type HubTarget = {
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
+// A terminal's handle suffix when it has no name of its own: a short hash of its pty session
+// id, so `@backend/k3f9` keeps meaning the same session however many open or close beside it.
+// FNV-1a; `long` is the full 32-bit hash, for the rare clash of the short form in one workspace.
+export function sessionTag(sessionId: string, long = false): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < sessionId.length; i++) h = Math.imul(h ^ sessionId.charCodeAt(i), 0x01000193);
+  const tag = (h >>> 0).toString(36).padStart(7, "0");
+  return long ? tag : tag.slice(-4);
+}
+
 // The sidebar's own name, not the repo: getRepoName resolves a worktree to the shared main
 // repo, which would make every worktree of one repo answer to the same handle.
 export const hubTargetsAtom = atom<HubTarget[]>((get) => {
@@ -108,8 +118,6 @@ export const hubTargetsAtom = atom<HubTarget[]>((get) => {
   const primaryByPath = new Map<string, HubMember>();
 
   for (const tab of tabs) {
-    // Tab order numbers the handles: a @backend/2 that renumbered itself as sessions took
-    // turns being active would address a different one later.
     const terms = byWs[tab.path] || [];
     const handle = unique(tab.name, tab.path.split("/").filter(Boolean).pop() || "");
     // Addressing the tab means a new terminal in it; an existing one is only ever reached by its own handle.
@@ -124,11 +132,11 @@ export const hubTargetsAtom = atom<HubTarget[]>((get) => {
       members: [primary],
     });
 
-    // One terminal deep: `@backend/2` addresses a specific session.
+    // One terminal deep: `@backend/<name>` for a named terminal, else `@backend/<sessionTag>`.
     const taken = new Set<string>();
     terms.forEach((t, i) => {
       const name = slug(t.name || "");
-      const suffix = name && !taken.has(name) ? name : String(i + 1);
+      const suffix = [name, sessionTag(t.sessionId), sessionTag(t.sessionId, true), slug(t.sessionId)].find((s) => s && !taken.has(s))!;
       taken.add(suffix);
       const own = `${handle}/${suffix}`;
       targets.push({
