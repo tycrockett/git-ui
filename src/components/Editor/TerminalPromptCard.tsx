@@ -17,12 +17,11 @@ export function TerminalPromptCard({ sessionId }: { sessionId: string }) {
   if (!prompt || dismissed[sessionId] === prompt) return null;
 
   return (
-    <div className="pointer-events-none absolute inset-x-4 top-2 z-10 flex justify-center">
+    <div className="pointer-events-none absolute inset-x-4 top-2 z-10 flex justify-start">
       <div
-        className="pointer-events-auto flex max-w-[min(720px,100%)] min-w-0 items-start gap-1.5 rounded-md border px-2 py-1 text-xs shadow-lg"
+        className="pointer-events-auto flex max-w-[min(720px,100%)] min-w-0 items-start gap-1.5 rounded-md px-2 py-1 text-xs shadow-lg"
         style={{
           backgroundColor: "var(--theme-bg-widget)",
-          borderColor: "var(--theme-border)",
           color: "var(--theme-fg)",
         }}
       >
