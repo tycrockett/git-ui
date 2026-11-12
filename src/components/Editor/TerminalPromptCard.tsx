@@ -43,7 +43,7 @@ export function TerminalPromptCard({ sessionId }: { sessionId: string }) {
         </button>
       ) : (
         <div
-          className="pointer-events-auto flex max-h-full max-w-[400px] min-w-0 items-start gap-1.5 overflow-auto rounded-lg px-2.5 py-1.5 text-xs backdrop-blur-md"
+          className="pointer-events-auto flex max-h-[min(200px,100%)] max-w-[400px] min-w-0 items-start gap-1.5 overflow-auto rounded-lg px-2.5 py-1.5 text-xs backdrop-blur-md"
           style={FLOATING}
         >
           <button
