@@ -14,6 +14,7 @@ import { attachClipboardKeys } from "../../services/terminalClipboard";
 import { createTerminalLinkProvider } from "../../services/terminalLinkProvider";
 import { prUrlIn } from "../../services/git/prStatus";
 import { prRefreshTriggerAtom } from "../../stores/gitStatusTriggerStore";
+import { TerminalPromptCard } from "./TerminalPromptCard";
 
 // --- Global terminal instance cache ---
 // Keeps xterm Terminal instances alive across component remounts (e.g. workspace switches)
@@ -324,6 +325,7 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
       }}
     >
       <div ref={containerRef} className="absolute inset-2" />
+      <TerminalPromptCard sessionId={sessionId} />
     </div>
   );
 }

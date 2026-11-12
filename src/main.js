@@ -1002,6 +1002,7 @@ ipcMain.handle("pty:status", async () => {
           status,
           label: (agent ? found?.label : s.lastCommand) || "",
           needsInput: !!found?.needsInput,
+          prompt: found?.prompt ?? null,
           agent: agent ? agent.id : null,
           agentPid: agent ? tpgid : null,
           agentSessionId: found?.sessionId ?? null,

@@ -4,6 +4,7 @@ import { sameTerminalStatus, type TermInfo } from "./editorStore";
 const info = (o: Partial<TermInfo> = {}): TermInfo => ({
   status: "idle",
   label: "",
+  prompt: null,
   needsInput: false,
   agent: null,
   agentPid: null,

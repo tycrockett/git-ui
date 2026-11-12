@@ -1311,6 +1311,7 @@ export type TermStatus = "idle" | "working" | "agent";
 export type AgentId = "claude" | "omp";
 // The label is the agent's session title and last prompt for agent terminals, or the
 // last shell command (via shell integration) for plain shells; empty → use the status word.
+// prompt is the agent's last typed prompt on its own (the terminal's prompt card); null for shells.
 // needsInput splits the overloaded `working` bucket: only ever true for an agent,
 // and only when it's waiting on the user rather than thinking. Rendered as an
 // outline over the existing color, not a color of its own.
@@ -1321,6 +1322,7 @@ export type AgentId = "claude" | "omp";
 export type TermInfo = {
   status: TermStatus;
   label: string;
+  prompt: string | null;
   needsInput: boolean;
   agent: AgentId | null;
   agentPid: number | null;
@@ -1343,6 +1345,7 @@ export const sameTermInfo = (x?: TermInfo, y?: TermInfo): boolean =>
     !!y &&
     x.status === y.status &&
     x.label === y.label &&
+    x.prompt === y.prompt &&
     x.needsInput === y.needsInput &&
     x.agent === y.agent &&
     x.agentPid === y.agentPid &&

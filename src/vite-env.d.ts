@@ -185,6 +185,7 @@ interface Window {
         {
           status: "idle" | "working" | "agent";
           label: string;
+          prompt: string | null;
           needsInput: boolean;
           agent: "claude" | "omp" | null;
           agentPid: number | null;

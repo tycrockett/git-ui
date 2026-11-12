@@ -111,6 +111,7 @@ export async function info(_pid, tty) {
 
   const result = {
     label: title ? (prompt ? `${title} · ${prompt}` : title) : prompt,
+    prompt,
     needsInput: !!needsInput,
     sessionId,
   };

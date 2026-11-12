@@ -7,6 +7,7 @@ import { expandBoardRefs, freshReplies, splitSteps, hubMembersAtom, hubTargetsAt
 const info = (o: Partial<TermInfo>): TermInfo => ({
   status: "idle",
   label: "",
+  prompt: null,
   needsInput: false,
   agent: null,
   agentPid: null,

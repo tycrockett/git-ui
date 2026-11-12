@@ -44,7 +44,7 @@ function promptFromUserRecord(rec) {
   return t;
 }
 
-const claudeLabelCache = new Map(); // sessionId → { mtimeMs, label, at }
+const claudeLabelCache = new Map(); // sessionId → { mtimeMs, label, prompt, at }
 // An active session rewrites its transcript every tick, so the mtime key alone
 // never hits for exactly the sessions being polled — hence a floor as well.
 // ponytail: whole-file read, switch to a positional tail read if 10s feels stale.
@@ -70,13 +70,14 @@ export async function claudeRegistry(claudePid) {
 // A claude terminal's label: the AI-generated session title (the human-readable
 // name claude shows in its own session list), with the last prompt appended
 // when it fits — falling back to prompt-only, then null, before a title exists.
-export async function transcriptLabel(sessionId, cwd) {
+// The prompt rides alongside for the terminal's prompt card.
+async function transcriptSummary(sessionId, cwd) {
   const file = transcriptFile(sessionId, cwd);
   let st;
   try { st = await fs.stat(file); } catch { return null; }
   const cached = claudeLabelCache.get(sessionId);
   if (cached && (cached.mtimeMs === st.mtimeMs || Date.now() - cached.at < LABEL_MIN_INTERVAL_MS))
-    return cached.label;
+    return cached;
   let title = null, prompt = null;
   try {
     const lines = (await fs.readFile(file, "utf8")).split("\n");
@@ -97,8 +98,13 @@ export async function transcriptLabel(sessionId, cwd) {
     }
   } catch {}
   const label = title ? (prompt ? `${title} · ${prompt}` : title) : prompt;
-  claudeLabelCache.set(sessionId, { mtimeMs: st.mtimeMs, label, at: Date.now() });
-  return label;
+  const entry = { mtimeMs: st.mtimeMs, label, prompt, at: Date.now() };
+  claudeLabelCache.set(sessionId, entry);
+  return entry;
+}
+
+export async function transcriptLabel(sessionId, cwd) {
+  return (await transcriptSummary(sessionId, cwd))?.label ?? null;
 }
 
 export async function info(pid) {
@@ -106,8 +112,10 @@ export async function info(pid) {
   if (!reg || !reg.sessionId || !reg.cwd) return null;
   // Only the label is cached — `status` lives in the registry file, which changes
   // independently of the transcript's mtime, so a cache hit still reports it fresh.
+  const summary = await transcriptSummary(reg.sessionId, reg.cwd);
   return {
-    label: await transcriptLabel(reg.sessionId, reg.cwd),
+    label: summary?.label ?? null,
+    prompt: summary?.prompt ?? null,
     needsInput: reg.status === "waiting",
     sessionId: reg.sessionId,
   };
