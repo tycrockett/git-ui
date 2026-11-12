@@ -261,7 +261,7 @@ export function EditorPanel() {
           className="absolute bottom-1 h-1 pointer-events-none transition-all duration-150 ease-out"
           style={{ left: bar.left, width: bar.width, opacity: hasFocus ? 1 : 0 }}
         >
-          <PulseLine width={bar.width} />
+          <PulseLine width={bar.width} paused={!hasFocus} />
         </div>
       )}
       {/* Split-by-drag drop zone on right edge */}

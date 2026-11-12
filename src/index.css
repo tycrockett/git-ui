@@ -279,6 +279,18 @@ body,
   animation: pulseDot ease-in-out infinite;
 }
 
+/* PulseLine: dots ride a few animated phase layers instead of one animation (and compositor layer) each. */
+.pulse-dot-phase {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: pulseDot ease-in-out infinite;
+}
+
+.pulse-dot-phase > .pulse-dot {
+  animation: none;
+}
+
 /* Claude is parked waiting on you. `outline` (not `border`) so it reserves no
    space and spills outside the chip, the same way the pulse dots do. */
 .terminal-needs-input {

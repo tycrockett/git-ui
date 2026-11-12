@@ -61,17 +61,31 @@ const firework = ([left, top]: Dot): Firework => ({
   }),
 });
 
-/** The chip ring's dots laid in a straight row: same size, spacing, color and per-dot twinkle. */
-export const PulseLine: React.FC<{ width: number }> = ({ width }) => {
-  const timing = useRef<ReturnType<typeof randomTiming>[]>([]);
+// A line can run hundreds of dots; each gets a random phase layer, and only the layers animate.
+const PHASES = 12;
+
+/** The chip ring's dots laid in a straight row: same size, spacing and color, twinkling via PHASES animated layers. */
+export const PulseLine: React.FC<{ width: number; paused?: boolean }> = ({ width, paused }) => {
+  const [timing] = useState(() => Array.from({ length: PHASES }, () => randomTiming()));
+  const phase = useRef<number[]>([]);
   const n = Math.max(1, Math.round(width / SPACE));
+  const layers: number[][] = Array.from({ length: PHASES }, () => []);
+  for (let i = 0; i <= n; i++) layers[(phase.current[i] ??= Math.floor(Math.random() * PHASES))].push(i);
+  const top = `calc(50% - ${DOT / 2}px)`;
   return (
     <>
-      {Array.from({ length: n + 1 }, (_, i) => {
-        const t = (timing.current[i] ??= randomTiming());
-        const style = { left: px((i * width) / n), top: `calc(50% - ${DOT / 2}px)`, animationDelay: t.animationDelay, animationDuration: t.animationDuration };
-        return <span key={i} aria-hidden className="pulse-dot" style={style} />;
-      })}
+      {layers.map((dots, p) => (
+        <div
+          key={p}
+          aria-hidden
+          className="pulse-dot-phase"
+          style={{ animationDelay: timing[p].animationDelay, animationDuration: timing[p].animationDuration, animationPlayState: paused ? "paused" : "running" }}
+        >
+          {dots.map((i) => (
+            <span key={i} className="pulse-dot" style={{ left: px((i * width) / n), top }} />
+          ))}
+        </div>
+      ))}
     </>
   );
 };
