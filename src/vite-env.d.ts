@@ -299,6 +299,8 @@ interface Window {
       resume?: string | null
     ) => Promise<{ started?: boolean; error?: string }>;
     cancel: (jobId: string) => Promise<{ stopped: boolean }>;
+    // Every prompt typed in the agent session `pid` is running, oldest first; [] when unreadable.
+    prompts: (agent: string, pid: number) => Promise<string[]>;
     // Raw stream-json records from `claude -p`, plus a synthetic `done`.
     onEvent: (
       callback: (data: { jobId: string; event: any }) => void

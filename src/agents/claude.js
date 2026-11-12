@@ -107,6 +107,23 @@ export async function transcriptLabel(sessionId, cwd) {
   return (await transcriptSummary(sessionId, cwd))?.label ?? null;
 }
 
+// Every prompt typed in this session, oldest first. Read only when the card asks.
+export async function prompts(pid) {
+  const reg = await claudeRegistry(pid);
+  if (!reg || !reg.sessionId || !reg.cwd) return [];
+  let lines;
+  try { lines = (await fs.readFile(transcriptFile(reg.sessionId, reg.cwd), "utf8")).split("\n"); } catch { return []; }
+  const out = [];
+  for (const line of lines) {
+    if (!line.includes('"user"')) continue;
+    let rec;
+    try { rec = JSON.parse(line); } catch { continue; }
+    const p = promptFromUserRecord(rec);
+    if (p) out.push(p);
+  }
+  return out;
+}
+
 export async function info(pid) {
   const reg = await claudeRegistry(pid);
   if (!reg || !reg.sessionId || !reg.cwd) return null;

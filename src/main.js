@@ -56,7 +56,7 @@ import {
 } from "./aiProviders.js";
 import { recordUsage } from "./aiUsage.js";
 import { tailTranscript, transcriptFile } from "./claudeTranscript.js";
-import { agentFor } from "./agents/index.js";
+import { agentById, agentFor } from "./agents/index.js";
 import { CLAUDE_SESSIONS_DIR, claudeRegistry, transcriptLabel } from "./agents/claude.js";
 
 // ---- PTY daemon client ---------------------------------------------
@@ -1018,6 +1018,19 @@ ipcMain.handle("pty:status", async () => {
     // null, not {} — the renderer prunes terminals missing from this map, and a
     // daemon hiccup must not read as "every session is gone".
     return null;
+  }
+});
+
+// The prompt card's history: every prompt the agent in front of a terminal was typed.
+// On demand rather than in pty:status, so the 1s poll never ships a whole session.
+ipcMain.handle("agents:prompts", async (_event, { agent, pid }) => {
+  const adapter = agentById(agent);
+  if (!adapter?.prompts || !Number.isInteger(pid)) return [];
+  try {
+    const ps = await spawnOff("ps", ["-o", "tty=", "-p", String(pid)], { shell: false });
+    return await adapter.prompts(pid, ps.code === 0 ? String(ps.stdout).trim() : null);
+  } catch {
+    return [];
   }
 });
 

@@ -196,6 +196,7 @@ contextBridge.exposeInMainWorld("agents", {
   run: (jobId, cwd, prompt, resume) =>
     ipcRenderer.invoke("agents:run", { jobId, cwd, prompt, resume }),
   cancel: (jobId) => ipcRenderer.invoke("agents:cancel", { jobId }),
+  prompts: (agent, pid) => ipcRenderer.invoke("agents:prompts", { agent, pid }),
   onEvent: (callback) => {
     const handler = (_event, data) => callback(data);
     ipcRenderer.on("agents:event", handler);

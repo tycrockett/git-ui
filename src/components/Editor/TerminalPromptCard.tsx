@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { atom, useAtom, useAtomValue } from "jotai";
-import { ChatText, X } from "@phosphor-icons/react";
+import { CaretDown, CaretUp, ChatText, X } from "@phosphor-icons/react";
 import { termInfoAtom } from "../../stores/editorStore";
+import { revealText } from "../../services/terminalBuffer";
 
 // sessionIds whose card the user folded down to its icon. Outside the component so the
 // choice survives workspace switches (TerminalTab remounts).
@@ -13,12 +15,49 @@ const FLOATING = {
   color: "var(--theme-fg)",
 };
 
-/** Floating card over an agent terminal showing the last prompt the user submitted. */
+/**
+ * Floating card over an agent terminal showing the last prompt the user submitted.
+ * The carets step back through the session's earlier prompts; clicking one scrolls the
+ * terminal to where it was printed.
+ */
 export function TerminalPromptCard({ sessionId }: { sessionId: string }) {
-  const prompt = useAtomValue(termInfoAtom(sessionId))?.prompt ?? null;
+  const info = useAtomValue(termInfoAtom(sessionId));
+  const prompt = info?.prompt ?? null;
+  const agent = info?.agent ?? null;
+  const agentPid = info?.agentPid ?? null;
   const [folded, setFolded] = useAtom(foldedPromptCardsAtom);
+  const [history, setHistory] = useState<string[]>([]);
+  // How many prompts back from the latest; a new prompt snaps back to it.
+  const [back, setBack] = useState(0);
+  const [missing, setMissing] = useState(false);
+
+  // Re-read whenever the latest prompt changes: that is exactly when the history grew.
+  useEffect(() => {
+    setBack(0);
+    if (!prompt || !agent || !agentPid) return;
+    let live = true;
+    window.agents
+      .prompts(agent, agentPid)
+      // A resend of the same prompt is one step, not two identical ones.
+      .then((p) => live && setHistory(p.filter((s, i) => s !== p[i - 1])))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [prompt, agent, agentPid]);
+
+  useEffect(() => {
+    if (!missing) return;
+    const t = setTimeout(() => setMissing(false), 1500);
+    return () => clearTimeout(t);
+  }, [missing]);
 
   if (!prompt) return null;
+
+  // The poll can see a prompt before the history read does; the card always ends on it.
+  const list = history[history.length - 1] === prompt ? history : [...history, prompt];
+  const at = Math.max(0, list.length - 1 - back);
+  const shown = list[at];
 
   const setFold = (fold: boolean) =>
     setFolded((f) => {
@@ -27,6 +66,17 @@ export function TerminalPromptCard({ sessionId }: { sessionId: string }) {
       else delete next[sessionId];
       return next;
     });
+
+  const reveal = () => {
+    // A drag that selected text in the card is a copy, not a jump.
+    if (!window.getSelection()?.isCollapsed) return;
+    if (!revealText(sessionId, shown)) setMissing(true);
+  };
+
+  const step = (by: number) => {
+    setMissing(false);
+    setBack((b) => Math.min(list.length - 1, Math.max(0, b + by)));
+  };
 
   // inset-2 matches the xterm container, so a long prompt stops at the terminal's bottom and scrolls.
   return (
@@ -57,9 +107,32 @@ export function TerminalPromptCard({ sessionId }: { sessionId: string }) {
             <X size={12} />
           </button>
           {/* 3 lines × leading-5 + py-1.5 = 72px, inside the 75px cap; the ellipsis says there's more. */}
-          <div className="line-clamp-3 min-w-0 whitespace-pre-wrap break-words select-text" title={prompt}>
-            {prompt}
+          <div
+            onClick={reveal}
+            className="line-clamp-3 min-w-0 cursor-pointer whitespace-pre-wrap break-words select-text"
+            style={missing ? { color: "var(--theme-fg-faint)", fontStyle: "italic" } : undefined}
+            title={`${shown}\n\nClick to scroll the terminal to this prompt`}
+          >
+            {missing ? "No longer in the terminal's scrollback" : shown}
           </div>
+          {list.length > 1 && (
+            <div
+              // preventDefault keeps focus in the terminal, so stepping never interrupts typing.
+              onMouseDown={(e) => e.preventDefault()}
+              className="flex shrink-0 flex-col items-center text-[10px] leading-3"
+              style={{ color: "var(--theme-fg-faint)" }}
+            >
+              <button type="button" onClick={() => step(1)} disabled={at === 0} className="disabled:opacity-30" title="Earlier prompt">
+                <CaretUp size={12} />
+              </button>
+              <span className="tabular-nums">
+                {at + 1}/{list.length}
+              </span>
+              <button type="button" onClick={() => step(-1)} disabled={back === 0} className="disabled:opacity-30" title="Later prompt">
+                <CaretDown size={12} />
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

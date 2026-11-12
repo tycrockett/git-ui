@@ -43,14 +43,34 @@ function promptOf(msg) {
   return typeof text === "string" && text.trim() ? text.trim() : null;
 }
 
-export async function info(_pid, tty) {
+// The session jsonl omp on this tty is writing, or null.
+async function sessionFile(tty) {
   if (!tty || tty === "??") return null;
-  let file;
   try {
-    file = (await fs.readFile(path.join(TERMINAL_SESSIONS_DIR, tty), "utf8")).split("\n")[1]?.trim();
+    return (await fs.readFile(path.join(TERMINAL_SESSIONS_DIR, tty), "utf8")).split("\n")[1]?.trim() || null;
   } catch {
     return null;
   }
+}
+
+// Every prompt typed in this session, oldest first. Read only when the card asks.
+export async function prompts(_pid, tty) {
+  const file = await sessionFile(tty);
+  if (!file) return [];
+  let lines;
+  try { lines = (await fs.readFile(file, "utf8")).split("\n"); } catch { return []; }
+  const out = [];
+  for (const line of lines) {
+    if (!line.includes('"role":"user"')) continue;
+    const msg = parse(line)?.message;
+    const p = msg?.role === "user" ? promptOf(msg) : null;
+    if (p) out.push(p);
+  }
+  return out;
+}
+
+export async function info(_pid, tty) {
+  const file = await sessionFile(tty);
   if (!file) return null;
   let st;
   try { st = await fs.stat(file); } catch { return null; }

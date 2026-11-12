@@ -7,8 +7,11 @@ import * as omp from "./omp.js";
 //   info(pid, tty)     — { label, prompt, needsInput, sessionId, resume } or null when it can't tell;
 //                        prompt is the last one the user typed, shown on the terminal's card;
 //                        resume is the agent's own `--resume` argument, used by session restore
+//   prompts(pid, tty)  — every prompt typed in the session, oldest first; the card's history
 // Anything beyond that (transcripts, briefs, forks) is still Claude-only and
 // lives behind `agent === "claude"` checks in the renderer.
 const AGENTS = [claude, omp];
 
 export const agentFor = (args) => AGENTS.find((a) => a.match(args)) ?? null;
+
+export const agentById = (id) => AGENTS.find((a) => a.id === id) ?? null;
