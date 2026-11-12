@@ -255,10 +255,20 @@ export function EditorPanel() {
         );
       })}
       {bar && (
+        // Focus opacity lives on the wrapper: pulseDot animates opacity and would override it on the same node.
         <div
-          className="absolute bottom-0 h-2 rounded-full pointer-events-none transition-all duration-150 ease-out"
-          style={{ left: bar.left, width: bar.width, background: "var(--theme-accent-muted)", opacity: hasFocus ? 1 : 0 }}
-        />
+          className="absolute bottom-1 h-1 pointer-events-none transition-all duration-150 ease-out"
+          style={{ left: bar.left, width: bar.width, opacity: hasFocus ? 1 : 0 }}
+        >
+          <div
+            className="h-full"
+            style={{
+              backgroundImage: "radial-gradient(circle, var(--theme-success) 1px, transparent 1.5px)",
+              backgroundSize: "4px 4px",
+              animation: "pulseDot 1.6s ease-in-out infinite",
+            }}
+          />
+        </div>
       )}
       {/* Split-by-drag drop zone on right edge */}
       <div
