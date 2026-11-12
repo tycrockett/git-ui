@@ -261,6 +261,10 @@ export function EditorPanel() {
           className="absolute bottom-1 h-1 pointer-events-none transition-all duration-150 ease-out"
           style={{ left: bar.left, width: bar.width, opacity: hasFocus ? 1 : 0 }}
         >
+          <div
+            className="absolute inset-0 rounded-full"
+            style={{ background: "color-mix(in srgb, var(--theme-success) 25%, transparent)" }}
+          />
           <PulseLine width={bar.width} paused={!hasFocus} />
         </div>
       )}
