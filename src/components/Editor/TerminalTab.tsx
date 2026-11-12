@@ -320,7 +320,7 @@ export function TerminalTab({ sessionId, visible, groupActive, cwd, onExit }: Te
       style={{
         display: visible ? "block" : "none",
         backgroundColor: THEME_REGISTRY[theme]?.data?.colors?.["editor.background"] || "#1a1b2e",
-        padding: "4px",
+        padding: "8px",
       }}
     />
   );

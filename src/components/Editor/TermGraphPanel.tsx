@@ -526,8 +526,8 @@ export function TermGraphSplit({
   return (
     <div ref={split} className="absolute inset-0 flex" style={{ display: visible ? "flex" : "none" }}>
       {/* Framed like a transcript band: the canvas shows as a margin around a rounded box the terminal fills. */}
-      <div className="relative flex-1 min-w-0 p-2" style={{ ...TOKENS, background: "var(--tx-canvas)" }}>
-        <div className="relative h-full rounded-[12px] overflow-hidden" style={{ border: "1px solid var(--tx-line)" }}>
+      <div className="relative flex-1 min-w-0 p-3" style={{ ...TOKENS, background: "var(--tx-canvas)" }}>
+        <div className="relative h-full rounded-[12px] overflow-hidden" style={{ border: "1px solid color-mix(in srgb, var(--theme-fg) 9%, transparent)" }}>
           {children}
         </div>
       </div>
