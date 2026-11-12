@@ -19,7 +19,7 @@ import { removeFromGraphAtom, termGraphsAtom, upsertGraphAtom } from "../stores/
 import { hubTargetsAtom } from "../stores/fleetStore";
 import { boardsAtom, clearFlagsAtom, findBoard, flaggedFor, type Board } from "../stores/boardStore";
 import { postToBoardAtom } from "../stores/boardRelay";
-import { noteFileName, noteMentions, refreshNotesAtom, writeNote } from "../stores/notesStore";
+import { noteFileName, noteMentions, refreshNotesAtom, splitSignature, writeNote } from "../stores/notesStore";
 import {
   applyComponentsAtom,
   applyContainersAtom,
@@ -42,7 +42,7 @@ import { mcpRefusal } from "../services/commands";
 import { normalizeTab, settingsAtom, tabNameFor } from "../stores/directoryStore";
 import { byRecency, queueSubmit } from "../stores/terminalSendStore";
 import { groupKey } from "../services/workspaces/workspaceActions";
-import { getBranchStatus, getRepoName } from "../services/git";
+import { getBranchStatus, getCurrentBranch, getRepoName } from "../services/git";
 import {
   createBranchWithWorktree,
   getWorktreeContext,
@@ -925,20 +925,42 @@ function handleGraph(name: string, args: any): McpToolResult {
   return textResult(`Nodes:\n${nodes.join("\n")}${edges.length ? `\n\nEdges:\n${edges.join("\n")}` : ""}${landmark}`);
 }
 
-async function handleSaveNote(args: { name?: unknown; text?: unknown } | undefined): Promise<McpToolResult> {
+// Signed with the caller's terminal handle and the repo/branch it works in, so the note says
+// where it came from. Whatever of that can't be found is left out; nothing found, no signature.
+async function noteSignature(args: { cwd?: unknown; sessionId?: unknown } | undefined): Promise<string | null> {
+  const termId = callerTerminal(args);
+  const handle = termId
+    ? store.get(hubTargetsAtom).find((t) => t.kind === "terminal" && t.members[0].sessionId === termId)?.handle
+    : undefined;
+  const cwd =
+    cwdOf(args) ||
+    Object.values(store.get(terminalsByWorkspaceAtom))
+      .flat()
+      .find((t) => t.sessionId === termId)?.cwd;
+  const [repo, branch] = cwd
+    ? await Promise.all([getRepoName(cwd), getCurrentBranch(cwd).catch(() => "")])
+    : [null, ""];
+  const where = repo ? (branch ? `${repo} (${branch})` : repo) : null;
+  return [handle && `@${handle}`, where].filter(Boolean).join(" · ") || null;
+}
+
+async function handleSaveNote(
+  args: { name?: unknown; text?: unknown; cwd?: unknown; sessionId?: unknown } | undefined,
+): Promise<McpToolResult> {
   const fileName = typeof args?.name === "string" ? noteFileName(args.name) : null;
   if (!fileName) return errorResult("name is required.");
   const text = args?.text;
   if (typeof text !== "string" || !text.trim()) return errorResult("text is required.");
-  const path = await writeNote(fileName, text);
+  const from = await noteSignature(args);
+  const path = await writeNote(fileName, text, from);
   await store.set(refreshNotesAtom);
   // Mentions resolve when a strip renders, so one that matches nothing open today is kept, just reported.
   const live = new Set(store.get(hubTargetsAtom).filter((t) => t.kind !== "group").map((t) => t.handle));
-  const mentions = noteMentions(text);
+  const mentions = noteMentions(splitSignature(text).body);
   const known = mentions.filter((m) => live.has(m)).map((m) => `@${m}`);
   const unknown = mentions.filter((m) => !live.has(m)).map((m) => `@${m}`);
   return textResult(
-    `Saved bolt note ${fileName} (${path}).` +
+    `Saved bolt note ${fileName} (${path}), ${from ? `signed "— from ${from}"` : "unsigned: pass your cwd so Bolt can tell where it came from"}.` +
       (known.length ? ` Highlighted for ${known.join(", ")}.` : "") +
       (unknown.length ? ` No open terminal or workspace answers to ${unknown.join(", ")}; getWorkspaceTabs lists the handles.` : ""),
   );

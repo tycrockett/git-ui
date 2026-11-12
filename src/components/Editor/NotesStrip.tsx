@@ -61,7 +61,7 @@ export function NotesStrip({ termId }: { termId: string }) {
             <button
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => void insert(n.path)}
-              title={`${n.name}${hit ? `\nmentions @${handle}` : ""}\nclick to insert`}
+              title={`${n.name}${n.from ? `\nfrom ${n.from}` : ""}${hit ? `\nmentions @${handle}` : ""}\nclick to insert`}
               className="min-w-0 h-full leading-6 pl-2 pr-1 truncate cursor-pointer"
             >
               {n.name}

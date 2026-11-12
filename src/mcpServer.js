@@ -775,14 +775,16 @@ class McpServer {
         {
           name: "saveNote",
           description:
-            "Save a bolt note: a markdown snippet the user keeps in Bolt and pastes into an agent session with one click, from the notes strip under the terminal. Use it when the user asks for a bolt note (\"create a handoff note as a bolt note\"). The text is pasted verbatim into another session's prompt, so write it as the message that session should receive. Saving under a name that already exists replaces that note: that is how a note is edited.\n\nMENTIONS. When the user names the session the note is for, write its @handle in the text: `@backend/2` for one terminal, `@backend` for every terminal in that workspace. That note is then highlighted in the strip under the mentioned terminal. getWorkspaceTabs gives each workspace's and terminal's handle; never guess one. The result says which mentions matched an open terminal.",
+            "Save a bolt note: a markdown snippet the user keeps in Bolt and pastes into an agent session with one click, from the notes strip under the terminal. Use it when the user asks for a bolt note (\"create a handoff note as a bolt note\"). The text is pasted verbatim into another session's prompt, so write it as the message that session should receive. Saving under a name that already exists replaces that note: that is how a note is edited.\n\nMENTIONS. When the user names the session the note is for, write its @handle in the text: `@backend/2` for one terminal, `@backend` for every terminal in that workspace. That note is then highlighted in the strip under the mentioned terminal. getWorkspaceTabs gives each workspace's and terminal's handle; never guess one. The result says which mentions matched an open terminal.\n\nSIGNATURE. Bolt signs the note itself, appending a last line `— from @<your terminal> · <repo> (<branch>)`, found from your cwd and sessionId. Do not write one yourself; an edited note's old signature is replaced.",
           inputSchema: {
             type: "object",
             properties: {
               name: { type: "string", description: "The note's name, shown on its tile and used as its file name (saved as <name>.md). Short." },
               text: { type: "string", description: "The note's full markdown content." },
+              cwd: { type: "string", description: "Your own working directory; Bolt signs the note with your terminal and repo." },
+              sessionId: { type: "string", description: "Your agent session id, if you know it. Makes finding your terminal exact." },
             },
-            required: ["name", "text"],
+            required: ["name", "text", "cwd"],
           },
         },
         {

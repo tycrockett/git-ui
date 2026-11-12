@@ -16,6 +16,7 @@ State & persistence for **workspace directory tabs** (a tab = a CWD): where the 
 - `editorStore.ts:1648` `renameTabPathAtom` — editor **file** tabs, not workspace tabs.
 - `notesStore.ts` — bolt notes: global `.md` files in `<userData>/bolt-notes` (`window.store.path("bolt-notes")`). Not `notes/`, which holds the per-project notes from `notesCommand.ts` and `ChangesTab.tsx`. Newest `mtimeMs` first in `notesAtom`. Written by the `saveNote` MCP tool (`../hooks/useMcpBridge.ts:handleSaveNote`), same name = edit. Re-read by `../hooks/useNotesPoll.ts` every 3 s while any omp terminal exists. It polls instead of using `watch:start`, because that watcher is per directory with no refcount, so `EditorPanel` closing a note would stop it.
 - `notesStore.ts` `Note.mentions` — `@handle`s parsed from the note text (`noteMentions`), re-read only when a file's mtime changes. They are `fleetStore.ts:hubTargetsAtom` handles, which are positional: `@ws/2` means the second terminal *now*, so closing terminal 1 re-points the mention. `NotesStrip` highlights on the terminal handle or its workspace prefix.
+- `notesStore.ts` `Note.from` — the signature `saveNote` appends as the file's last line, `— from @handle · repo (branch)` (`signNote` / `splitSignature`; built by `../hooks/useMcpBridge.ts:noteSignature` from `callerTerminal`). It lives in the text so it is pasted along with the note, and it is stripped before mentions are parsed so the sender is never a mention. Re-saving replaces it. Hand-written notes have none.
 
 ## Flow
 
