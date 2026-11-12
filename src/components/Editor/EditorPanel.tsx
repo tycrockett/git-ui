@@ -232,12 +232,16 @@ export function EditorPanel() {
           <div key={group.id} className="flex" style={style}>
             {i > 0 && (
               <div
-                className="w-1 cursor-col-resize flex-shrink-0 transition-colors"
-                style={{ background: "var(--theme-border)" }}
+                className="group w-1 -mx-0.5 z-10 cursor-col-resize flex-shrink-0"
                 onMouseDown={(e) =>
                   handleDividerMouseDown(e, columns.groups[i - 1].id, group.id)
                 }
-              />
+              >
+                <div
+                  className="h-full w-px mx-auto opacity-0 group-hover:opacity-100 transition-opacity"
+                  style={{ background: "var(--theme-border)" }}
+                />
+              </div>
             )}
             <div className="flex-1 min-w-0 overflow-hidden">
               <EditorGroup
