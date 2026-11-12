@@ -94,6 +94,7 @@ import { WorkspaceOverlay } from "./components/WorkspaceOverlay/WorkspaceOverlay
 import { matchThumbnails } from "./services/browserThumbs";
 import { termGraphsAtom } from "./stores/termGraphStore";
 import { useTranscriptTails } from "./hooks/useTranscriptTails";
+import { useNotesPoll } from "./hooks/useNotesPoll";
 
 // The cmd+; Bolt palette replaced it; kept so it can come back.
 const SHOW_RESULTS_DROPDOWN = false;
@@ -310,6 +311,7 @@ function App() {
   }, [hasTerminals, setTerminalStatus, pruneDeadTerminals, ingestAsks]);
 
   useTranscriptTails();
+  useNotesPoll();
 
   const ports = usePorts(settings.directory);
   const closePort = async (port: string) => {

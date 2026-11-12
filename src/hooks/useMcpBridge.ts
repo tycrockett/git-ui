@@ -19,6 +19,7 @@ import { removeFromGraphAtom, termGraphsAtom, upsertGraphAtom } from "../stores/
 import { hubTargetsAtom } from "../stores/fleetStore";
 import { boardsAtom, clearFlagsAtom, findBoard, flaggedFor, type Board } from "../stores/boardStore";
 import { postToBoardAtom } from "../stores/boardRelay";
+import { noteFileName, refreshNotesAtom, writeNote } from "../stores/notesStore";
 import {
   applyComponentsAtom,
   applyContainersAtom,
@@ -147,6 +148,8 @@ export async function handleToolCall(name: string, args: any): Promise<McpToolRe
     case "graphRead":
     case "graphRemove":
       return handleGraph(name, args);
+    case "saveNote":
+      return handleSaveNote(args);
     default:
       return errorResult(`Unknown tool: ${name}`);
   }
@@ -920,6 +923,16 @@ function handleGraph(name: string, args: any): McpToolResult {
   const edges = graph.edges.map((e) => `- ${e.id}${e.label ? ` (${e.label})` : ""}`);
   const landmark = graph.landmark ? `\n\nLandmark: ${graph.landmark.x},${graph.landmark.y}` : "";
   return textResult(`Nodes:\n${nodes.join("\n")}${edges.length ? `\n\nEdges:\n${edges.join("\n")}` : ""}${landmark}`);
+}
+
+async function handleSaveNote(args: { name?: unknown; text?: unknown } | undefined): Promise<McpToolResult> {
+  const fileName = typeof args?.name === "string" ? noteFileName(args.name) : null;
+  if (!fileName) return errorResult("name is required.");
+  const text = args?.text;
+  if (typeof text !== "string" || !text.trim()) return errorResult("text is required.");
+  const path = await writeNote(fileName, text);
+  await store.set(refreshNotesAtom);
+  return textResult(`Saved bolt note ${fileName} (${path}).`);
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {

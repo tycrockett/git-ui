@@ -26,6 +26,7 @@ import type { EditorGroup as EditorGroupData, PanelMode } from "../../stores/edi
 import { MonacoEditor } from "./MonacoEditor";
 import { TerminalTab } from "./TerminalTab";
 import { TermGraphSplit } from "./TermGraphPanel";
+import { NotesStrip } from "./NotesStrip";
 import { SettingsTab } from "./SettingsTab";
 import { RepoConfigTab } from "./RepoConfigTab";
 import { DebugTab } from "./DebugTab";
@@ -586,16 +587,21 @@ export function EditorGroup({ group, isActive, joinsLeft, isLast }: EditorGroupP
                   joinsLeft={joinsLeft}
                   joinsRight={!isLast}
                 >
-                  <TerminalTab
-                    sessionId={tab.terminalSessionId!}
-                    visible={visible}
-                    groupActive={isActive}
-                    cwd={tab.filePath}
-                    onExit={() => {
-                      setActiveGroup(group.id);
-                      closeTab(tabIndex);
-                    }}
-                  />
+                  <div className="absolute inset-0 flex flex-col">
+                    <div className="relative flex-1 min-h-0">
+                      <TerminalTab
+                        sessionId={tab.terminalSessionId!}
+                        visible={visible}
+                        groupActive={isActive}
+                        cwd={tab.filePath}
+                        onExit={() => {
+                          setActiveGroup(group.id);
+                          closeTab(tabIndex);
+                        }}
+                      />
+                    </div>
+                    <NotesStrip termId={tab.terminalSessionId!} />
+                  </div>
                 </TermGraphSplit>
               );
             })}

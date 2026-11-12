@@ -1,58 +1,63 @@
-import { useState } from "react";
 import { atom, useAtom, useAtomValue } from "jotai";
-import { CaretDown, CaretRight, X } from "@phosphor-icons/react";
+import { ChatText, X } from "@phosphor-icons/react";
 import { termInfoAtom } from "../../stores/editorStore";
 
-// sessionId → the prompt the user dismissed. Lives outside the component so a hidden
-// card stays hidden across workspace switches (TerminalTab remounts), and keyed by the
-// prompt itself so the next prompt the user submits brings the card back.
-const dismissedPromptAtom = atom<Record<string, string>>({});
+// sessionIds whose card the user folded down to its icon. Outside the component so the
+// choice survives workspace switches (TerminalTab remounts).
+const foldedPromptCardsAtom = atom<Record<string, true>>({});
+
+// Translucent and blurred so the terminal shows through: it reads as hovering over the output.
+const FLOATING = {
+  backgroundColor: "color-mix(in srgb, var(--theme-bg-widget) 72%, transparent)",
+  boxShadow: "0 4px 12px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.2)",
+  color: "var(--theme-fg)",
+};
 
 /** Floating card over an agent terminal showing the last prompt the user submitted. */
 export function TerminalPromptCard({ sessionId }: { sessionId: string }) {
   const prompt = useAtomValue(termInfoAtom(sessionId))?.prompt ?? null;
-  const [dismissed, setDismissed] = useAtom(dismissedPromptAtom);
-  const [expanded, setExpanded] = useState(false);
+  const [folded, setFolded] = useAtom(foldedPromptCardsAtom);
 
-  if (!prompt || dismissed[sessionId] === prompt) return null;
+  if (!prompt) return null;
 
+  const setFold = (fold: boolean) =>
+    setFolded((f) => {
+      const next = { ...f };
+      if (fold) next[sessionId] = true;
+      else delete next[sessionId];
+      return next;
+    });
+
+  // inset-2 matches the xterm container, so a long prompt stops at the terminal's bottom and scrolls.
   return (
-    <div className="pointer-events-none absolute inset-x-4 top-2 z-10 flex justify-start">
-      <div
-        className="pointer-events-auto flex max-w-[min(720px,100%)] min-w-0 items-start gap-1.5 rounded-lg px-2.5 py-1.5 text-xs backdrop-blur-md"
-        style={{
-          // Translucent and blurred so the terminal shows through: it reads as hovering over the output.
-          backgroundColor: "color-mix(in srgb, var(--theme-bg-widget) 72%, transparent)",
-          boxShadow: "0 4px 12px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.2)",
-          color: "var(--theme-fg)",
-        }}
-      >
+    <div className="pointer-events-none absolute inset-2 z-10 flex items-start justify-start">
+      {folded[sessionId] ? (
         <button
           type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="mt-0.5 shrink-0"
-          style={{ color: "var(--theme-fg-muted)" }}
-          title={expanded ? "Collapse" : "Expand"}
+          onClick={() => setFold(false)}
+          className="pointer-events-auto rounded-lg p-1.5 backdrop-blur-md"
+          style={{ ...FLOATING, color: "var(--theme-fg-muted)" }}
+          title="Show last prompt"
         >
-          {expanded ? <CaretDown size={12} /> : <CaretRight size={12} />}
+          <ChatText size={14} />
         </button>
-        {expanded ? (
-          <div className="max-h-[40vh] min-w-0 overflow-auto whitespace-pre-wrap break-words select-text">{prompt}</div>
-        ) : (
-          <div className="min-w-0 cursor-pointer truncate" onClick={() => setExpanded(true)}>
-            {prompt}
-          </div>
-        )}
-        <button
-          type="button"
-          onClick={() => setDismissed((d) => ({ ...d, [sessionId]: prompt }))}
-          className="mt-0.5 shrink-0"
-          style={{ color: "var(--theme-fg-faint)" }}
-          title="Hide until the next prompt"
+      ) : (
+        <div
+          className="pointer-events-auto flex max-h-full max-w-[400px] min-w-0 items-start gap-1.5 overflow-auto rounded-lg px-2.5 py-1.5 text-xs backdrop-blur-md"
+          style={FLOATING}
         >
-          <X size={12} />
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => setFold(true)}
+            className="mt-0.5 shrink-0"
+            style={{ color: "var(--theme-fg-faint)" }}
+            title="Hide last prompt"
+          >
+            <X size={12} />
+          </button>
+          <div className="min-w-0 whitespace-pre-wrap break-words select-text">{prompt}</div>
+        </div>
+      )}
     </div>
   );
 }
