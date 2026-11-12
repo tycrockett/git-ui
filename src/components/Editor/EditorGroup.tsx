@@ -586,22 +586,18 @@ export function EditorGroup({ group, isActive, joinsLeft, isLast }: EditorGroupP
                   visible={visible}
                   joinsLeft={joinsLeft}
                   joinsRight={!isLast}
+                  below={<NotesStrip termId={tab.terminalSessionId!} />}
                 >
-                  <div className="absolute inset-0 flex flex-col">
-                    <div className="relative flex-1 min-h-0">
-                      <TerminalTab
-                        sessionId={tab.terminalSessionId!}
-                        visible={visible}
-                        groupActive={isActive}
-                        cwd={tab.filePath}
-                        onExit={() => {
-                          setActiveGroup(group.id);
-                          closeTab(tabIndex);
-                        }}
-                      />
-                    </div>
-                    <NotesStrip termId={tab.terminalSessionId!} />
-                  </div>
+                  <TerminalTab
+                    sessionId={tab.terminalSessionId!}
+                    visible={visible}
+                    groupActive={isActive}
+                    cwd={tab.filePath}
+                    onExit={() => {
+                      setActiveGroup(group.id);
+                      closeTab(tabIndex);
+                    }}
+                  />
                 </TermGraphSplit>
               );
             })}

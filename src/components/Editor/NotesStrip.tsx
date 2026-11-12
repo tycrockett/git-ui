@@ -20,12 +20,11 @@ export function NotesStrip({ termId }: { termId: string }) {
   };
 
   return (
-    <div
-      className="shrink-0 flex items-center gap-1.5 px-2 h-9 overflow-x-auto"
-      style={{ background: "var(--theme-bg)", borderTop: "1px solid color-mix(in srgb, var(--theme-fg) 9%, transparent)" }}
-    >
+    // One row of h-6 tiles: tiles that don't fit wrap onto a second row the strip clips,
+    // so only whole tiles show and nothing scrolls.
+    <div className="shrink-0 h-6 flex flex-wrap content-start gap-x-1.5 overflow-hidden">
       {notes.length === 0 ? (
-        <span className="text-[11px] whitespace-nowrap" style={{ color: "var(--theme-fg-faint)" }}>
+        <span className="max-w-full h-6 leading-6 text-[11px] truncate" style={{ color: "var(--theme-fg-faint)" }}>
           No bolt notes yet. Ask omp to create a handoff note as a bolt note.
         </span>
       ) : (
@@ -35,7 +34,7 @@ export function NotesStrip({ termId }: { termId: string }) {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => void insert(n.path)}
             title={`${n.name}\nclick to insert`}
-            className="shrink-0 max-w-[180px] px-2 py-0.5 rounded text-[11px] truncate cursor-pointer"
+            className="shrink-0 max-w-[180px] h-6 leading-6 px-2 rounded text-[11px] truncate cursor-pointer"
             style={{ background: "var(--theme-bg-surface)", color: "var(--theme-fg)" }}
           >
             {n.name}
