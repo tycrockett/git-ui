@@ -27,7 +27,7 @@ export function NotesStrip({ termId }: { termId: string }) {
     const hits = notes.filter((n) => mine(n.mentions));
     return [...hits.map((n) => ({ n, hit: true })), ...notes.filter((n) => !hits.includes(n)).map((n) => ({ n, hit: false }))];
   }, [notes, handle]);
-  if (!isOmp) return null;
+  if (!isOmp || notes.length === 0) return null;
 
   // xterm's paste, not a raw pty write: it brackets the text when omp asked for bracketed
   // paste, so a multi-line note lands in the editor instead of submitting at its first newline.
@@ -42,42 +42,36 @@ export function NotesStrip({ termId }: { termId: string }) {
     // One row of h-6 tiles: tiles that don't fit wrap onto a second row the strip clips,
     // so only whole tiles show and nothing scrolls.
     <div className="shrink-0 h-6 flex flex-wrap content-start gap-x-1.5 overflow-hidden">
-      {notes.length === 0 ? (
-        <span className="max-w-full h-6 leading-6 text-[11px] truncate" style={{ color: "var(--theme-fg-faint)" }}>
-          No bolt notes yet. Ask omp to create a handoff note as a bolt note.
-        </span>
-      ) : (
-        ordered.map(({ n, hit }) => (
-          <div
-            key={n.path}
-            onMouseLeave={() => armed === n.path && setArmed(null)}
-            className="group shrink-0 max-w-[180px] h-6 flex items-center rounded text-[11px]"
-            style={{
-              background: hit ? "color-mix(in srgb, var(--theme-accent) 18%, var(--theme-bg-surface))" : "var(--theme-bg-surface)",
-              color: "var(--theme-fg)",
-              boxShadow: hit ? "inset 0 0 0 1px var(--theme-accent)" : undefined,
-            }}
+      {ordered.map(({ n, hit }) => (
+        <div
+          key={n.path}
+          onMouseLeave={() => armed === n.path && setArmed(null)}
+          className="group shrink-0 max-w-[180px] h-6 flex items-center rounded text-[11px]"
+          style={{
+            background: hit ? "color-mix(in srgb, var(--theme-accent) 18%, var(--theme-bg-surface))" : "var(--theme-bg-surface)",
+            color: "var(--theme-fg)",
+            boxShadow: hit ? "inset 0 0 0 1px var(--theme-accent)" : undefined,
+          }}
+        >
+          <button
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => void insert(n.path)}
+            title={`${n.name}${n.from ? `\nfrom ${n.from}` : ""}${hit ? `\nmentions @${handle}` : ""}\nclick to insert`}
+            className="min-w-0 h-full leading-6 pl-2 pr-1 truncate cursor-pointer"
           >
-            <button
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void insert(n.path)}
-              title={`${n.name}${n.from ? `\nfrom ${n.from}` : ""}${hit ? `\nmentions @${handle}` : ""}\nclick to insert`}
-              className="min-w-0 h-full leading-6 pl-2 pr-1 truncate cursor-pointer"
-            >
-              {n.name}
-            </button>
-            <button
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => (armed === n.path ? (setArmed(null), void deleteNote(n.path)) : setArmed(n.path))}
-              title={armed === n.path ? "click again to delete" : "delete note"}
-              className={`shrink-0 h-full pr-2 pl-0.5 cursor-pointer ${armed === n.path ? "" : "hidden group-hover:block"}`}
-              style={{ color: armed === n.path ? "var(--theme-error, #e06c75)" : "var(--theme-fg-faint)" }}
-            >
-              {armed === n.path ? "delete?" : "×"}
-            </button>
-          </div>
-        ))
-      )}
+            {n.name}
+          </button>
+          <button
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => (armed === n.path ? (setArmed(null), void deleteNote(n.path)) : setArmed(n.path))}
+            title={armed === n.path ? "click again to delete" : "delete note"}
+            className={`shrink-0 h-full pr-2 pl-0.5 cursor-pointer ${armed === n.path ? "" : "hidden group-hover:block"}`}
+            style={{ color: armed === n.path ? "var(--theme-error, #e06c75)" : "var(--theme-fg-faint)" }}
+          >
+            {armed === n.path ? "delete?" : "×"}
+          </button>
+        </div>
+      ))}
     </div>
   );
 }
