@@ -77,7 +77,7 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
       out.push({ keyword, hint });
     };
     for (const name of registry) add(name, HELP.get(name) ?? "");
-    add("finder", "Browse folders, change directory, add tabs");
+    add("finder", "Browse folders, change directory, add tabs · /finder <bookmark> opens there");
     for (const [k, v] of Object.entries(custom)) add(k.replace(/^\//, ""), v);
     return out;
   }, [registry, custom]);
@@ -219,14 +219,27 @@ const Palette: React.FC<Props & { self: ComposeSelf | null; close: () => void }>
             run("clear");
           },
         };
-      if (rest === "finder")
+      const fnd = rest.match(/^finder(?:\s+(.+))?$/);
+      if (fnd) {
+        const open = () => {
+          closeFinders();
+          post({ id: nextId(), kind: "finder", n: 0, done: false });
+        };
+        const want = fnd[1]?.trim();
+        if (!want) return { say: "opens the finder", send: open };
+        const marks: Record<string, string> = settings?.bookmarks ?? {};
+        const names = Object.keys(marks).sort((a, b) => a.localeCompare(b));
+        const name = names.includes(want) ? want : finderMatches(names, want)[0];
+        if (!name) return { say: `no bookmark ${want}` };
+        const path = marks[name];
         return {
-          say: "opens the finder",
+          say: `opens the finder at ${name} · ${path}`,
           send: () => {
-            closeFinders();
-            post({ id: nextId(), kind: "finder", n: 0, done: false });
+            open();
+            void navigateInPalette(() => run(`cd ${JSON.stringify(path)} --absolute`));
           },
         };
+      }
       if (registry.has(word)) return { say: `runs ${word}`, send: () => runOrClose(rest), echo: true };
       if (`/${word}` in custom) return { say: `runs /${word}`, send: () => runOrClose(t), echo: true };
       return { say: `no command /${word}` };
