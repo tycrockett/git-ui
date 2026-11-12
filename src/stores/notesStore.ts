@@ -5,7 +5,8 @@ import { atom } from "jotai";
 export type Note = { name: string; path: string; mtimeMs: number };
 
 let dir: Promise<string> | null = null;
-export const notesDir = (): Promise<string> => (dir ??= window.store.path("notes"));
+// Not "notes": that folder already holds the per-project notes (notesCommand, ChangesTab).
+export const notesDir = (): Promise<string> => (dir ??= window.store.path("bolt-notes"));
 
 // Newest edit first.
 export const notesAtom = atom<Note[]>([]);
