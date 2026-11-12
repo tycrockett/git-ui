@@ -175,9 +175,13 @@ function findTabById(state: EditorColumns, tabId: string): { groupId: string; ta
   return null;
 }
 
-export function ensureGroup(state: EditorColumns): { state: EditorColumns; groupId: string } {
+export function ensureGroup(state: EditorColumns, newColumn = false): { state: EditorColumns; groupId: string } {
   if (state.groups.length > 0 && state.activeGroupId) {
-    return { state, groupId: state.activeGroupId };
+    if (!newColumn) return { state, groupId: state.activeGroupId };
+    const id = createGroupId();
+    const groups = [...state.groups];
+    groups.splice(groups.findIndex((g) => g.id === state.activeGroupId) + 1, 0, { id, tabs: [], activeIndex: -1 });
+    return { state: { groups, activeGroupId: id }, groupId: id };
   }
   const id = createGroupId();
   return {
@@ -188,6 +192,8 @@ export function ensureGroup(state: EditorColumns): { state: EditorColumns; group
     groupId: id,
   };
 }
+
+export const opensNewColumn = (get: Getter) => get(settingsAtom).openInNewColumn === true;
 
 // Non-null while a go-to-definition search is in flight.
 // Carries position info so the editor can show an inline spinner.
@@ -312,14 +318,14 @@ export const openFileAtom = atom(
         isDirty: false,
         diff: null,
       };
-      const { state: ensured, groupId } = ensureGroup(state);
+      const { state: ensured, groupId } = ensureGroup(state, opensNewColumn(get));
       set(
         columnsStateAtom,
-        updateGroup(ensured, groupId, (g) => ({
+        { ...updateGroup(ensured, groupId, (g) => ({
           ...g,
           tabs: [...g.tabs, newTab],
           activeIndex: landing(g),
-        }))
+        })), activeGroupId: background && state.activeGroupId ? state.activeGroupId : groupId }
       );
       set(addToMruAtom, filePath);
       return;
@@ -337,14 +343,14 @@ export const openFileAtom = atom(
       diff: null,
     };
 
-    const { state: ensured, groupId } = ensureGroup(state);
+    const { state: ensured, groupId } = ensureGroup(get(columnsStateAtom), opensNewColumn(get));
     set(
       columnsStateAtom,
-      updateGroup(ensured, groupId, (g) => ({
+      { ...updateGroup(ensured, groupId, (g) => ({
         ...g,
         tabs: [...g.tabs, newTab],
         activeIndex: landing(g),
-      }))
+      })), activeGroupId: background && state.activeGroupId ? state.activeGroupId : groupId }
     );
     set(addToMruAtom, filePath);
   },
@@ -385,7 +391,7 @@ export const openContentTabAtom = atom(
       isVirtual: true,
     };
 
-    const { state: ensured, groupId } = ensureGroup(state);
+    const { state: ensured, groupId } = ensureGroup(state, opensNewColumn(get));
     set(
       columnsStateAtom,
       updateGroup(ensured, groupId, (g) => ({
@@ -431,7 +437,7 @@ export const openDiffAtom = atom(
       },
     };
 
-    const { state: ensured, groupId } = ensureGroup(state);
+    const { state: ensured, groupId } = ensureGroup(state, opensNewColumn(get));
     set(
       columnsStateAtom,
       updateGroup(ensured, groupId, (g) => ({
@@ -471,7 +477,7 @@ export const openWebAtom = atom(null, (get, set, url: string) => {
     diff: null,
   };
 
-  const { state: ensured, groupId } = ensureGroup(state);
+  const { state: ensured, groupId } = ensureGroup(state, opensNewColumn(get));
   set(
     columnsStateAtom,
     updateGroup(ensured, groupId, (g) => ({
@@ -503,7 +509,7 @@ export const updateTabUrlAtom = atom(null, (get, set, payload: { id: string; url
   );
 });
 
-function withTerminalTab(state: EditorColumns, sessionId: string, cwd: string): EditorColumns {
+function withTerminalTab(state: EditorColumns, sessionId: string, cwd: string, newColumn = false): EditorColumns {
   const newTab: Tab = {
     id: `terminal:${sessionId}`,
     mode: "terminal",
@@ -514,7 +520,7 @@ function withTerminalTab(state: EditorColumns, sessionId: string, cwd: string): 
     diff: null,
     terminalSessionId: sessionId,
   };
-  const { state: ensured, groupId } = ensureGroup(state);
+  const { state: ensured, groupId } = ensureGroup(state, newColumn);
   return updateGroup(ensured, groupId, (g) => ({
     ...g,
     tabs: [...g.tabs, newTab],
@@ -524,7 +530,7 @@ function withTerminalTab(state: EditorColumns, sessionId: string, cwd: string): 
 
 export const openTerminalAtom = atom(null, async (get, set, cwd: string): Promise<string> => {
   const { sessionId } = await window.pty.spawn(cwd);
-  set(columnsStateAtom, withTerminalTab(get(columnsStateAtom), sessionId, cwd));
+  set(columnsStateAtom, withTerminalTab(get(columnsStateAtom), sessionId, cwd, opensNewColumn(get)));
   return sessionId;
 });
 
@@ -533,7 +539,7 @@ export const openTerminalAtom = atom(null, async (get, set, cwd: string): Promis
 export const openWorkspaceTerminalAtom = atom(null, async (get, set, dir: string): Promise<string> => {
   const { sessionId } = await window.pty.spawn(dir);
   if (dir === (get(liveColumnsDirAtom) || get(settingsAtom).directory)) {
-    set(columnsStateAtom, withTerminalTab(get(columnsStateAtom), sessionId, dir));
+    set(columnsStateAtom, withTerminalTab(get(columnsStateAtom), sessionId, dir, opensNewColumn(get)));
     return sessionId;
   }
   replayOnMount.add(sessionId);
@@ -581,7 +587,7 @@ export const attachExistingTerminalAtom = atom(
       terminalSessionId: payload.sessionId,
     };
 
-    const { state: ensured, groupId } = ensureGroup(get(columnsStateAtom));
+    const { state: ensured, groupId } = ensureGroup(get(columnsStateAtom), opensNewColumn(get));
     set(
       columnsStateAtom,
       updateGroup(ensured, groupId, (g) => ({
@@ -620,7 +626,7 @@ export const openSettingsAtom = atom(null, (get, set) => {
     diff: null,
   };
 
-  const { state: ensured, groupId } = ensureGroup(state);
+  const { state: ensured, groupId } = ensureGroup(state, opensNewColumn(get));
   set(
     columnsStateAtom,
     updateGroup(ensured, groupId, (g) => ({
@@ -657,7 +663,7 @@ export const openDebugAtom = atom(null, (get, set) => {
     diff: null,
   };
 
-  const { state: ensured, groupId } = ensureGroup(state);
+  const { state: ensured, groupId } = ensureGroup(state, opensNewColumn(get));
   set(
     columnsStateAtom,
     updateGroup(ensured, groupId, (g) => ({
@@ -693,7 +699,7 @@ export const openRepoConfigAtom = atom(null, (get, set) => {
     diff: null,
   };
 
-  const { state: ensured, groupId } = ensureGroup(state);
+  const { state: ensured, groupId } = ensureGroup(state, opensNewColumn(get));
   set(
     columnsStateAtom,
     updateGroup(ensured, groupId, (g) => ({
@@ -730,7 +736,7 @@ export const openChangesAtom = atom(null, (get, set) => {
     diff: null,
   };
 
-  const { state: ensured, groupId } = ensureGroup(state);
+  const { state: ensured, groupId } = ensureGroup(state, opensNewColumn(get));
   set(
     columnsStateAtom,
     updateGroup(ensured, groupId, (g) => ({
@@ -771,7 +777,7 @@ export const openBoltAtom = atom(null, (get, set) => {
     diff: null,
   };
 
-  const { state: ensured, groupId } = ensureGroup(state);
+  const { state: ensured, groupId } = ensureGroup(state, opensNewColumn(get));
   set(
     columnsStateAtom,
     updateGroup(ensured, groupId, (g) => ({

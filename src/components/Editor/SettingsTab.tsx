@@ -22,6 +22,7 @@ type SettingDef = {
 const SETTINGS_SCHEMA: SettingDef[] = [
   { id: "formatOnSave", label: "Format on Save", description: "Automatically format files with Prettier when saving", category: "Editor", type: "boolean", default: true },
   { id: "minimap", label: "Minimap", description: "Show the minimap overview in the editor", category: "Editor", type: "boolean", default: false },
+  { id: "openInNewColumn", label: "Open in New Column", description: "Open new files, terminals and panels in a new column instead of the active one", category: "Editor", type: "boolean", default: false },
   { id: "defaultWidth", label: "Terminal Split Width", description: "Default width in pixels for terminal columns when split. 0 = equal split.", category: "Editor", type: "number", min: 0, max: 4000, default: 0 },
   { id: "verbose", label: "Verbose Mode", description: "Show detailed git command output in results", category: "Git", type: "boolean", default: false },
   { id: "arcadeMode", label: "Arcade Mode", description: "Louder motion — bigger overshoot, harder shakes, glows and sweeps", category: "Editor", type: "boolean", default: false },

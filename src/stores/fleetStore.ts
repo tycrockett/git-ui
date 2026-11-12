@@ -3,6 +3,7 @@ import {
   claudePidOf,
   columnsStateAtom,
   ensureGroup,
+  opensNewColumn,
   liveColumnsDirAtom,
   focusChipAtom,
   openWorkspaceTerminalAtom,
@@ -585,7 +586,7 @@ export const enterFleetAtom = atom(null, (get, set, page?: BoltPage) => {
     isDirty: false,
     diff: null,
   };
-  const { state: ensured, groupId } = ensureGroup(state);
+  const { state: ensured, groupId } = ensureGroup(state, opensNewColumn(get));
   set(
     columnsStateAtom,
     updateGroup(ensured, groupId, (g) => ({ ...g, tabs: [...g.tabs, tab], activeIndex: g.tabs.length })),

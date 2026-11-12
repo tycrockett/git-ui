@@ -394,6 +394,19 @@ body,
   background: var(--theme-scrollbar-hover, #3f3f46);
 }
 
+/* Terminal scrollbar: xterm draws its own (VS Code's 14px square slider, sized inline), so the native rules above
+   never reach it. Narrow the slider inside the 14px track — the grab area stays wide — and give it the global thumb. */
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  width: 6px !important;
+  left: 4px !important;
+  border-radius: 3px;
+  background: var(--theme-scrollbar-thumb, #27272a);
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:hover,
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider.active {
+  background: var(--theme-scrollbar-hover, #3f3f46);
+}
+
 /* Git gutter decorations */
 .git-gutter-added {
   border-left: 3px solid var(--theme-gutter-added, #16a34a) !important;
