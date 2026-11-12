@@ -61,6 +61,21 @@ const firework = ([left, top]: Dot): Firework => ({
   }),
 });
 
+/** The chip ring's dots laid in a straight row: same size, spacing, color and per-dot twinkle. */
+export const PulseLine: React.FC<{ width: number }> = ({ width }) => {
+  const timing = useRef<ReturnType<typeof randomTiming>[]>([]);
+  const n = Math.max(1, Math.round(width / SPACE));
+  return (
+    <>
+      {Array.from({ length: n + 1 }, (_, i) => {
+        const t = (timing.current[i] ??= randomTiming());
+        const style = { left: px((i * width) / n), top: `calc(50% - ${DOT / 2}px)`, animationDelay: t.animationDelay, animationDuration: t.animationDuration };
+        return <span key={i} aria-hidden className="pulse-dot" style={style} />;
+      })}
+    </>
+  );
+};
+
 export const PulseDots: React.FC<{ on: boolean; waiting?: boolean; radius?: number }> = ({ on, waiting, radius = R }) => {
   const timing = useRef<ReturnType<typeof randomTiming>[]>([]);
   const marker = useRef<HTMLSpanElement>(null);

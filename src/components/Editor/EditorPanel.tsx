@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useSetAtom } from "jotai";
 import { columnsStateAtom, columnWidthsAtom, splitWithTabAtom, refreshFileAtom } from "../../stores/editorStore";
 import { EditorGroup } from "./EditorGroup";
+import { PulseLine } from "../PulseDots";
 
 export function EditorPanel() {
   const [columns] = useAtom(columnsStateAtom);
@@ -255,19 +256,12 @@ export function EditorPanel() {
         );
       })}
       {bar && (
-        // Focus opacity lives on the wrapper: pulseDot animates opacity and would override it on the same node.
+        // Focus opacity lives on the wrapper: each dot's pulseDot animation owns its own opacity.
         <div
           className="absolute bottom-1 h-1 pointer-events-none transition-all duration-150 ease-out"
           style={{ left: bar.left, width: bar.width, opacity: hasFocus ? 1 : 0 }}
         >
-          <div
-            className="h-full"
-            style={{
-              backgroundImage: "radial-gradient(circle, var(--theme-success) 1px, transparent 1.5px)",
-              backgroundSize: "4px 4px",
-              animation: "pulseDot 1.6s ease-in-out infinite",
-            }}
-          />
+          <PulseLine width={bar.width} />
         </div>
       )}
       {/* Split-by-drag drop zone on right edge */}
