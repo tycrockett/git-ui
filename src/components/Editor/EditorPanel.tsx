@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtom, useSetAtom } from "jotai";
 import { columnsStateAtom, columnWidthsAtom, splitWithTabAtom, refreshFileAtom } from "../../stores/editorStore";
 import { EditorGroup } from "./EditorGroup";
-import { PulseLine } from "../PulseDots";
 
 export function EditorPanel() {
   const [columns] = useAtom(columnsStateAtom);
@@ -256,17 +255,16 @@ export function EditorPanel() {
         );
       })}
       {bar && (
-        // Focus opacity lives on the wrapper: each dot's pulseDot animation owns its own opacity.
+        // Centered under the active group, capped so wide columns don't get a full-width stripe.
         <div
-          className="absolute bottom-1 h-1 pointer-events-none transition-all duration-150 ease-out"
-          style={{ left: bar.left, width: bar.width, opacity: hasFocus ? 1 : 0 }}
-        >
-          <div
-            className="absolute inset-0 rounded-full"
-            style={{ background: "color-mix(in srgb, var(--theme-success) 25%, transparent)" }}
-          />
-          <PulseLine width={bar.width} paused={!hasFocus} />
-        </div>
+          className="absolute bottom-1 h-1 rounded-full pointer-events-none transition-all duration-150 ease-out"
+          style={{
+            left: bar.left + (bar.width - Math.min(bar.width, 250)) / 2,
+            width: Math.min(bar.width, 250),
+            background: "color-mix(in srgb, var(--theme-success) 25%, transparent)",
+            opacity: hasFocus ? 1 : 0,
+          }}
+        />
       )}
       {/* Split-by-drag drop zone on right edge */}
       <div
