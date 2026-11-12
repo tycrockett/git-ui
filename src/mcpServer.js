@@ -775,7 +775,7 @@ class McpServer {
         {
           name: "saveNote",
           description:
-            "Save a bolt note: a markdown snippet the user keeps in Bolt and pastes into an agent session with one click, from the notes strip under the terminal. Use it when the user asks for a bolt note (\"create a handoff note as a bolt note\"). The text is pasted verbatim into another session's prompt, so write it as the message that session should receive. Saving under a name that already exists replaces that note: that is how a note is edited.",
+            "Save a bolt note: a markdown snippet the user keeps in Bolt and pastes into an agent session with one click, from the notes strip under the terminal. Use it when the user asks for a bolt note (\"create a handoff note as a bolt note\"). The text is pasted verbatim into another session's prompt, so write it as the message that session should receive. Saving under a name that already exists replaces that note: that is how a note is edited.\n\nMENTIONS. When the user names the session the note is for, write its @handle in the text: `@backend/2` for one terminal, `@backend` for every terminal in that workspace. That note is then highlighted in the strip under the mentioned terminal. getWorkspaceTabs gives each workspace's and terminal's handle; never guess one. The result says which mentions matched an open terminal.",
           inputSchema: {
             type: "object",
             properties: {

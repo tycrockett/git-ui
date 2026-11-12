@@ -19,7 +19,7 @@ import { removeFromGraphAtom, termGraphsAtom, upsertGraphAtom } from "../stores/
 import { hubTargetsAtom } from "../stores/fleetStore";
 import { boardsAtom, clearFlagsAtom, findBoard, flaggedFor, type Board } from "../stores/boardStore";
 import { postToBoardAtom } from "../stores/boardRelay";
-import { noteFileName, refreshNotesAtom, writeNote } from "../stores/notesStore";
+import { noteFileName, noteMentions, refreshNotesAtom, writeNote } from "../stores/notesStore";
 import {
   applyComponentsAtom,
   applyContainersAtom,
@@ -932,7 +932,16 @@ async function handleSaveNote(args: { name?: unknown; text?: unknown } | undefin
   if (typeof text !== "string" || !text.trim()) return errorResult("text is required.");
   const path = await writeNote(fileName, text);
   await store.set(refreshNotesAtom);
-  return textResult(`Saved bolt note ${fileName} (${path}).`);
+  // Mentions resolve when a strip renders, so one that matches nothing open today is kept, just reported.
+  const live = new Set(store.get(hubTargetsAtom).filter((t) => t.kind !== "group").map((t) => t.handle));
+  const mentions = noteMentions(text);
+  const known = mentions.filter((m) => live.has(m)).map((m) => `@${m}`);
+  const unknown = mentions.filter((m) => !live.has(m)).map((m) => `@${m}`);
+  return textResult(
+    `Saved bolt note ${fileName} (${path}).` +
+      (known.length ? ` Highlighted for ${known.join(", ")}.` : "") +
+      (unknown.length ? ` No open terminal or workspace answers to ${unknown.join(", ")}; getWorkspaceTabs lists the handles.` : ""),
+  );
 }
 
 async function handleOpenFile(args: any): Promise<McpToolResult> {
@@ -993,6 +1002,9 @@ async function handleGetWorkspaceTabs(): Promise<McpToolResult> {
   // Naming a terminal is what lets sendToTerminals reach one rather than spawning.
   const byWorkspace = store.get(terminalsByWorkspaceAtom);
   const termStatus = store.get(terminalStatusAtom);
+  // The @handles bolt notes and boards mention: `name` for a workspace, `name/n` for one terminal.
+  const targets = store.get(hubTargetsAtom);
+  const handleOf = (pred: (t: (typeof targets)[number]) => boolean) => targets.find(pred)?.handle ?? null;
   const rows = [
     ...(settings.pinned || []).map((t) => ({ tab: normalizeTab(t), pinned: true })),
     ...(settings.tabs || []).map((t) => ({ tab: normalizeTab(t), pinned: false })),
@@ -1007,6 +1019,7 @@ async function handleGetWorkspaceTabs(): Promise<McpToolResult> {
       ]);
       return {
         name: tab.name,
+        handle: handleOf((t) => t.kind === "workspace" && t.path === tab.path),
         path: tab.path,
         // The group it renders in, not the one it names: a group dropped from
         // settings.groups reads as ungrouped everywhere else too.
@@ -1024,6 +1037,7 @@ async function handleGetWorkspaceTabs(): Promise<McpToolResult> {
           const info = termStatus[t.sessionId];
           return {
             sessionId: t.sessionId,
+            handle: handleOf((h) => h.kind === "terminal" && h.members[0].sessionId === t.sessionId),
             status: info?.status ?? "idle",
             label: info?.label || "",
             needsInput: !!info?.needsInput,

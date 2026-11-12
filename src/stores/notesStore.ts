@@ -2,7 +2,15 @@ import { atom } from "jotai";
 
 // Bolt notes: .md files in one folder under Bolt's data dir, shared by every terminal.
 // Agents write them through the saveNote MCP tool; anything dropped in by hand counts too.
-export type Note = { name: string; path: string; mtimeMs: number };
+// mentions are the @handles in the text (fleetStore's hubTargetsAtom names them): a note
+// mentioning a terminal, or the workspace it is in, is highlighted under that terminal.
+export type Note = { name: string; path: string; mtimeMs: number; mentions: string[] };
+
+// `@backend` or `@backend/2`, lowercased. Not an email's `a@b`, nor a path's `.../@scope`.
+export function noteMentions(text: string): string[] {
+  const found = text.matchAll(/(?<![\w.@/])@([a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)?)/gi);
+  return [...new Set([...found].map((m) => m[1].toLowerCase()))];
+}
 
 let dir: Promise<string> | null = null;
 // Not "notes": that folder already holds the per-project notes (notesCommand, ChangesTab).
@@ -20,16 +28,22 @@ export const refreshNotesAtom = atom(null, async (get, set) => {
     entries = []; // no folder until the first note is saved
   }
   const files = entries.filter((e) => !e.isDirectory && !e.name.startsWith(".") && e.name.endsWith(".md"));
+  const prev = get(notesAtom);
+  const known = new Map(prev.map((n) => [n.path, n]));
   const notes = await Promise.all(
-    files.map(async (e) => {
+    files.map(async (e): Promise<Note | null> => {
       const path = `${root}/${e.name}`;
       const st = await window.file.stat(path);
-      return st.exists && st.isFile ? { name: e.name.slice(0, -".md".length), path, mtimeMs: st.mtimeMs } : null;
+      if (!st.exists || !st.isFile) return null;
+      // The text is only re-read for its mentions when the file changed.
+      const hit = known.get(path);
+      if (hit?.mtimeMs === st.mtimeMs) return hit;
+      const mentions = noteMentions(await window.file.read(path).catch(() => ""));
+      return { name: e.name.slice(0, -".md".length), path, mtimeMs: st.mtimeMs, mentions };
     }),
   );
   const next = notes.filter((n): n is Note => !!n).sort((a, b) => b.mtimeMs - a.mtimeMs);
-  const prev = get(notesAtom);
-  const unchanged = prev.length === next.length && prev.every((n, i) => n.path === next[i].path && n.mtimeMs === next[i].mtimeMs);
+  const unchanged = prev.length === next.length && prev.every((n, i) => n === next[i]);
   if (!unchanged) set(notesAtom, next);
 });
 

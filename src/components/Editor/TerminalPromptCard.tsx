@@ -43,19 +43,23 @@ export function TerminalPromptCard({ sessionId }: { sessionId: string }) {
         </button>
       ) : (
         <div
-          className="pointer-events-auto flex max-h-[min(200px,100%)] max-w-[400px] min-w-0 items-start gap-1.5 overflow-auto rounded-lg px-2.5 py-1.5 text-xs backdrop-blur-md"
-          style={FLOATING}
+          className="pointer-events-auto flex max-h-[min(75px,100%)] max-w-[400px] min-w-0 items-start gap-1.5 overflow-hidden rounded-lg px-2.5 py-1.5 text-[13px] leading-5 backdrop-blur-md"
+          // Same face as the xterm it floats over (TerminalTab's fontFamily).
+          style={{ ...FLOATING, fontFamily: "'JetBrains Mono', monospace" }}
         >
           <button
             type="button"
             onClick={() => setFold(true)}
-            className="mt-0.5 shrink-0"
+            className="mt-1 shrink-0"
             style={{ color: "var(--theme-fg-faint)" }}
             title="Hide last prompt"
           >
             <X size={12} />
           </button>
-          <div className="min-w-0 whitespace-pre-wrap break-words select-text">{prompt}</div>
+          {/* 3 lines × leading-5 + py-1.5 = 72px, inside the 75px cap; the ellipsis says there's more. */}
+          <div className="line-clamp-3 min-w-0 whitespace-pre-wrap break-words select-text" title={prompt}>
+            {prompt}
+          </div>
         </div>
       )}
     </div>
