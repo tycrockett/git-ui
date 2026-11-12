@@ -19,9 +19,11 @@ export function TerminalPromptCard({ sessionId }: { sessionId: string }) {
   return (
     <div className="pointer-events-none absolute inset-x-4 top-2 z-10 flex justify-start">
       <div
-        className="pointer-events-auto flex max-w-[min(720px,100%)] min-w-0 items-start gap-1.5 rounded-md px-2 py-1 text-xs shadow-lg"
+        className="pointer-events-auto flex max-w-[min(720px,100%)] min-w-0 items-start gap-1.5 rounded-lg px-2.5 py-1.5 text-xs backdrop-blur-md"
         style={{
-          backgroundColor: "var(--theme-bg-widget)",
+          // Translucent and blurred so the terminal shows through: it reads as hovering over the output.
+          backgroundColor: "color-mix(in srgb, var(--theme-bg-widget) 72%, transparent)",
+          boxShadow: "0 4px 12px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.2)",
           color: "var(--theme-fg)",
         }}
       >
