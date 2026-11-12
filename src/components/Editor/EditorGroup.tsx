@@ -126,10 +126,11 @@ function TerminalTabInfo({
 interface EditorGroupProps {
   group: EditorGroupData;
   isActive: boolean;
+  isFirst: boolean;
   isLast: boolean;
 }
 
-export function EditorGroup({ group, isActive, isLast }: EditorGroupProps) {
+export function EditorGroup({ group, isActive, isFirst, isLast }: EditorGroupProps) {
   const onBolt = useAtomValue(liveColumnsDirAtom) === FLEET_DIR;
   const enterFleet = useSetAtom(enterFleetAtom);
   const [, setActiveGroup] = useAtom(setActiveGroupAtom);
@@ -577,7 +578,14 @@ export function EditorGroup({ group, isActive, isLast }: EditorGroupProps) {
               const tabIndex = group.tabs.indexOf(tab);
               const visible = activeTab?.id === tab.id;
               return (
-                <TermGraphSplit key={tab.id} termId={tab.terminalSessionId!} cwd={tab.filePath} visible={visible}>
+                <TermGraphSplit
+                  key={tab.id}
+                  termId={tab.terminalSessionId!}
+                  cwd={tab.filePath}
+                  visible={visible}
+                  joinsLeft={!isFirst}
+                  joinsRight={!isLast}
+                >
                   <TerminalTab
                     sessionId={tab.terminalSessionId!}
                     visible={visible}
