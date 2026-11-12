@@ -255,13 +255,13 @@ export function EditorPanel() {
         );
       })}
       {bar && (
-        // Centered under the active group, capped so wide columns don't get a full-width stripe.
+        // Centered under the active group and inside EditorGroup's 8px bottom gap (2px above/below); capped so wide columns don't get a full-width stripe.
         <div
-          className="absolute bottom-1 h-1 rounded-full pointer-events-none transition-all duration-150 ease-out"
+          className="absolute bottom-0.5 h-1 rounded-full pointer-events-none transition-all duration-150 ease-out"
           style={{
             left: bar.left + (bar.width - Math.min(bar.width, 250)) / 2,
             width: Math.min(bar.width, 250),
-            background: "color-mix(in srgb, var(--theme-success) 25%, transparent)",
+            background: "color-mix(in srgb, var(--theme-info) 25%, transparent)",
             opacity: hasFocus ? 1 : 0,
           }}
         />

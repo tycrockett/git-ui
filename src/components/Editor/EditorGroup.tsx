@@ -621,8 +621,8 @@ export function EditorGroup({ group, isActive, joinsLeft, isLast }: EditorGroupP
           </div>
         )}
       </div>
-      {/* Reserves the 4px the sliding active-group bar in EditorPanel paints over */}
-      <div className="h-1 flex-shrink-0" />
+      {/* Reserves the 8px gap the sliding active-group bar in EditorPanel sits centered in */}
+      <div className="h-2 flex-shrink-0" />
     </div>
   );
 }
