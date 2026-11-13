@@ -75,9 +75,15 @@ export const startGroupSessionAtom = atom(null, async (get, set, group: string):
       });
     }
 
-    const command = `${latest.groupAgentCommand || "omp"} --append-system-prompt ${shellQuote(
-      groupSessionPrompt(group, resolved.path, resolved.branch),
-    )}`;
+    // The prompt goes in a file omp reads, not on the command line: the line is typed
+    // before the shell is up, while the tty is still in canonical mode, and macOS cuts
+    // canonical input at 1024 bytes (MAX_CANON) — dropping the rest, closing quote and
+    // Enter included. Rewritten on every start so it carries the group's current name.
+    const dir = await window.store.path("group-sessions");
+    await window.file.mkdir(dir);
+    const promptFile = `${dir}/${resolved.path.replace(/[^a-zA-Z0-9._-]/g, "-")}.md`;
+    await window.file.write(promptFile, groupSessionPrompt(group, resolved.path, resolved.branch));
+    const command = `${latest.groupAgentCommand || "omp"} --append-system-prompt ${shellQuote(promptFile)}`;
     const sessionId = await set(openWorkspaceTerminalAtom, resolved.path);
     await window.pty.write(sessionId, command + "\r");
     return { group, ...resolved, sessionId };
