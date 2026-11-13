@@ -1,18 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { selectAtom } from "jotai/utils";
-import { openFileAtom, termInfoAtom } from "../../stores/editorStore";
+import { columnsStateAtom, openFileAtom, openTerminalAtom, terminalStatusAtom, termInfoAtom } from "../../stores/editorStore";
 import { hubTargetsAtom } from "../../stores/fleetStore";
 import { deleteNoteAtom, notesAtom } from "../../stores/notesStore";
 import { getTerminal } from "../../services/terminalBuffer";
 
-const BUBBLE_WIDTH = 140;
+const BUBBLE_WIDTH = 160;
+// How long a new omp gets to come up before its note is dropped rather than pasted late, and how
+// often it is checked on meanwhile.
+const OMP_START_TIMEOUT_MS = 30_000;
+const OMP_READY_CHECK_MS = 250;
 
 // Bolt notes under an omp terminal: one tile per note, newest edit first. A click opens a bubble
-// above the tile: inject and remove, inject, open, remove. Inject pastes the note into this
-// terminal's prompt without submitting it. Remove deletes the file with no undo; picking it from
-// the bubble is the second, deliberate click.
+// above the tile: inject and remove, inject, inject into new omp, open, remove. Inject pastes the
+// note into this terminal's prompt without submitting it. Remove deletes the file with no undo;
+// picking it from the bubble is the second, deliberate click.
 // A note that @mentions this terminal (`@backend/k3f9`) or its workspace (`@backend`) is outlined
 // and moved to the front, so the strip's clipping never hides it.
 export function NotesStrip({ termId }: { termId: string }) {
@@ -20,6 +24,10 @@ export function NotesStrip({ termId }: { termId: string }) {
   const notes = useAtomValue(notesAtom);
   const deleteNote = useSetAtom(deleteNoteAtom);
   const openFile = useSetAtom(openFileAtom);
+  const openTerminal = useSetAtom(openTerminalAtom);
+  // The store itself, not hooks: the new omp's tab takes this one's place, so the strip can
+  // unmount while the paste is still waiting on omp.
+  const store = useStore();
   // The strip clips overflow, so the bubble is portaled and placed from the tile's rect: `left`
   // keeps it on screen, `tail` points its arrow at the tile even when `left` was clamped.
   const [menu, setMenu] = useState<{ path: string; anchor: HTMLElement; left: number; bottom: number; tail: number } | null>(null);
@@ -71,9 +79,33 @@ export function NotesStrip({ termId }: { termId: string }) {
     return true;
   };
 
+  // A fresh terminal in this one's directory, `omp` typed into it, and the note pasted once omp
+  // is up. "Up" is the status poll naming omp as the foreground agent while xterm has bracketed
+  // paste on: the shell turns it off to run a command, so it being on again means omp's editor
+  // asked for it, and a multi-line note can't submit itself. Checked on a short timer, not by
+  // subscribing to terminalStatusAtom: that atom only changes on a status change, and omp turns
+  // paste mode on without causing one.
+  const injectIntoNewOmp = async (path: string) => {
+    const cwd = store.get(columnsStateAtom).groups.flatMap((g) => g.tabs).find((t) => t.terminalSessionId === termId)?.filePath;
+    if (!cwd) return;
+    const text = (await window.file.read(path)).replace(/\s+$/, "");
+    const sessionId = await openTerminal(cwd);
+    window.pty.write(sessionId, "omp\r");
+    const started = Date.now();
+    const check = setInterval(() => {
+      if (Date.now() - started > OMP_START_TIMEOUT_MS) return clearInterval(check);
+      const term = getTerminal(sessionId);
+      if (store.get(terminalStatusAtom)[sessionId]?.agent !== "omp" || !term?.modes.bracketedPasteMode) return;
+      clearInterval(check);
+      term.paste(text);
+      term.focus();
+    }, OMP_READY_CHECK_MS);
+  };
+
   const actions: { label: string; danger?: boolean; run: (path: string) => unknown }[] = [
     { label: "Inject and remove", run: async (p) => (await inject(p)) && deleteNote(p) },
     { label: "Inject", run: inject },
+    { label: "Inject into new omp", run: injectIntoNewOmp },
     { label: "Open", run: (p) => openFile(p) },
     { label: "Remove", danger: true, run: (p) => deleteNote(p) },
   ];
