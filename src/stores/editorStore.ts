@@ -2015,7 +2015,14 @@ async function reconcileDaemonSessions(keep: string[]): Promise<void> {
   }
 }
 
-export const loadSessionAtom = atom(null, async (_get, set) => {
+// StrictMode runs App's mount effect twice. Two concurrent restores each spawn a
+// fresh PTY (and retype `omp --resume`) for every saved terminal, and only one
+// set of tabs survives, so the restore runs once per renderer load.
+let sessionLoad: Promise<void> | null = null;
+
+export const loadSessionAtom = atom(null, (_get, set) => (sessionLoad ??= loadSession(set)));
+
+async function loadSession(set: Setter): Promise<void> {
   const raw: SerializedSession | SerializedWorkspaces | null = await window.store.read("session.json");
   if (!raw) {
     await reconcileDaemonSessions([]);
@@ -2072,9 +2079,16 @@ export const loadSessionAtom = atom(null, async (_get, set) => {
     set(workspacesAtom, restoredWorkspaces);
   }
 
+  // Whatever restore didn't attach to is owned by no tab. Reconcile can't reap it:
+  // main.js is one daemon client attached to every session it ever spawned, so
+  // nothing it made ever reads as detached. Sessions spawned after the snapshot
+  // above aren't in the map, so a terminal opened mid-restore is left alone.
+  for (const sessionId of daemonSessionMap.keys()) {
+    void window.pty.kill(sessionId).catch(() => {});
+  }
   await reconcileDaemonSessions(keepIds);
   sessionReady = true;
-});
+}
 
 // --- Context menu helpers ---
 

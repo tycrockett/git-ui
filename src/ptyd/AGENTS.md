@@ -37,6 +37,6 @@ The standalone PTY daemon: it owns every `node-pty` process, their scrollback ri
 
 ## Why
 
-- The daemon exists so PTYs outlive the renderer — a reload or a window close must not kill your shells, which is why it's detached and why `reconcile` (not process death) is what GCs sessions.
+- The daemon exists so PTYs outlive the renderer — a reload or a window close must not kill your shells, which is why it's detached. GC happens at restore: `loadSession` (`../stores/editorStore.ts`) kills every session from its startup `list` snapshot that no saved tab attached to. `reconcile` alone can't do it — `main.js` is one client attached to everything it spawned, so its detached-only rule never fires for this app's own sessions.
 - The label is captured via a **custom private OSC (6973)** rather than parsing the prompt or scraping output: shell integration is the only way to know what command actually ran, and a private OSC is invisible to xterm so it costs nothing visually. Status detection deliberately went the other way — timestamp-based, not content-based (see `../AGENTS.md`), because output-scanning for "busy" is fragile across tools.
 - `lastCommand` lives on the session rather than in `main.js` so it survives renderer reload; the Claude half of the label is *not* stored at all, because it's recoverable from Claude's own transcript on disk.
