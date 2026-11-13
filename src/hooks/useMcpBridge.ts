@@ -39,9 +39,10 @@ import {
   type WriteResult,
 } from "../stores/ontologyStore";
 import { mcpRefusal } from "../services/commands";
-import { normalizeTab, settingsAtom, tabNameFor } from "../stores/directoryStore";
+import { dropTab, normalizeTab, settingsAtom, tabNameFor } from "../stores/directoryStore";
 import { byRecency, queueSubmit } from "../stores/terminalSendStore";
-import { groupKey } from "../services/workspaces/workspaceActions";
+import { groupKey, regroup } from "../services/workspaces/workspaceActions";
+import { startGroupSessionAtom } from "../stores/groupSessionStore";
 import { getBranchStatus, getCurrentBranch, getRepoName } from "../services/git";
 import {
   createBranchWithWorktree,
@@ -134,6 +135,12 @@ export async function handleToolCall(name: string, args: any): Promise<McpToolRe
       return handleCreateWorktrees(args);
     case "startAgents":
       return handleStartAgents(args);
+    case "startGroupSession":
+      return handleStartGroupSession(args);
+    case "setTabGroup":
+      return handleSetTabGroup(args);
+    case "closeTabs":
+      return handleCloseTabs(args);
     case "sendToTerminals":
       return handleSendToTerminals(args);
     case "readTerminals":
@@ -733,6 +740,59 @@ async function handleStartAgents(args: any): Promise<McpToolResult> {
   return textResult(JSON.stringify({ command, started }));
 }
 
+async function handleStartGroupSession(args: any): Promise<McpToolResult> {
+  const group = typeof args?.group === "string" ? args.group.trim() : "";
+  if (!group) return errorResult("group is required: the group's name, from getWorkspaceTabs.");
+  try {
+    return textResult(JSON.stringify(await store.set(startGroupSessionAtom, group)));
+  } catch (err) {
+    return errorResult(err instanceof Error ? err.message : String(err));
+  }
+}
+
+const pathsOf = (args: any): string[] =>
+  [...new Set<string>((Array.isArray(args?.paths) ? args.paths : []).map(trimSlash).filter(Boolean))];
+
+// All-or-nothing, like startAgents: a path that is not a regular tab refuses the call.
+async function handleSetTabGroup(args: any): Promise<McpToolResult> {
+  const paths = pathsOf(args);
+  if (!paths.length) return errorResult("paths is required: the workspace tab paths to move.");
+  if (args?.group !== null && typeof args?.group !== "string")
+    return errorResult("group is required: a group name, or null to ungroup.");
+  const group: string | null = typeof args.group === "string" && args.group.trim() ? args.group.trim() : null;
+
+  const settings = store.get(settingsAtom);
+  const tabs = (settings.tabs || []).map(normalizeTab);
+  const byPath = new Map(tabs.map((t) => [t.path, t]));
+  const unknown = paths.filter((p) => !byPath.has(p));
+  if (unknown.length) return errorResult(`Not regular workspace tabs: ${unknown.join(", ")}. Nothing moved.`);
+  const homes = paths.filter((p) => byPath.get(p)!.home);
+  if (homes.length) return errorResult(`Group homes cannot be moved: ${homes.join(", ")}. Nothing moved.`);
+
+  const groups = settings.groups || [];
+  const nextGroups = group && !groups.includes(group) ? [...groups, group] : groups;
+  const moved = tabs.map((t) => {
+    if (!paths.includes(t.path)) return t;
+    if (group) return { ...t, group };
+    const { group: _omit, ...rest } = t;
+    return rest;
+  });
+  await store.set(settingsAtom, { ...settings, groups: nextGroups, tabs: regroup(moved, nextGroups) });
+  return textResult(group ? `Moved ${paths.length} tab(s) into ${group}.` : `Ungrouped ${paths.length} tab(s).`);
+}
+
+async function handleCloseTabs(args: any): Promise<McpToolResult> {
+  const paths = pathsOf(args);
+  if (!paths.length) return errorResult("paths is required: the workspace tab paths to close.");
+  const settings = store.get(settingsAtom);
+  const known = new Set([...(settings.tabs || []), ...(settings.pinned || [])].map((t) => normalizeTab(t).path));
+  const unknown = paths.filter((p) => !known.has(p));
+  if (unknown.length) return errorResult(`Not workspace tabs: ${unknown.join(", ")}. Nothing closed.`);
+  const next = paths.reduce((s, p) => dropTab(s, p).settings, settings);
+  await store.set(settingsAtom, next);
+  return textResult(`Closed ${paths.join(", ")}. Their worktrees and terminals are untouched.`);
+}
+
 // Typing into sessions that already exist. startAgents spawns; this one never does,
 // because "run it in each terminal" means the terminals already on screen.
 async function handleSendToTerminals(args: any): Promise<McpToolResult> {
@@ -1046,6 +1106,7 @@ async function handleGetWorkspaceTabs(): Promise<McpToolResult> {
         // The group it renders in, not the one it names: a group dropped from
         // settings.groups reads as ungrouped everywhere else too.
         group: groupKey(tab, groups) ?? null,
+        groupHome: !!tab.home && !!groupKey(tab, groups),
         pinned,
         hidden: !!tab.hidden,
         active: tab.path === settings.directory,

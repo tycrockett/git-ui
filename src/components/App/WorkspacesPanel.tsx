@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon, CrownSimpleIcon, SpinnerIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
@@ -19,6 +19,7 @@ import {
 import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, termBg, liveColumnsDirAtom, FLEET_DIR, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
 import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, pinnedChippedCollapsedAtom, toggleGroupCollapsedAtom, togglePinnedSectionAtom, collapseTickAtom } from "../../stores/searchStore";
+import { startingGroupsAtom } from "../../stores/groupSessionStore";
 import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
 import { darken } from "../../stores/themeStore";
 import { BranchStatusIndicator } from "./BranchStatusIndicator";
@@ -331,6 +332,9 @@ interface WorkspacesPanelProps {
   onTabHide: (tab: Tab) => void;
   onTabSetGroup: (tab: Tab, group: string | null) => void;
   onGroupRemove: (name: string) => void;
+  // Each group's session home (a hidden tab), keyed by group name.
+  groupHomes?: Record<string, Tab>;
+  onStartGroupSession?: (group: string) => void;
   onChipClick?: (workspacePath: string, tabId: string) => void;
   prsByPath?: Record<string, PrInfo>;
   statuses?: Record<string, BranchStatus>;
@@ -352,6 +356,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   onTabHide,
   onTabSetGroup,
   onGroupRemove,
+  groupHomes,
+  onStartGroupSession,
   onChipClick,
   prsByPath,
   statuses,
@@ -373,6 +379,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const collapsedGroups = useAtomValue(collapsedGroupsAtom);
   const chippedCollapsed = useAtomValue(chippedCollapsedAtom);
   const chipped = useAtomValue(chippedWorkspacesAtom);
+  const startingGroups = useAtomValue(startingGroupsAtom);
 
   // The grid-rows transitions below are only meant to animate the collapse
   // toggles. Left on permanently they also animate incidental height changes
@@ -960,6 +967,64 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     );
   };
 
+  // The group's main session, between its header and its tabs. Deliberately not a
+  // workspace card: no data-tab-path, so it is never a drag slot, never numbered by
+  // ⌘1-9 and never what the rail's caret tracks. Clicking it enters the home; with
+  // no session running there, it starts one.
+  const renderGroupSession = (group: string, color: string | undefined) => {
+    const home = groupHomes?.[group];
+    const terms = home ? terminalsByWs[home.path] || [] : [];
+    const starting = startingGroups.includes(group);
+    const isActive = !!home && currentDirectory === home.path && !onFleet;
+    const branch = home ? statuses?.[home.path]?.branch : null;
+    const idle = terms.length === 0;
+    return (
+      <div
+        key="group-session"
+        onClick={() => {
+          if (starting) return;
+          if (home && !idle) onTabClick(home);
+          else onStartGroupSession?.(group);
+        }}
+        title={
+          home
+            ? `${group}'s session · ${home.path}${idle ? "\nClick to start it" : ""}`
+            : `Start ${group}'s session: an omp agent on the group branch that keeps the group's branches in sync`
+        }
+        className={`relative rounded-md mb-2 mx-1 px-2 cursor-pointer transition-colors ${idle ? "py-1.5" : "pt-2 pb-2"}`}
+        style={{
+          background: isActive ? "var(--theme-bg-surface)" : "rgba(255, 255, 255, 0.035)",
+          outline: `1px dashed ${color ? withAlpha(color, 0.45) : "var(--theme-border)"}`,
+          outlineOffset: -1,
+        }}
+      >
+        <div
+          className="flex items-center gap-1.5 min-w-0 text-xs"
+          style={{ color: idle ? "var(--theme-fg-faint)" : "var(--theme-fg-muted)" }}
+        >
+          {starting ? (
+            <SpinnerIcon size={11} className="flex-shrink-0 animate-spin" />
+          ) : (
+            <CrownSimpleIcon size={11} weight="fill" className="flex-shrink-0" style={{ color: color ?? "var(--theme-accent)" }} />
+          )}
+          <span className="font-semibold flex-shrink-0">{starting ? "starting…" : idle ? "start session" : "session"}</span>
+          {branch && (
+            <span className="flex min-w-0 shrink-[100] text-[10px]" title={branch} style={{ color: "var(--theme-fg-faint)" }}>
+              <span className="truncate min-w-0">{splitBranch(branch).head}</span>
+              <span className="flex-shrink-0">{splitBranch(branch).tail}</span>
+            </span>
+          )}
+        </div>
+        {home && (
+          <AnimatedChipList
+            chips={terms}
+            renderChip={(c) => ("sessionId" in c ? renderTerminal(home.path, c, terms.indexOf(c)) : null)}
+          />
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="flex flex-col h-full" data-hint-group="workspaces">
       {/* Outside the scroll container, like TerminalSendBar below it, or it scrolls away. */}
@@ -1032,6 +1097,13 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           const shown = shownRows(g.name, g.rows);
           const partial = shown.length > 0 && shown.length < g.rows.length;
           const color = sharedColor(g.rows);
+          // The session folds with the cards: it survives a collapse while it has
+          // terminals, like a chipped card, and folds at the ⌘0 cycle's second step.
+          const home = groupHomes?.[g.name];
+          const sessionShown = collapsed
+            ? !!home && !chippedCollapsed.includes(g.name) && (terminalsByWs[home.path] || []).length > 0
+            : !!home || g.rows.length > 0;
+          const open = shown.length > 0 || sessionShown;
           return (
             <React.Fragment key={g.name}>
               {/* A div, not a button like Pinned — the remove control nests inside it. */}
@@ -1080,9 +1152,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                       its own chips, so summarizing it here would double up. */}
                   {collapsed && (
                     <StatusBadge
-                      summary={termSummary(
-                        g.rows.filter((t) => !shown.includes(t)).map((t) => t.path)
-                      )}
+                      summary={termSummary([
+                        ...g.rows.filter((t) => !shown.includes(t)).map((t) => t.path),
+                        ...(home && !sessionShown ? [home.path] : []),
+                      ])}
                       where={g.name}
                     />
                   )}
@@ -1099,13 +1172,14 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               {/* 0fr only when nothing survived: a group still drawing a chipped card
                   has to stay measured, or the rail collapses out from under it. */}
               <div
-                className={`grid mb-2 ${animate ? "transition-[grid-template-rows,margin] duration-200 ease-out" : ""} ${shown.length === 0 ? "grid-rows-[0fr] mt-0" : "grid-rows-[1fr] mt-1.5"}`}
+                className={`grid mb-2 ${animate ? "transition-[grid-template-rows,margin] duration-200 ease-out" : ""} ${open ? "grid-rows-[1fr] mt-1.5" : "grid-rows-[0fr] mt-0"}`}
               >
                 <Rail
                   color={color ? withAlpha(color, 0.5) : "var(--theme-border)"}
                   bar={barColor}
-                  clip={animate || shown.length === 0}
+                  clip={animate || !open}
                 >
+                  {sessionShown && renderGroupSession(g.name, color)}
                   <GroupRows
                     rows={shown}
                     members={g.rows}

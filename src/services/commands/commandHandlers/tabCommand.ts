@@ -1,7 +1,9 @@
+import { getDefaultStore } from "jotai";
 import type { FullCommandContext } from "../../../types/commands";
 import type { Tab } from "../../../types/app";
-import { regroup } from "../../workspaces/workspaceActions";
+import { groupKey, regroup } from "../../workspaces/workspaceActions";
 import { tabNameFor } from "../../../stores/directoryStore";
+import { startGroupSessionAtom } from "../../../stores/groupSessionStore";
 
 const getFlag = (args: string[], flag: string): string | undefined => {
   const index = args.indexOf(flag);
@@ -121,6 +123,29 @@ export const tabCommand = async (
       key: "tabGroup",
       message: name ? `Grouped under ${name}` : "Removed from its group",
     });
+    return null;
+  }
+
+  // `tab session [<group>]`: start the group's session, defaulting to the current tab's group.
+  if (subcommand === "session") {
+    const groups: string[] = context.settings.groups || [];
+    const tabs: Tab[] = (context.settings.tabs || []).map(normalize);
+    const here = tabs.find((t) => t.path === context.directory);
+    const name = context.args.slice(1).join(" ").trim() || (here && groupKey(here, groups));
+    if (!name) {
+      context.add?.({ type: "error", key: "tabSession", message: "Usage: tab session <group-name>" });
+      return null;
+    }
+    try {
+      const s = await getDefaultStore().set(startGroupSessionAtom, name);
+      context.add?.({
+        type: "message",
+        key: "tabSession",
+        message: `Started ${name}'s session in ${s.path} on ${s.branch}${s.created ? " (new worktree)" : ""}`,
+      });
+    } catch (err) {
+      context.add?.({ type: "error", key: "tabSession", message: err instanceof Error ? err.message : String(err) });
+    }
     return null;
   }
 

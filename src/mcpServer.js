@@ -383,7 +383,7 @@ class McpServer {
         {
           name: "getWorkspaceTabs",
           description:
-            "The workspace tabs open in Bolt's strip: every directory the user keeps at hand, the group it sits in, whether it is pinned, hidden, or the one currently open, and the git state behind it — branch, dirty/staged/untracked/conflicted, ahead/behind, and whether the directory is a worktree and of which repo. Pinned tabs come first, as the strip draws them. Use it to answer which branches and worktrees the user has going, rather than inferring it from one cwd.",
+            "The workspace tabs open in Bolt's strip: every directory the user keeps at hand, the group it sits in, whether it is pinned, hidden, or the one currently open, and the git state behind it — branch, dirty/staged/untracked/conflicted, ahead/behind, and whether the directory is a worktree and of which repo. Pinned tabs come first, as the strip draws them. A tab with groupHome true is its group's session home: the hidden worktree on the group branch where the group's main session runs, shown above the group's tabs rather than among them. Use it to answer which branches and worktrees the user has going, rather than inferring it from one cwd.",
           inputSchema: { type: "object", properties: {} },
         },
         {
@@ -597,6 +597,54 @@ class McpServer {
               prompt: {
                 type: "string",
                 description: "The first message every session starts with, verbatim. Omit to start them without one.",
+              },
+            },
+            required: ["paths"],
+          },
+        },
+        {
+          name: "startGroupSession",
+          description:
+            "Start a workspace group's main session: an omp agent (settings.groupAgentCommand, default `omp`) in the group's home, a worktree on the group branch that Bolt shows above the group's tabs. Its system prompt makes it the group's owner: it writes the shared code on the group branch and keeps the members' branches in sync.\n\nThe home is made on first start and reused after. The group branch is the <project> root when the members are a <project>--<slice> cut, else the group name as a branch; an existing worktree on that branch is adopted (a member tab on it moves up into the home), otherwise one is cut from the repo's default branch. All members must be in one repo. The terminal opens in the background and the user stays where they are.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              group: { type: "string", description: "The group's name, as getWorkspaceTabs reports it." },
+            },
+            required: ["group"],
+          },
+        },
+        {
+          name: "setTabGroup",
+          description:
+            "Move workspace tabs into a group, creating the group if it does not exist, or out of their group with group null. Nothing closes and no git runs. A group's home tab (groupHome true) cannot be moved this way.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              paths: {
+                type: "array",
+                items: { type: "string" },
+                description: "Workspace tab paths, exactly as getWorkspaceTabs returns them. Pinned tabs are not grouped.",
+              },
+              group: {
+                type: ["string", "null"],
+                description: "The group to move them into, or null to ungroup them.",
+              },
+            },
+            required: ["paths", "group"],
+          },
+        },
+        {
+          name: "closeTabs",
+          description:
+            "Close workspace tabs: they leave the strip, and their worktree, branch and any running terminals stay as they are (the terminals stay reachable under Open Directories). Deleting a worktree is not this tool: that is runCommand `delete`, behind the user's own confirm.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              paths: {
+                type: "array",
+                items: { type: "string" },
+                description: "Workspace tab paths, exactly as getWorkspaceTabs returns them.",
               },
             },
             required: ["paths"],
@@ -1277,7 +1325,7 @@ class McpServer {
     // wants a script, not the palette.
     const items = args?.command || args?.branches;
     const batch = Array.isArray(items) ? Math.min(items.length, 10) : 1;
-    const slow = name === "runCommand" || name === "createWorktrees";
+    const slow = name === "runCommand" || name === "createWorktrees" || name === "startGroupSession";
 
     // All other tools go through renderer IPC
     return this._requestRenderer(

@@ -4,6 +4,8 @@ export interface Tab {
   color?: string;
   hidden?: boolean;
   group?: string;
+  // Hidden tab that is its group's session home (see groupHomeOf).
+  home?: boolean;
 }
 
 export interface BranchStatus {

@@ -1288,10 +1288,13 @@ export const orphanedWorkspacesAtom = atom((get) => {
   }
   // Explicitly hidden tabs surface here too — even with no open editor state —
   // so a hidden tab is always restorable. They live in tabs/pinned, so the loop
-  // above already skipped them via tabPaths.
+  // above already skipped them via tabPaths. A group's home is hidden too, but its
+  // group draws it, so it is not unreachable.
   const seen = new Set(orphans.map((o) => o.path));
+  const groups: string[] = settings.groups || [];
   for (const t of allTabs) {
     if (typeof t === "string" || !t.hidden || t.path === activeDir || seen.has(t.path)) continue;
+    if (t.home && t.group && groups.includes(t.group)) continue;
     seen.add(t.path);
     orphans.push({ path: t.path, name: t.name || t.path.split("/").pop() || t.path, count: countFor(t.path) });
   }

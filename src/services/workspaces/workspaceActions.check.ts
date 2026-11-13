@@ -7,6 +7,9 @@ import {
   applyPin,
   bucketByGroup,
   cursor,
+  groupBranchFor,
+  groupHomeOf,
+  withGroupHome,
   isAvailable,
   keepsOverlayOpen,
   neighborPath,
@@ -190,6 +193,22 @@ assert.deepEqual(
   ["p", "b", "c"],
   "pinned and the group survivors number off the same list"
 );
+
+// The group branch: a <project>--<slice> cut shares its root, the root itself included.
+assert.equal(groupBranchFor("MEM-1389", ["mem-1389--01-a", "mem-1389--02-b", "mem-1389"]), "mem-1389");
+assert.equal(groupBranchFor("Launch Day!", ["feature-x"]), "launch-day", "a lone tab is not taken for the root");
+assert.equal(groupBranchFor("MEM-1423 split", ["p--a", "q--b"]), "mem-1423-split", "two roots fall back to the name");
+
+// A member adopted as the home keeps its name, and the stored order stays bucketed.
+const adopted = withGroupHome(
+  [{ path: "x", group: "g" }, { path: "r", group: "g", name: "root" }, { path: "u" }],
+  ["g"],
+  "g",
+  { path: "r" }
+);
+assert.deepEqual(adopted.map((t) => t.path), ["x", "r", "u"]);
+assert.equal(groupHomeOf(adopted, "g", ["g"])?.name, "root");
+assert.equal(groupHomeOf(adopted, "g", []), undefined, "a home whose group is gone is just a hidden tab");
 
 assert.deepEqual(base.tabs.map((t) => t.path), ["a", "b", "c"], "inputs are never mutated");
 

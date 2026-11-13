@@ -21,7 +21,7 @@ import {
 import { createCommandRegistry, isNonResultCommand } from "./services/commands";
 import type { CommandResult } from "./types/commands";
 import type { Tab } from "./types/app";
-import { regroup } from "./services/workspaces/workspaceActions";
+import { groupHomeOf, regroup } from "./services/workspaces/workspaceActions";
 
 const normalizeTab = (t: any): Tab =>
   typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
@@ -551,14 +551,17 @@ function App() {
     setSettings({ ...latest, tabs: regroup(tabs, latest.groups || []) });
   };
 
-  // Removing a group only unsets it on its tabs — nothing is closed.
+  // Removing a group only unsets it on its tabs — nothing is closed. Its home comes
+  // back as an ordinary tab, so the session in it stays reachable.
   const removeGroup = (name: string) => {
     const latest = getDefaultStore().get(settingsAtom);
     const nextGroups = (latest.groups || []).filter((g: string) => g !== name);
     const tabs = (latest.tabs || []).map(normalizeTab).map((t) => {
       if (t.group !== name) return t;
-      const { group: _omit, ...rest } = t;
-      return rest as Tab;
+      const { group: _g, ...rest } = t;
+      if (!t.home) return rest as Tab;
+      const { home: _h, hidden: _x, ...shown } = rest;
+      return shown as Tab;
     });
     setSettings({ ...latest, groups: nextGroups, tabs: regroup(tabs, nextGroups) });
   };
@@ -627,11 +630,24 @@ function App() {
     [settings.tabs, pinnedPathSet],
   );
 
+  const groupHomes = useMemo(() => {
+    const tabs = (settings.tabs || []).map(normalizeTab);
+    const homes: Record<string, Tab> = {};
+    for (const g of groups) {
+      const home = groupHomeOf(tabs, g, groups);
+      if (home) homes[g] = home;
+    }
+    return homes;
+  }, [settings.tabs, groups]);
+
   const allTabPaths = useMemo(
-    () => [...pinnedDirs, ...normalizedTabs].map((t) => t.path),
-    [pinnedDirs, normalizedTabs],
+    () => [...pinnedDirs, ...normalizedTabs, ...Object.values(groupHomes)].map((t) => t.path),
+    [pinnedDirs, normalizedTabs, groupHomes],
   );
   const tabStatuses = useTabBranchStatuses(allTabPaths, settings.directory);
+
+  // Through the palette, like a tab click's `cd`, so a failure lands in the results.
+  const startGroupSession = (group: string) => void wrappedSubmit(`tab session ${group}`, setCmd);
 
   // Re-focus input when loading finishes (unless a terminal has focus)
   useEffect(() => {
@@ -796,6 +812,8 @@ function App() {
                   groups={groups}
                   onTabSetGroup={setTabGroup}
                   onGroupRemove={removeGroup}
+                  groupHomes={groupHomes}
+                  onStartGroupSession={startGroupSession}
                   currentDirectory={settings.directory}
                   portsByPath={ports.data}
                   onClosePort={closePort}

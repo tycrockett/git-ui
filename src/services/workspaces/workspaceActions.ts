@@ -9,7 +9,7 @@ export type WorkspaceAction =
   | "close";
 
 // Structural subset of Tab so this stays importable from plain node.
-export type WorkspaceTab = { path: string; hidden?: boolean; group?: string };
+export type WorkspaceTab = { path: string; hidden?: boolean; group?: string; home?: boolean };
 
 // Generic over the tab so callers holding a richer `Tab` get one back — the
 // apply* helpers only reorder and spread, they never build a tab from scratch.
@@ -44,6 +44,36 @@ export function cursor(state: WorkspaceState): WorkspaceCursor | null {
 // ungrouped everywhere, so bucketing and drag scoping agree with what's on screen.
 export const groupKey = (tab: WorkspaceTab, groups: string[] = []): string | undefined =>
   tab.group && groups.includes(tab.group) ? tab.group : undefined;
+
+// A group's session lives in a hidden tab flagged `home`. Hidden already keeps it out
+// of the rows, ⌘1-9, prev/next and the ⌘; overlay; the flag tells it from a tab the
+// user hid themselves. A home whose group is gone reads as a plain hidden tab.
+export const groupHomeOf = <T extends WorkspaceTab>(tabs: T[], group: string, groups: string[]): T | undefined =>
+  tabs.find((t) => t.home && t.hidden && groupKey(t, groups) === group);
+
+// Cut worktrees are named <project>--<slice>, so when the members are a cut of one
+// <project> that is the branch they were cut from: the group's branch. A member that
+// is the root itself counts too, but at least one must be a slice, or a lone tab would
+// be taken for the root and swallowed. Anything else gets the group's name as a branch.
+export function groupBranchFor(group: string, memberBranches: string[]): string {
+  const roots = new Set(memberBranches.map((b) => b.split("--")[0]));
+  if (roots.size === 1 && memberBranches.some((b) => b.includes("--"))) return [...roots][0];
+  const slug = group
+    .toLowerCase()
+    .replace(/[^a-z0-9._/-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^[-./]+|[-./]+$/g, "");
+  return slug || "group";
+}
+
+// Makes `home.path` the group's home: an existing tab at that path keeps its name and
+// color and takes the flags, otherwise `home` is appended. Regrouped so the stored
+// order still matches the drawn one.
+export function withGroupHome<T extends WorkspaceTab>(tabs: T[], groups: string[], group: string, home: T): T[] {
+  const existing = tabs.find((t) => t.path === home.path);
+  const flagged = { ...(existing ?? home), group, hidden: true, home: true };
+  return regroup([...tabs.filter((t) => t.path !== home.path), flagged], groups);
+}
 
 // The rows the active one can trade places with. Scoped to its group, because the
 // strip draws tabs bucketed — swapping across a boundary would move nothing.
