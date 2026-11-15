@@ -10,27 +10,50 @@ import {
 } from "../services/git/gitWorktreeOperations";
 import { getCurrentBranch } from "../services/git/gitOperations";
 import { getDefaultBranch } from "../services/git/gitRepositoryOperations";
-import { shellQuote } from "../services/ontology/prompt";
+import { gitCommand } from "../services/git/gitUtils";
 
 export type GroupSession = { group: string; path: string; branch: string; sessionId: string; created: boolean };
 
 // Groups with a start in flight: a second click would cut the same worktree twice.
 export const startingGroupsAtom = atom<string[]>([]);
 
-// Everything a group's session keeps outside git: the prompt omp reads and the group's
-// memories. Keyed by the home path, not the group name, so a rename keeps them; one
-// directory, so removing the group deletes it in one call (deleteGroupSessionData).
+// The group's memories live outside git, keyed by the home path rather than the group
+// name so a rename keeps them.
 export const groupSessionDir = async (homePath: string): Promise<string> =>
   `${await window.store.path("group-sessions")}/${homePath.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
 
-export async function deleteGroupSessionData(homePath: string): Promise<void> {
-  await window.file.delete(await groupSessionDir(homePath));
+// omp appends this file from its cwd to its system prompt on every start, resume
+// included, so every omp opened in the home is the group session, however it was
+// launched. Excluded from git, or a commit would carry it into every member.
+const HOME_PROMPT = ".omp/APPEND_SYSTEM.md";
+
+async function writeHomePrompt(homePath: string, prompt: string): Promise<void> {
+  if (await gitCommand(["ls-files", "--", HOME_PROMPT], homePath))
+    throw new Error(`${homePath} tracks its own ${HOME_PROMPT}; a group session would overwrite it`);
+  // Worktrees share the common dir's exclude, which is fine: only a home has the file.
+  const raw = await gitCommand(["rev-parse", "--git-path", "info/exclude"], homePath);
+  const exclude = raw.startsWith("/") ? raw : `${homePath}/${raw}`;
+  const current: string = await window.file.read(exclude).catch(() => "");
+  if (!current.split("\n").includes(`/${HOME_PROMPT}`)) {
+    await window.file.mkdir(exclude.slice(0, exclude.lastIndexOf("/")));
+    await window.file.write(exclude, `${current}${current && !current.endsWith("\n") ? "\n" : ""}/${HOME_PROMPT}\n`);
+  }
+  await window.file.mkdir(`${homePath}/.omp`);
+  await window.file.write(`${homePath}/${HOME_PROMPT}`, prompt);
 }
 
-// Appended to omp's system prompt, so it holds for the whole session rather than
-// scrolling out of the first message. Names the home path rather than leaning on the
-// group name alone: a rename moves the tab's group, and the path is how it finds itself.
-// The memories are inlined as they stood at start; the agent edits the file itself.
+// Removing a group takes its memories with it, and its former home stops making every
+// omp opened there the group session.
+export async function deleteGroupSessionData(homePath: string): Promise<void> {
+  await window.file.delete(await groupSessionDir(homePath));
+  await window.file.delete(`${homePath}/${HOME_PROMPT}`);
+  const left = await window.file.readdir(`${homePath}/.omp`).catch(() => null);
+  if (left && left.length === 0) await window.file.delete(`${homePath}/.omp`);
+}
+
+// Names the home path rather than leaning on the group name alone: a rename moves the
+// tab's group, and the path is how it finds itself. The memories are a snapshot from
+// the last time Bolt wrote this; several sessions share the file, so it is the authority.
 export function groupSessionPrompt(
   group: string,
   path: string,
@@ -40,17 +63,17 @@ export function groupSessionPrompt(
 ): string {
   return [
     [
-      `You are the group session for the Bolt workspace group "${group}". Your worktree is ${path}, on the group branch ${branch}.`,
+      `You are a group session for the Bolt workspace group "${group}". Your worktree is ${path}, on the group branch ${branch}. Other sessions of this group may be running in the same worktree.`,
       `The group's other workspace tabs are worktrees for slices of the same work. You write the shared code on the group branch and keep the group's branches in sync with each other: merge the group branch into members that fall behind, and bring a member's work into the group branch when the user asks, resolving conflicts yourself.`,
       `Membership changes, so read it fresh with the Bolt MCP tool getWorkspaceTabs: your group is the one whose tab with groupHome true has the path ${path}, and every other tab in that group is a member. Each member lists its branch, ahead/behind, dirty state and terminals.`,
       `Shape the group with Bolt's tools: createWorktrees with that group adds tabs, setTabGroup moves tabs in or out, closeTabs closes tabs (their worktrees stay on disk).`,
-      `A member whose terminal is working or agent has another session in it: ask before committing, merging or checking out there. Never push unless the user asks.`,
+      `A member whose terminal is working or agent has another session in it: ask before committing, merging or checking out there. Never push unless the user asks. Never commit ${HOME_PROMPT}.`,
     ].join(" "),
     [
       `# Group memories`,
-      `${memoriesPath} is this group's memory. It outlives your session, every later session of this group starts with it, and it is deleted when the group is. Facts about this group go there, not in any global or per-repo memory.`,
-      `Save a memory when you learn something a later session of this group would need: a decision and why, a convention, which member owns what, the state of the sync, anything the user asks you to remember. One "- " line each, short. Edit a line that has gone stale, and delete one to forget it. Create the file if it does not exist.`,
-      memories.trim() ? `Its contents when this session started:\n\n${memories.trim()}` : `It is empty so far.`,
+      `${memoriesPath} is this group's memory. It outlives your session, every session of this group is given it, and it is deleted when the group is. Facts about this group go there, not in any global or per-repo memory.`,
+      `Save a memory when you learn something a later session of this group would need: a decision and why, a convention, which member owns what, the state of the sync, anything the user asks you to remember. One "- " line each, short. Edit a line that has gone stale, and delete one to forget it. Create the file if it does not exist. Other sessions write to it too: re-read it before relying on a memory, and change it with targeted edits, never by rewriting the whole file from memory.`,
+      memories.trim() ? `A snapshot of it, which may be behind the file:\n\n${memories.trim()}` : `It was empty when this prompt was written.`,
     ].join("\n\n"),
   ].join("\n\n");
 }
@@ -100,23 +123,15 @@ export const startGroupSessionAtom = atom(null, async (get, set, group: string):
       });
     }
 
-    // The prompt goes in a file omp reads, not on the command line: the line is typed
-    // before the shell is up, while the tty is still in canonical mode, and macOS cuts
-    // canonical input at 1024 bytes (MAX_CANON) — dropping the rest, closing quote and
-    // Enter included. Rewritten on every start so it carries the group's current name
-    // and its memories as they stand now.
+    // Rewritten on every start, so it carries the group's current name and memories
+    // for this session and every omp opened in the home after it.
     const dir = await groupSessionDir(resolved.path);
     await window.file.mkdir(dir);
     const memoriesPath = `${dir}/memories.md`;
     const memories: string = await window.file.read(memoriesPath).catch(() => "");
-    const promptFile = `${dir}/prompt.md`;
-    await window.file.write(
-      promptFile,
-      groupSessionPrompt(group, resolved.path, resolved.branch, memoriesPath, memories),
-    );
-    const command = `${latest.groupAgentCommand || "omp"} --append-system-prompt ${shellQuote(promptFile)}`;
+    await writeHomePrompt(resolved.path, groupSessionPrompt(group, resolved.path, resolved.branch, memoriesPath, memories));
     const sessionId = await set(openWorkspaceTerminalAtom, resolved.path);
-    await window.pty.write(sessionId, command + "\r");
+    await window.pty.write(sessionId, (latest.groupAgentCommand || "omp") + "\r");
     return { group, ...resolved, sessionId };
   } finally {
     set(startingGroupsAtom, (s) => s.filter((g) => g !== group));

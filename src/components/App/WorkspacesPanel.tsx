@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon, CrownSimpleIcon, SpinnerIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon, CrownSimpleIcon, SpinnerIcon, PlusIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
@@ -967,10 +967,10 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     );
   };
 
-  // The group's main session, between its header and its tabs. Deliberately not a
+  // The group's sessions, between its header and its tabs. Deliberately not a
   // workspace card: no data-tab-path, so it is never a drag slot, never numbered by
   // ⌘1-9 and never what the rail's caret tracks. Clicking it enters the home; with
-  // no session running there, it starts one.
+  // no session running there, it starts one, and + starts another beside the rest.
   const renderGroupSession = (group: string, color: string | undefined) => {
     const home = groupHomes?.[group];
     const terms = home ? terminalsByWs[home.path] || [] : [];
@@ -991,7 +991,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             ? `${group}'s session · ${home.path}${idle ? "\nClick to start it" : ""}`
             : `Start ${group}'s session: an omp agent on the group branch that keeps the group's branches in sync`
         }
-        className={`relative rounded-md mb-2 mx-1 px-2 cursor-pointer transition-colors ${idle ? "py-1.5" : "pt-2 pb-2"}`}
+        className={`group/sess relative rounded-md mb-2 mx-1 px-2 cursor-pointer transition-colors ${idle ? "py-1.5" : "pt-2 pb-2"}`}
         style={{
           background: isActive ? "var(--theme-bg-surface)" : "rgba(255, 255, 255, 0.035)",
           outline: `1px dashed ${color ? withAlpha(color, 0.45) : "var(--theme-border)"}`,
@@ -1007,12 +1007,27 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           ) : (
             <CrownSimpleIcon size={11} weight="fill" className="flex-shrink-0" style={{ color: color ?? "var(--theme-accent)" }} />
           )}
-          <span className="font-semibold flex-shrink-0">{starting ? "starting…" : idle ? "start session" : "session"}</span>
+          <span className="font-semibold flex-shrink-0">
+            {starting ? "starting…" : idle ? "start session" : terms.length > 1 ? `${terms.length} sessions` : "session"}
+          </span>
           {branch && (
             <span className="flex min-w-0 shrink-[100] text-[10px]" title={branch} style={{ color: "var(--theme-fg-faint)" }}>
               <span className="truncate min-w-0">{splitBranch(branch).head}</span>
               <span className="flex-shrink-0">{splitBranch(branch).tail}</span>
             </span>
+          )}
+          {!idle && !starting && (
+            <button
+              data-hint-group="row-controls"
+              onClick={(e) => {
+                e.stopPropagation();
+                onStartGroupSession?.(group);
+              }}
+              title={`New session in ${group}`}
+              className="ml-auto flex-shrink-0 cursor-pointer opacity-0 transition-opacity group-hover/sess:opacity-100"
+            >
+              <PlusIcon size={11} weight="bold" />
+            </button>
           )}
         </div>
         {home && (
