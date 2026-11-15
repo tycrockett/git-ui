@@ -22,6 +22,7 @@ import { createCommandRegistry, isNonResultCommand } from "./services/commands";
 import type { CommandResult } from "./types/commands";
 import type { Tab } from "./types/app";
 import { groupHomeOf, regroup } from "./services/workspaces/workspaceActions";
+import { deleteGroupSessionData } from "./stores/groupSessionStore";
 
 const normalizeTab = (t: any): Tab =>
   typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
@@ -552,18 +553,22 @@ function App() {
   };
 
   // Removing a group only unsets it on its tabs — nothing is closed. Its home comes
-  // back as an ordinary tab, so the session in it stays reachable.
+  // back as an ordinary tab, so the session in it stays reachable. The group's
+  // memories go with the group: they belong to it, not to the worktree left behind.
   const removeGroup = (name: string) => {
     const latest = getDefaultStore().get(settingsAtom);
     const nextGroups = (latest.groups || []).filter((g: string) => g !== name);
-    const tabs = (latest.tabs || []).map(normalizeTab).map((t) => {
+    const tabs = (latest.tabs || []).map(normalizeTab);
+    const home = groupHomeOf(tabs, name, latest.groups || []);
+    const released = tabs.map((t) => {
       if (t.group !== name) return t;
       const { group: _g, ...rest } = t;
       if (!t.home) return rest as Tab;
       const { home: _h, hidden: _x, ...shown } = rest;
       return shown as Tab;
     });
-    setSettings({ ...latest, groups: nextGroups, tabs: regroup(tabs, nextGroups) });
+    setSettings({ ...latest, groups: nextGroups, tabs: regroup(released, nextGroups) });
+    if (home) void deleteGroupSessionData(home.path);
   };
 
   // Paths, not one tab: coloring a whole group has to land in one settings write.
