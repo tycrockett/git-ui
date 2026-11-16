@@ -48,24 +48,45 @@ export const collapsedGroupsAtom = atom<string[]>([]);
 // finally folds them away. Per group: a click folds one, ⌘0 folds them all.
 export const chippedCollapsedAtom = atom<string[]>([]);
 
+// Groups showing only their session card: step three of a header click, with every
+// member card hidden, chipped or not. Always also in collapsedGroupsAtom, so whatever
+// reads "collapsed" already hides the rows.
+export const homeOnlyGroupsAtom = atom<string[]>([]);
+
+// Groups ⌘0 leaves alone: only a click on the group's own header changes them.
+// Not persisted, same as the collapse state it guards.
+export const lockedGroupsAtom = atom<string[]>([]);
+
+export const toggleGroupLockAtom = atom(null, (get, set, name: string) => {
+  const locked = get(lockedGroupsAtom);
+  set(lockedGroupsAtom, locked.includes(name) ? locked.filter((g) => g !== name) : [...locked, name]);
+});
+
 // Bumped by every writer below, so the panel can arm its grid-rows transition in
 // the SAME render that collapses. Armed a render later — an effect watching the
 // collapse state — the height has already snapped and nothing is left to animate.
 export const collapseTickAtom = atom(0);
 
-// What was collapsed before the cycle started, so the last press re-opens only
-// the groups the cycle itself closed. null = no cycle in flight.
-const groupsBeforeCycleAtom = atom<string[] | null>(null);
+// What the unlocked groups showed before the cycle started, so the last press restores
+// only what the cycle itself closed. null = no cycle in flight.
+const groupsBeforeCycleAtom = atom<{ collapsed: string[]; homeOnly: string[] } | null>(null);
 
 // Pinned's own step two of the ⌘0 cycle — same job as chippedCollapsedAtom above.
 export const pinnedChippedCollapsedAtom = atom(false);
 
+// The groups ⌘0 moves.
+const cycledGroupsAtom = atom((get) => {
+  const locked = get(lockedGroupsAtom);
+  return ((get(settingsAtom).groups || []) as string[]).filter((g) => !locked.includes(g));
+});
+
 // The one step both halves of the cycle ride on: 0 open, 1 collapsed, 2 folded.
 // Least-collapsed wins, so a hand toggle that pulled them apart can't cost a press
-// that moves nothing — one ⌘0 always lands both on the same step.
+// that moves nothing — one ⌘0 always lands both on the same step. Locked groups
+// don't count: one held open would pin the cycle at step 0 forever.
 export const cycleStepAtom = atom((get) => {
   const pin = get(pinnedCollapsedAtom) ? (get(pinnedChippedCollapsedAtom) ? 2 : 1) : 0;
-  const groups = get(settingsAtom).groups || [];
+  const groups = get(cycledGroupsAtom);
   if (groups.length === 0) return pin;
   const collapsed = get(collapsedGroupsAtom);
   const folded = get(chippedCollapsedAtom);
@@ -97,7 +118,8 @@ const setPinnedStep = (set: Setter, step: number) => {
 
 // ⌘0 cycles pinned and the groups together: collapse keeping chipped cards, fold
 // those, restore. Off screen it only reveals — groups untouched, so it can't reopen
-// ones closed by hand.
+// ones closed by hand. Locked groups keep whatever they show: only the unlocked part
+// of each list is rewritten.
 export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
   const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
   set(collapseTickAtom, (n) => n + 1);
@@ -112,23 +134,34 @@ export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
   // would strand it on collapsed forever.
   const next = (Math.min(get(cycleStepAtom), steps - 1) + 1) % steps;
   setPinnedStep(set, next);
-  const groups = get(settingsAtom).groups || [];
+  const groups = get(cycledGroupsAtom);
   if (groups.length === 0) return;
+  const locked = get(lockedGroupsAtom);
+  const keep = (list: string[]) => list.filter((g) => locked.includes(g));
+  const unlocked = (list: string[]) => list.filter((g) => !locked.includes(g));
   const collapsed = get(collapsedGroupsAtom);
+  const folded = get(chippedCollapsedAtom);
+  const homeOnly = get(homeOnlyGroupsAtom);
   if (next === 1) {
     // Already all-collapsed means there is nothing to restore to, and step 0 has to
     // expand everything rather than snap back to the same closed panel.
-    if (!groups.every((g) => collapsed.includes(g))) set(groupsBeforeCycleAtom, collapsed);
-    set(collapsedGroupsAtom, groups);
-    set(chippedCollapsedAtom, []);
+    if (!groups.every((g) => collapsed.includes(g)))
+      set(groupsBeforeCycleAtom, { collapsed: unlocked(collapsed), homeOnly: unlocked(homeOnly) });
+    set(collapsedGroupsAtom, [...keep(collapsed), ...groups]);
+    set(chippedCollapsedAtom, keep(folded));
+    set(homeOnlyGroupsAtom, keep(homeOnly));
   } else if (next === 2) {
-    set(collapsedGroupsAtom, groups);
-    set(chippedCollapsedAtom, groups);
+    set(collapsedGroupsAtom, [...keep(collapsed), ...groups]);
+    set(chippedCollapsedAtom, [...keep(folded), ...groups]);
+    set(homeOnlyGroupsAtom, keep(homeOnly));
   } else {
     // null when header clicks reached this state without the cycle ever starting —
-    // expanding everything is what the cycle's last press means anyway.
-    set(collapsedGroupsAtom, get(groupsBeforeCycleAtom) ?? []);
-    set(chippedCollapsedAtom, []);
+    // expanding everything is what the cycle's last press means anyway. Filtered
+    // again: a group locked mid-cycle is no longer the cycle's to restore.
+    const before = get(groupsBeforeCycleAtom);
+    set(collapsedGroupsAtom, [...keep(collapsed), ...unlocked(before?.collapsed ?? [])]);
+    set(chippedCollapsedAtom, keep(folded));
+    set(homeOnlyGroupsAtom, [...keep(homeOnly), ...unlocked(before?.homeOnly ?? [])]);
     set(groupsBeforeCycleAtom, null);
   }
 });
@@ -153,31 +186,44 @@ export const togglePinnedSectionAtom = atom(null, (get, set, hasChips = false) =
 });
 
 // The group header's click, which ⌘⏎ + the group's digit reaches through the hint
-// overlay. Same reveal rule as ⌘0 above.
-export const toggleGroupCollapsedAtom = atom(null, (get, set, name: string, hasChips = false) => {
-  const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
-  // A hand-toggle abandons the cycle — the next ⌘0 snapshots what's on screen then.
-  set(groupsBeforeCycleAtom, null);
-  set(collapseTickAtom, (n) => n + 1);
-  if (onWorkspaces) {
-    // Same three steps as ⌘0, for one group. hasChips skips step two for a group
-    // with nothing to fold, or that click is a no-op the user has to press through.
-    if (!get(collapsedGroupsAtom).includes(name)) {
-      set(collapsedGroupsAtom, (prev) => [...prev, name]);
-      set(chippedCollapsedAtom, (prev) => prev.filter((g) => g !== name));
-    } else if (hasChips && !get(chippedCollapsedAtom).includes(name)) {
-      set(chippedCollapsedAtom, (prev) => [...prev, name]);
-    } else {
-      set(collapsedGroupsAtom, (prev) => prev.filter((g) => g !== name));
-      set(chippedCollapsedAtom, (prev) => prev.filter((g) => g !== name));
+// overlay. Same reveal rule as ⌘0 above. Works on a locked group: the lock only keeps
+// ⌘0 out.
+export const toggleGroupCollapsedAtom = atom(
+  null,
+  (get, set, name: string, hasChips = false, hasHome = false) => {
+    const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
+    // A hand-toggle abandons the cycle — the next ⌘0 snapshots what's on screen then.
+    set(groupsBeforeCycleAtom, null);
+    set(collapseTickAtom, (n) => n + 1);
+    // 0 open, 1 collapsed (chipped cards and a live session stay), 2 session card
+    // only, 3 folded. A step is skipped when it would show what the one before did:
+    // 2 without a home, 3 without chips (collapsed already hides everything).
+    const step = !get(collapsedGroupsAtom).includes(name)
+      ? 0
+      : get(chippedCollapsedAtom).includes(name)
+        ? 3
+        : get(homeOnlyGroupsAtom).includes(name)
+          ? 2
+          : 1;
+    const next = !onWorkspaces
+      ? 0
+      : step === 0
+        ? 1
+        : step === 1 && hasHome
+          ? 2
+          : step < 3 && hasChips
+            ? 3
+            : 0;
+    if (!onWorkspaces) {
+      set(sidebarModeAtom, "workspaces");
+      set(sidebarVisibleAtom, true);
     }
-  } else {
-    set(sidebarModeAtom, "workspaces");
-    set(sidebarVisibleAtom, true);
-    set(collapsedGroupsAtom, (prev) => prev.filter((g) => g !== name));
-    set(chippedCollapsedAtom, (prev) => prev.filter((g) => g !== name));
-  }
-});
+    const without = (prev: string[]) => prev.filter((g) => g !== name);
+    set(collapsedGroupsAtom, (prev) => (next === 0 ? without(prev) : [...without(prev), name]));
+    set(homeOnlyGroupsAtom, (prev) => (next === 2 ? [...without(prev), name] : without(prev)));
+    set(chippedCollapsedAtom, (prev) => (next === 3 ? [...without(prev), name] : without(prev)));
+  },
+);
 
 // --- Search state ---
 

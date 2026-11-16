@@ -22,6 +22,45 @@ export const startingGroupsAtom = atom<string[]>([]);
 export const groupSessionDir = async (homePath: string): Promise<string> =>
   `${await window.store.path("group-sessions")}/${homePath.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
 
+// One .md per memory, like bolt notes: the file name is the memory's name, which the
+// notes strip shows on hover, and the body is the memory.
+export const groupMemoriesDir = async (homePath: string): Promise<string> =>
+  `${await groupSessionDir(homePath)}/memories`;
+
+export type GroupMemory = { name: string; path: string; mtimeMs: number };
+
+async function listMemories(homePath: string): Promise<GroupMemory[]> {
+  const dir = await groupMemoriesDir(homePath);
+  const entries: { name: string; isDirectory: boolean }[] = await window.file.readdir(dir).catch(() => []);
+  const files = entries.filter((e) => !e.isDirectory && !e.name.startsWith(".") && e.name.endsWith(".md"));
+  const memories = await Promise.all(
+    files.map(async (e) => {
+      const path = `${dir}/${e.name}`;
+      const st = await window.file.stat(path);
+      return st.exists && st.isFile ? { name: e.name.slice(0, -".md".length), path, mtimeMs: st.mtimeMs } : null;
+    }),
+  );
+  return memories.filter((m): m is GroupMemory => !!m).sort((a, b) => b.mtimeMs - a.mtimeMs);
+}
+
+// Each group home's memories, newest edit first, keyed by home path. Re-read by the
+// notes poll, since the sessions write them behind Bolt's back.
+export const groupMemoriesAtom = atom<Record<string, GroupMemory[]>>({});
+
+export const refreshGroupMemoriesAtom = atom(null, async (get, set) => {
+  const settings = get(settingsAtom);
+  const groups: string[] = settings.groups || [];
+  const tabs = (settings.tabs || []).map(normalizeTab);
+  const homes = groups.map((g) => groupHomeOf(tabs, g, groups)).filter((t): t is Tab => !!t);
+  const lists = await Promise.all(homes.map((h) => listMemories(h.path)));
+  const next = Object.fromEntries(homes.map((h, i) => [h.path, lists[i]]));
+  const prev = get(groupMemoriesAtom);
+  const same = (a: GroupMemory[] = [], b: GroupMemory[] = []) =>
+    a.length === b.length && a.every((m, i) => m.path === b[i].path && m.mtimeMs === b[i].mtimeMs);
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+  if ([...keys].some((k) => !same(prev[k], next[k]))) set(groupMemoriesAtom, next);
+});
+
 // omp appends this file from its cwd to its system prompt on every start, resume
 // included, so every omp opened in the home is the group session, however it was
 // launched. Excluded from git, or a commit would carry it into every member.
@@ -53,13 +92,13 @@ export async function deleteGroupSessionData(homePath: string): Promise<void> {
 
 // Names the home path rather than leaning on the group name alone: a rename moves the
 // tab's group, and the path is how it finds itself. The memories are a snapshot from
-// the last time Bolt wrote this; several sessions share the file, so it is the authority.
+// the last time Bolt wrote this; several sessions share the folder, so it is the authority.
 export function groupSessionPrompt(
   group: string,
   path: string,
   branch: string,
-  memoriesPath: string,
-  memories: string,
+  memoriesDir: string,
+  memories: { name: string; body: string }[],
 ): string {
   return [
     [
@@ -71,9 +110,11 @@ export function groupSessionPrompt(
     ].join(" "),
     [
       `# Group memories`,
-      `${memoriesPath} is this group's memory. It outlives your session, every session of this group is given it, and it is deleted when the group is. Facts about this group go there, not in any global or per-repo memory.`,
-      `Save a memory when you learn something a later session of this group would need: a decision and why, a convention, which member owns what, the state of the sync, anything the user asks you to remember. One "- " line each, short. Edit a line that has gone stale, and delete one to forget it. Create the file if it does not exist. Other sessions write to it too: re-read it before relying on a memory, and change it with targeted edits, never by rewriting the whole file from memory.`,
-      memories.trim() ? `A snapshot of it, which may be behind the file:\n\n${memories.trim()}` : `It was empty when this prompt was written.`,
+      `${memoriesDir} is this group's memory. It outlives your session, every session of this group is given it, and it is deleted when the group is. Facts about this group go there, not in any global or per-repo memory.`,
+      `Save a memory when you learn something a later session of this group would need: a decision and why, a convention, which member owns what, the state of the sync, anything the user asks you to remember. Each memory is its own file in that folder: the file name is a short title the user sees on a tile in Bolt (a few words, ending in .md, no slashes), and the body is the memory, a few lines at most. Create the folder if it does not exist. Update a memory by editing its file, forget one by deleting it. Other sessions write there too: list the folder and read a file before relying on it, and never overwrite a file another session wrote without reading it first.`,
+      memories.length
+        ? `A snapshot of it, which may be behind the folder:\n\n${memories.map((m) => `## ${m.name}\n${m.body.trim()}`).join("\n\n")}`
+        : `It was empty when this prompt was written.`,
     ].join("\n\n"),
   ].join("\n\n");
 }
@@ -102,14 +143,15 @@ async function resolveHome(group: string, members: Tab[]): Promise<{ path: strin
 // change — so a home made by an older build, or a renamed group, is current before
 // anything is opened there, and a plain `o` in the home is a group session.
 export async function refreshGroupHome(group: string, path: string, branch?: string): Promise<void> {
-  const dir = await groupSessionDir(path);
-  await window.file.mkdir(dir);
-  const memoriesPath = `${dir}/memories.md`;
-  const [memories, onBranch] = await Promise.all([
-    window.file.read(memoriesPath).catch((): string => ""),
+  const [memoriesDir, listed, onBranch] = await Promise.all([
+    groupMemoriesDir(path),
+    listMemories(path),
     branch ?? getCurrentBranch(path),
   ]);
-  await writeHomePrompt(path, groupSessionPrompt(group, path, onBranch, memoriesPath, memories));
+  const memories = await Promise.all(
+    listed.map(async (m) => ({ name: m.name, body: await window.file.read(m.path).catch((): string => "") })),
+  );
+  await writeHomePrompt(path, groupSessionPrompt(group, path, onBranch, memoriesDir, memories));
 }
 
 export const startGroupSessionAtom = atom(null, async (get, set, group: string): Promise<GroupSession> => {

@@ -6,9 +6,12 @@ import {
   chippedCollapsedAtom,
   collapsedGroupsAtom,
   cycleStepAtom,
+  homeOnlyGroupsAtom,
+  lockedGroupsAtom,
   pinnedChippedCollapsedAtom,
   pinnedCollapsedAtom,
   sidebarModeAtom,
+  toggleGroupCollapsedAtom,
   togglePinnedCollapsedAtom,
 } from "./searchStore";
 import { prPathsAtom, sidebarVisibleAtom } from "./editorStore";
@@ -82,5 +85,48 @@ assert.equal(store.get(cycleStepAtom), 2);
 store.set(prPathsAtom, []);
 press();
 assert.deepEqual(state(), [false, false, [], []]);
+
+// The header walks open → collapsed → session only → folded, skipping session only
+// without a home and folded without chips.
+const groupStep = (g: string) =>
+  !store.get(collapsedGroupsAtom).includes(g)
+    ? "open"
+    : store.get(chippedCollapsedAtom).includes(g)
+      ? "folded"
+      : store.get(homeOnlyGroupsAtom).includes(g)
+        ? "session"
+        : "collapsed";
+const click = (g: string, chips: boolean, home: boolean) => {
+  store.set(toggleGroupCollapsedAtom, g, chips, home);
+  return groupStep(g);
+};
+store.set(collapsedGroupsAtom, []);
+store.set(chippedCollapsedAtom, []);
+assert.deepEqual([1, 2, 3, 4].map(() => click("a", true, true)), ["collapsed", "session", "folded", "open"]);
+assert.deepEqual([1, 2, 3].map(() => click("a", true, false)), ["collapsed", "folded", "open"]);
+assert.deepEqual([1, 2, 3].map(() => click("a", false, true)), ["collapsed", "session", "open"]);
+
+// A locked group keeps what it shows through every ⌘0 press, doesn't hold the cycle
+// at step 0, and its header still moves it.
+store.set(prPathsAtom, ["/p"]);
+store.set(pinnedCollapsedAtom, false);
+store.set(pinnedChippedCollapsedAtom, false);
+store.set(lockedGroupsAtom, ["a"]);
+const seen = [1, 2, 3].map(() => {
+  press();
+  return [groupStep("a"), groupStep("b")];
+});
+assert.deepEqual(seen, [["open", "collapsed"], ["open", "folded"], ["open", "open"]]);
+assert.equal(click("a", true, true), "collapsed");
+
+// The cycle's last press puts a session-only group back where it was.
+store.set(lockedGroupsAtom, []);
+store.set(collapsedGroupsAtom, []);
+click("b", true, true);
+click("b", true, true);
+press();
+press();
+press();
+assert.deepEqual([groupStep("a"), groupStep("b")], ["open", "session"]);
 
 console.log("pinnedCycle ok");

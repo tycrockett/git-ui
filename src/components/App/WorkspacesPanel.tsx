@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon, CrownSimpleIcon, SpinnerIcon, PlusIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon, CrownSimpleIcon, SpinnerIcon, PlusIcon, LockSimpleIcon, LockSimpleOpenIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
@@ -18,7 +18,7 @@ import {
 } from "../../stores/terminalSendStore";
 import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, termBg, liveColumnsDirAtom, FLEET_DIR, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
-import { collapsedGroupsAtom, chippedCollapsedAtom, pinnedCollapsedAtom, pinnedChippedCollapsedAtom, toggleGroupCollapsedAtom, togglePinnedSectionAtom, collapseTickAtom } from "../../stores/searchStore";
+import { collapsedGroupsAtom, chippedCollapsedAtom, homeOnlyGroupsAtom, lockedGroupsAtom, toggleGroupLockAtom, pinnedCollapsedAtom, pinnedChippedCollapsedAtom, toggleGroupCollapsedAtom, togglePinnedSectionAtom, collapseTickAtom } from "../../stores/searchStore";
 import { startingGroupsAtom } from "../../stores/groupSessionStore";
 import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
 import { darken } from "../../stores/themeStore";
@@ -378,6 +378,9 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const pinnedChippedCollapsed = useAtomValue(pinnedChippedCollapsedAtom);
   const collapsedGroups = useAtomValue(collapsedGroupsAtom);
   const chippedCollapsed = useAtomValue(chippedCollapsedAtom);
+  const homeOnlyGroups = useAtomValue(homeOnlyGroupsAtom);
+  const lockedGroups = useAtomValue(lockedGroupsAtom);
+  const toggleGroupLock = useSetAtom(toggleGroupLockAtom);
   const chipped = useAtomValue(chippedWorkspacesAtom);
   const startingGroups = useAtomValue(startingGroupsAtom);
 
@@ -623,7 +626,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   // A collapsed group still draws the cards with a chip list under them — they are
   // the panel's only live state — until that group's chips are folded away too.
   const survives = (tab: Tab, group: string) =>
-    !chippedCollapsed.includes(group) && chipped.has(tab.path);
+    !chippedCollapsed.includes(group) && !homeOnlyGroups.includes(group) && chipped.has(tab.path);
   const shownRows = (name: string, rows: Tab[]) =>
     collapsedGroups.includes(name) ? rows.filter((t) => survives(t, name)) : rows;
   const shownPinned = pinnedCollapsed
@@ -1113,18 +1116,24 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
           const partial = shown.length > 0 && shown.length < g.rows.length;
           const color = sharedColor(g.rows);
           // The session folds with the cards: it survives a collapse while it has
-          // terminals, like a chipped card, and folds at the ⌘0 cycle's second step.
+          // terminals, like a chipped card, folds at the ⌘0 cycle's second step, and is
+          // all that shows in the session-only step.
           const home = groupHomes?.[g.name];
-          const sessionShown = collapsed
-            ? !!home && !chippedCollapsed.includes(g.name) && (terminalsByWs[home.path] || []).length > 0
-            : !!home || g.rows.length > 0;
+          const homeTerms = home ? (terminalsByWs[home.path] || []).length : 0;
+          const homeOnly = homeOnlyGroups.includes(g.name);
+          const locked = lockedGroups.includes(g.name);
+          const sessionShown = homeOnly
+            ? !!home
+            : collapsed
+              ? homeTerms > 0 && !chippedCollapsed.includes(g.name)
+              : !!home || g.rows.length > 0;
           const open = shown.length > 0 || sessionShown;
           return (
             <React.Fragment key={g.name}>
               {/* A div, not a button like Pinned — the remove control nests inside it. */}
               <div
                 data-hint-group="workspace-group"
-                onClick={() => toggleGroup(g.name, g.rows.some((t) => chipped.has(t.path)))}
+                onClick={() => toggleGroup(g.name, homeTerms > 0 || g.rows.some((t) => chipped.has(t.path)), !!home)}
                 onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setOverGroup(g.name); }}
                 // dragleave also fires moving onto the caret/label, so ignore the
                 // ones that never actually left the header.
@@ -1144,7 +1153,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                     group: g.name,
                   });
                 }}
-                title={`Toggle ${g.name}`}
+                title={`Toggle ${g.name}${locked ? " · locked: ⌘0 leaves it as it is" : ""}`}
                 className="group/hdr relative isolate flex items-center gap-1 w-full px-2 py-4 rounded-md cursor-pointer transition-colors hover:!bg-[var(--theme-bg-hover)]"
                 style={{
                   color: color ?? "#fff",
@@ -1155,6 +1164,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                 <GradientFade bg={groupGradient(g.rows)} />
                 <StackCaret open={!collapsed} chips={collapsed && !chippedCollapsed.includes(g.name)} size={11} />
                 <span className="text-sm font-bold truncate">{g.name}</span>
+                {locked && <LockSimpleIcon size={11} weight="bold" className="flex-shrink-0 opacity-70" />}
                 <CountBadge
                   count={partial ? shown.length : g.rows.length}
                   of={partial ? g.rows.length : undefined}
@@ -1312,6 +1322,27 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               >
                 <EyeSlashIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
                 <span>Hide Tab</span>
+              </button>
+              <div className="my-1" style={{ borderTop: "1px solid var(--theme-border)" }} />
+            </>
+          )}
+          {"group" in colorMenu && (
+            <>
+              <button
+                onClick={() => {
+                  toggleGroupLock(colorMenu.group);
+                  setColorMenu(null);
+                }}
+                title="A locked group keeps what it shows through ⌘0; clicking its header still changes it"
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                style={{ color: "var(--theme-fg)" }}
+              >
+                {lockedGroups.includes(colorMenu.group) ? (
+                  <LockSimpleOpenIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+                ) : (
+                  <LockSimpleIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+                )}
+                <span>{lockedGroups.includes(colorMenu.group) ? "Unlock" : "Lock"}</span>
               </button>
               <div className="my-1" style={{ borderTop: "1px solid var(--theme-border)" }} />
             </>

@@ -5,7 +5,11 @@ import { selectAtom } from "jotai/utils";
 import { columnsStateAtom, openFileAtom, openTerminalAtom, terminalStatusAtom, termInfoAtom } from "../../stores/editorStore";
 import { hubTargetsAtom } from "../../stores/fleetStore";
 import { deleteNoteAtom, notesAtom } from "../../stores/notesStore";
+import { groupMemoriesAtom } from "../../stores/groupSessionStore";
+import { normalizeTab, settingsAtom } from "../../stores/directoryStore";
+import { groupHomeOf, groupKey } from "../../services/workspaces/workspaceActions";
 import { getTerminal } from "../../services/terminalBuffer";
+import { BrainIcon } from "@phosphor-icons/react";
 
 const BUBBLE_WIDTH = 160;
 // How long a new omp gets to come up before its note is dropped rather than pasted late, and how
@@ -19,9 +23,24 @@ const OMP_READY_CHECK_MS = 250;
 // picking it from the bubble is the second, deliberate click.
 // A note that @mentions this terminal (`@backend/k3f9`) or its workspace (`@backend`) is outlined
 // and moved to the front, so the strip's clipping never hides it.
-export function NotesStrip({ termId }: { termId: string }) {
+// A terminal in a group's home or one of its tabs also gets that group's memories, as square
+// tiles after the mentions: the name on hover, a click opens the file.
+export function NotesStrip({ termId, cwd }: { termId: string; cwd: string }) {
   const isOmp = useAtomValue(termInfoAtom(termId))?.agent === "omp";
   const notes = useAtomValue(notesAtom);
+  const settings = useAtomValue(settingsAtom);
+  const allMemories = useAtomValue(groupMemoriesAtom);
+  // The deepest tab holding this cwd decides the group, so a home nested under a member still wins.
+  const { group, memories } = useMemo(() => {
+    const groups: string[] = settings.groups || [];
+    const tabs = (settings.tabs || []).map(normalizeTab);
+    const owner = tabs
+      .filter((t) => cwd === t.path || cwd.startsWith(t.path + "/"))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    const name = owner && groupKey(owner, groups);
+    const home = name ? groupHomeOf(tabs, name, groups) : undefined;
+    return { group: name, memories: home ? allMemories[home.path] ?? [] : [] };
+  }, [settings.groups, settings.tabs, cwd, allMemories]);
   const deleteNote = useSetAtom(deleteNoteAtom);
   const openFile = useSetAtom(openFileAtom);
   const openTerminal = useSetAtom(openTerminalAtom);
@@ -67,7 +86,7 @@ export function NotesStrip({ termId }: { termId: string }) {
 
   // A note deleted underneath the open bubble (another session, the poll) takes the bubble with it.
   const menuNote = menu && notes.find((n) => n.path === menu.path);
-  if (!isOmp || notes.length === 0) return null;
+  if (!isOmp || (notes.length === 0 && memories.length === 0)) return null;
 
   // xterm's paste, not a raw pty write: it brackets the text when omp asked for bracketed
   // paste, so a multi-line note lands in the editor instead of submitting at its first newline.
@@ -110,35 +129,50 @@ export function NotesStrip({ termId }: { termId: string }) {
     { label: "Remove", danger: true, run: (p) => deleteNote(p) },
   ];
 
+  const noteTile = (n: (typeof notes)[number], hit: boolean) => {
+    const open = menu?.path === n.path;
+    return (
+      <button
+        key={n.path}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          if (open) return setMenu(null);
+          const r = e.currentTarget.getBoundingClientRect();
+          const left = Math.max(4, Math.min(r.left, window.innerWidth - BUBBLE_WIDTH - 4));
+          const tail = Math.min(Math.max(r.left + Math.min(r.width / 2, 20) - left - 4, 8), BUBBLE_WIDTH - 16);
+          setMenu({ path: n.path, anchor: e.currentTarget, left, bottom: window.innerHeight - r.top + 8, tail });
+        }}
+        title={`${n.name}${n.from ? `\nfrom ${n.from}` : ""}${hit ? `\nmentions @${handle}` : ""}`}
+        className="shrink-0 max-w-[180px] h-6 leading-6 px-2 rounded text-[11px] truncate cursor-pointer"
+        style={{
+          background: hit || open ? "color-mix(in srgb, var(--theme-accent) 18%, var(--theme-bg-surface))" : "var(--theme-bg-surface)",
+          color: "var(--theme-fg)",
+          boxShadow: hit ? "inset 0 0 0 1px var(--theme-accent)" : undefined,
+        }}
+      >
+        {n.name}
+      </button>
+    );
+  };
+
   return (
     // One row of h-6 tiles: tiles that don't fit wrap onto a second row the strip clips,
     // so only whole tiles show and nothing scrolls.
     <div className="shrink-0 h-6 flex flex-wrap content-start gap-x-1.5 overflow-hidden">
-      {ordered.map(({ n, hit }) => {
-        const open = menu?.path === n.path;
-        return (
-          <button
-            key={n.path}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={(e) => {
-              if (open) return setMenu(null);
-              const r = e.currentTarget.getBoundingClientRect();
-              const left = Math.max(4, Math.min(r.left, window.innerWidth - BUBBLE_WIDTH - 4));
-              const tail = Math.min(Math.max(r.left + Math.min(r.width / 2, 20) - left - 4, 8), BUBBLE_WIDTH - 16);
-              setMenu({ path: n.path, anchor: e.currentTarget, left, bottom: window.innerHeight - r.top + 8, tail });
-            }}
-            title={`${n.name}${n.from ? `\nfrom ${n.from}` : ""}${hit ? `\nmentions @${handle}` : ""}`}
-            className="shrink-0 max-w-[180px] h-6 leading-6 px-2 rounded text-[11px] truncate cursor-pointer"
-            style={{
-              background: hit || open ? "color-mix(in srgb, var(--theme-accent) 18%, var(--theme-bg-surface))" : "var(--theme-bg-surface)",
-              color: "var(--theme-fg)",
-              boxShadow: hit ? "inset 0 0 0 1px var(--theme-accent)" : undefined,
-            }}
-          >
-            {n.name}
-          </button>
-        );
-      })}
+      {ordered.filter(({ hit }) => hit).map(({ n, hit }) => noteTile(n, hit))}
+      {memories.map((m) => (
+        <button
+          key={m.path}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => openFile(m.path)}
+          title={`${m.name}\n${group} memory`}
+          className="shrink-0 w-6 h-6 rounded flex items-center justify-center cursor-pointer"
+          style={{ background: "var(--theme-bg-surface)", color: "var(--theme-info)" }}
+        >
+          <BrainIcon size={13} weight="bold" />
+        </button>
+      ))}
+      {ordered.filter(({ hit }) => !hit).map(({ n, hit }) => noteTile(n, hit))}
       {menu && menuNote && createPortal(
         <div
           ref={bubbleRef}

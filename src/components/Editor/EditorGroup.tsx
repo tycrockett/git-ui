@@ -586,7 +586,7 @@ export function EditorGroup({ group, isActive, joinsLeft, isLast }: EditorGroupP
                   visible={visible}
                   joinsLeft={joinsLeft}
                   joinsRight={!isLast}
-                  below={<NotesStrip termId={tab.terminalSessionId!} />}
+                  below={<NotesStrip termId={tab.terminalSessionId!} cwd={tab.filePath} />}
                 >
                   <TerminalTab
                     sessionId={tab.terminalSessionId!}
