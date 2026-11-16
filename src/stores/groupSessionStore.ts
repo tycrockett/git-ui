@@ -97,6 +97,21 @@ async function resolveHome(group: string, members: Tab[]): Promise<{ path: strin
   return { path, branch, created: true };
 }
 
+// Writes the group's instructions, with a fresh memories snapshot, into its home.
+// Called on every start, and by App whenever the set of homes or their group names
+// change — so a home made by an older build, or a renamed group, is current before
+// anything is opened there, and a plain `o` in the home is a group session.
+export async function refreshGroupHome(group: string, path: string, branch?: string): Promise<void> {
+  const dir = await groupSessionDir(path);
+  await window.file.mkdir(dir);
+  const memoriesPath = `${dir}/memories.md`;
+  const [memories, onBranch] = await Promise.all([
+    window.file.read(memoriesPath).catch((): string => ""),
+    branch ?? getCurrentBranch(path),
+  ]);
+  await writeHomePrompt(path, groupSessionPrompt(group, path, onBranch, memoriesPath, memories));
+}
+
 export const startGroupSessionAtom = atom(null, async (get, set, group: string): Promise<GroupSession> => {
   const before = get(settingsAtom);
   const groups: string[] = before.groups || [];
@@ -123,13 +138,7 @@ export const startGroupSessionAtom = atom(null, async (get, set, group: string):
       });
     }
 
-    // Rewritten on every start, so it carries the group's current name and memories
-    // for this session and every omp opened in the home after it.
-    const dir = await groupSessionDir(resolved.path);
-    await window.file.mkdir(dir);
-    const memoriesPath = `${dir}/memories.md`;
-    const memories: string = await window.file.read(memoriesPath).catch(() => "");
-    await writeHomePrompt(resolved.path, groupSessionPrompt(group, resolved.path, resolved.branch, memoriesPath, memories));
+    await refreshGroupHome(group, resolved.path, resolved.branch);
     const sessionId = await set(openWorkspaceTerminalAtom, resolved.path);
     await window.pty.write(sessionId, (latest.groupAgentCommand || "omp") + "\r");
     return { group, ...resolved, sessionId };

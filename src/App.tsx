@@ -22,7 +22,7 @@ import { createCommandRegistry, isNonResultCommand } from "./services/commands";
 import type { CommandResult } from "./types/commands";
 import type { Tab } from "./types/app";
 import { groupHomeOf, regroup } from "./services/workspaces/workspaceActions";
-import { deleteGroupSessionData } from "./stores/groupSessionStore";
+import { deleteGroupSessionData, refreshGroupHome } from "./stores/groupSessionStore";
 
 const normalizeTab = (t: any): Tab =>
   typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
@@ -644,6 +644,18 @@ function App() {
     }
     return homes;
   }, [settings.tabs, groups]);
+
+  // Every home carries its group's instructions in .omp/APPEND_SYSTEM.md, so any omp
+  // opened there — the card, its +, or `o` typed in the palette — is a group session.
+  // Keyed on group→path so it reruns on load, a new home and a rename, not every write.
+  const homeKey = Object.entries(groupHomes).map(([g, t]) => `${g}\0${t.path}`).join("\n");
+  useEffect(() => {
+    for (const [group, home] of Object.entries(groupHomes)) {
+      refreshGroupHome(group, home.path).catch((err) =>
+        console.error(`Group home ${home.path}: instructions not written`, err),
+      );
+    }
+  }, [homeKey]);
 
   const allTabPaths = useMemo(
     () => [...pinnedDirs, ...normalizedTabs, ...Object.values(groupHomes)].map((t) => t.path),
