@@ -12,7 +12,7 @@ const TABS: { mode: Mode; Icon: React.ComponentType<any>; label: string }[] = [
   { mode: "search", Icon: MagnifyingGlassIcon, label: "Search (⌘⇧F)" },
 ];
 
-const CYCLE_STEPS = [0, 1, 2];
+const CYCLE_STEPS = [0, 1, 2, 3];
 // Explicit px, not Tailwind spacing: :root sets font-size 75%, so w-1/gap-1 are 3px
 // not 4 and every rem-derived guess at the pitch lands the slider off its dot.
 const DOT = 10;

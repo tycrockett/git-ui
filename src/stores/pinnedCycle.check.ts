@@ -82,7 +82,7 @@ assert.deepEqual(state(), [false, false, [], []]);
 store.set(prPathsAtom, ["/p"]);
 press();
 press();
-assert.equal(store.get(cycleStepAtom), 2);
+assert.equal(store.get(cycleStepAtom), 3);
 store.set(prPathsAtom, []);
 press();
 assert.deepEqual(state(), [false, false, [], []]);
@@ -143,5 +143,27 @@ const pinSeen = [1, 2, 3].map(() => {
 });
 assert.deepEqual(pinSeen, [[false, "collapsed"], [false, "folded"], [false, "open"]]);
 store.set(pinnedLockedAtom, false);
+
+// With a home, ⌘0 walks four steps: step two shows only that group's session card,
+// while a group without one and Pinned stay as they were at step one.
+store.set(settingsAtom, {
+  ...store.get(settingsAtom),
+  tabs: [{ name: "h", path: "/h", group: "a", hidden: true, home: true }],
+});
+store.set(collapsedGroupsAtom, []);
+store.set(chippedCollapsedAtom, []);
+store.set(homeOnlyGroupsAtom, []);
+store.set(pinnedCollapsedAtom, false);
+store.set(pinnedChippedCollapsedAtom, false);
+const four = [1, 2, 3, 4].map(() => {
+  press();
+  return [store.get(cycleStepAtom), groupStep("a"), groupStep("b"), store.get(pinnedCollapsedAtom), store.get(pinnedChippedCollapsedAtom)];
+});
+assert.deepEqual(four, [
+  [1, "collapsed", "collapsed", true, false],
+  [2, "session", "collapsed", true, false],
+  [3, "folded", "folded", true, true],
+  [0, "open", "open", false, false],
+]);
 
 console.log("pinnedCycle ok");

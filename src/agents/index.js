@@ -9,7 +9,8 @@ import * as omp from "./omp.js";
 //                        resume is the agent's own `--resume` argument, used by session restore
 //   prompts(pid, tty)  — every prompt typed in the session, oldest first; the card's history
 // Anything beyond that (transcripts, briefs, forks) is still Claude-only and
-// lives behind `agent === "claude"` checks in the renderer.
+// lives behind `agent === "claude"` checks in the renderer — except omp's
+// Duplicate (components/Editor/TerminalMenu.tsx), which forks off `resume`.
 const AGENTS = [claude, omp];
 
 export const agentFor = (args) => AGENTS.find((a) => a.match(args)) ?? null;

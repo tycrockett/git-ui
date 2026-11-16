@@ -1,7 +1,8 @@
 import { atom, getDefaultStore } from "jotai";
 import { useEffect } from "react";
 import { chippedWorkspacesAtom, sidebarVisibleAtom } from "./editorStore";
-import { settingsAtom } from "./directoryStore";
+import { normalizeTab, settingsAtom } from "./directoryStore";
+import { groupHomeOf } from "../services/workspaces/workspaceActions";
 
 // --- Types ---
 
@@ -80,50 +81,63 @@ const cycledGroupsAtom = atom((get) => {
   return ((get(settingsAtom).groups || []) as string[]).filter((g) => !locked.includes(g));
 });
 
-// The one step both halves of the cycle ride on: 0 open, 1 collapsed, 2 folded.
-// Least-collapsed wins, so a hand toggle that pulled them apart can't cost a press
-// that moves nothing — one ⌘0 always lands both on the same step. Locked groups and
-// a locked Pinned don't count: one held open would pin the cycle at step 0 forever.
-export const cycleStepAtom = atom((get) => {
-  const pin = get(pinnedCollapsedAtom) ? (get(pinnedChippedCollapsedAtom) ? 2 : 1) : 0;
-  const pinLocked = get(pinnedLockedAtom);
-  const groups = get(cycledGroupsAtom);
-  if (groups.length === 0) return pinLocked ? 0 : pin;
-  const collapsed = get(collapsedGroupsAtom);
-  const folded = get(chippedCollapsedAtom);
-  const grp = !groups.every((g) => collapsed.includes(g))
-    ? 0
-    : !groups.every((g) => folded.includes(g))
-      ? 1
-      : 2;
-  return pinLocked ? grp : Math.min(pin, grp);
+// The cycled groups that have a session home: the ones step two shows as just their card.
+const cycledHomesAtom = atom((get) => {
+  const s = get(settingsAtom);
+  const all: string[] = s.groups || [];
+  const tabs = (s.tabs || []).map(normalizeTab);
+  return get(cycledGroupsAtom).filter((g) => !!groupHomeOf(tabs, g, all));
 });
 
-// Step two only exists for rows drawing a chip list. Nothing chipped on screen and
-// it is a two-step cycle, or ⌘0 spends a press on a fold that shows nothing.
+// The steps ⌘0 walks: 0 open, 1 collapsed, 2 session cards only, 3 folded. Step two
+// only exists while a cycled group has a home, and step three only for rows drawing a
+// chip list (a home's session card included), or ⌘0 spends a press that shows nothing new.
 const cycleStepsAtom = atom((get) => {
   const chips = get(chippedWorkspacesAtom);
   const s = get(settingsAtom);
   const rows = [...(s.pinned || []), ...(s.tabs || [])];
   const chipped = rows.some((t: any) =>
-    typeof t === "string" ? chips.has(t) : !t.hidden && chips.has(t.path)
+    typeof t === "string" ? chips.has(t) : (!t.hidden || t.home) && chips.has(t.path)
   );
-  return chipped ? 3 : 2;
+  return [0, 1, ...(get(cycledHomesAtom).length ? [2] : []), ...(chipped ? [3] : [])];
+});
+
+// The one step both halves of the cycle ride on. Least-collapsed wins, so a hand toggle
+// that pulled them apart can't cost a press that moves nothing — one ⌘0 always lands
+// them on the same step. Anything that looks the same at steps one and two (Pinned,
+// a group without a home) counts as two once collapsed, or it would hold the cycle at
+// one forever. Clamped to a step that exists, so a fold left behind by the last chip
+// closing still reads as somewhere the next press can leave. Locked groups and a
+// locked Pinned don't count: one held open would pin the cycle at step 0 forever.
+export const cycleStepAtom = atom((get) => {
+  const pinLocked = get(pinnedLockedAtom);
+  const pin = get(pinnedCollapsedAtom) ? (get(pinnedChippedCollapsedAtom) ? 3 : 2) : 0;
+  const collapsed = get(collapsedGroupsAtom);
+  const folded = get(chippedCollapsedAtom);
+  const homeOnly = get(homeOnlyGroupsAtom);
+  const homes = get(cycledHomesAtom);
+  const groupSteps = get(cycledGroupsAtom).map((g) =>
+    folded.includes(g) ? 3 : homeOnly.includes(g) ? 2 : collapsed.includes(g) ? (homes.includes(g) ? 1 : 2) : 0
+  );
+  const raw = Math.min(...(pinLocked ? [] : [pin]), ...groupSteps, 3);
+  const lowest = groupSteps.length || !pinLocked ? raw : 0;
+  return Math.max(...get(cycleStepsAtom).filter((s) => s <= lowest));
 });
 
 type Setter = (a: any, v?: any) => void;
 const setPinnedStep = (set: Setter, step: number) => {
   set(pinnedCollapsedAtom, step > 0);
-  set(pinnedChippedCollapsedAtom, step === 2);
+  set(pinnedChippedCollapsedAtom, step === 3);
 };
 
 // ⌘0 leaves a locked Pinned section as it is; its header click still changes it.
 export const pinnedLockedAtom = atom(false);
 
-// ⌘0 cycles pinned and the groups together: collapse keeping chipped cards, fold
-// those, restore. Off screen it only reveals — groups untouched, so it can't reopen
-// ones closed by hand. Locked groups keep whatever they show: only the unlocked part
-// of each list is rewritten. A locked Pinned is not touched at all, reveal included.
+// ⌘0 cycles pinned and the groups together: collapse keeping chipped cards, show only
+// the groups' session cards, fold everything, restore. Off screen it only reveals —
+// groups untouched, so it can't reopen ones closed by hand. Locked groups keep whatever
+// they show: only the unlocked part of each list is rewritten. A locked Pinned is not
+// touched at all, reveal included.
 export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
   const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
   const pinLocked = get(pinnedLockedAtom);
@@ -135,9 +149,7 @@ export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
     return;
   }
   const steps = get(cycleStepsAtom);
-  // Clamp: the last chip can close while the panel sits at step 2, and (2+1)%2
-  // would strand it on collapsed forever.
-  const next = (Math.min(get(cycleStepAtom), steps - 1) + 1) % steps;
+  const next = steps[(steps.indexOf(get(cycleStepAtom)) + 1) % steps.length];
   if (!pinLocked) setPinnedStep(set, next);
   const groups = get(cycledGroupsAtom);
   if (groups.length === 0) return;
@@ -156,6 +168,12 @@ export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
     set(chippedCollapsedAtom, keep(folded));
     set(homeOnlyGroupsAtom, keep(homeOnly));
   } else if (next === 2) {
+    // Groups with a session show just its card; the rest look as they did at step one.
+    const homes = get(cycledHomesAtom);
+    set(collapsedGroupsAtom, [...keep(collapsed), ...groups]);
+    set(chippedCollapsedAtom, keep(folded));
+    set(homeOnlyGroupsAtom, [...keep(homeOnly), ...homes]);
+  } else if (next === 3) {
     set(collapsedGroupsAtom, [...keep(collapsed), ...groups]);
     set(chippedCollapsedAtom, [...keep(folded), ...groups]);
     set(homeOnlyGroupsAtom, keep(homeOnly));
@@ -186,7 +204,7 @@ export const togglePinnedSectionAtom = atom(null, (get, set, hasChips = false) =
     return;
   }
   if (!get(pinnedCollapsedAtom)) setPinnedStep(set, 1);
-  else if (hasChips && !get(pinnedChippedCollapsedAtom)) setPinnedStep(set, 2);
+  else if (hasChips && !get(pinnedChippedCollapsedAtom)) setPinnedStep(set, 3);
   else setPinnedStep(set, 0);
 });
 

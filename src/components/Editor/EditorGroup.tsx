@@ -27,6 +27,7 @@ import { MonacoEditor } from "./MonacoEditor";
 import { TerminalTab } from "./TerminalTab";
 import { TermGraphSplit } from "./TermGraphPanel";
 import { NotesStrip } from "./NotesStrip";
+import { TerminalMenu } from "./TerminalMenu";
 import { SettingsTab } from "./SettingsTab";
 import { RepoConfigTab } from "./RepoConfigTab";
 import { DebugTab } from "./DebugTab";
@@ -598,6 +599,7 @@ export function EditorGroup({ group, isActive, joinsLeft, isLast }: EditorGroupP
                       closeTab(tabIndex);
                     }}
                   />
+                  <TerminalMenu termId={tab.terminalSessionId!} cwd={tab.filePath} />
                 </TermGraphSplit>
               );
             })}
