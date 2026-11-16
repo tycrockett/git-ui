@@ -82,12 +82,13 @@ const cycledGroupsAtom = atom((get) => {
 
 // The one step both halves of the cycle ride on: 0 open, 1 collapsed, 2 folded.
 // Least-collapsed wins, so a hand toggle that pulled them apart can't cost a press
-// that moves nothing — one ⌘0 always lands both on the same step. Locked groups
-// don't count: one held open would pin the cycle at step 0 forever.
+// that moves nothing — one ⌘0 always lands both on the same step. Locked groups and
+// a locked Pinned don't count: one held open would pin the cycle at step 0 forever.
 export const cycleStepAtom = atom((get) => {
   const pin = get(pinnedCollapsedAtom) ? (get(pinnedChippedCollapsedAtom) ? 2 : 1) : 0;
+  const pinLocked = get(pinnedLockedAtom);
   const groups = get(cycledGroupsAtom);
-  if (groups.length === 0) return pin;
+  if (groups.length === 0) return pinLocked ? 0 : pin;
   const collapsed = get(collapsedGroupsAtom);
   const folded = get(chippedCollapsedAtom);
   const grp = !groups.every((g) => collapsed.includes(g))
@@ -95,7 +96,7 @@ export const cycleStepAtom = atom((get) => {
     : !groups.every((g) => folded.includes(g))
       ? 1
       : 2;
-  return Math.min(pin, grp);
+  return pinLocked ? grp : Math.min(pin, grp);
 });
 
 // Step two only exists for rows drawing a chip list. Nothing chipped on screen and
@@ -116,24 +117,28 @@ const setPinnedStep = (set: Setter, step: number) => {
   set(pinnedChippedCollapsedAtom, step === 2);
 };
 
+// ⌘0 leaves a locked Pinned section as it is; its header click still changes it.
+export const pinnedLockedAtom = atom(false);
+
 // ⌘0 cycles pinned and the groups together: collapse keeping chipped cards, fold
 // those, restore. Off screen it only reveals — groups untouched, so it can't reopen
 // ones closed by hand. Locked groups keep whatever they show: only the unlocked part
-// of each list is rewritten.
+// of each list is rewritten. A locked Pinned is not touched at all, reveal included.
 export const togglePinnedCollapsedAtom = atom(null, (get, set) => {
   const onWorkspaces = get(sidebarVisibleAtom) && get(sidebarModeAtom) === "workspaces";
+  const pinLocked = get(pinnedLockedAtom);
   set(collapseTickAtom, (n) => n + 1);
   if (!onWorkspaces) {
     set(sidebarModeAtom, "workspaces");
     set(sidebarVisibleAtom, true);
-    setPinnedStep(set, 0);
+    if (!pinLocked) setPinnedStep(set, 0);
     return;
   }
   const steps = get(cycleStepsAtom);
   // Clamp: the last chip can close while the panel sits at step 2, and (2+1)%2
   // would strand it on collapsed forever.
   const next = (Math.min(get(cycleStepAtom), steps - 1) + 1) % steps;
-  setPinnedStep(set, next);
+  if (!pinLocked) setPinnedStep(set, next);
   const groups = get(cycledGroupsAtom);
   if (groups.length === 0) return;
   const locked = get(lockedGroupsAtom);

@@ -8,6 +8,7 @@ import {
   cycleStepAtom,
   homeOnlyGroupsAtom,
   lockedGroupsAtom,
+  pinnedLockedAtom,
   pinnedChippedCollapsedAtom,
   pinnedCollapsedAtom,
   sidebarModeAtom,
@@ -128,5 +129,19 @@ press();
 press();
 press();
 assert.deepEqual([groupStep("a"), groupStep("b")], ["open", "session"]);
+
+// A locked Pinned keeps its step through every ⌘0 press, and doesn't hold the groups
+// at step 0 while it sits open.
+store.set(collapsedGroupsAtom, []);
+store.set(homeOnlyGroupsAtom, []);
+store.set(pinnedCollapsedAtom, false);
+store.set(pinnedChippedCollapsedAtom, false);
+store.set(pinnedLockedAtom, true);
+const pinSeen = [1, 2, 3].map(() => {
+  press();
+  return [store.get(pinnedCollapsedAtom), groupStep("a")];
+});
+assert.deepEqual(pinSeen, [[false, "collapsed"], [false, "folded"], [false, "open"]]);
+store.set(pinnedLockedAtom, false);
 
 console.log("pinnedCycle ok");

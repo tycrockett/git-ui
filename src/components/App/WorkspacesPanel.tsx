@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon, CrownSimpleIcon, SpinnerIcon, PlusIcon, LockSimpleIcon, LockSimpleOpenIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
@@ -18,7 +18,7 @@ import {
 } from "../../stores/terminalSendStore";
 import { terminalsByWorkspaceAtom, webTabsByWorkspaceAtom, panelTabsByWorkspaceAtom, chippedWorkspacesAtom, terminalStatusAtom, activeChipAtom, termBg, liveColumnsDirAtom, FLEET_DIR, type WorkspaceTerminal, type WorkspaceWeb, type WorkspacePanel, type TermStatus } from "../../stores/editorStore";
 import { webTabLabel, PANEL_ICONS } from "../Editor/EditorGroup";
-import { collapsedGroupsAtom, chippedCollapsedAtom, homeOnlyGroupsAtom, lockedGroupsAtom, toggleGroupLockAtom, pinnedCollapsedAtom, pinnedChippedCollapsedAtom, toggleGroupCollapsedAtom, togglePinnedSectionAtom, collapseTickAtom } from "../../stores/searchStore";
+import { collapsedGroupsAtom, chippedCollapsedAtom, homeOnlyGroupsAtom, lockedGroupsAtom, toggleGroupLockAtom, pinnedLockedAtom, pinnedCollapsedAtom, pinnedChippedCollapsedAtom, toggleGroupCollapsedAtom, togglePinnedSectionAtom, collapseTickAtom } from "../../stores/searchStore";
 import { startingGroupsAtom } from "../../stores/groupSessionStore";
 import { bucketByGroup, groupKey, numberedRows } from "../../services/workspaces/workspaceActions";
 import { darken } from "../../stores/themeStore";
@@ -309,11 +309,13 @@ const Rail: React.FC<{ color: string; bar: string; clip?: boolean; children: Rea
   </div>
 );
 
-// One menu for a card and for a group header: the swatches write every path in
-// it, and only a card gets the pin/hide rows.
+// One menu for a card and for the headers: the swatches write every path in it, only
+// a card gets the pin/hide rows, and only a header gets Lock. Pinned's header has no
+// swatches, just Lock.
 type ColorMenu = { x: number; y: number; paths: string[]; color?: string } & (
   | { tab: Tab; isPinned: boolean }
   | { group: string }
+  | { section: "pinned" }
 );
 
 interface WorkspacesPanelProps {
@@ -379,6 +381,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   const collapsedGroups = useAtomValue(collapsedGroupsAtom);
   const chippedCollapsed = useAtomValue(chippedCollapsedAtom);
   const homeOnlyGroups = useAtomValue(homeOnlyGroupsAtom);
+  const [pinnedLocked, setPinnedLocked] = useAtom(pinnedLockedAtom);
   const lockedGroups = useAtomValue(lockedGroupsAtom);
   const toggleGroupLock = useSetAtom(toggleGroupLockAtom);
   const chipped = useAtomValue(chippedWorkspacesAtom);
@@ -1074,12 +1077,18 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             <button
               data-hint-group="sidebar-chrome"
               onClick={() => togglePinnedSection(previewPinned.some((t) => chipped.has(t.path)))}
-              title="Toggle pinned (⌘0)"
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setColorMenu({ x: e.clientX, y: e.clientY, paths: [], section: "pinned" });
+              }}
+              title={`Toggle pinned (⌘0)${pinnedLocked ? " · locked: ⌘0 leaves it as it is" : ""}`}
               className="flex items-center gap-1 w-full px-2 py-4 rounded-md cursor-pointer transition-colors hover:!bg-[var(--theme-bg-hover)]"
               style={{ color: "#fff", background: "rgba(255, 255, 255, 0.035)", boxShadow: "0 1px 3px rgba(0, 0, 0, 0.35)" }}
             >
               <StackCaret open={!pinnedCollapsed} chips={pinnedCollapsed && !pinnedChippedCollapsed} size={11} />
               <span className="text-sm font-bold truncate">Pinned</span>
+              {pinnedLocked && <LockSimpleIcon size={11} weight="bold" className="flex-shrink-0 opacity-70" />}
               <CountBadge
                 count={pinnedPartial ? shownPinned.length : pinned.length}
                 of={pinnedPartial ? pinned.length : undefined}
@@ -1326,27 +1335,33 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               <div className="my-1" style={{ borderTop: "1px solid var(--theme-border)" }} />
             </>
           )}
-          {"group" in colorMenu && (
-            <>
-              <button
-                onClick={() => {
-                  toggleGroupLock(colorMenu.group);
-                  setColorMenu(null);
-                }}
-                title="A locked group keeps what it shows through ⌘0; clicking its header still changes it"
-                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-                style={{ color: "var(--theme-fg)" }}
-              >
-                {lockedGroups.includes(colorMenu.group) ? (
-                  <LockSimpleOpenIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
-                ) : (
-                  <LockSimpleIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
-                )}
-                <span>{lockedGroups.includes(colorMenu.group) ? "Unlock" : "Lock"}</span>
-              </button>
-              <div className="my-1" style={{ borderTop: "1px solid var(--theme-border)" }} />
-            </>
-          )}
+          {!("tab" in colorMenu) && (() => {
+            const isLocked = "group" in colorMenu ? lockedGroups.includes(colorMenu.group) : pinnedLocked;
+            return (
+              <>
+                <button
+                  onClick={() => {
+                    if ("group" in colorMenu) toggleGroupLock(colorMenu.group);
+                    else setPinnedLocked(!pinnedLocked);
+                    setColorMenu(null);
+                  }}
+                  title={`A locked ${"group" in colorMenu ? "group" : "Pinned"} keeps what it shows through ⌘0; clicking its header still changes it`}
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                  style={{ color: "var(--theme-fg)" }}
+                >
+                  {isLocked ? (
+                    <LockSimpleOpenIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+                  ) : (
+                    <LockSimpleIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+                  )}
+                  <span>{isLocked ? "Unlock" : "Lock"}</span>
+                </button>
+                {"group" in colorMenu && <div className="my-1" style={{ borderTop: "1px solid var(--theme-border)" }} />}
+              </>
+            );
+          })()}
+          {!("section" in colorMenu) && (
+          <>
           <div className="text-[10px] mb-1.5 px-3" style={{ color: "var(--theme-fg-faint)" }}>
             {"group" in colorMenu ? `${colorMenu.group} color` : "Tab color"}
           </div>
@@ -1389,6 +1404,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
               <XIcon size={10} />
             </button>
           </div>
+          </>
+          )}
         </div>
       )}
     </div>
