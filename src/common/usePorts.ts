@@ -9,8 +9,10 @@ export const usePorts = (directory: string) => {
 
   const update = async () => {
     const directory = directoryRef.current;
+    // omp listens on a loopback port for its eval tool bridge (token-gated, not
+    // browsable); listing it would offer a kill that ends the agent session.
     const list = await window.cli.run(
-      `lsof -iTCP -sTCP:LISTEN -n -P | grep $(whoami) | awk '{print $9, $2}'`,
+      `lsof -iTCP -sTCP:LISTEN -n -P | grep $(whoami) | awk '$1 != "omp" {print $9, $2}'`,
       [],
       directory
     );

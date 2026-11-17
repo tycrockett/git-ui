@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon, CrownSimpleIcon, SpinnerIcon, PlusIcon, LockSimpleIcon, LockSimpleOpenIcon } from "@phosphor-icons/react";
+import { XIcon, TreeStructureIcon, PushPinIcon, PushPinSlashIcon, TerminalIcon, GlobeIcon, GithubLogoIcon, EyeSlashIcon, SkullIcon, LightningIcon, ClockIcon, CrownSimpleIcon, SpinnerIcon, PlusIcon, LockSimpleIcon, LockSimpleOpenIcon, CopyIcon } from "@phosphor-icons/react";
 import type { Tab, BranchStatus } from "../../types/app";
 import { getWorktreeContext } from "../../services/git/gitWorktreeOperations";
 import { getRepoName } from "../../services/git/gitRepositoryOperations";
@@ -1339,6 +1339,19 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
             const isLocked = "group" in colorMenu ? lockedGroups.includes(colorMenu.group) : pinnedLocked;
             return (
               <>
+                {"group" in colorMenu && (
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(colorMenu.group);
+                      setColorMenu(null);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+                    style={{ color: "var(--theme-fg)" }}
+                  >
+                    <CopyIcon size={14} style={{ color: "var(--theme-fg-muted)" }} className="flex-shrink-0" />
+                    <span>Copy Name</span>
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     if ("group" in colorMenu) toggleGroupLock(colorMenu.group);
