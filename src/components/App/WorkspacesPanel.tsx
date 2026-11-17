@@ -468,7 +468,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
       const names: Record<string, string> = {};
       const born: Record<string, number> = {};
       await Promise.all(
-        [...tabs, ...pinned].map(async (tab) => {
+        // Group homes too: the session row names its repo when the group spans several.
+        [...tabs, ...pinned, ...Object.values(groupHomes ?? {})].map(async (tab) => {
           const [ctx, repo, stat] = await Promise.all([
             getWorktreeContext(tab.path).catch(() => null),
             getRepoName(tab.path),
@@ -489,7 +490,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
     };
     check();
     return () => { cancelled = true; };
-  }, [tabs, pinned]);
+  }, [tabs, pinned, groupHomes]);
 
   // Snapshot of committed row edges, taken once per drag. Hit-testing the DOM
   // instead would consult rows mid-slide and land the drop one slot short.
@@ -977,13 +978,15 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
   // workspace card: no data-tab-path, so it is never a drag slot, never numbered by
   // ⌘1-9 and never what the rail's caret tracks. Clicking it enters the home; with
   // no session running there, it starts one, and + starts another beside the rest.
-  const renderGroupSession = (group: string, color: string | undefined) => {
+  const renderGroupSession = (group: string, color: string | undefined, rows: Tab[]) => {
     const home = groupHomes?.[group];
     const terms = home ? terminalsByWs[home.path] || [] : [];
     const starting = startingGroups.includes(group);
     const isActive = !!home && currentDirectory === home.path && !onFleet;
     const branch = home ? statuses?.[home.path]?.branch : null;
     const idle = terms.length === 0;
+    const repos = new Set([...rows, ...(home ? [home] : [])].map((t) => repoNames[t.path]).filter(Boolean));
+    const spans = repos.size > 1 ? `\nSpans ${repos.size} repos (${[...repos].join(", ")})` : "";
     return (
       <div
         key="group-session"
@@ -994,8 +997,8 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
         }}
         title={
           home
-            ? `${group}'s session · ${home.path}${idle ? "\nClick to start it" : ""}`
-            : `Start ${group}'s session: an omp agent on the group branch that keeps the group's branches in sync`
+            ? `${group}'s session · ${home.path}${spans && `${spans}; its branch is in ${repoNames[home.path] ?? "the home's repo"}, the others are coordinated`}${idle ? "\nClick to start it" : ""}`
+            : `Start ${group}'s session: an omp agent on the group branch that keeps the group's branches in sync${spans && `${spans}; the branch goes in the repo most tabs are in`}`
         }
         className={`group/sess relative rounded-md mb-2 mx-1 px-2 cursor-pointer transition-colors ${idle ? "py-1.5" : "pt-2 pb-2"}`}
         style={{
@@ -1213,7 +1216,7 @@ export const WorkspacesPanel: React.FC<WorkspacesPanelProps> = ({
                   bar={barColor}
                   clip={animate || !open}
                 >
-                  {sessionShown && renderGroupSession(g.name, color)}
+                  {sessionShown && renderGroupSession(g.name, color, g.rows)}
                   <GroupRows
                     rows={shown}
                     members={g.rows}

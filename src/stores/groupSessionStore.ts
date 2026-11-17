@@ -2,7 +2,7 @@ import { atom } from "jotai";
 import type { Tab } from "../types/app";
 import { normalizeTab, settingsAtom, tabNameFor } from "./directoryStore";
 import { openWorkspaceTerminalAtom } from "./editorStore";
-import { groupBranchFor, groupHomeOf, groupKey, withGroupHome } from "../services/workspaces/workspaceActions";
+import { chooseHomeRepo, groupBranchFor, groupHomeOf, groupKey, withGroupHome } from "../services/workspaces/workspaceActions";
 import {
   createBranchWithWorktree,
   getWorktreeContext,
@@ -91,22 +91,27 @@ export async function deleteGroupSessionData(homePath: string): Promise<void> {
 }
 
 // Names the home path rather than leaning on the group name alone: a rename moves the
-// tab's group, and the path is how it finds itself. The memories are a snapshot from
-// the last time Bolt wrote this; several sessions share the folder, so it is the authority.
+// tab's group, and the path is how it finds itself. Membership is described by rule
+// (a member's mainRepoPath against `repo`), not listed, since it changes without this
+// file being rewritten. The memories are a snapshot from the last time Bolt wrote
+// this; several sessions share the folder, so it is the authority.
 export function groupSessionPrompt(
   group: string,
   path: string,
   branch: string,
+  repo: string,
   memoriesDir: string,
   memories: { name: string; body: string }[],
 ): string {
   return [
     [
-      `You are a group session for the Bolt workspace group "${group}". Your worktree is ${path}, on the group branch ${branch}. Other sessions of this group may be running in the same worktree.`,
-      `The group's other workspace tabs are worktrees for slices of the same work. You write the shared code on the group branch and keep the group's branches in sync with each other: merge the group branch into members that fall behind, and bring a member's work into the group branch when the user asks, resolving conflicts yourself.`,
-      `Membership changes, so read it fresh with the Bolt MCP tool getWorkspaceTabs: your group is the one whose tab with groupHome true has the path ${path}, and every other tab in that group is a member. Each member lists its branch, ahead/behind, dirty state and terminals.`,
+      `You are a group session for the Bolt workspace group "${group}". Your worktree is ${path}, on the group branch ${branch} of the repo ${repo}. Other sessions of this group may be running in the same worktree.`,
+      `The group's other workspace tabs are worktrees for slices of the same work. Membership changes, so read it fresh with the Bolt MCP tool getWorkspaceTabs: your group is the one whose tab with groupHome true has the path ${path}, and every other tab in that group is a member. Each member lists its mainRepoPath, branch, ahead/behind, dirty state and terminals.`,
+      `A group can span repos, and its members are of two kinds, which you tell apart by mainRepoPath:`,
+      `Branch members have mainRepoPath ${repo}, the same repo as you. You write the shared code on the group branch and keep their branches in sync with it: merge the group branch into branch members that fall behind, and bring a branch member's work into the group branch when the user asks, resolving conflicts yourself.`,
+      `Outside members have any other mainRepoPath. There is no shared branch with them: never merge, rebase or cherry-pick between repos. Coordinate them instead: follow their status through getWorkspaceTabs, edit files in an outside member's worktree path when the user asks, and talk to their terminals with sendToTerminals or a board. The contracts shared between the repos (API types, request and response shapes, error codes) are yours to keep consistent: a change on one side of one is not done until the other side matches.`,
       `Shape the group with Bolt's tools: createWorktrees with that group adds tabs, setTabGroup moves tabs in or out, closeTabs closes tabs (their worktrees stay on disk).`,
-      `A member whose terminal is working or agent has another session in it: ask before committing, merging or checking out there. Never push unless the user asks. Never commit ${HOME_PROMPT}.`,
+      `A member whose terminal is working or agent has another session in it: ask before committing, merging or checking out there, and before sending its terminal anything. Never push unless the user asks. Never commit ${HOME_PROMPT}.`,
     ].join(" "),
     [
       `# Group memories`,
@@ -121,15 +126,15 @@ export function groupSessionPrompt(
 
 // The group's home is a worktree on its group branch: an existing home is reused,
 // else the branch's existing worktree, else a new one cut from the default branch.
-// Members must share one repo, since one branch cannot sit in two.
+// One branch cannot sit in two repos, so a group spanning several gets its home in the
+// repo chooseHomeRepo picks, and only that repo's members name the branch: another
+// repo's branch names would break a <project>--<slice> root.
 async function resolveHome(group: string, members: Tab[]): Promise<{ path: string; branch: string; created: boolean }> {
   if (members.length === 0) throw new Error(`Group ${group} has no tabs to take a repo from`);
   const contexts = await Promise.all(members.map((t) => getWorktreeContext(t.path)));
-  const repos = [...new Set(contexts.map((c) => c.mainRepoPath))];
-  if (repos.length > 1)
-    throw new Error(`Group ${group} spans ${repos.length} repos (${repos.join(", ")}); a group session needs one`);
-  const repo = repos[0];
-  const branches = await Promise.all(members.map((t) => getCurrentBranch(t.path)));
+  const repo = chooseHomeRepo(contexts.map((c) => c.mainRepoPath));
+  const inRepo = members.filter((_, i) => contexts[i].mainRepoPath === repo);
+  const branches = await Promise.all(inRepo.map((t) => getCurrentBranch(t.path)));
   const branch = groupBranchFor(group, branches.filter(Boolean));
   const existing = await getWorktreeForBranch(branch, repo);
   if (existing) return { path: existing, branch, created: false };
@@ -143,15 +148,16 @@ async function resolveHome(group: string, members: Tab[]): Promise<{ path: strin
 // change — so a home made by an older build, or a renamed group, is current before
 // anything is opened there, and a plain `o` in the home is a group session.
 export async function refreshGroupHome(group: string, path: string, branch?: string): Promise<void> {
-  const [memoriesDir, listed, onBranch] = await Promise.all([
+  const [memoriesDir, listed, onBranch, context] = await Promise.all([
     groupMemoriesDir(path),
     listMemories(path),
     branch ?? getCurrentBranch(path),
+    getWorktreeContext(path),
   ]);
   const memories = await Promise.all(
     listed.map(async (m) => ({ name: m.name, body: await window.file.read(m.path).catch((): string => "") })),
   );
-  await writeHomePrompt(path, groupSessionPrompt(group, path, onBranch, memoriesDir, memories));
+  await writeHomePrompt(path, groupSessionPrompt(group, path, onBranch, context.mainRepoPath, memoriesDir, memories));
 }
 
 export const startGroupSessionAtom = atom(null, async (get, set, group: string): Promise<GroupSession> => {

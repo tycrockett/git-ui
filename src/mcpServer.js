@@ -576,7 +576,7 @@ class McpServer {
               group: {
                 type: "string",
                 description:
-                  "Bucket the new tabs under this workspace group, creating the group if it does not exist. One group per project keeps a cut plan's worktrees together in the strip.",
+                  "Bucket the new tabs under this workspace group, creating the group if it does not exist. One group per project keeps a cut plan's worktrees together in the strip. A group may span repos (call again with another cwd and the same group): its session's branch lives in the repo most members are in.",
               },
             },
             required: ["branches", "cwd"],
@@ -605,7 +605,7 @@ class McpServer {
         {
           name: "startGroupSession",
           description:
-            "Start a session in a workspace group's home: an omp agent (settings.groupAgentCommand, default `omp`) in a worktree on the group branch that Bolt shows above the group's tabs. Each call opens one more session beside any already running there. The group's instructions live in the home's .omp/APPEND_SYSTEM.md (git-excluded), which omp loads on every start and resume, so any omp opened in the home is a group session: it writes the shared code on the group branch, keeps the members' branches in sync, and shares the group's memories, one file per memory in a folder deleted when the group is removed. Bolt shows them as tiles under the group's omp terminals.\n\nThe home is made on first start and reused after. The group branch is the <project> root when the members are a <project>--<slice> cut, else the group name as a branch; an existing worktree on that branch is adopted (a member tab on it moves up into the home), otherwise one is cut from the repo's default branch. All members must be in one repo. The terminal opens in the background and the user stays where they are.",
+            "Start a session in a workspace group's home: an omp agent (settings.groupAgentCommand, default `omp`) in a worktree on the group branch that Bolt shows above the group's tabs. Each call opens one more session beside any already running there. The group's instructions live in the home's .omp/APPEND_SYSTEM.md (git-excluded), which omp loads on every start and resume, so any omp opened in the home is a group session: it writes the shared code on the group branch, keeps the members' branches in sync, and shares the group's memories, one file per memory in a folder deleted when the group is removed. Bolt shows them as tiles under the group's omp terminals.\n\nThe home is made on first start and reused after. A group may span repos: the home goes in the repo most members are in (a tie goes to the repo whose member comes first in the strip), and only that repo's members are branch members kept in sync with the group branch. Members in other repos are outside members: the session coordinates them through their worktrees and terminals and keeps the contracts between the repos consistent, but never merges across repos. The group branch is the <project> root when the home repo's members are a <project>--<slice> cut, else the group name as a branch; an existing worktree on that branch is adopted (a member tab on it moves up into the home), otherwise one is cut from the repo's default branch. The terminal opens in the background and the user stays where they are.",
           inputSchema: {
             type: "object",
             properties: {
@@ -617,7 +617,7 @@ class McpServer {
         {
           name: "setTabGroup",
           description:
-            "Move workspace tabs into a group, creating the group if it does not exist, or out of their group with group null. Nothing closes and no git runs. A group's home tab (groupHome true) cannot be moved this way.",
+            "Move workspace tabs into a group, creating the group if it does not exist, or out of their group with group null. Nothing closes and no git runs. A group's home tab (groupHome true) cannot be moved this way. A group may hold tabs from several repos; its session's branch lives in the repo most of them are in, and the rest are coordinated rather than merged.",
           inputSchema: {
             type: "object",
             properties: {

@@ -66,6 +66,17 @@ export function groupBranchFor(group: string, memberBranches: string[]): string 
   return slug || "group";
 }
 
+// A group may span repos, but its branch can sit in only one: the home goes in the repo
+// most members are in, a tie going to the repo whose member comes first in the strip.
+// `memberRepos` is each member's main repo path, in strip order.
+export function chooseHomeRepo(memberRepos: string[]): string {
+  const counts = new Map<string, number>();
+  for (const r of memberRepos) counts.set(r, (counts.get(r) ?? 0) + 1);
+  let best = memberRepos[0];
+  for (const [repo, n] of counts) if (n > counts.get(best)!) best = repo;
+  return best;
+}
+
 // Makes `home.path` the group's home: an existing tab at that path keeps its name and
 // color and takes the flags, otherwise `home` is appended. Regrouped so the stored
 // order still matches the drawn one.

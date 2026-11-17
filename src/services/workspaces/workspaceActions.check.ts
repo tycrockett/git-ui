@@ -6,6 +6,7 @@ import {
   applyMove,
   applyPin,
   bucketByGroup,
+  chooseHomeRepo,
   cursor,
   groupBranchFor,
   groupHomeOf,
@@ -198,6 +199,11 @@ assert.deepEqual(
 assert.equal(groupBranchFor("MEM-1389", ["mem-1389--01-a", "mem-1389--02-b", "mem-1389"]), "mem-1389");
 assert.equal(groupBranchFor("Launch Day!", ["feature-x"]), "launch-day", "a lone tab is not taken for the root");
 assert.equal(groupBranchFor("MEM-1423 split", ["p--a", "q--b"]), "mem-1423-split", "two roots fall back to the name");
+
+// A group spanning repos homes in the repo most members are in, a tie to strip order.
+assert.equal(chooseHomeRepo(["/fe", "/be", "/be"]), "/be", "the majority repo wins");
+assert.equal(chooseHomeRepo(["/fe", "/be", "/be", "/fe"]), "/fe", "a tie goes to the first member's repo");
+assert.equal(chooseHomeRepo(["/be", "/be"]), "/be", "one repo is unchanged");
 
 // A member adopted as the home keeps its name, and the stored order stays bucketed.
 const adopted = withGroupHome(
