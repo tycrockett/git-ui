@@ -58,6 +58,7 @@ import { recordUsage } from "./aiUsage.js";
 import { tailTranscript, transcriptFile } from "./claudeTranscript.js";
 import { agentById, agentFor } from "./agents/index.js";
 import { CLAUDE_SESSIONS_DIR, claudeRegistry, transcriptLabel } from "./agents/claude.js";
+import { installIdeExtension } from "./agents/omp.js";
 
 // ---- PTY daemon client ---------------------------------------------
 
@@ -2132,6 +2133,7 @@ app.on("web-contents-created", (_event, contents) => {
 
 app.whenReady().then(async () => {
   await mcpServer.start().catch((err) => console.error("[mcp] Failed to start:", err));
+  void installIdeExtension();
   createWindow();
 
   app.on("activate", () => {

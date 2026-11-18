@@ -1,6 +1,7 @@
 import path from "path";
 import os from "os";
 import fs from "fs/promises";
+import ideExtension from "./ompIdeExtension.js?raw";
 
 // omp: no per-process status file. What it keeps instead, per controlling tty, is a
 // pointer at the session it is writing — ~/.omp/agent/terminal-sessions/<tty>, the cwd
@@ -19,6 +20,21 @@ const TERMINAL_SESSIONS_DIR = path.join(os.homedir(), ".omp", "agent", "terminal
 const HEAD_BYTES = 4096;
 // Enough to reach the latest assistant turn and, almost always, the last typed prompt.
 const TAIL_BYTES = 256 * 1024;
+
+// Puts the file or lines open in Bolt into omp's prompts, as Claude Code's IDE integration
+// does for claude (see ompIdeExtension.js). omp loads every module in its user extensions
+// dir and has no env var to point at one, so Bolt keeps a copy there; it does nothing in
+// a terminal without CLAUDE_CODE_SSE_PORT. Skipped when omp was never run here.
+export async function installIdeExtension() {
+  const agentDir = path.join(os.homedir(), ".omp", "agent");
+  const file = path.join(agentDir, "extensions", "bolt-ide.js");
+  try {
+    await fs.access(agentDir);
+    if ((await fs.readFile(file, "utf8").catch(() => null)) === ideExtension) return;
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, ideExtension);
+  } catch {}
+}
 
 const cache = new Map(); // jsonl path → { mtimeMs, size, info }
 

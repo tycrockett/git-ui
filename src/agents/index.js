@@ -10,7 +10,8 @@ import * as omp from "./omp.js";
 //   prompts(pid, tty)  — every prompt typed in the session, oldest first; the card's history
 // Anything beyond that (transcripts, briefs, forks) is still Claude-only and
 // lives behind `agent === "claude"` checks in the renderer — except omp's
-// Duplicate (components/Editor/TerminalMenu.tsx), which forks off `resume`.
+// Duplicate (components/Editor/TerminalMenu.tsx), which forks off `resume`, and
+// the IDE selection, which omp reads through the extension in ompIdeExtension.js.
 const AGENTS = [claude, omp];
 
 export const agentFor = (args) => AGENTS.find((a) => a.match(args)) ?? null;
