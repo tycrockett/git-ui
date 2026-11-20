@@ -109,13 +109,23 @@ function JobCard({ job }: { job: OmpJob }) {
           )
         ) : (
           <>
-            <pre className="font-mono whitespace-pre-wrap break-all line-clamp-3 m-0" style={{ color: "var(--theme-fg-muted)" }}>
+            {job.intent && <div className="text-[12px] font-medium whitespace-pre-wrap break-words">{job.intent}</div>}
+            {job.why && (
+              <div className="mt-0.5 whitespace-pre-wrap break-words line-clamp-4" style={{ color: "var(--theme-fg-muted)" }}>
+                {job.why}
+              </div>
+            )}
+            <pre
+              className="font-mono whitespace-pre-wrap break-all line-clamp-2 mt-1 m-0 text-[10px]"
+              style={{ color: "var(--theme-fg-muted)" }}
+              title={job.command}
+            >
               {job.command}
             </pre>
             {job.output ? (
               <pre className="font-mono whitespace-pre-wrap break-words mt-1 m-0">{job.output}</pre>
             ) : (
-              running && <div className="mt-1 italic" style={{ color: "var(--theme-fg-muted)" }}>Output arrives when the job finishes.</div>
+              running && <div className="mt-1 italic" style={{ color: "var(--theme-fg-muted)" }}>Output shows when it finishes.</div>
             )}
           </>
         )}

@@ -238,18 +238,26 @@ function applySession(s, rec) {
   const at = Date.parse(rec.timestamp) || 0;
   const msg = rec.type === "message" ? rec.message : null;
   if (msg?.role === "assistant") {
-    for (const b of msg.content || []) if (b?.type === "toolCall" && ASYNC_TOOLS.has(b.name)) s.calls.set(b.id, b);
+    // What the agent said just before launching a job is usually why it launched it.
+    let said = null;
+    for (const b of msg.content || []) {
+      if (b?.type === "text" && b.text?.trim()) said = b.text.trim();
+      else if (b?.type === "toolCall" && ASYNC_TOOLS.has(b.name)) s.calls.set(b.id, { call: b, why: said });
+    }
   } else if (msg?.role === "toolResult") {
-    const call = s.calls.get(msg.toolCallId);
+    const hit = s.calls.get(msg.toolCallId);
     s.calls.delete(msg.toolCallId);
     const a = msg.details?.async;
-    if (!call || a?.state !== "running" || !a.jobId) return;
-    const args = call.arguments || {};
-    const command = String((call.name === "bash" ? args.command : args.code) ?? "");
+    if (!hit || a?.state !== "running" || !a.jobId) return;
+    const args = hit.call.arguments || {};
+    const command = String((hit.call.name === "bash" ? args.command : args.code) ?? "");
     s.jobs.set(a.jobId, {
       id: a.jobId,
-      kind: call.name,
-      label: args.i || args.title || command.split("\n", 1)[0] || a.jobId,
+      kind: hit.call.name,
+      label: a.jobId,
+      // The tool call's required one-line intent ("Running full test suite"); eval cells may carry a title instead.
+      intent: args.i || args.title || null,
+      why: hit.why ? hit.why.slice(0, 400) : null,
       status: "running",
       startedAt: at,
       endedAt: null,

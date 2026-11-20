@@ -15,6 +15,9 @@ type OmpJob = {
   startedAt: number;
   endedAt: number | null;
   events?: Array<{ kind: "task" | "user" | "text" | "tool"; text: string; tool?: string }>;
+  // bash/eval only: the call's plain-text intent, and what the agent said right before launching it.
+  intent?: string | null;
+  why?: string | null;
   command?: string;
   output?: string | null;
 };
