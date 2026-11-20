@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   CaretDownIcon,
-  GithubLogoIcon,
+  CodeIcon,
   TreeStructureIcon,
   GearIcon,
   SpinnerIcon,
   TerminalIcon,
-  GraphIcon,
 } from "@phosphor-icons/react";
 import { useSetAtom } from "jotai";
 import { openSettingsAtom } from "../../stores/editorStore";
+import { enterFleetAtom } from "../../stores/fleetStore";
 import type { LocStats } from "../../hooks/useGitStatus";
 import { OrphanedWorkspaces, type OrphanedWorkspace } from "./OrphanedWorkspaces";
 
@@ -23,11 +23,8 @@ interface SidebarFooterProps {
   currentBranch?: string;
   branches: BranchInfo[];
   branchesLoading?: boolean;
-  prUrl?: string | null;
-  prLoading?: boolean;
   locStats?: LocStats;
   onBranchSelect: (branch: string) => void;
-  onRunCommand?: (cmd: string) => void;
   resultsOpen: boolean;
   onResultsOpen: () => void;
   onResultsClose: () => void;
@@ -66,11 +63,8 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
   currentBranch,
   branches,
   branchesLoading,
-  prUrl,
-  prLoading,
   locStats,
   onBranchSelect,
-  onRunCommand,
   resultsOpen,
   onResultsOpen,
   onResultsClose,
@@ -87,6 +81,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
   const branchFilterRef = useRef<HTMLInputElement>(null);
 
   const openSettings = useSetAtom(openSettingsAtom);
+  const enterFleet = useSetAtom(enterFleetAtom);
 
   // Close branch dropdown on outside click (the menu renders detached via fixed
   // positioning, so both it and the trigger must be treated as "inside").
@@ -188,7 +183,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         </button>
         )}
         <button
-          onClick={() => onRunCommand?.("bolt")}
+          onClick={() => enterFleet("boltManager")}
           className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
           style={{
             color: "var(--theme-fg-muted)",
@@ -196,49 +191,15 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
             border: "1px solid var(--theme-border)",
             borderRadius: 6,
           }}
-          title="Open Bolt"
+          title="Bolt scripts"
         >
-          <GraphIcon size={14} weight="bold" />
+          <CodeIcon size={14} weight="bold" />
         </button>
         <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
 
-        {currentBranch &&
-          (prUrl ||
-            prLoading ||
-            (locStats && (locStats.all.add > 0 || locStats.all.del > 0))) && (
+        {currentBranch && locStats && (locStats.all.add > 0 || locStats.all.del > 0) && (
           <div className="flex items-center gap-1.5 ml-auto">
-            {/* A refresh with a PR already known keeps the icon — the spinner is
-                only for the window where there's nothing to show yet. */}
-            {!prUrl && prLoading && (
-              <div
-                className="flex-shrink-0 flex items-center justify-center p-1"
-                style={{
-                  color: "var(--theme-fg-muted)",
-                  background: "var(--theme-bg-surface)",
-                  border: "1px solid var(--theme-border)",
-                  borderRadius: 6,
-                }}
-                title="Checking for a pull request…"
-              >
-                <SpinnerIcon size={14} weight="bold" className="animate-spin" />
-              </div>
-            )}
-            {prUrl && (
-              <button
-                onClick={() => onRunCommand?.("open")}
-                className="flex-shrink-0 flex items-center justify-center p-1 transition-colors cursor-pointer hover:bg-[var(--theme-bg-hover)]"
-                style={{
-                  color: "var(--theme-accent)",
-                  background: "var(--theme-bg-surface)",
-                  border: "1px solid var(--theme-border)",
-                  borderRadius: 6,
-                }}
-                title="Open pull request (⌘⇧O)"
-              >
-                <GithubLogoIcon size={14} weight="bold" />
-              </button>
-            )}
-            {locStats && (locStats.all.add > 0 || locStats.all.del > 0) && (() => {
+            {(() => {
               const hasCommitted = locStats.committed.add > 0 || locStats.committed.del > 0;
               const hasUncommitted = locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0;
               const main = hasCommitted ? locStats.committed : locStats.uncommitted;

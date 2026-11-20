@@ -21,7 +21,6 @@ import { useGitGutter } from "../../hooks/useGitGutter";
 import { useGitBlame } from "../../hooks/useGitBlame";
 import { useConflictDetection } from "../../hooks/useConflictDetection";
 import { getDefaultStore } from "jotai";
-import { toggleBreakpointAtom, breakpointsAtom } from "../../stores/debugStore";
 import type { editor } from "monaco-editor";
 import { watchSelection } from "../../services/mcpSelection";
 
@@ -49,8 +48,6 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible, groupActi
   const lintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tabKeyRef = useRef(tab.filePath ?? tab.id);
   tabKeyRef.current = tab.filePath ?? tab.id;
-
-  const bpDecorationIdsRef = useRef<string[]>([]);
 
   // Freeze defaultValue so @monaco-editor/react's internal useCallback
   // (which depends on ALL props including defaultValue) is never recreated.
@@ -142,26 +139,6 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible, groupActi
     }
     externalContentRef.current = tab.content;
   }, [tab.content, tab.isDirty]);
-
-  // Breakpoint decorations — subscribe to Jotai store directly
-  useEffect(() => {
-    const store = getDefaultStore();
-    const applyBpDecorations = () => {
-      const ed = editorRef.current;
-      if (!ed) return;
-      const bps = store.get(breakpointsAtom);
-      const fileBps = bps.filter((bp) => bp.filePath === tabRef.current.filePath);
-      const decorations: editor.IModelDeltaDecoration[] = fileBps.map((bp) => ({
-        range: { startLineNumber: bp.line, startColumn: 1, endLineNumber: bp.line, endColumn: 1 },
-        options: { isWholeLine: false, glyphMarginClassName: "breakpoint-glyph" },
-      }));
-      bpDecorationIdsRef.current = ed.deltaDecorations(bpDecorationIdsRef.current, decorations);
-    };
-    const unsub = store.sub(breakpointsAtom, applyBpDecorations);
-    // Apply immediately in case breakpoints were set before mount
-    applyBpDecorations();
-    return unsub;
-  }, []);
 
   // Inline spinner at the clicked word while go-to-definition is searching.
   // Only show after an actual Cmd+click or F12, not on Cmd+hover previews.
@@ -352,14 +329,6 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible, groupActi
         defClickedRef.current = true;
         getDefaultStore().set(definitionClickedAtom, true);
       }
-      // Breakpoint glyph margin clicks
-      if (e.target?.type === 2 /* GUTTER_GLYPH_MARGIN */) {
-        const line = e.target.position?.lineNumber;
-        const fp = tabRef.current.filePath;
-        if (line && fp) {
-          getDefaultStore().set(toggleBreakpointAtom, { filePath: fp, line });
-        }
-      }
     });
   }, [saveAllDirty, closeEditor, lintFile]);
 
@@ -398,7 +367,6 @@ export const MonacoEditor = memo(function MonacoEditor({ tab, visible, groupActi
       bracketPairColorization: { enabled: true },
       guides: { bracketPairs: true, indentation: true },
       stickyScroll: { enabled: true },
-      glyphMargin: true,
       tabSize: langOverrides.tabSize,
       insertSpaces: langOverrides.insertSpaces,
     };

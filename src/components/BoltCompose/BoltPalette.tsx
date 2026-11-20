@@ -8,7 +8,7 @@ import { createCommandRegistry, isNonResultCommand } from "../../services/comman
 import { normalizeTab } from "../../stores/directoryStore";
 import { helpGroups } from "../../services/commands/helpMetadata";
 import { ScriptEditor, PREFIX_COLORS } from "../Editor/ScriptEditor";
-import { ChoiceCard, FinderCard, JobCard, PostCard, ResultCard, useNow } from "../Editor/FleetPage";
+import { ChoiceCard, FinderCard, JobCard, PostCard, ResultCard, useNow } from "./HubCards";
 
 const SHOWN = 60;
 const WELL = { background: "rgba(0,0,0,0.35)" };

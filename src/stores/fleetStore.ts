@@ -562,9 +562,9 @@ export const patchChoiceImagesAtom = atom(null, (get, set, p: { id: string; imag
 
 const liveDir = (get: Getter) => get(liveColumnsDirAtom) || get(settingsAtom).directory;
 
-export type BoltPage = "fleet" | "boltManager" | "transcripts";
+export type BoltPage = "boltManager";
 
-const PAGE_IDS: Record<BoltPage, string> = { fleet: "fleet:hub", boltManager: "fleet:manager", transcripts: "fleet:transcripts" };
+const PAGE_IDS: Record<BoltPage, string> = { boltManager: "fleet:manager" };
 
 export const enterFleetAtom = atom(null, (get, set, page?: BoltPage) => {
   const from = liveDir(get);

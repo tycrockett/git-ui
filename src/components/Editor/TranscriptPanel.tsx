@@ -399,9 +399,8 @@ function Card({
       <span className={`flex-1 min-w-0 min-h-0 overflow-hidden flex-col gap-px ${mini ? "hidden group-hover:flex" : "flex"}`}>
         <span className="flex items-baseline gap-2 min-w-0">
           <span className="truncate flex-1 text-[9.35px] font-semibold">
-            {/* A terminal's own transcript calls its root "claude"; the merged one names itself. */}
-            {root ? (card.title === "claude" ? "Claude" : card.title) : label}
-            {root && card.title === "claude" && <span style={{ color: "var(--theme-accent)" }}> (main session)</span>}
+            {root ? "Claude" : label}
+            {root && <span style={{ color: "var(--theme-accent)" }}> (main session)</span>}
           </span>
         </span>
         {card.branch && (
@@ -855,21 +854,7 @@ export function TranscriptPanel({ termId }: { termId: string }) {
   return <TranscriptView t={t} empty={!claudePid && t.nodes.length <= 1} emptyText="No claude running in this terminal" />;
 }
 
-export function TranscriptView({
-  t,
-  empty,
-  emptyText,
-  onSession,
-  idle,
-  wave = t.turns,
-}: {
-  t: Transcript;
-  empty: boolean;
-  emptyText: string;
-  onSession?: (termId: string) => void;
-  idle?: ReadonlySet<string>;
-  wave?: number;
-}) {
+export function TranscriptView({ t, empty, emptyText }: { t: Transcript; empty: boolean; emptyText: string }) {
   const openFile = useSetAtom(openFileAtom);
   const box = useRef<HTMLDivElement>(null);
   const cardEls = useRef(new Map<string, HTMLElement>());
@@ -979,11 +964,7 @@ export function TranscriptView({
     const timer = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(timer);
   }, []);
-  const active = useMemo(() => {
-    const out = busy(t);
-    for (const id of idle ?? []) out.delete(id);
-    return out;
-  }, [t, idle]);
+  const active = useMemo(() => busy(t), [t]);
   const pulsing = useMemo(() => new Set(t.pulses.map((p) => p.edgeId)), [t.pulses]);
   // Each card animates with the newest plane that lands on it: the target going out, the source coming back.
   const dotList = useRef<Dot[]>([]);
@@ -1063,10 +1044,10 @@ export function TranscriptView({
   const [sunk, setSunk] = useState<Record<string, number>>({});
   const roots = useRef(new Set<string>());
   roots.current = new Set(t.nodes.filter((n) => n.column === "root").map((n) => n.id));
-  const waveSeen = useRef(wave);
+  const waveSeen = useRef(t.turns);
   useEffect(() => {
-    const fresh = wave > waveSeen.current;
-    waveSeen.current = wave;
+    const fresh = t.turns > waveSeen.current;
+    waveSeen.current = t.turns;
     const root = box.current;
     if (!fresh || !root) return;
     const origin = root.getBoundingClientRect();
@@ -1092,7 +1073,7 @@ export function TranscriptView({
       // A wave cut short by the next one would otherwise leave its cards under.
       setSunk({});
     };
-  }, [wave]);
+  }, [t.turns]);
   // A sent prompt bumps main's card down, and a dot pops out as it springs back.
   const turnsSeen = useRef(t.turns);
   useEffect(() => {
@@ -1368,13 +1349,7 @@ export function TranscriptView({
       sink={sunk[c.id]}
       mini={mini && c.column !== "root" && !parked.has(c.id)}
       onRef={ref(c.id)}
-      onOpen={
-        c.file
-          ? () => void openFile(c.file!)
-          : c.kind === "claude" && onSession
-            ? () => onSession(c.id.slice(0, -"/main".length))
-            : undefined
-      }
+      onOpen={c.file ? () => void openFile(c.file!) : undefined}
     />
   );
 

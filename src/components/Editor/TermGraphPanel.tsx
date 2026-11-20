@@ -484,7 +484,8 @@ function TermGraphPanel({ termId, cwd }: { termId: string; cwd: string }) {
 
 // The terminal keeps its own ResizeObserver, so narrowing it here re-fits the pty.
 // `joinsLeft`/`joinsRight`: that edge borders another editor column, whose frame supplies the other half of the gap.
-// `below` sits under the terminal's frame on the canvas, not inside it.
+// `below` sits under the terminal's frame on the canvas, not inside it; `beside` sits to the frame's
+// right, as tall as the frame, and renders nothing when it has nothing to show.
 export function TermGraphSplit({
   termId,
   cwd,
@@ -492,6 +493,7 @@ export function TermGraphSplit({
   joinsLeft,
   joinsRight,
   below,
+  beside,
   children,
 }: {
   termId: string;
@@ -500,6 +502,7 @@ export function TermGraphSplit({
   joinsLeft: boolean;
   joinsRight: boolean;
   below?: ReactNode;
+  beside?: ReactNode;
   children: ReactNode;
 }) {
   const graph = useAtomValue(termGraphAtom(termId));
@@ -538,8 +541,11 @@ export function TermGraphSplit({
         className={`relative flex-1 min-w-0 flex flex-col gap-2 py-3 ${joinsLeft ? "pl-1.5" : "pl-3"} ${joinsRight && !graph.open ? "pr-1.5" : "pr-3"}`}
         style={{ ...TOKENS, background: "var(--tx-canvas)" }}
       >
-        <div className="relative flex-1 min-h-0 rounded-[12px] overflow-hidden" style={{ border: "1px solid color-mix(in srgb, var(--theme-fg) 9%, transparent)" }}>
-          {children}
+        <div className="flex-1 min-h-0 flex gap-2">
+          <div className="relative flex-1 min-w-0 rounded-[12px] overflow-hidden" style={{ border: "1px solid color-mix(in srgb, var(--theme-fg) 9%, transparent)" }}>
+            {children}
+          </div>
+          {beside}
         </div>
         {below}
       </div>

@@ -37,8 +37,8 @@ assert.equal(overflow[9], "21", "digits carry like any other alphabet");
 const skipped = generateLabels(3, ["A"]);
 assert.deepEqual(skipped, ["S", "D", "F"], `skip dropped the wrong chars: ${skipped}`);
 
-// A scoped pass: flow nodes bare, the rest of the flow prefixed.
-const scoped = ["bolt", "bolt-card", "overlay"];
+// A scoped pass: the first group bare, the rest prefixed.
+const scoped = ["graph", "overlay"];
 const bare = generateLabels(30, [...BANNED_PREFIXES, ...scoped.map((g) => GROUP_PREFIXES[g])]);
 const pass = [...bare, ...scoped.flatMap((g) => labelsForGroup(g, 30))];
 for (const a of pass) {

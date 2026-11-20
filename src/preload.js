@@ -117,24 +117,6 @@ contextBridge.exposeInMainWorld("lsp", {
   },
 });
 
-contextBridge.exposeInMainWorld("dap", {
-  start: (sessionId, command, args, cwd) =>
-    ipcRenderer.invoke("dap:start", { sessionId, command, args, cwd }),
-  request: (sessionId, command, args) =>
-    ipcRenderer.invoke("dap:request", { sessionId, command, args }),
-  stop: (sessionId) => ipcRenderer.invoke("dap:stop", { sessionId }),
-  onEvent: (callback) => {
-    const handler = (_event, data) => callback(data);
-    ipcRenderer.on("dap:event", handler);
-    return () => ipcRenderer.removeListener("dap:event", handler);
-  },
-  onOutput: (callback) => {
-    const handler = (_event, data) => callback(data);
-    ipcRenderer.on("dap:output", handler);
-    return () => ipcRenderer.removeListener("dap:output", handler);
-  },
-});
-
 contextBridge.exposeInMainWorld("git", {
   stagePatch: (patch, cwd) =>
     ipcRenderer.invoke("git:stage-patch", { patch, cwd }),

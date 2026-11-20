@@ -24,18 +24,16 @@ const cols = (...tabs: Tab[]): EditorColumns => ({
   const all = collectPanelTabs(
     cols(
       tab("settings", "settings:code"),
-      tab("debug", "debug:panel"),
       tab("changes", "changes:panel"),
-      tab("bolt", "bolt:panel"),
       tab("image", "/w/logo.png", "/w/logo.png")
     )
   );
   assert.deepEqual(
     all.map((p) => p.label),
-    ["Settings", "Debug", "Changes", "Bolt", "logo.png"],
+    ["Settings", "Changes", "logo.png"],
     "collects every panel type, labelled, in order"
   );
-  assert.equal(all[4].id, "/w/logo.png", "image chip keys on its path");
+  assert.equal(all[2].id, "/w/logo.png", "image chip keys on its path");
 }
 
 // the modes that already have chips of their own, and the Monaco ones, are skipped

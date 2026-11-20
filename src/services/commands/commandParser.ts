@@ -68,7 +68,7 @@ export const mcpRefusal = (cmds: string[]): string | null => {
   return null;
 };
 
-const NON_RESULT_COMMANDS = new Set(["cd", "..", "terminal", "close", "debug", "edit", "notes", "snippets", "ai", "open", "browser", "diff", "bolt", "repo", "mkdir", "clear"]);
+const NON_RESULT_COMMANDS = new Set(["cd", "..", "terminal", "close", "edit", "notes", "snippets", "ai", "open", "browser", "diff", "bolt", "repo", "mkdir", "clear"]);
 
 // `bm` and `bm go` open the browser view; `bm list` and friends still print.
 export const isNonResultCommand = (cmd: string) => {

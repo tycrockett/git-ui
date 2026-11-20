@@ -43,7 +43,6 @@ import { terminalCommand } from "./commandHandlers/terminalCommand";
 import { webCommand } from "./commandHandlers/webCommand";
 import { boardCommand } from "./commandHandlers/boardCommand";
 import { editCommand } from "./commandHandlers/editCommand";
-import { debugCommand } from "./commandHandlers/debugCommand";
 import { notesCommand } from "./commandHandlers/notesCommand";
 import { snippetsCommand } from "./commandHandlers/snippetsCommand";
 import { changesCommand } from "./commandHandlers/changesCommand";
@@ -262,12 +261,6 @@ export const createCommandRegistry = (): Record<string, CommandHandler> => {
       type: "built-in",
       execute: async (context) => {
         await editCommand(context);
-      },
-    },
-    debug: {
-      type: "built-in",
-      execute: async (context) => {
-        await debugCommand(context);
       },
     },
     notes: {

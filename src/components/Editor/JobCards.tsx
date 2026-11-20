@@ -11,9 +11,10 @@ function elapsed(ms: number) {
 }
 
 // One 300×180 card per subagent or async bash/eval job of the omp session in this terminal,
-// above the notes strip: running ones, and settled ones for two minutes after (main.js
-// agents:omp-jobs decides which). A subagent card is its transcript tail; a bash/eval card is
-// its command, then its output once omp delivers it. Polled only while the terminal shows.
+// stacked in a column right of the terminal frame: running ones, and settled ones for two
+// minutes after (main.js agents:omp-jobs decides which). A subagent card is its transcript
+// tail; a bash/eval card is its intent and command, then its output once omp delivers it.
+// Polled only while the terminal shows.
 // The × on a card hides it for as long as this terminal shows this session; the job keeps running.
 export function JobCards({ termId, visible }: { termId: string; visible: boolean }) {
   const info = useAtomValue(termInfoAtom(termId));
@@ -41,7 +42,7 @@ export function JobCards({ termId, visible }: { termId: string; visible: boolean
   const shown = jobs.filter((j) => !hiddenKeys?.has(`${j.kind}:${j.id}:${j.startedAt}`));
   if (!session || shown.length === 0) return null;
   return (
-    <div className="shrink-0 h-[180px] flex gap-1.5 overflow-x-auto overflow-y-hidden">
+    <div className="shrink-0 w-[300px] min-h-0 flex flex-col gap-1.5 overflow-y-auto overflow-x-hidden">
       {shown.map((j) => {
         const key = `${j.kind}:${j.id}:${j.startedAt}`;
         return (

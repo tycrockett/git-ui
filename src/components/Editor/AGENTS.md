@@ -2,7 +2,7 @@
 
 ## Scope
 
-The editor group/tab system, with emphasis on **non-file tab types** (`settings`, `terminal`, `changes`, `flow`, `debug`, `image`) — the per-type dispatch, what each type stores, how one gets opened, and what does and does not survive a tab switch or a restart. Written while evaluating whether the command palette should become a tab type; the palette side lives in `../App/AGENTS.md`.
+The editor group/tab system, with emphasis on **non-file tab types** (`settings`, `terminal`, `changes`, `flow`, `image`) — the per-type dispatch, what each type stores, how one gets opened, and what does and does not survive a tab switch or a restart. Written while evaluating whether the command palette should become a tab type; the palette side lives in `../App/AGENTS.md`.
 
 The tab *model and persistence* live in `../../stores/editorStore.ts` — see `../../stores/AGENTS.md`.
 
@@ -14,9 +14,9 @@ The tab *model and persistence* live in `../../stores/editorStore.ts` — see `.
 - `SettingsTab.tsx` (218 lines) — **the closest analog to any new panel-style tab.** Props-less, reads global atoms. Export `SettingsTab`; local `SETTINGS_SCHEMA` (`:21`).
 - `TerminalTab.tsx` (295 lines) — xterm pane. Exports `TerminalTab`, `respawnAllTerminals` (`:37`), `disposeTerminalInstance` (`:72`). Keeps a **module-level** instance cache (`:22`) so buffers outlive React.
 - `NotesStrip.tsx` — the bolt-notes strip under a terminal. `EditorGroup` passes it as `TermGraphSplit`'s `below` prop, so it sits on the canvas under the rounded terminal frame, not inside it. Renders only while `termInfoAtom(termId).agent === "omp"` and `notesAtom` is non-empty (no empty-state row). A tile click opens a bubble above it, portaled to `document.body` because the strip clips overflow: Inject and remove, Inject, Inject into new omp, Open (`openFileAtom`), Remove (`deleteNoteAtom`, no undo). Outside mousedown, Escape, resize, or window blur close it. Group memories are one brain tile with a count badge; its bubble lists them and a row opens the file. Tiles that don't fit the row sit behind a ⋯ tile: a layout effect + `ResizeObserver` sums `[data-strip-tile]` widths against the strip width with the ⋯'s 24px reserved (`TILE_GAP`/`MORE_WIDTH` must track `gap-x-1.5`/`w-6`), the ⋯ renders after the last fitting tile, and the rest still render (clipped, so they stay measurable). Its bubble lists the hidden notes (a pick reopens the bubble as that note's actions, anchored on the ⋯) and, if the memory tile is hidden, each memory. Inject goes through xterm's `term.paste` (from `../../services/terminalBuffer`'s `getTerminal`), not `pty.write`, so omp's bracketed-paste mode decides the framing and nothing is submitted; Inject and remove deletes only if the paste happened. Inject into new omp opens a terminal (`openTerminalAtom`) in this tab's directory, types `omp`, and pastes once the status poll reports `agent === "omp"` and xterm's `modes.bracketedPasteMode` is on (the shell clears it to run a command, so on again = omp's editor); checked every 250 ms, abandoned after 30 s.
-- `JobCards.tsx` — a row of 300×180 cards above `NotesStrip` (both in `TermGraphSplit`'s `below`), one per subagent or async bash/eval job of the omp session in that terminal (`termInfoAtom(termId).agentResume`). Polls `window.agents.ompJobs` every 1.5 s only while the tab is visible; `../../agents/omp.js:jobs` reads only what the session files grew by. Subagents come from `<session>/<AgentId>.jsonl` (done at its `session_exit` record); bash/eval jobs come from the session jsonl's backgrounded tool results and `async-result` deliveries. A running bash job's output isn't written to disk, so until omp delivers the result its card shows the call's plain-text intent (the tool's `i` argument, or an eval `title`), what the agent said just before launching it (when it said anything), and the command. Settled cards stay for 2 min (`LINGER_MS`). A job still running when the session's own `session_exit` lands shows as `lost`.
+- `JobCards.tsx` — a column of 300×180 cards right of the terminal frame (`TermGraphSplit`'s `beside` slot: frame and column share a row, `NotesStrip` stays under both), scrolling vertically when they overflow the frame's height. One card per subagent or async bash/eval job of the omp session in that terminal (`termInfoAtom(termId).agentResume`). Polls `window.agents.ompJobs` every 1.5 s only while the tab is visible; `../../agents/omp.js:jobs` reads only what the session files grew by. Subagents come from `<session>/<AgentId>.jsonl` (done at its `session_exit` record); bash/eval jobs come from the session jsonl's backgrounded tool results and `async-result` deliveries. A running bash job's output isn't written to disk, so until omp delivers the result its card shows the call's plain-text intent (the tool's `i` argument, or an eval `title`), what the agent said just before launching it (when it said anything), and the command. Settled cards stay for 2 min (`LINGER_MS`). A job still running when the session's own `session_exit` lands shows as `lost`. The × on a card hides it until the terminal's session changes; the job keeps running.
 - `TerminalMenu.tsx` — the floating ⋯ in a terminal frame's top-right, a child of `TermGraphSplit` beside `TerminalTab`. Renders only while `termInfoAtom(termId).agent === "omp"`. Duplicate opens a terminal via `openTerminalAtom(cwd)` and types `omp --fork <agentResume>` (the session jsonl path; `--fork` is a hidden omp flag that copies the transcript into a new session). Disabled until the poll has named the session. omp persists the fork lazily: no jsonl appears until its first message.
-- `FlowTab.tsx`, `ChangesTab.tsx`, `DebugTab.tsx` — the other non-file bodies. All props-less; state in sibling stores.
+- `FlowTab.tsx`, `ChangesTab.tsx` — the other non-file bodies. All props-less; state in sibling stores.
 - `ImageTab.tsx` — export `ImageTab({ tab })`. The **only** non-file body that receives the Tab.
 - `MonacoEditor` — receives `{ tab, visible }`; self-focuses on `visible` (`:95-101`).
 
@@ -25,7 +25,7 @@ The tab *model and persistence* live in `../../stores/editorStore.ts` — see `.
 `../../stores/editorStore.ts:8` — note the root `CLAUDE.md` is **stale** here (it lists only `file | diff | terminal | settings | none`):
 
 ```ts
-type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image"
+type EditorMode = "file" | "diff" | "terminal" | "settings" | "image"
                 | "changes" | "flow" | "none";
 ```
 
@@ -38,7 +38,6 @@ type EditorMode = "file" | "diff" | "terminal" | "settings" | "debug" | "image"
 | `terminal` | `terminal:<sessionId>` | `filePath` = cwd, `terminalSessionId` | module-level cache in `TerminalTab.tsx:22` + daemon PTY |
 | `image` | path | `content` = path | none |
 | `settings` | `"settings:code"` | **none** — all seven fields empty (`editorStore.ts:472-480`) | `settingsAtom`, `themeAtom` + local `useState` |
-| `debug` | `"debug:panel"` | none | `debugStore` |
 | `changes` | `"changes:panel"` | none | `changesStore` |
 | `flow` | `"flow:panel"` | none | `flowStore` |
 | `none` | — | only in `DEFAULT_STATE:50` for the derived `editorStateAtom`; never a real Tab |
@@ -53,7 +52,7 @@ Three entry points, all landing on the same write-only atom:
 - **Command** → `wrappedSubmit` (`../../App.tsx:197`) → `useCommandExecution.submit` → registry → handler → `getDefaultStore().set(openFlowAtom)` then a data-load atom (`../../services/commands/commandHandlers/flowCommand.ts:13-16`).
 - **Button** → `../App/SidebarFooter.tsx:78-79` holds `useSetAtom(openSettingsAtom)` / `openChangesAtom` and calls them directly.
 
-**The atom body is copy-pasted 4× verbatim** — `openSettingsAtom`, `openDebugAtom`, `openChangesAtom:625`, `openFlowAtom:662`. All are `atom(null, (get, set) => …)` with **zero payload**.
+**The atom body is copy-pasted 3× verbatim** — `openSettingsAtom`, `openChangesAtom:625`, `openFlowAtom:662`. All are `atom(null, (get, set) => …)` with **zero payload**.
 
 Dedupe (`editorStore.ts:459-470`): scans **every group** for `t.id === "<sentinel>"`; on a hit it sets that group's `activeIndex` **and** `activeGroupId` and returns — so re-running the command focuses the existing tab and may jump the active group to another column. At most one per workspace. Otherwise `ensureGroup(state)` (`:145`, creates `group-N` if none) → append → `activeIndex: g.tabs.length`.
 
@@ -76,7 +75,7 @@ Other reusable pieces:
 
 ## Extension points & constraints
 
-**The conditional-mount split is the big one.** `settings` / `debug` / `changes` / `flow` / `image` render **only when active** (`EditorGroup.tsx:391-397`), so they **unmount on every tab switch and lose all local React state** — e.g. `SettingsTab`'s `searchQuery` (`:113`) resets. `file`/`diff` (`:398-406`) and `terminal` (`:407-423`) instead render *every* tab in the group and toggle `visibility`/`display`, which is what keeps Monaco models and xterm buffers alive. A new type that must remember anything either holds it in an atom or moves into the always-mounted list.
+**The conditional-mount split is the big one.** `settings` / `changes` / `flow` / `image` render **only when active** (`EditorGroup.tsx:391-397`), so they **unmount on every tab switch and lose all local React state** — e.g. `SettingsTab`'s `searchQuery` (`:113`) resets. `file`/`diff` (`:398-406`) and `terminal` (`:407-423`) instead render *every* tab in the group and toggle `visibility`/`display`, which is what keeps Monaco models and xterm buffers alive. A new type that must remember anything either holds it in an atom or moves into the always-mounted list.
 
 - **Props-less by convention.** Only `ImageTab({tab})`, `MonacoEditor({tab, visible})` and `TerminalTab({sessionId, visible, cwd, onExit})` receive props. Per-instance state for a new type means either taking `tab` as a prop (breaking convention) or a new store file (the flow precedent).
 - **Nothing focuses a non-file body on activation.** Only `MonacoEditor` (`:95-101`) and `TerminalTab` (`:264-282`, fit + focus with a 50 ms delay) self-focus. A new type must focus itself in a mount/`visible` effect — and since it remounts on each switch-back, that effect refires every time.

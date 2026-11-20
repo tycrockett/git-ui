@@ -39,7 +39,6 @@ const os = require("os");
 const { pathToFileURL } = require("url");
 
 import { LspManager } from "./lspManager.js";
-import { DapManager } from "./dapManager.js";
 import { PtyDaemonClient } from "./ptyDaemonClient.js";
 import { McpServer } from "./mcpServer.js";
 import { listTargets, openIn } from "./browserTargets.js";
@@ -64,7 +63,20 @@ import { installIdeExtension, jobs as ompJobs } from "./agents/omp.js";
 
 // Separate socket → separate PTY daemon, so a second dev instance never
 // attaches to (or reconciles/reaps) the primary instance's live terminals.
-const SOCKET_PATH = process.env.BOLT_PTYD_SOCKET || path.join(os.tmpdir(), "bolt-ptyd.sock");
+// An instance on its own userData (BOLT_USER_DATA_DIR) gets its own socket by
+// default: its pid file is per-userData, so finding none it would unlink the
+// shared socket and start a daemon there, stranding the primary's daemon (still
+// running, no longer reachable by path, so the primary's next start can't
+// reattach its terminals). Hashed into tmpdir rather than placed under userData:
+// macOS caps a unix socket path at 104 bytes.
+const SOCKET_PATH =
+  process.env.BOLT_PTYD_SOCKET ||
+  path.join(
+    os.tmpdir(),
+    process.env.BOLT_USER_DATA_DIR
+      ? `bolt-ptyd-${require("crypto").createHash("sha1").update(DATA_DIR).digest("hex").slice(0, 10)}.sock`
+      : "bolt-ptyd.sock",
+  );
 const PID_FILE = path.join(DATA_DIR, "bolt-ptyd.pid");
 const DAEMON_SCRIPT = app.isPackaged
   ? path.join(process.resourcesPath, "bolt-ptyd.js")
@@ -155,7 +167,6 @@ daemonClient.on("exit", ({ sessionId, exitCode, signal }) => {
 const interactiveProcesses = new Map();
 const searchProcesses = new Map();
 const lspManager = new LspManager();
-const dapManager = new DapManager();
 const mcpServer = new McpServer();
 let mainWindow = null;
 
@@ -1418,22 +1429,6 @@ ipcMain.handle("lsp:detect", async (_event, { command }) => {
   });
 });
 
-// ---- DAP handlers -----------------------------------------------
-
-ipcMain.handle("dap:start", async (_event, { sessionId, command, args, cwd }) => {
-  dapManager.start(sessionId, command, args, cwd);
-  return { success: true };
-});
-
-ipcMain.handle("dap:request", async (_event, { sessionId, command, args: reqArgs }) => {
-  return dapManager.sendRequest(sessionId, command, reqArgs);
-});
-
-ipcMain.handle("dap:stop", async (_event, { sessionId }) => {
-  dapManager.stop(sessionId);
-  return { success: true };
-});
-
 // ---- MCP handlers -----------------------------------------------
 
 // ---- Headless judge -------------------------------------------------
@@ -1978,7 +1973,6 @@ ipcMain.handle("watch:stop", async (_event, directory) => {
 
 function createWindow() {
   lspManager.setMainWindow(null); // will set after creation
-  dapManager.setMainWindow(null);
   mainWindow = new BrowserWindow({
     width: 900,
     height: 700,
@@ -2034,7 +2028,6 @@ function createWindow() {
   }
 
   lspManager.setMainWindow(mainWindow);
-  dapManager.setMainWindow(mainWindow);
   mcpServer.setMainWindow(mainWindow);
 
   // mainWindow.webContents.openDevTools();
@@ -2053,7 +2046,6 @@ function createWindow() {
     fileWatchers.forEach((manager) => closeWatcherManager(manager));
     fileWatchers.clear();
     lspManager.stopAll();
-    dapManager.stopAll();
     mainWindow = null;
   });
 }
@@ -2180,7 +2172,6 @@ app.on("window-all-closed", () => {
   fileWatchers.forEach((manager) => closeWatcherManager(manager));
   fileWatchers.clear();
   lspManager.stopAll();
-  dapManager.stopAll();
   // Not stopped here: on macOS the app outlives its last window, and stopping the MCP
   // server released port 41777 for good -- nothing restarts it on `activate`. The
   // exit/SIGINT/SIGTERM handlers below still clean up on a real quit.

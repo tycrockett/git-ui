@@ -295,7 +295,7 @@ export const helpGroups: HelpGroup[] = [
       },
       {
         name: "bolt",
-        description: "The model of this repo: responsibilities, what they hold, how they interact",
+        description: "Ask a new claude to drive Bolt: bolt [@handle] <request>",
         icon: GraphIcon,
         flags: [],
       },

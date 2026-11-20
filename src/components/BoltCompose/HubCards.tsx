@@ -21,24 +21,16 @@ import {
   finderFoldersAtom,
   finderMatches,
   finderQueryAtom,
-  hubTargetsAtom,
-  hubThreadAtom,
   ME,
   openHopAtom,
-  parsePost,
   pickChoiceAtom,
-  revealMemberAtom,
   type HubEntry,
   type HubStep,
-  type HubTarget,
 } from "../../stores/fleetStore";
-import { terminalStatusAtom, termBg } from "../../stores/editorStore";
 import { settingsAtom } from "../../stores/directoryStore";
 import { Results } from "../SwitchResults";
-import { boltCommandsAtom, cancelJobAtom, continueApprovalAtom, isScript, replyBoltAtom, submitBoltAtom } from "../../stores/boltCommandStore";
-import { matchCommand, parseScript } from "../../services/boltCommands/types";
-import { paint, ScriptEditor, PREFIX_COLORS } from "./ScriptEditor";
-import { KIND_MARK } from "./useMentionPicker";
+import { cancelJobAtom, continueApprovalAtom, isScript, replyBoltAtom } from "../../stores/boltCommandStore";
+import { paint, PREFIX_COLORS } from "../Editor/ScriptEditor";
 
 type Job = Extract<HubEntry, { kind: "job" }>;
 type Status = HubStep["status"] | Job["status"];
@@ -408,166 +400,6 @@ export const PostCard: React.FC<{ entry: Extract<HubEntry, { kind: "say" | "ask"
             {entry.text}
           </div>
         )}
-      </div>
-    </div>
-  );
-};
-
-const TargetRow: React.FC<{ target: HubTarget }> = ({ target }) => {
-  const member = target.members[0];
-  const info = useAtomValue(terminalStatusAtom)[member?.sessionId ?? ""];
-  const reveal = useSetAtom(revealMemberAtom);
-  const openable = target.kind !== "group" && !!member;
-  return (
-    <div
-      className={`flex items-center gap-1.5 min-w-0 py-1 rounded-lg ${target.kind === "terminal" ? "pl-4 pr-1" : "px-1.5"} ${openable ? "cursor-pointer hover:bg-white/10" : ""}`}
-      title={openable ? `Open ${target.label} — ${target.detail}` : `${target.label} — ${target.detail}`}
-      onClick={() => openable && reveal({ cwd: member.cwd, sessionId: member.sessionId })}
-    >
-      {target.kind === "group" ? (
-        <span className="flex-shrink-0 text-[9px]" style={{ color: FAINT }}>
-          {KIND_MARK.group}
-        </span>
-      ) : (
-        <span
-          className={`flex-shrink-0 rounded-full ${info?.needsInput ? "terminal-needs-input" : ""}`}
-          style={{
-            width: 6,
-            height: 6,
-            background: member?.sessionId ? termBg(info?.status ?? "idle") : "transparent",
-            border: member?.sessionId ? "1px solid rgba(255,255,255,0.6)" : `1px dashed ${FAINT}`,
-          }}
-        />
-      )}
-      <span className="text-[11px] truncate font-medium" style={{ color: FG }}>
-        @{target.handle}
-      </span>
-      <span className="text-[10px] truncate min-w-0" style={{ color: FAINT }}>
-        {target.detail}
-      </span>
-    </div>
-  );
-};
-
-export const FleetPage: React.FC<{ visible: boolean }> = ({ visible }) => {
-  const thread = useAtomValue(hubThreadAtom);
-  const targets = useAtomValue(hubTargetsAtom);
-  const commands = useAtomValue(boltCommandsAtom);
-  const submit = useSetAtom(submitBoltAtom);
-  const reveal = useSetAtom(revealMemberAtom);
-  const [text, setText] = useState("");
-  const logRef = useRef<HTMLDivElement>(null);
-  const now = useNow(visible && thread.some((e) => e.kind === "job" && e.status === "running"));
-
-  const handles = useMemo(() => targets.map((t) => t.handle), [targets]);
-  const handleOf = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const t of targets) for (const mem of t.members) if (mem.sessionId) m.set(mem.sessionId, t.handle);
-    return m;
-  }, [targets]);
-  const byHandle = useMemo(() => new Map(targets.map((t) => [t.handle, t])), [targets]);
-  const keywords = commands
-    .filter((c) => c.keyword)
-    .map((c) => ({ keyword: c.keyword, hint: [c.name, c.targets.map((s) => `@${s}`).join(" ")].filter(Boolean).join(" · ") }));
-
-  const hint = (() => {
-    const t = text.trim();
-    if (!t) return { say: "@handle to post · a keyword to run a command · # for a script", ok: false };
-    if (isScript(t)) {
-      const { nodes, errors } = parseScript(t);
-      if (errors[0]) return { say: `line ${errors[0].line}: ${errors[0].message}`, ok: false };
-      return { say: `script · ${nodes.length} node${nodes.length === 1 ? "" : "s"}`, ok: true };
-    }
-    const run = matchCommand(t, commands, handles);
-    if (run) return { say: `runs ${run.command.keyword} · ${run.command.targets.map((s) => `${s}=${run.bound[s] ? `@${run.bound[s]}` : "?"}`).join(" ")}`, ok: true };
-    const plan = parsePost(t, handles);
-    if (!plan.to) return { say: "address it with @handle", ok: false };
-    const refs = plan.refs.length ? ` · hub asks ${plan.refs.map((r) => `@${r}`).join(", ")}` : "";
-    const starts = plan.tos.some((h) => !byHandle.get(h)?.members[0]?.sessionId) ? " · starts a terminal" : "";
-    return { say: `to ${plan.tos.map((h) => `@${h}`).join(", ")}${refs}${starts}`, ok: true };
-  })();
-
-  useEffect(() => {
-    const el = logRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [thread.length]);
-
-  const post = () => {
-    const body = text.trim();
-    if (!body || !hint.ok) return;
-    setText("");
-    void submit(body);
-  };
-
-  return (
-    <div className="absolute inset-0 flex" style={{ display: visible ? "flex" : "none", background: "var(--theme-bg)", color: FG }}>
-      <div className="flex-1 flex flex-col min-w-0 items-center">
-        <div ref={logRef} className="flex-1 min-h-0 w-full overflow-y-auto">
-          <div className="mx-auto w-full max-w-[720px] px-4 py-5 flex flex-col gap-3">
-            {thread.length === 0 && (
-              <div className="rounded-2xl px-4 py-3 text-xs leading-5" style={{ background: PANEL, color: MUTED }}>
-                Address a group, a workspace or one terminal with @handle. Name a second one in the same post and the hub asks it for you. Start with a
-                Bolt command&apos;s keyword to run it, or with # to run a script.
-              </div>
-            )}
-            {thread.map((e) =>
-              e.kind === "job" ? (
-                <JobCard key={e.id} entry={e} now={now} />
-              ) : e.kind === "result" ? (
-                <ResultCard key={e.id} entry={e} />
-              ) : e.kind === "choice" ? (
-                <ChoiceCard key={e.id} entry={e} />
-              ) : e.kind === "finder" ? (
-                <FinderCard key={e.id} entry={e} />
-              ) : e.kind === "spawn" ? (
-                <button
-                  key={e.id}
-                  onClick={() => reveal({ cwd: e.cwd, sessionId: e.sessionId })}
-                  className="self-start flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] cursor-pointer hover:bg-white/20"
-                  style={{ background: "rgba(255,255,255,0.12)", color: MUTED }}
-                >
-                  <TerminalIcon size={12} weight="bold" />
-                  started a terminal in <span className="font-medium" style={{ color: FG }}>@{e.handle}</span> — open it
-                </button>
-              ) : (
-                <PostCard key={e.id} entry={e} handle={handleOf.get(e.from)} />
-              ),
-            )}
-          </div>
-        </div>
-
-        <div className="w-full flex-shrink-0 px-4 pb-4">
-          <div className="mx-auto w-full max-w-[720px] rounded-2xl p-2" style={{ background: PANEL }}>
-            <ScriptEditor
-              value={text}
-              onChange={setText}
-              targets={[]}
-              keywords={keywords}
-              onEnter={post}
-              showErrors={false}
-              minHeight={44}
-              placeholder="@handle …, a command keyword, or #script"
-              boxStyle={{ background: "transparent" }}
-              fg={FG}
-              nodeColor={PREFIX_COLORS["#"]}
-              menuUp
-            />
-            <div className="px-2 pt-1 text-[10px]" style={{ color: hint.ok || !text.trim() ? FAINT : "var(--theme-error, #f87171)" }}>
-              {hint.say}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex-shrink-0 overflow-y-auto py-4 pr-3" style={{ width: 220 }}>
-        <div className="rounded-2xl p-2 flex flex-col gap-0.5" style={{ background: PANEL }}>
-          <span className="px-1.5 pb-1 text-[10px] uppercase tracking-wide font-semibold" style={{ color: FAINT }}>
-            {targets.length} addressable
-          </span>
-          {targets.map((t) => (
-            <TargetRow key={t.handle} target={t} />
-          ))}
-        </div>
       </div>
     </div>
   );

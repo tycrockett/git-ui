@@ -290,7 +290,7 @@ function App() {
           setTerminalStatus(status);
         }
 
-        // Here rather than in FleetPage: a terminal blocking while another workspace is up
+        // Here rather than in a hub view: a terminal blocking while another workspace is up
         // still has to reach the hub.
         void ingestAsks();
 
@@ -883,13 +883,10 @@ function App() {
               currentBranch={gitStatus.branches?.current}
               branches={gitStatus.branches?.list || []}
               branchesLoading={branchesLoading}
-              prUrl={pr?.url}
-              prLoading={prLoading}
               locStats={gitStatus.locStats}
               onBranchSelect={(branch: string) =>
                 wrappedSubmit(`go ${branch}`, setCmd)
               }
-              onRunCommand={(cmd: string) => wrappedSubmit(cmd, setCmd)}
               resultsOpen={resultsOpen}
               onResultsOpen={() => setResultsOpen(true)}
               onResultsClose={() => setResultsOpen(false)}

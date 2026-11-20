@@ -159,8 +159,6 @@ export const DEFAULT_KEYBINDINGS: KeyBinding[] = [
   { key: "ctrl+'", command: "panes.activate" },
   { key: "cmd+;", command: "bolt.palette" },
   { key: "ctrl+;", command: "bolt.palette" },
-  { key: "cmd+shift+:", command: "bolt.board" },
-  { key: "ctrl+shift+:", command: "bolt.board" },
   { key: "cmd+t", command: "terminal.toggleGraph" },
   { key: "ctrl+t", command: "terminal.toggleGraph" },
   { key: "cmd+`",  command: "editor.openTerminal" },
@@ -284,15 +282,9 @@ export function createCommandHandlers(deps: {
     "hints.activate": () => {
       store.set(activateHintsAtom);
     },
-    "hints.bolt": () => {
-      store.set(activateHintsAtom, ["bolt-node", "bolt", "bolt-card", "overlay"]);
-    },
     "terminal.toggleGraph": () => {
       const focused = store.get(focusedTerminalAtom);
       if (focused) store.set(toggleGraphAtom, focused);
-    },
-    "bolt.board": () => {
-      store.set(enterFleetAtom, "fleet");
     },
     "bolt.compose": () => {
       const directory = settingsRef.current?.directory;

@@ -3,7 +3,7 @@ import { useAtomValue, useSetAtom } from "jotai";
 import { claudePidOf, terminalStatusAtom } from "../stores/editorStore";
 import { applyTailEventsAtom, resetTranscriptAtom } from "../stores/transcriptStore";
 
-// Every claude terminal is tailed from here, not from its panel, so the Transcripts page sees sessions whose panel is closed.
+// Every claude terminal is tailed from here, not from its panel, so a panel opened later still shows the session from its start.
 // Claude's transcripts only: other agents have no tail to read.
 export function useTranscriptTails() {
   const status = useAtomValue(terminalStatusAtom);

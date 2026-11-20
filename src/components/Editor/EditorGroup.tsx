@@ -31,17 +31,13 @@ import { JobCards } from "./JobCards";
 import { TerminalMenu } from "./TerminalMenu";
 import { SettingsTab } from "./SettingsTab";
 import { RepoConfigTab } from "./RepoConfigTab";
-import { DebugTab } from "./DebugTab";
 import { ImageTab } from "./ImageTab";
 import { ChangesTab } from "./ChangesTab";
-import { BoltTab } from "./BoltTab";
 import { BoltManagerPage } from "./BoltManagerPage";
 import { WebTab } from "./WebTab";
-import { FleetPage } from "./FleetPage";
-import { TranscriptsPage } from "./TranscriptsPage";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { ErrorBoundary } from "../ErrorBoundary";
-import { FloppyDisk, X, Terminal, GearSix, Bug, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Graph as GraphIcon, Globe, Link as LinkIcon } from "@phosphor-icons/react";
+import { FloppyDisk, X, Terminal, GearSix, FileImage, GitDiff as GitDiffIcon, ArrowClockwise, Globe, Link as LinkIcon } from "@phosphor-icons/react";
 
 // GitHub PR/compare URLs read better as "PR #412" than as a 90-char path.
 export const webTabLabel = (url: string) => {
@@ -63,9 +59,7 @@ export const webTabLabel = (url: string) => {
 // a theme role, and must stay clear of termBg's amber/accent/green.
 export const PANEL_ICONS: Record<PanelMode, { Icon: typeof GearSix; color: string }> = {
   settings: { Icon: GearSix, color: "#94a3b8" },
-  debug: { Icon: Bug, color: "#fb7185" },
   changes: { Icon: GitDiffIcon, color: "#c084fc" },
-  bolt: { Icon: GraphIcon, color: "#2dd4bf" },
   image: { Icon: FileImage, color: "#f472b6" },
   repoConfig: { Icon: LinkIcon, color: "#60a5fa" },
 };
@@ -313,12 +307,8 @@ export function EditorGroup({ group, isActive, joinsLeft, isLast }: EditorGroupP
                 ? `Diff: ${fileName}`
                 : tab.mode === "terminal"
                   ? `Terminal: ${fileName}`
-                  : tab.mode === "fleet"
-                    ? "Board"
-                    : tab.mode === "boltManager"
-                      ? "Scripts"
-                    : tab.mode === "transcripts"
-                      ? "Transcripts"
+                  : tab.mode === "boltManager"
+                    ? "Scripts"
                     : tab.mode === "web"
                       ? webTabLabel(tab.url || "")
                       : isPanelMode(tab.mode)
@@ -531,7 +521,6 @@ export function EditorGroup({ group, isActive, joinsLeft, isLast }: EditorGroupP
         />
         <ErrorBoundary>
           {activeTab?.mode === "settings" && <SettingsTab />}
-          {activeTab?.mode === "debug" && <DebugTab />}
           {activeTab?.mode === "changes" && <ChangesTab />}
           {activeTab?.mode === "repoConfig" && <RepoConfigTab />}
           {activeTab?.mode === "image" && <ImageTab tab={activeTab} />}
@@ -545,31 +534,13 @@ export function EditorGroup({ group, isActive, joinsLeft, isLast }: EditorGroupP
                 groupActive={isActive}
               />
             ))}
-          {/* Always mounted like Monaco/terminals — unmounting a webview destroys
-              its guest page, so a tab switch would reload GitHub and wipe history. */}
-          {/* Always mounted: the canvas holds a live React Flow instance and a session
-              poll, and unmounting would clear the selection the CLI is showing. */}
-          {group.tabs
-            .filter((tab) => tab.mode === "bolt")
-            .map((tab) => (
-              <BoltTab key={tab.id} visible={activeTab?.id === tab.id} groupActive={isActive} />
-            ))}
           {group.tabs
             .filter((tab) => tab.mode === "boltManager")
             .map((tab) => (
               <BoltManagerPage key={tab.id} visible={activeTab?.id === tab.id} />
             ))}
-          {group.tabs
-            .filter((tab) => tab.mode === "transcripts")
-            .map((tab) => (
-              <TranscriptsPage key={tab.id} visible={activeTab?.id === tab.id} />
-            ))}
-          {/* Always mounted: a remount would re-parent the borrowed xterms and drop the chat. */}
-          {group.tabs
-            .filter((tab) => tab.mode === "fleet")
-            .map((tab) => (
-              <FleetPage key={tab.id} visible={activeTab?.id === tab.id} />
-            ))}
+          {/* Always mounted like Monaco/terminals — unmounting a webview destroys
+              its guest page, so a tab switch would reload GitHub and wipe history. */}
           {group.tabs
             .filter((tab) => tab.mode === "web")
             .map((tab) => (
@@ -588,12 +559,8 @@ export function EditorGroup({ group, isActive, joinsLeft, isLast }: EditorGroupP
                   visible={visible}
                   joinsLeft={joinsLeft}
                   joinsRight={!isLast}
-                  below={
-                    <>
-                      <JobCards termId={tab.terminalSessionId!} visible={visible} />
-                      <NotesStrip termId={tab.terminalSessionId!} cwd={tab.filePath} />
-                    </>
-                  }
+                  beside={<JobCards termId={tab.terminalSessionId!} visible={visible} />}
+                  below={<NotesStrip termId={tab.terminalSessionId!} cwd={tab.filePath} />}
                 >
                   <TerminalTab
                     sessionId={tab.terminalSessionId!}

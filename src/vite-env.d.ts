@@ -153,13 +153,6 @@ interface Window {
     detect: (command: string) => Promise<{ available: boolean; path: string }>;
     onNotification: (callback: (data: { serverId: string; method: string; params: any }) => void) => () => void;
   };
-  dap: {
-    start: (sessionId: string, command: string, args: string[], cwd: string) => Promise<{ success: boolean }>;
-    request: (sessionId: string, command: string, args: any) => Promise<any>;
-    stop: (sessionId: string) => Promise<{ success: boolean }>;
-    onEvent: (callback: (data: { sessionId: string; event: string; body: any }) => void) => () => void;
-    onOutput: (callback: (data: { sessionId: string; output: string; category: string }) => void) => () => void;
-  };
   git: {
     stagePatch: (patch: string, cwd: string) => Promise<{ success: boolean }>;
   };
