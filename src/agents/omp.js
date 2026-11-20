@@ -157,3 +157,178 @@ export async function info(_pid, tty) {
   cache.set(file, { mtimeMs: st.mtimeMs, size: st.size, info: result, prompt });
   return result;
 }
+
+// Background jobs and subagents of one omp session, for the cards under its terminal.
+// Subagents write their own transcript beside the session: <session>/<AgentId>.jsonl, closed
+// by a `session_exit` record. Async bash/eval jobs live only in the session jsonl: the tool
+// result that backgrounded them (details.async.state "running") and the `async-result`
+// message that delivered them. A running bash job's output is in omp's memory, not on disk,
+// so its card shows the command until the result lands.
+const SESSIONS_DIR = path.join(os.homedir(), ".omp", "agent", "sessions");
+// How long a settled job keeps its card.
+const LINGER_MS = 2 * 60_000;
+// Cards show a tail; the IPC payload is rebuilt every poll.
+const MAX_EVENTS = 60;
+const MAX_OUTPUT = 4000;
+const ASYNC_TOOLS = new Set(["bash", "eval"]);
+const FOLLOWER_TTL_MS = 10 * 60_000;
+
+// A jsonl read from where the last poll stopped, folded into `state` record by record. Line 1
+// (the title) is rewritten in place at the same size, so growth is all there is to read; a
+// shrink means the file was rewritten. Bytes, not strings, across reads: a chunk can end
+// inside a multibyte character.
+const followers = new Map(); // path → { offset, rest, state, usedAt }
+
+async function follow(file, init, apply) {
+  const st = await fs.stat(file);
+  let f = followers.get(file);
+  if (!f || st.size < f.offset) {
+    f = { offset: 0, rest: Buffer.alloc(0), state: init(), usedAt: 0 };
+    followers.set(file, f);
+  }
+  f.usedAt = Date.now();
+  if (st.size === f.offset) return f.state;
+  const fh = await fs.open(file, "r");
+  let buf;
+  try {
+    buf = Buffer.alloc(st.size - f.offset);
+    const { bytesRead } = await fh.read(buf, 0, buf.length, f.offset);
+    buf = buf.subarray(0, bytesRead);
+  } finally {
+    await fh.close();
+  }
+  f.offset += buf.length;
+  const all = f.rest.length ? Buffer.concat([f.rest, buf]) : buf;
+  const cut = all.lastIndexOf(10);
+  f.rest = Buffer.from(all.subarray(cut + 1));
+  if (cut >= 0) {
+    for (const line of all.toString("utf8", 0, cut).split("\n")) {
+      const rec = parse(line);
+      if (rec) apply(f.state, rec);
+    }
+  }
+  return f.state;
+}
+
+const newSession = () => ({ calls: new Map(), jobs: new Map(), agentEnds: new Map(), exitAt: 0 });
+
+function textOf(content) {
+  if (typeof content === "string") return content;
+  return Array.isArray(content) ? content.filter((b) => b?.type === "text").map((b) => b.text).join("\n") : "";
+}
+
+// The job's own output, without omp's delivery wrapper: a single delivery opens with a
+// "Background job … has completed. / Resume your work …" preamble; a batch holds each job
+// under a one-line `── Job <id> (…) ──` heading.
+function jobOutput(content, id) {
+  let text = textOf(content);
+  const at = text.indexOf(`── Job ${id} `);
+  if (at >= 0) {
+    const start = text.indexOf("\n", at) + 1;
+    const next = start ? text.indexOf("\n── Job ", start) : -1;
+    text = start ? text.slice(start, next < 0 ? undefined : next) : "";
+  } else {
+    text = text.replace(/^[\s\S]*?Resume your work using the results? below\.\n/, "");
+  }
+  text = text.replace(/^<\/?system-notice>$/gm, "").trim();
+  return text.length > MAX_OUTPUT ? "…" + text.slice(-MAX_OUTPUT) : text;
+}
+
+function applySession(s, rec) {
+  const at = Date.parse(rec.timestamp) || 0;
+  const msg = rec.type === "message" ? rec.message : null;
+  if (msg?.role === "assistant") {
+    for (const b of msg.content || []) if (b?.type === "toolCall" && ASYNC_TOOLS.has(b.name)) s.calls.set(b.id, b);
+  } else if (msg?.role === "toolResult") {
+    const call = s.calls.get(msg.toolCallId);
+    s.calls.delete(msg.toolCallId);
+    const a = msg.details?.async;
+    if (!call || a?.state !== "running" || !a.jobId) return;
+    const args = call.arguments || {};
+    const command = String((call.name === "bash" ? args.command : args.code) ?? "");
+    s.jobs.set(a.jobId, {
+      id: a.jobId,
+      kind: call.name,
+      label: args.i || args.title || command.split("\n", 1)[0] || a.jobId,
+      status: "running",
+      startedAt: at,
+      endedAt: null,
+      command,
+      output: null,
+    });
+  } else if (rec.type === "custom_message" && rec.customType === "async-result") {
+    for (const j of rec.details?.jobs || []) {
+      const job = s.jobs.get(j.jobId);
+      if (job) Object.assign(job, { status: j.status || "completed", endedAt: at, output: jobOutput(rec.content, j.jobId) });
+      else if (j.type === "task") s.agentEnds.set(j.jobId, j.status || "completed");
+    }
+  } else if (rec.type === "custom" && rec.customType === "session_exit") {
+    // omp exiting takes its jobs with it; a resumed session starts with none.
+    s.exitAt = at;
+    for (const job of s.jobs.values()) if (job.status === "running") Object.assign(job, { status: "lost", endedAt: at });
+  }
+}
+
+const newAgent = () => ({ startedAt: 0, lastAt: 0, exitAt: 0, events: [] });
+
+function applyAgent(s, rec) {
+  const at = Date.parse(rec.timestamp) || 0;
+  if (at) s.lastAt = at;
+  if (rec.type === "session") s.startedAt = at;
+  else if (rec.type === "custom" && rec.customType === "session_exit") s.exitAt = at;
+  else if (rec.type === "message") {
+    const m = rec.message;
+    // The first user message is the assignment; later ones are steering.
+    if (m?.role === "user") {
+      const p = promptOf(m);
+      if (p) s.events.push({ kind: s.events.length ? "user" : "task", text: p.slice(0, 400) });
+    } else if (m?.role === "assistant") {
+      for (const b of m.content || []) {
+        if (b?.type === "text" && b.text?.trim()) s.events.push({ kind: "text", text: b.text.trim().slice(0, 400) });
+        else if (b?.type === "toolCall") s.events.push({ kind: "tool", tool: b.name, text: b.arguments?.i || "" });
+      }
+    }
+    if (s.events.length > MAX_EVENTS) s.events.splice(0, s.events.length - MAX_EVENTS);
+  }
+}
+
+export async function jobs(file) {
+  const resolved = path.resolve(String(file || ""));
+  if (!resolved.startsWith(SESSIONS_DIR + path.sep) || !resolved.endsWith(".jsonl")) return [];
+  const now = Date.now();
+  let s;
+  try {
+    s = await follow(resolved, newSession, applySession);
+  } catch {
+    return [];
+  }
+  const dir = resolved.slice(0, -".jsonl".length);
+  let names = [];
+  try {
+    names = (await fs.readdir(dir)).filter((n) => n.endsWith(".jsonl") && n !== "changes.jsonl");
+  } catch {}
+  const agents = await Promise.all(
+    names.map(async (n) => {
+      try {
+        return { id: n.slice(0, -".jsonl".length), a: await follow(path.join(dir, n), newAgent, applyAgent) };
+      } catch {
+        return null;
+      }
+    }),
+  );
+
+  const out = [...s.jobs.values()].map((j) => ({ ...j }));
+  for (const it of agents) {
+    if (!it) continue;
+    const { id, a } = it;
+    // No exit record, but quiet since omp itself exited: killed with it.
+    const status = a.exitAt ? s.agentEnds.get(id) ?? "completed" : a.lastAt && a.lastAt < s.exitAt ? "lost" : "running";
+    const endedAt = a.exitAt || (status === "lost" ? a.lastAt : null);
+    out.push({ id, kind: "agent", label: id, status, startedAt: a.startedAt || a.lastAt, endedAt, events: a.events.slice() });
+  }
+
+  for (const [f, v] of followers) if (now - v.usedAt > FOLLOWER_TTL_MS) followers.delete(f);
+  return out
+    .filter((j) => j.status === "running" || (j.endedAt && now - j.endedAt < LINGER_MS))
+    .sort((x, y) => x.startedAt - y.startedAt);
+}

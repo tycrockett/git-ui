@@ -58,7 +58,7 @@ import { recordUsage } from "./aiUsage.js";
 import { tailTranscript, transcriptFile } from "./claudeTranscript.js";
 import { agentById, agentFor } from "./agents/index.js";
 import { CLAUDE_SESSIONS_DIR, claudeRegistry, transcriptLabel } from "./agents/claude.js";
-import { installIdeExtension } from "./agents/omp.js";
+import { installIdeExtension, jobs as ompJobs } from "./agents/omp.js";
 
 // ---- PTY daemon client ---------------------------------------------
 
@@ -1030,6 +1030,17 @@ ipcMain.handle("agents:prompts", async (_event, { agent, pid }) => {
   try {
     const ps = await spawnOff("ps", ["-o", "tty=", "-p", String(pid)], { shell: false });
     return await adapter.prompts(pid, ps.code === 0 ? String(ps.stdout).trim() : null);
+  } catch {
+    return [];
+  }
+});
+
+// The subagents and background jobs of the omp session at `session` (a terminal's agentResume),
+// for the cards under that terminal. Polled while the terminal shows; each poll reads only what
+// the session files grew by.
+ipcMain.handle("agents:omp-jobs", async (_event, { session }) => {
+  try {
+    return await ompJobs(session);
   } catch {
     return [];
   }

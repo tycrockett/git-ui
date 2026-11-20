@@ -63,38 +63,63 @@ export const refreshGroupMemoriesAtom = atom(null, async (get, set) => {
 
 // omp appends this file from its cwd to its system prompt on every start, resume
 // included, so every omp opened in the home is the group session, however it was
-// launched. Excluded from git, or a commit would carry it into every member.
-const HOME_PROMPT = ".omp/APPEND_SYSTEM.md";
+// launched, and every omp opened in a member can save the group's memories. Excluded
+// from git, or a commit would carry it into every member.
+const OMP_PROMPT = ".omp/APPEND_SYSTEM.md";
 
-async function writeHomePrompt(homePath: string, prompt: string): Promise<void> {
-  if (await gitCommand(["ls-files", "--", HOME_PROMPT], homePath))
-    throw new Error(`${homePath} tracks its own ${HOME_PROMPT}; a group session would overwrite it`);
-  // Worktrees share the common dir's exclude, which is fine: only a home has the file.
-  const raw = await gitCommand(["rev-parse", "--git-path", "info/exclude"], homePath);
-  const exclude = raw.startsWith("/") ? raw : `${homePath}/${raw}`;
+async function writeOmpPrompt(path: string, prompt: string): Promise<void> {
+  if (await gitCommand(["ls-files", "--", OMP_PROMPT], path))
+    throw new Error(`${path} tracks its own ${OMP_PROMPT}; the group's would overwrite it`);
+  // Worktrees share the common dir's exclude, which is fine: the pattern only hides the
+  // file where Bolt wrote one.
+  const raw = await gitCommand(["rev-parse", "--git-path", "info/exclude"], path);
+  const exclude = raw.startsWith("/") ? raw : `${path}/${raw}`;
   const current: string = await window.file.read(exclude).catch(() => "");
-  if (!current.split("\n").includes(`/${HOME_PROMPT}`)) {
+  if (!current.split("\n").includes(`/${OMP_PROMPT}`)) {
     await window.file.mkdir(exclude.slice(0, exclude.lastIndexOf("/")));
-    await window.file.write(exclude, `${current}${current && !current.endsWith("\n") ? "\n" : ""}/${HOME_PROMPT}\n`);
+    await window.file.write(exclude, `${current}${current && !current.endsWith("\n") ? "\n" : ""}/${OMP_PROMPT}\n`);
   }
-  await window.file.mkdir(`${homePath}/.omp`);
-  await window.file.write(`${homePath}/${HOME_PROMPT}`, prompt);
+  await window.file.mkdir(`${path}/.omp`);
+  await window.file.write(`${path}/${OMP_PROMPT}`, prompt);
+}
+
+async function removeOmpPrompt(path: string): Promise<void> {
+  await window.file.delete(`${path}/${OMP_PROMPT}`);
+  const left = await window.file.readdir(`${path}/.omp`).catch(() => null);
+  if (left && left.length === 0) await window.file.delete(`${path}/.omp`);
 }
 
 // Removing a group takes its memories with it, and its former home stops making every
 // omp opened there the group session.
 export async function deleteGroupSessionData(homePath: string): Promise<void> {
   await window.file.delete(await groupSessionDir(homePath));
-  await window.file.delete(`${homePath}/${HOME_PROMPT}`);
-  const left = await window.file.readdir(`${homePath}/.omp`).catch(() => null);
-  if (left && left.length === 0) await window.file.delete(`${homePath}/.omp`);
+  await removeOmpPrompt(homePath);
+}
+
+async function readMemories(homePath: string): Promise<{ name: string; body: string }[]> {
+  const listed = await listMemories(homePath);
+  return Promise.all(
+    listed.map(async (m) => ({ name: m.name, body: await window.file.read(m.path).catch((): string => "") })),
+  );
+}
+
+// Shared by the home's prompt and every member's. The memories are a snapshot from the
+// last time Bolt wrote the prompt; several sessions share the folder, so it is the authority.
+function groupMemoriesSection(memoriesDir: string, memories: { name: string; body: string }[]): string {
+  return [
+    `# Group memories`,
+    `${memoriesDir} is this group's memory. It outlives your session, every session of this group is given it, and it is deleted when the group is. Facts about this group go there, not in any global or per-repo memory.`,
+    `Save a memory when you learn something a later session of this group would need: a decision and why, a convention, which member owns what, the state of the sync, anything the user asks you to remember. Each memory is its own file in that folder: the file name is a short title the user sees on a tile in Bolt (a few words, ending in .md, no slashes), and the body is the memory, a few lines at most. Create the folder if it does not exist. Update a memory by editing its file, forget one by deleting it. Other sessions write there too: list the folder and read a file before relying on it, and never overwrite a file another session wrote without reading it first.`,
+    memories.length
+      ? `A snapshot of it, which may be behind the folder:\n\n${memories.map((m) => `## ${m.name}\n${m.body.trim()}`).join("\n\n")}`
+      : `It was empty when this prompt was written.`,
+  ].join("\n\n");
 }
 
 // Names the home path rather than leaning on the group name alone: a rename moves the
 // tab's group, and the path is how it finds itself. Membership is described by rule
 // (a member's mainRepoPath against `repo`), not listed, since it changes without this
-// file being rewritten. The memories are a snapshot from the last time Bolt wrote
-// this; several sessions share the folder, so it is the authority.
+// file being rewritten.
 export function groupSessionPrompt(
   group: string,
   path: string,
@@ -111,16 +136,9 @@ export function groupSessionPrompt(
       `Branch members have mainRepoPath ${repo}, the same repo as you. You write the shared code on the group branch and keep their branches in sync with it: merge the group branch into branch members that fall behind, and bring a branch member's work into the group branch when the user asks, resolving conflicts yourself.`,
       `Outside members have any other mainRepoPath. There is no shared branch with them: never merge, rebase or cherry-pick between repos. Coordinate them instead: follow their status through getWorkspaceTabs, edit files in an outside member's worktree path when the user asks, and talk to their terminals with sendToTerminals or a board. The contracts shared between the repos (API types, request and response shapes, error codes) are yours to keep consistent: a change on one side of one is not done until the other side matches.`,
       `Shape the group with Bolt's tools: createWorktrees with that group adds tabs, setTabGroup moves tabs in or out, closeTabs closes tabs (their worktrees stay on disk).`,
-      `A member whose terminal is working or agent has another session in it: ask before committing, merging or checking out there, and before sending its terminal anything. Never push unless the user asks. Never commit ${HOME_PROMPT}.`,
+      `A member whose terminal is working or agent has another session in it: ask before committing, merging or checking out there, and before sending its terminal anything. Never push unless the user asks. Never commit ${OMP_PROMPT}.`,
     ].join(" "),
-    [
-      `# Group memories`,
-      `${memoriesDir} is this group's memory. It outlives your session, every session of this group is given it, and it is deleted when the group is. Facts about this group go there, not in any global or per-repo memory.`,
-      `Save a memory when you learn something a later session of this group would need: a decision and why, a convention, which member owns what, the state of the sync, anything the user asks you to remember. Each memory is its own file in that folder: the file name is a short title the user sees on a tile in Bolt (a few words, ending in .md, no slashes), and the body is the memory, a few lines at most. Create the folder if it does not exist. Update a memory by editing its file, forget one by deleting it. Other sessions write there too: list the folder and read a file before relying on it, and never overwrite a file another session wrote without reading it first.`,
-      memories.length
-        ? `A snapshot of it, which may be behind the folder:\n\n${memories.map((m) => `## ${m.name}\n${m.body.trim()}`).join("\n\n")}`
-        : `It was empty when this prompt was written.`,
-    ].join("\n\n"),
+    groupMemoriesSection(memoriesDir, memories),
   ].join("\n\n");
 }
 
@@ -148,16 +166,67 @@ async function resolveHome(group: string, members: Tab[]): Promise<{ path: strin
 // change — so a home made by an older build, or a renamed group, is current before
 // anything is opened there, and a plain `o` in the home is a group session.
 export async function refreshGroupHome(group: string, path: string, branch?: string): Promise<void> {
-  const [memoriesDir, listed, onBranch, context] = await Promise.all([
+  const [memoriesDir, memories, onBranch, context] = await Promise.all([
     groupMemoriesDir(path),
-    listMemories(path),
+    readMemories(path),
     branch ?? getCurrentBranch(path),
     getWorktreeContext(path),
   ]);
-  const memories = await Promise.all(
-    listed.map(async (m) => ({ name: m.name, body: await window.file.read(m.path).catch((): string => "") })),
-  );
-  await writeHomePrompt(path, groupSessionPrompt(group, path, onBranch, context.mainRepoPath, memoriesDir, memories));
+  await writeOmpPrompt(path, groupSessionPrompt(group, path, onBranch, context.mainRepoPath, memoriesDir, memories));
+}
+
+// A member's prompt opens with this line. Bolt rewrites or deletes only a member prompt
+// that carries it, so a worktree's own untracked APPEND_SYSTEM.md is never touched.
+const MEMBER_MARK = "<!-- Bolt group member prompt: rewritten by Bolt, deleted when this tab leaves the group -->";
+
+// A member is not the group session: it gets the memories, and is told the group branch
+// and the syncing belong to the home.
+function groupMemberPrompt(
+  group: string,
+  path: string,
+  homePath: string,
+  memoriesDir: string,
+  memories: { name: string; body: string }[],
+): string {
+  return [
+    MEMBER_MARK,
+    `You are working in a member of the Bolt workspace group "${group}": your worktree ${path} is one slice of the group's work. The group's session runs in its home worktree ${homePath}; the group branch, merging between members and keeping them in sync are its job, not yours, unless the user asks. Never commit ${OMP_PROMPT}.`,
+    groupMemoriesSection(memoriesDir, memories),
+  ].join("\n\n");
+}
+
+export type GroupMember = { group: string; homePath: string; path: string };
+
+async function writeMemberPrompt({ group, homePath, path }: GroupMember): Promise<void> {
+  const current: string | null = await window.file.read(`${path}/${OMP_PROMPT}`).catch(() => null);
+  if (current !== null && !current.startsWith(MEMBER_MARK))
+    throw new Error(`${path} has its own ${OMP_PROMPT}; not replacing it with the group's`);
+  const [memoriesDir, memories] = await Promise.all([groupMemoriesDir(homePath), readMemories(homePath)]);
+  await writeOmpPrompt(path, groupMemberPrompt(group, path, homePath, memoriesDir, memories));
+}
+
+async function clearMemberPrompt(path: string): Promise<void> {
+  const current: string | null = await window.file.read(`${path}/${OMP_PROMPT}`).catch(() => null);
+  if (current?.startsWith(MEMBER_MARK)) await removeOmpPrompt(path);
+}
+
+// Serialized, so a tab that leaves a group and rejoins can't have its delete land after
+// the rewrite. `others` are paths that must not carry a member prompt: Bolt's is removed,
+// anything else is left alone.
+let memberSync: Promise<void> = Promise.resolve();
+export function syncGroupMembers(members: GroupMember[], others: string[]): Promise<void> {
+  const run = async () => {
+    await Promise.all([
+      ...members.map((m) =>
+        writeMemberPrompt(m).catch((err) => console.error(`Group member ${m.path}: memories prompt not written`, err)),
+      ),
+      ...others.map((p) =>
+        clearMemberPrompt(p).catch((err) => console.error(`${p}: stale group member prompt not removed`, err)),
+      ),
+    ]);
+  };
+  memberSync = memberSync.then(run);
+  return memberSync;
 }
 
 export const startGroupSessionAtom = atom(null, async (get, set, group: string): Promise<GroupSession> => {

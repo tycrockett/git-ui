@@ -21,8 +21,8 @@ import {
 import { createCommandRegistry, isNonResultCommand } from "./services/commands";
 import type { CommandResult } from "./types/commands";
 import type { Tab } from "./types/app";
-import { groupHomeOf, regroup } from "./services/workspaces/workspaceActions";
-import { deleteGroupSessionData, refreshGroupHome } from "./stores/groupSessionStore";
+import { groupHomeOf, groupKey, regroup } from "./services/workspaces/workspaceActions";
+import { deleteGroupSessionData, refreshGroupHome, syncGroupMembers, type GroupMember } from "./stores/groupSessionStore";
 
 const normalizeTab = (t: any): Tab =>
   typeof t === "string" ? { name: t.split("/").pop() || t, path: t } : t;
@@ -660,6 +660,30 @@ function App() {
       );
     }
   }, [homeKey]);
+
+  // Every other tab of a group with a home gets the group's memories prompt, so an omp
+  // opened in a member can save memories too. A tab that stops being one (left the
+  // group, closed, or its group lost its home) loses the prompt Bolt wrote there.
+  const groupMembers = useMemo(
+    () =>
+      (settings.tabs || []).map(normalizeTab).flatMap((t): GroupMember[] => {
+        const group = groupKey(t, groups);
+        const home = group && !t.home ? groupHomes[group] : undefined;
+        return group && home ? [{ group, homePath: home.path, path: t.path }] : [];
+      }),
+    [settings.tabs, groups, groupHomes],
+  );
+  const memberKey = groupMembers.map((m) => `${m.group}\0${m.homePath}\0${m.path}`).join("\n");
+  const syncedMemberPaths = useRef<string[]>([]);
+  useEffect(() => {
+    const memberPaths = new Set(groupMembers.map((m) => m.path));
+    const known = [
+      ...syncedMemberPaths.current,
+      ...[...(settings.tabs || []), ...(settings.pinned || [])].map((t) => normalizeTab(t).path),
+    ];
+    syncedMemberPaths.current = [...memberPaths];
+    void syncGroupMembers(groupMembers, [...new Set(known)].filter((p) => !memberPaths.has(p)));
+  }, [memberKey]);
 
   const allTabPaths = useMemo(
     () => [...pinnedDirs, ...normalizedTabs, ...Object.values(groupHomes)].map((t) => t.path),

@@ -5,6 +5,20 @@ declare module "monaco-themes/themes/*.json" {
   export default value;
 }
 
+// One card under an omp terminal: a subagent (its transcript tail) or an async bash/eval job
+// (its command, and its output once delivered). Times are ms.
+type OmpJob = {
+  id: string;
+  kind: "agent" | "bash" | "eval";
+  label: string;
+  status: string; // "running" | "completed" | "failed" | "cancelled" | "lost" | …
+  startedAt: number;
+  endedAt: number | null;
+  events?: Array<{ kind: "task" | "user" | "text" | "tool"; text: string; tool?: string }>;
+  command?: string;
+  output?: string | null;
+};
+
 type PermissionRow = {
   id: string;
   label: string;
@@ -301,6 +315,9 @@ interface Window {
     cancel: (jobId: string) => Promise<{ stopped: boolean }>;
     // Every prompt typed in the agent session `pid` is running, oldest first; [] when unreadable.
     prompts: (agent: string, pid: number) => Promise<string[]>;
+    // The subagents and background jobs of the omp session jsonl `session` that are running or
+    // settled in the last two minutes, oldest first; [] when unreadable.
+    ompJobs: (session: string) => Promise<OmpJob[]>;
     // Raw stream-json records from `claude -p`, plus a synthetic `done`.
     onEvent: (
       callback: (data: { jobId: string; event: any }) => void

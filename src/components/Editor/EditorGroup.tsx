@@ -27,6 +27,7 @@ import { MonacoEditor } from "./MonacoEditor";
 import { TerminalTab } from "./TerminalTab";
 import { TermGraphSplit } from "./TermGraphPanel";
 import { NotesStrip } from "./NotesStrip";
+import { JobCards } from "./JobCards";
 import { TerminalMenu } from "./TerminalMenu";
 import { SettingsTab } from "./SettingsTab";
 import { RepoConfigTab } from "./RepoConfigTab";
@@ -587,7 +588,12 @@ export function EditorGroup({ group, isActive, joinsLeft, isLast }: EditorGroupP
                   visible={visible}
                   joinsLeft={joinsLeft}
                   joinsRight={!isLast}
-                  below={<NotesStrip termId={tab.terminalSessionId!} cwd={tab.filePath} />}
+                  below={
+                    <>
+                      <JobCards termId={tab.terminalSessionId!} visible={visible} />
+                      <NotesStrip termId={tab.terminalSessionId!} cwd={tab.filePath} />
+                    </>
+                  }
                 >
                   <TerminalTab
                     sessionId={tab.terminalSessionId!}
