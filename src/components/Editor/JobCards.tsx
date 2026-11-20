@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAtomValue } from "jotai";
 import { termInfoAtom } from "../../stores/editorStore";
-import { CodeIcon, RobotIcon, TerminalWindowIcon } from "@phosphor-icons/react";
+import { CodeIcon, RobotIcon, TerminalWindowIcon, XIcon } from "@phosphor-icons/react";
 
 const POLL_MS = 1500;
 
@@ -14,10 +14,14 @@ function elapsed(ms: number) {
 // above the notes strip: running ones, and settled ones for two minutes after (main.js
 // agents:omp-jobs decides which). A subagent card is its transcript tail; a bash/eval card is
 // its command, then its output once omp delivers it. Polled only while the terminal shows.
+// The × on a card hides it for as long as this terminal shows this session; the job keeps running.
 export function JobCards({ termId, visible }: { termId: string; visible: boolean }) {
   const info = useAtomValue(termInfoAtom(termId));
   const session = info?.agent === "omp" ? info.agentResume : null;
   const [jobs, setJobs] = useState<OmpJob[]>([]);
+  // Keyed with the start time too: bash job ids (bg_1, …) restart with each omp process.
+  const [hidden, setHidden] = useState<{ session: string | null; keys: Set<string> }>({ session, keys: new Set() });
+  const hiddenKeys = hidden.session === session ? hidden.keys : null;
 
   useEffect(() => {
     if (!session || !visible) return;
@@ -34,17 +38,25 @@ export function JobCards({ termId, visible }: { termId: string; visible: boolean
     };
   }, [session, visible]);
 
-  if (!session || jobs.length === 0) return null;
+  const shown = jobs.filter((j) => !hiddenKeys?.has(`${j.kind}:${j.id}:${j.startedAt}`));
+  if (!session || shown.length === 0) return null;
   return (
     <div className="shrink-0 h-[180px] flex gap-1.5 overflow-x-auto overflow-y-hidden">
-      {jobs.map((j) => (
-        <JobCard key={`${j.kind}:${j.id}`} job={j} />
-      ))}
+      {shown.map((j) => {
+        const key = `${j.kind}:${j.id}:${j.startedAt}`;
+        return (
+          <JobCard
+            key={key}
+            job={j}
+            onRemove={() => setHidden({ session, keys: new Set(hiddenKeys).add(key) })}
+          />
+        );
+      })}
     </div>
   );
 }
 
-function JobCard({ job }: { job: OmpJob }) {
+function JobCard({ job, onRemove }: { job: OmpJob; onRemove: () => void }) {
   const body = useRef<HTMLDivElement>(null);
   // Follows the tail unless the reader scrolled up.
   const pinned = useRef(true);
@@ -81,6 +93,15 @@ function JobCard({ job }: { job: OmpJob }) {
           />
           {running ? time : `${job.status} · ${time}`}
         </span>
+        <button
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onRemove}
+          title="Remove card (the job keeps running)"
+          className="shrink-0 -mr-1 w-4 h-4 rounded flex items-center justify-center cursor-pointer hover:bg-[var(--theme-bg-hover)]"
+          style={{ color: "var(--theme-fg-muted)" }}
+        >
+          <XIcon size={10} weight="bold" />
+        </button>
       </div>
       <div
         ref={body}
