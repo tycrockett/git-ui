@@ -40,7 +40,8 @@ export const toggleSearchPanelAtom = atom(null, (get, set) => {
 // Whether the pinned-workspaces section in the WorkspacesPanel is collapsed.
 export const pinnedCollapsedAtom = atom(false);
 
-// Names of the collapsed tab groups. Not persisted, same as pinned above.
+// Names of the collapsed tab groups. This and every collapse/lock atom below persist
+// to workspace-collapse.json (initCollapseState).
 export const collapsedGroupsAtom = atom<string[]>([]);
 
 // The collapsed groups that also hide the cards drawing a chip list — step two of
@@ -55,7 +56,6 @@ export const chippedCollapsedAtom = atom<string[]>([]);
 export const homeOnlyGroupsAtom = atom<string[]>([]);
 
 // Groups ⌘0 leaves alone: only a click on the group's own header changes them.
-// Not persisted, same as the collapse state it guards.
 export const lockedGroupsAtom = atom<string[]>([]);
 
 export const toggleGroupLockAtom = atom(null, (get, set, name: string) => {
@@ -247,6 +247,67 @@ export const toggleGroupCollapsedAtom = atom(
     set(chippedCollapsedAtom, (prev) => (next === 3 ? [...without(prev), name] : without(prev)));
   },
 );
+
+// --- Persist collapse state ---
+
+// Everything the ⌘0 cycle and the locks read, the in-flight snapshot included, so the
+// cycle's last press after a reload still restores what it closed.
+const collapseStateAtom = atom((get) => ({
+  pinnedCollapsed: get(pinnedCollapsedAtom),
+  pinnedChippedCollapsed: get(pinnedChippedCollapsedAtom),
+  pinnedLocked: get(pinnedLockedAtom),
+  collapsedGroups: get(collapsedGroupsAtom),
+  chippedCollapsed: get(chippedCollapsedAtom),
+  homeOnlyGroups: get(homeOnlyGroupsAtom),
+  lockedGroups: get(lockedGroupsAtom),
+  groupsBeforeCycle: get(groupsBeforeCycleAtom),
+}));
+
+const COLLAPSE_FILE = "workspace-collapse.json";
+let collapseTimer: ReturnType<typeof setTimeout> | undefined;
+let collapseLoaded = false;
+
+export function flushCollapseState() {
+  clearTimeout(collapseTimer);
+  collapseTimer = undefined;
+  // Before the load lands, the atoms still hold defaults that would overwrite the file.
+  if (!collapseLoaded) return;
+  void window.store.write(COLLAPSE_FILE, getDefaultStore().get(collapseStateAtom));
+}
+
+export async function initCollapseState(): Promise<() => void> {
+  const store = getDefaultStore();
+  const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((g) => typeof g === "string") : []);
+  try {
+    const saved = await window.store.read(COLLAPSE_FILE);
+    if (saved) {
+      store.set(pinnedCollapsedAtom, saved.pinnedCollapsed === true);
+      store.set(pinnedChippedCollapsedAtom, saved.pinnedChippedCollapsed === true);
+      store.set(pinnedLockedAtom, saved.pinnedLocked === true);
+      store.set(collapsedGroupsAtom, names(saved.collapsedGroups));
+      store.set(chippedCollapsedAtom, names(saved.chippedCollapsed));
+      store.set(homeOnlyGroupsAtom, names(saved.homeOnlyGroups));
+      store.set(lockedGroupsAtom, names(saved.lockedGroups));
+      const before = saved.groupsBeforeCycle;
+      store.set(
+        groupsBeforeCycleAtom,
+        before ? { collapsed: names(before.collapsed), homeOnly: names(before.homeOnly) } : null,
+      );
+    }
+  } catch {
+    // Nothing saved yet.
+  }
+  collapseLoaded = true;
+  window.addEventListener("beforeunload", flushCollapseState);
+  const unsub = store.sub(collapseStateAtom, () => {
+    clearTimeout(collapseTimer);
+    collapseTimer = setTimeout(flushCollapseState, 500);
+  });
+  return () => {
+    unsub();
+    window.removeEventListener("beforeunload", flushCollapseState);
+  };
+}
 
 // --- Search state ---
 

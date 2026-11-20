@@ -59,7 +59,7 @@ import { askChoiceAtom, boltPaletteAtom, enterFleetAtom, patchChoiceImagesAtom, 
 import { respawnAllTerminals, disposeTerminalInstance } from "./components/Editor/TerminalTab";
 import { FileTree } from "./components/FileTree";
 import { SearchPanel } from "./components/Search";
-import { sidebarModeAtom } from "./stores/searchStore";
+import { flushCollapseState, initCollapseState, sidebarModeAtom } from "./stores/searchStore";
 import {
   treeStateAtom,
   loadTreeStateAtom,
@@ -226,6 +226,8 @@ function App() {
     void initHubThread().then((off) => (unsubThread = off));
     let unsubBoards = () => {};
     void initBoards().then((off) => (unsubBoards = off));
+    let unsubCollapse = () => {};
+    void initCollapseState().then((off) => (unsubCollapse = off));
 
     // Flush all pending saves immediately before OS sleep/suspend
     const unsubSuspend = window.lifecycle.onSuspend(() => {
@@ -236,6 +238,7 @@ function App() {
       flushBoltCommands();
       flushHubThread();
       flushBoards();
+      flushCollapseState();
     });
 
     // Respawn terminal PTYs after waking from sleep
@@ -252,6 +255,7 @@ function App() {
       unsubCommands();
       unsubThread();
       unsubBoards();
+      unsubCollapse();
       unsubSuspend();
       unsubResume();
     };
