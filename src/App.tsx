@@ -327,6 +327,7 @@ function App() {
     status: gitStatus,
     setStatus,
     branchesLoading,
+    locLoading,
   } = useGitStatus(settings.directory);
   // A command reports failure by rendering an error card, so the MCP runner has no
   // return value to read — onError is the only place the message passes through.
@@ -884,6 +885,7 @@ function App() {
               branches={gitStatus.branches?.list || []}
               branchesLoading={branchesLoading}
               locStats={gitStatus.locStats}
+              locLoading={locLoading}
               onBranchSelect={(branch: string) =>
                 wrappedSubmit(`go ${branch}`, setCmd)
               }

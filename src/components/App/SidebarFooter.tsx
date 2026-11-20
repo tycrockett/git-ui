@@ -24,6 +24,7 @@ interface SidebarFooterProps {
   branches: BranchInfo[];
   branchesLoading?: boolean;
   locStats?: LocStats;
+  locLoading?: boolean;
   onBranchSelect: (branch: string) => void;
   resultsOpen: boolean;
   onResultsOpen: () => void;
@@ -64,6 +65,7 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
   branches,
   branchesLoading,
   locStats,
+  locLoading,
   onBranchSelect,
   resultsOpen,
   onResultsOpen,
@@ -197,9 +199,17 @@ export const SidebarFooter: React.FC<SidebarFooterProps> = ({
         </button>
         <OrphanedWorkspaces orphans={orphanedWorkspaces} onOpen={onOpenOrphan} onClose={onCloseOrphan} />
 
-        {currentBranch && locStats && (locStats.all.add > 0 || locStats.all.del > 0) && (
+        {currentBranch && (locLoading || (locStats && (locStats.all.add > 0 || locStats.all.del > 0))) && (
           <div className="flex items-center gap-1.5 ml-auto">
-            {(() => {
+            {!locStats ? (
+              <div
+                className="flex-shrink-0 flex items-center justify-center p-1"
+                style={{ color: "var(--theme-fg-muted)" }}
+                title="Counting changed lines…"
+              >
+                <SpinnerIcon size={14} weight="bold" className="animate-spin" />
+              </div>
+            ) : (() => {
               const hasCommitted = locStats.committed.add > 0 || locStats.committed.del > 0;
               const hasUncommitted = locStats.uncommitted.add > 0 || locStats.uncommitted.del > 0;
               const main = hasCommitted ? locStats.committed : locStats.uncommitted;

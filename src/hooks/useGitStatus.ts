@@ -210,5 +210,9 @@ export const useGitStatus = (directory: string) => {
   // so the watcher only needs to react to *subsequent* external changes.
   useDirectoryWatch(directory || null, onExternalChange, 500, false, false);
 
-  return { status, setStatus, getStatus, branchesLoading };
+  // locStats is dropped on a directory change and set by every completed fetch in a repo,
+  // so missing stats in a repo mean the first count is still running.
+  const locLoading = status.inGit !== false && !status.locStats;
+
+  return { status, setStatus, getStatus, branchesLoading, locLoading };
 };
